@@ -197,6 +197,8 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
   const [demandas, setDemandas] = useState<File | null>(null);
   const [nuevas, setNuevas] = useState<File | null>(null);
   const [minima, setMinima] = useState('');
+  // 030:RF-29: el libro con potencias por año se parte en una carga por año de ingreso.
+  const [porParte, setPorParte] = useState(false);
   // 008:RF-25: el formulario está en la página; la carga es lo que tenga escrito.
   const [values, setValues] = useState<Record<string, string>>(vacio);
   const nueva = cargaDelFormulario(values);
@@ -363,7 +365,7 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
     if (e === undefined) return;
     const m = minima.trim().replace(',', '.');
     const p = await run(() => api.cargasPlan(ws.id, project, order, demandas, nuevas, nueva, e,
-      conBase ? baseJob!.id : null, m === '' ? null : Number(m)));
+      conBase ? baseJob!.id : null, m === '' ? null : Number(m), porParte && !!nuevas));
     if (p) { setPlan(p); medidaDelFormulario(p); }
   };
 
@@ -779,6 +781,9 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
           </div>
           <small className="muted">Un libro puede traer varios alimentadores. Una SED que no está en los marcados se
             omite y se informa; no es un error.</small>
+          <Toggle label="Una carga por año de ingreso" checked={porParte && !!nuevas} disabled={!nuevas}
+            onChange={(v) => { setPorParte(v); setPlan(null); }}
+            hint="Para libros con la potencia de cada cliente repartida por años" />
           <label className="field">
             <span>Distancia mínima a una barra (m)</span>
             <input value={minima} inputMode="decimal" placeholder="en blanco: partir siempre"
@@ -1209,7 +1214,7 @@ function linea(c: ConexionDeLaCarga) {
 /** 004:RF-77: una carga nueva que ya está en DIgSILENT, como la devuelve el guion. */
 interface FichaExistente {
   sed: string; existente: string; alimentador: string | null; variaciones: string[]; kw: number; kvar: number;
-  lat: number | null; lon: number | null; utm: number[] | null; accion: 'se reutiliza' | 'se reemplaza'; cambios: string[];
+  lat: number | null; lon: number | null; utm: number[] | null; accion: 'se reutiliza' | 'se reemplaza' | 'se actualiza su potencia'; cambios: string[];
 }
 
 /**
@@ -1225,8 +1230,8 @@ function YaEnElProyecto({ fichas, simular }: { fichas: FichaExistente[]; simular
   return (
     <div className="alert alert-warn">
       <strong>Ya está{fichas.length > 1 ? 'n' : ''} en DIgSILENT {fichas.length} carga{fichas.length > 1 ? 's' : ''} de este
-        lote</strong>: {simular ? 'al aplicar' : 'se'} {fichas.every((f) => f.accion === 'se reutiliza')
-        ? 'reutiliza' : 'reutiliza o reemplaza'} la existente; nunca se conecta otra vez.
+        lote</strong>: {simular ? 'al aplicar' : 'se'} {fichas.every((f) => f.accion !== 'se reemplaza')
+        ? 'reutiliza (con la potencia del libro si cambió)' : 'reutiliza o reemplaza'} la existente; nunca se conecta otra vez.
       <div className="table-wrap"><table className="table">
         <thead><tr><th>Carga pedida</th><th>Ya existe como</th><th>Alimentador</th><th>Coordenadas</th><th>kW</th><th>kvar</th>
           <th>Qué se hace</th></tr></thead>

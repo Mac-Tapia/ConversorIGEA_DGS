@@ -1185,6 +1185,8 @@ def test_evaluar_guarda_solo_las_barras_bajas_de_cada_variante(monkeypatch):
                 'carga': {}, 'perdidas_kw': 1.0}
 
     monkeypatch.setattr(guion, 'medida_para_criterio', medida)
+    # La medida es sustituida y 'CARGA' no es una barra del doble: la comprobación de 081:RF-101 tiene su prueba.
+    monkeypatch.setattr(guion, 'con_proyecto_con_sus_cargas', lambda *_a: None)
     plan = _plan(alims, variantes=[{'nombre': 'terna', 'obras': [_obra_terna(f, [CON])], 'costo_base': 1.0}],
                  sorteos=[], barras_cargas=['CARGA'],
                  parametros={**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05,
@@ -1832,3 +1834,53 @@ def test_042_rf140_los_datos_de_la_escalera_dicen_las_fases_de_cada_tramo():
     assert next(t for t in d['troncal'] if t['nombre'] == ultimo.loc_name)['fases'] == 1
     for camino in d['caminos'].values():
         assert all('fases' in t for t in camino)
+
+
+def test_042_rf166_la_variante_que_cumple_se_crea_una_sola_vez(monkeypatch):
+    """042:RF-166 — Pisco (2026-12-12): la sección de 61 km de CHI201 se creaba tres veces (máxima, alcance y sorteos);
+    los flujos de medida eran 2,6 s de 159. Su alcance y su primera etapa de sorteos se miden con la misma creación, y
+    el resultado es el mismo."""
+    from convertersmartgrid.aplicacion import escalera_optima
+
+    app, alims = _calibrada_con_escenario(random.Random(166))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    monkeypatch.setattr(escalera_optima, 'definitiva', lambda _c, _p, **_kw: (True, []))
+    monkeypatch.setattr(escalera_optima, 'hace_falta_seguir', lambda *_a: False)
+    creaciones = []
+    real = guion.aplicar
+    monkeypatch.setattr(guion, 'aplicar', lambda a, pl, **k: (creaciones.append(pl.get('evaluando')), real(a, pl, **k))[1])
+    antes = (_activas(app, SIN), _activas(app, CON), _variaciones(app))
+    plan = _plan(alims, variantes=[{'nombre': 'terna', 'obras': [_obra_terna(alims[0], [CON])], 'costo_base': 1.0,
+                                    'escalones': ['terna']}],
+                 sorteos=[{'factores': {a: 0.9 for a in alims}} for _ in range(3)], barras_cargas=[],
+                 parametros=PERFIL_ESCALERA, alternativas=3, horizonte={'tasa': 0.03})
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    (fila,) = informe['variantes']
+    assert creaciones == [True]
+    assert fila['horizonte']['definitiva'] is True and fila['fraccion'] is not None and fila['sorteos_medidos'] == 3
+    assert (_activas(app, SIN), _activas(app, CON), _variaciones(app)) == antes
+
+
+def test_042_rf165_la_red_y_los_tipos_se_leen_una_vez_por_orden(monkeypatch):
+    """042:RF-165 — cada variante se borra y su red se restituye: la lectura del alimentador y de la biblioteca de
+    tipos de la primera vale para las demás de la misma orden; otra orden lee de nuevo."""
+    app, alims = _calibrada_con_escenario(random.Random(165))
+    _actual_no_cumple(monkeypatch)
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    lecturas, tipos = [], []
+    real_red, real_tipos = guion.leer_alimentador, guion.leer_tipos
+    monkeypatch.setattr(guion, 'leer_alimentador', lambda e: (lecturas.append(1), real_red(e))[1])
+    monkeypatch.setattr(guion, 'leer_tipos', lambda *a, **k: (tipos.append(1), real_tipos(*a, **k))[1])
+    variantes = [{'nombre': f'terna {i}', 'obras': [_obra_terna(alims[0], [CON])], 'costo_base': 1.0} for i in range(3)]
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA)
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    assert len(informe['variantes']) == 3
+    assert len(tipos) == 1 and 0 < len(lecturas) <= len(alims)
+    # Otra orden lee de nuevo: la memoria es de la orden, no del guion.
+    otra, alims2 = _calibrada_con_escenario(random.Random(1650))
+    _actual_no_cumple(monkeypatch)
+    guion.evaluar(otra, _plan(alims2, variantes=variantes[:1], sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA))
+    assert len(tipos) == 2

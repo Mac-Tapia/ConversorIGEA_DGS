@@ -501,3 +501,158 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       `valle.curva_con_central(..., sin_descartados=True)` (`demanda_medida.curva_de_demanda`). Con los registros reales
       de NA205 de 2026, la semilla del plan y la base de su calibración en la máxima de cabecera (021:RF-90, 10 776,8 kW
       el 14-10 a las 05:00): 0 de 200 negativos (antes 131), de 0,10 a 0,97. Prueba: `tests/test_valle.py -k rf160`.
+- [x] T114 SIN-CONVERGER-NO-PARA (11-12). `tools/sistema_web.con_proyecto_tras_bloque`: sin converger con el bloque y
+      todo con obras, la escalera sigue desde ellas. (RF-161)
+      Hecho cuando: `pytest -q tests/test_actualizacion_bloque_cargas.py` pasa. Hecho el 2026-12-11.
+
+- [x] T115 La sobretensión que ya trae la fuente no se le cobra a la obra en la barra de una carga nueva. (RF-162)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf162` pasa. Caso real: AL209 de Pisco (2026-12-12), salida
+      a 1,058 p.u. en «Sin proyecto» (102 barras sobre 1,05 sin cargas nuevas) y, con ellas, mínima 0,955 p.u.
+- [x] T116 REPONER-LA-ULTIMA-ELECCION (12-12). `services._reponer_ultima_eleccion` repone, antes de la escalera, las obras
+      de la última alternativa elegida del alimentador que no tiene ninguna, y la escalera sigue desde ellas. (RF-163)
+      Hecho cuando: `pytest -q tests/test_reponer_eleccion.py` pasa. Hecho el 2026-12-12.
+- [x] T117 BANCOS-NORMALIZADOS (12-12). `services._normalizar_bancos` cambia el banco de la escalera que no está en módulos
+      del perfil por el normalizado, y `_reponer_ultima_eleccion` repone con él. (RF-164)
+      Hecho cuando: `pytest -q tests/test_reponer_eleccion.py -k rf164` pasa. Hecho el 2026-12-12.
+- [x] T118 El costo de cada alternativa en el Registro, con su moneda, su significado y su inversión. (RF-165)
+      Hecho cuando: `pytest -q tests/test_reponer_eleccion.py -k rf165` pasa. Hecho el 2026-12-12.
+- [x] T157. La troncal de 240 mm² no se salta por lo medido con 120, y la ronda vuelve a la escalera desde sus obras antes
+      de la SET nueva. (RF-199, RF-200)
+      Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k "rf199 or rf200"` en verde con su rojo.
+      Hecho el 2026-12-15 (código y pruebas; la corrida de Chincha con el cambio, pendiente): `modelo_obras.expreso_sin_exito_en_similares`
+      con `seccion_mm2` y `services.salta_la_ronda`.
+- [x] T158. Lo del operador se toma como dado: «Con proyecto» frente a «Sin proyecto» no se lee como cambios a mano ni
+      cambia la huella de la escalera. (RF-201)
+      Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k rf201` en verde con su rojo.
+      Hecho el 2026-12-15: retirada la lectura de «Con proyecto» del escaneo (`caso: con`), `cambios_a_mano_en_con`,
+      `huellas_de_lo_manual` y `manual_en_con` en la huella; `salta_la_ronda` sin cambios a mano.
+- [x] T119 La elegida se guarda con sus obras y se repone sin aplicar. (RF-170)
+      Hecho cuando: `pytest -q tests/test_reponer_eleccion.py -k rf170` pasa. Hecho el 2026-12-12.
+- [x] T120 La validación en DIgSILENT sin trabajo repetido: la red y los tipos se leen una vez por orden, la variante que
+      cumple se crea una vez y la biblioteca se lee una vez por trabajo. (RF-166, RF-167, RF-168)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k "rf166 or rf167"` y `pytest -q tests/test_bibliotecas_una_vez.py`
+      pasan. Caso real: Pisco (2026-12-12), 7 evaluaciones de unos 159 s, cada una con 2,6 s de flujos.
+- [ ] T121 [DIgSILENT] Nasca con la validación de la T120: cada orden `--evaluar` sin variantes creadas dos veces y una
+      sola lectura de la biblioteca por trabajo. (RF-166, RF-167, RF-168)
+      Hecho cuando: en `ordenes.jsonl` de la recalibración de Nasca, `--bibliotecas` lee los tipos una vez y la mediana de
+      `--evaluar` baja de la de Pisco del 2026-12-12 (159 s).
+- [ ] T122 Las variantes de varios alimentadores medidas a la vez, en un solo flujo del sistema por tanda. (RF-169)
+      Hecho cuando: una prueba con tres alimentadores pendientes mide sus primeras variantes en una sola orden `--evaluar`
+      y da a cada uno el veredicto que daba su escalera propia; y en DIgSILENT, una corrida real lo confirma.
+- [x] T123 La consigna de cabecera como primera variante cuando la fuente pasa el máximo, y sin «ya cumple» mientras esté
+      ofrecida con barras sobre el máximo. (RF-171)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_obras_pf_web.py -k rf171` pasa. Hecho el 2026-12-12.
+- [x] T124 [DIgSILENT] En Pisco, AL209 queda en norma con la consigna de cabecera, o dice por qué no, por la web. (RF-171)
+      Hecho cuando: el diagnóstico de «Con proyecto» de Pisco da AL209 en norma o su motivo, y el cierre lo dice.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 354 «AL209: en norma» y l. 372 «los 19
+      alimentadores en servicio cuadran y cumplen la norma en «Con proyecto»».
+- [x] T125 Tres alternativas por alimentador, completadas con las buenas del oráculo. (RF-172)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf172` pasa. Hecho el 2026-12-12:
+      `_completar_con_el_oraculo` en `services.py`.
+- [ ] T126 [DIgSILENT] Un sistema con sus escaleras de tres alternativas cada una, en el informe de «Con proyecto».
+      (RF-172)
+      Hecho cuando: el informe de «Con proyecto» de Nasca o de Ica trae tres alternativas por alimentador con obras,
+      cada una con quién la midió.
+- [x] T127 Las obras apagadas se reactivan sin rehacerse, con su alimentador por el nombre completo. (RF-173, RF-174)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k "rf173 or rf174"` pasa. Hecho el 2026-12-12; en
+      DIgSILENT, el trabajo f8b0303aee57 de Nasca: «obras que existían apagadas, activas otra vez (no se rehacen):
+      Obra_transformador_NA203_SE50324», y LL202, LL203, LL204, NA203 y NA205 «ya tiene sus obras: no se tocan».
+- [x] T128 La sobrecarga de transformadores y la tensión de la propia SET no deciden el fuera de norma tras el bloque.
+      (RF-175)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf175` pasa. Hecho el 2026-12-12; en
+      DIgSILENT, PU203 de Nasca (1,0627 p.u. con su fuente a 1,0419) sigue fuera de norma y va a su escalera.
+- [x] T129 Con sobretensión como único fuera de norma, los bancos fuera de servicio en «Con proyecto» antes de subir la
+      escalera. (RF-176)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf176` pasa. Hecho el 2026-12-12.
+- [ ] T130 [DIgSILENT] CHI201 de Chincha queda en norma con sus bancos fuera de servicio, o vuelven y sigue su escalera.
+      (RF-176)
+      Hecho cuando: el Registro de «Con proyecto» de Chincha dice cómo quedó CHI201 con sus bancos fuera de servicio.
+- [x] T131 La sobretensión que no pasa de la de la barra de la SET no descarta la obra. (RF-177)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf177` pasa. Hecho el 2026-12-12.
+- [x] T132 [DIgSILENT] IN112 de Ica pasa a 22,9 kV por su celda en la barra de la SET sin descartarse por la tensión de
+      esa barra. (RF-177)
+      Hecho cuando: el informe de «Con proyecto» de Ica da IN112 con su obra elegida o su motivo, sin «sale de los
+      límites» por las barras de cabecera a la tensión de la SET.
+      Cerrada el 2026-12-12 con Ica, trabajo f49d62ae1109 (`datos/registros/trabajos`):
+      l. 1577-1578 «IN112: … paso a 22.9 kV por celda nueva en B_SET44_22_9kV … (la que se aplica)», l. 1593 «se aplica
+      … en «Con proyecto»», sin ningún «sale de los límites» en ese trabajo (en el anterior, a1a327abd633, sí).
+- [x] T133 Sin barra de la tensión de destino, transformador nuevo de la SET con su margen, costo y plazo largo. (RF-178)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_obras_pf_guion_016.py
+      tests/test_universalidad_obras.py -k rf178` pasa. Hecho el 2026-12-12.
+- [ ] T134 [DIgSILENT] IC107 de Ica con el transformador nuevo de su SET o con el traspaso a un vecino de 22,9 kV, en
+      lugar del elevador dedicado. (RF-178)
+      Hecho cuando: el informe de «Con proyecto» de Ica da IC107 con el transformador de la SET (60/22,9 kV) o con su
+      transferencia a SM220, y DIgSILENT converge con la elegida. El 12-12 IC107 conservaba `Obra_migracion_IC107`.
+- [x] T135 El oráculo no elige para los alimentadores con su escalera ya guardada con las mismas cargas. (RF-179)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf179` pasa. Hecho el 2026-12-13.
+- [x] T136 El expreso lleva el conductor que más longitud suma en la troncal. (RF-180)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf180` pasa. Hecho el 2026-12-13.
+- [x] T137 [DIgSILENT] El expreso de un alimentador real se construye con el conductor de su troncal. (RF-180)
+      Hecho cuando: el informe de «Con proyecto» de un sistema da el expreso con el tipo predominante de la troncal.
+      Hecho el 2026-12-13: Ica, trabajo ec2990e826d2, los tres expresos de SM218 desde B_SET42_22_9kV en AA12003D.
+- [x] T138 El expreso que solo deja tramos sobrecargados se refuerza y se mide otra vez. (RF-181)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf181` pasa. Hecho el 2026-12-13.
+- [ ] T139 [DIgSILENT] El expreso de SM218 de Ica, con el refuerzo de sus tramos sobrecargados, medido en DIgSILENT. (RF-181)
+      Hecho cuando: el informe de «Con proyecto» de Ica da el expreso de SM218 con su refuerzo, cumpla o no, con su medida.
+      Hecho el 2026-12-13: trabajo ec2990e826d2, SEC_1091_314006 (153 %) y SEC_1091_309863 (152 %) reforzados con
+      AA12003D; «el alimentador nuevo, con el refuerzo, deja SM218 en norma: no hace falta SET nueva».
+- [x] T140 El expreso se comprueba físicamente en DIgSILENT antes de medirlo. (RF-182)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf182` pasa. Hecho el 2026-12-13.
+- [ ] T141 [DIgSILENT] El expreso de un alimentador real, con su comprobación física en el registro. (RF-182)
+      Hecho cuando: el registro de «Con proyecto» da la línea del expreso con sus extremos, su conductor, sus barras, SED y cargas.
+      Hecho el 2026-12-13: trabajo ec2990e826d2, «expreso EXP_SM218_10779: B_SET42_22_9kV → 10779, AA12003D_22_9kV_FICHA,
+      3 barras de media, 0 SED y 0 cargas; abiertos SEC_1091_312137», y las de sus otras dos ramas.
+- [x] T142 La rama trasladada al expreso no queda con doble conexión. (RF-183)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf183` pasa. Hecho el 2026-12-13.
+- [x] T143 «Desde sus obras» no cambia la huella de la escalera sin obras propias. (RF-184)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf184` pasa. Hecho el 2026-12-13.
+- [x] T144 La ronda de la conjunta salta al alimentador con su escalera guardada sin obra que cumpla. (RF-185)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf185` pasa. Hecho el 2026-12-13.
+- [x] T145 El expreso prueba primero una sola troncal que libera carga del alimentador; las ramas partidas, después. (RF-186)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf186` pasa. Hecho el 2026-12-13.
+- [x] T146 El expreso se verifica recorriendo el modelo desde su llegada, no con el alimentador recién creado. (RF-187)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf187 or expreso"` pasa. Hecho el 2026-12-13.
+- [ ] T147 [DIgSILENT] La troncal única de un alimentador real, con su recorrido verificado y su medida. (RF-186, RF-187)
+      Hecho cuando: el registro de «Con proyecto» da «troncal única desde la celda» con las SED y cargas que traslada.
+- [x] T148 La medida del expreso mira sus alimentadores nuevos y las barras de las cargas nuevas de la zona. (RF-188)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf188` pasa. Hecho el 2026-12-13.
+- [x] T149 El expreso que no se pudo construir no se mide. (RF-189)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf189` pasa. Hecho el 2026-12-13.
+- [x] T150 Lo medido en el expreso de un sistema sirve a los demás: la troncal única sin éxito en zonas parecidas no se
+      repite. (RF-190)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf190` pasa. Hecho el 2026-12-13: en verde.
+- [x] T151 La carga nueva en baja tensión se juzga en la barra de media de su SED, en toda medida. (RF-191)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf191` pasa. Hecho el 2026-12-13: en verde.
+- [x] T152 El proyecto convertido desde cero va por su propio camino en «Con proyecto»; el existente, la actualización y la recalibración, por el de siempre. (RF-192)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py tests/test_seleccion_por_oraculo.py -k "rf192 or rf190 or rf105 or rf65"` pasa. Hecho el 2026-12-13: en verde.
+- [x] T153 RETOMA-CON-SU-OBRA (13-12). `services._previo_de_la_retoma`: la escalera que puso su propia obra se reconoce
+      en la retoma. (RF-193)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf193` pasa. Hecho el 2026-12-13.
+- [x] T154 CADA-CASO-LO-SUYO (13-12). En el camino del proyecto nuevo, «Con proyecto» no repone cargas ni busca la que no converge sola. (RF-194)
+      Hecho cuando: `pytest -q tests/test_informe_factibilidad_un_paso.py -k rf194` pasa. Hecho el 2026-12-13: en verde.
+- [x] T156 SIN-VERIFICAR-CON-PROYECTO (13-12). En el proyecto nuevo, el paso de cargas no busca en «Con proyecto» las que no convergen juntas ni lo verifica; el bloque se verifica en «Cargas nuevas». (RF-194)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion.py -k rf194` pasa. Hecho el 2026-12-13: en verde.
+- [ ] T155 [DIgSILENT] Un sistema convertido desde cero llega a «Con proyecto» copiado de «Con cargas» y allí solo se ponen obras. (RF-194)
+      Hecho cuando: en el Registro de su «Con proyecto» no hay «reponer cargas» ni «solas no convergen», y sus cargas son las de «Con cargas».
+- [x] T159. La escalera del proyecto nuevo no repite a los resueltos, prueba la troncal nueva con 120 y 240 mm², la
+      sección escalonada y la sección antes que los bancos donde el perfil lo pide. (RF-195, RF-196, RF-197, RF-198)
+      Hecho cuando: `pytest -q tests/test_reponer_eleccion.py -k rf195` y `pytest -q
+      tests/test_troncal_y_seccion_escalonada.py -k "rf196 or rf197 or rf198"` pasan. Hecho el 2026-12-15: en verde
+      (`services._resultado_por_sus_cargas`, `catalog.conductores_de_troncal_nueva`,
+      `escalera_optima._secciones_escalonadas`, `services.seccion_antes_que_bancos`).
+- [ ] T160. [DIgSILENT] Chincha por la web: CA101 con la sección escalonada o la troncal de 240 mm² medida antes de la SET
+      nueva, y los alimentadores ya resueltos sin repetir su escalera. (RF-195 a RF-198)
+      Hecho cuando: el registro del «Con proyecto» de Chincha dice la troncal con cada conductor y la sección escalonada
+      de CA101, y «no se repite» para los ya resueltos.
+- [x] T161. Con barras de media bajo el límite, la sección y la terna se prueban en toda la troncal. (RF-202)
+      Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k rf202` en verde con su rojo.
+      Hecho el 2026-12-15: `tramos_para_la_escalera` en `services.py`.
+- [x] T162. La confirmación conjunta reactiva las obras aplicadas apagadas y se mide sin las cargas pendientes de la
+      etapa de zona. (RF-203, RF-204)
+      Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k "rf203 or rf204"` en verde con su rojo.
+      Hecho el 2026-12-15: `confirmar_conjunto` en `services.py` y `reactivar_obras` en `tools/obras_pf.py`.
+- [ ] T163. [DIgSILENT] Chincha por la web: la conjunta sin la carga de TM105 y con las obras de CA101 activas, sin
+      rehacer CA101, y TM105 a la troncal nueva desde su celda medida antes de la SET nueva. (RF-203, RF-204)
+      Hecho cuando: el registro del «Con proyecto» de Chincha dice las obras reactivadas, la conjunta sin la carga
+      de TM105 y lo medido con la troncal de 120 y 240 mm².

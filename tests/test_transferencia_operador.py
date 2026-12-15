@@ -408,9 +408,9 @@ def test_la_escalera_solo_transfiere_donde_hay_maniobra():
     assert oi.nodo_de_traslado(camino, troncal, 'RAMA') == 'RAMA'
 
 
-def test_sin_maniobra_no_se_propone_la_transferencia_y_se_avisa():
-    """098:RF-13 — ninguna barra candidata con maniobra: ni transferencia ni traslado, con su aviso; los demás
-    escalones siguen (las variantes que quedan son las que hay)."""
+def test_098_rf68_sin_maniobra_se_propone_con_un_seccionador_nuevo():
+    """098:RF-13, 098:RF-68 — Chincha (2026-12-13): CA101, PE104 y PE106 no tenían maniobra en su troncal y se quedaban
+    sin transferencia. Ahora se propone igual, con un seccionador nuevo en el tramo que se abre, y se avisa."""
     from convertersmartgrid.aplicacion import escalera_optima as eo
     from convertersmartgrid.aplicacion import obras_integrales as oi
 
@@ -423,8 +423,14 @@ def test_sin_maniobra_no_se_propone_la_transferencia_y_se_avisa():
     camino = oi.con_maniobras([_tramo('T1', 'CAB', 'B1', 0.94), _tramo('R1', 'B1', 'RAMA', 0.93)])
     vecino = {'alimentador': 'V', 'distancia_m': 300, 'u_min': 0.99, 'carga_max_pct': 40.0, 'kv': 10.0, 'barra': 'X'}
     vs, avisos = oi.variantes('F1', 10.0, camino, {'T1'}, 'RAMA', {'B1': [vecino], 'RAMA': [vecino]}, tipos, p)
-    assert vs == []
-    assert sum('no se propone' in a or 'no se transfiere por él' in a for a in avisos) == 2
+    assert [v.escalones for v in vs] == [('transferencia',), ('traslado',)]
+    assert all(v.obras[1].get('seccionador_nuevo') and v.nombre.endswith('y seccionador nuevo') for v in vs)
+    assert sum('seccionador nuevo en el tramo que se abre' in a for a in avisos) == 2
+    # La obra que llega a DIgSILENT lo lleva; sin él, la migración sigue como antes.
+    from convertersmartgrid.aplicacion import obras_pf as op
+
+    assert op.validar_obra(vs[0].obras[1]).seccionador_nuevo is True
+    assert op.validar_obra({k: x for k, x in vs[0].obras[1].items() if k != 'seccionador_nuevo'}).seccionador_nuevo is False
 
 
 def test_la_migracion_abre_el_seccionador_del_tramo_y_se_restituye_solo_ese():
@@ -454,6 +460,26 @@ def test_la_migracion_abre_el_seccionador_del_tramo_y_se_restituye_solo_ese():
     assert entrada[:2] == ['StaSwitch', 'Switch'] and entrada[3] == seccionadores[0].GetFullName()
     assert obras.cerrar_lo_abierto(app, {'abiertos': [entrada], 'avisos': []}) == ['Switch']
     assert seccionadores[0].on_off == 1 and seccionadores[1].on_off == 1
+
+
+def test_098_rf68_la_migracion_sin_seccionador_instala_uno_nuevo_y_lo_abre():
+    """098:RF-68 — Chincha (2026-12-13): el tramo de entrada sin maniobra ya no sale de servicio; la obra instala un
+    seccionador nuevo en él y lo deja abierto, como haría la cuadrilla. Sin la marca, el tramo sale de servicio como antes."""
+    from test_obras_pf_guion import CON, _activas, _calibrada, _linea
+    from test_obras_pf_guion import _plan as _plan_obras
+
+    obras = cargar_herramienta('obras_pf.py', 'obras_seccionador_098', tools_en_path=True)
+    app, alims = _calibrada(random.Random(71), n_min=2, cargas_min=3)
+    informe, codigo = obras.aplicar(app, _plan_obras(alims, obras=[{'clase': 'migracion', 'alimentador': 'F1',
+                                                                    'casos': [CON], 'nodo': 'F1_B2', 'kv_destino': 22.9,
+                                                                    'seccionador_nuevo': True}]))
+    assert codigo == 0, informe
+    (fila,) = informe['obras']
+    _activas(app, CON)
+    nuevos = _linea(app, 'F1_L2').bus1.GetContents('*.StaSwitch') or []
+    assert [s.loc_name for s in nuevos] == ['SECC_F1_L2'] and nuevos[0].on_off == 0
+    assert any('se instala el seccionador SECC_F1_L2' in a for a in fila['avisos'])
+    assert ['StaSwitch', 'SECC_F1_L2'] in [a[:2] for a in fila['abiertos']]
 
 
 # =========================================================================== la configuración real de CA191 y CHN192
@@ -751,6 +777,34 @@ def test_la_transferencia_sola_no_basta_y_con_bancos_si(monkeypatch):
     assert not sola['cumple']                                                     # sola no basta
 
 
+def test_098_rf62_la_transferencia_por_enlace_que_no_converge_en_el_oraculo_la_juzga_digsilent(monkeypatch):
+    """098:RF-62 — Ica (2026-12-12): las dos transferencias de IN111 a TA121 por su enlace se descartaban porque el flujo
+    del oráculo no convergía, sin medirse. Quien juzga si converge es DIgSILENT: pasan; una con enlace nuevo, no."""
+    from convertersmartgrid.aplicacion import obras_integrales as oi
+    from convertersmartgrid.aplicacion.escalera_optima import Variante
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+
+    class Rapido:
+        evaluaciones, pinn = 0, None
+
+        def evaluar(self, obras, *a, **k):
+            return {'v_min': 0.97 if not obras else None}
+
+    monkeypatch.setattr(oo, '_con_solo', lambda *a, **k: Rapido())
+    p = _p_098()
+    candidatas, _av = oi.variantes_por_enlace('X', [_enlace_x()], p)
+    nueva = Variante('traslado de la rama desde N a Y con enlace de 1.00 km', ('traslado',),
+                     [{'clase': 'enlace', 'alimentador': 'Y'}], {'traslado': 1.0})
+
+    class Ora:
+        nuevas = []
+
+    extra, resumen = oo.transferencias_con_oraculo(Ora(), oo.Alimentador('X', [], _costo, None), candidatas + [nueva], 1, p,
+                                                   confirmar=len(candidatas))
+    assert sorted(resumen['pasan']) == sorted(c.nombre for c in candidatas)
+    assert [d['nombre'] for d in resumen['descartadas']] == [nueva.nombre]
+
+
 def test_el_oraculo_filtra_y_solo_las_mejores_van_a_digsilent():
     """098:RF-26 — de una cadena de maniobras, el oráculo juzga cada una con un flujo; a DIgSILENT van solo las que
     da por buenas y una tanda más (087:RF-39), no todas."""
@@ -888,7 +942,8 @@ def test_transferir_se_prueba_antes_que_el_nivel(monkeypatch, tmp_path):
     monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
     v = eo.Variante('bancos', ('bancos',), [{'clase': 'condensador'}], {})
     monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: {
-        'alimentadores': {'F1': {'orden': [v], 'tabla': [{'nombre': 'bancos', 'cumple': False}], 'ya_cumple': False}},
+        # 087:RF-101: el oráculo la da por buena; si no diese ninguna, el escalón no se mediría en DIgSILENT.
+        'alimentadores': {'F1': {'orden': [v], 'tabla': [{'nombre': 'bancos', 'cumple': True}], 'ya_cumple': False}},
         'tanda': 3})
     llamadas = []
 
@@ -2551,7 +2606,8 @@ def _escalera_por_escalones(monkeypatch, tmp_path, cumple_en):
     orden = [eo.Variante(n, e, [{'clase': 'x'}], {}) for n, e in
              (('bancos', ('bancos',)), ('sección', ('seccion',)), ('terna', ('terna',)), ('regulador', ('regulador',)))]
     monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: {
-        'alimentadores': {'F1': {'orden': orden, 'tabla': [{'nombre': v.nombre, 'cumple': False} for v in orden],
+        # 087:RF-101: el oráculo las da por buenas; sin ninguna buena, el escalón no se mediría en DIgSILENT.
+        'alimentadores': {'F1': {'orden': orden, 'tabla': [{'nombre': v.nombre, 'cumple': True} for v in orden],
                                  'ya_cumple': False}}, 'tanda': 3})
     llamadas = []
 
@@ -2642,3 +2698,46 @@ def test_el_lector_de_libros_que_cae_se_reintenta_y_si_no_se_sigue_sin_el_dato()
     import inspect
     fuente = inspect.getsource(services._crecimiento_de_la_cabecera)
     assert 'CRECIMIENTO_DEL_TRABAJO[clave]' in fuente and 'en el ya calculado' not in fuente
+
+
+def test_024_rf75_las_obras_repuestas_no_capturan_otro_episodio(tmp_path, monkeypatch):
+    """024:RF-75 — Ica (2026-12-13), usuario: «una sola lectura». Reponer las obras de la última elección no es una
+    acción nueva: no se relee la red para el gemelo; aplicar una obra nueva sí la captura."""
+    from convertersmartgrid.presentacion.web import services
+
+    capturas: list[str] = []
+    for repuesta in (True, False):
+        ws = _ws_con_obras(tmp_path, [])
+        ws.plans_dir = tmp_path / 'planes'
+        ws.obras = [{'clase': 'condensador', 'alimentador': 'F1', 'casos': ['Con proyecto'], 'barra': 'F1_B1',
+                     'q_kvar': 300.0, 'escalones': 1, 'id': 'o1'}]
+        monkeypatch.setattr(services, 'carpeta_de', lambda *_a: '')
+        monkeypatch.setattr(services, 'native_action_context', lambda ws_, p, feeders, a: {'feeders': list(feeders)})
+        monkeypatch.setattr(services, '_gemelo', lambda *a, **k: capturas.append(k.get('caso')))
+        monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, {'obras': [{'obra': 1, 'variacion': 'Obra_condensador_F1'}]},
+                                                                    tmp_path / 'r.json'))
+        ctx = _Registro()
+        services.obras_ejecutar(ws, ctx, 'P', ['F1'], ['o1'], '', simular=False, origen='escalera',
+                                eleccion={'nombre': 'bancos', 'repuesta': repuesta})
+        if repuesta:
+            assert capturas == [] and any('no se relee' in t for t in ctx.textos), ctx.textos
+    assert capturas == ['con_proyecto'], capturas
+
+
+def test_098_rf69_el_enlace_existente_sin_maniobra_se_transfiere_con_un_seccionador_nuevo():
+    """098:RF-69 — Chincha (2026-12-13), usuario: «esas transferencias ya existen; se deben ver en los puntos de enlace
+    que no tienen interruptores». Sin maniobra en el camino hasta el enlace, la transferencia sale con un seccionador
+    nuevo en unos pocos tramos repartidos desde el enlace hacia la cabecera, nunca en el primero, que pasaría el
+    alimentador entero; con un solo tramo no hay dónde abrir y no se transfiere por él."""
+    from convertersmartgrid.aplicacion import obras_integrales as oi
+
+    tramos = [{'rama': f'L{i}', 'barra': f'A{i}'} for i in range(1, 9)]
+    enlace = {**_enlace_x(), 'puntos': [], 'tramos': tramos}
+    vs, avisos = oi.variantes_por_enlace('X', [enlace], _p_098())
+    nombres = [v.nombre for v in vs]
+    assert nombres and all('abriendo SECC_L' in n for n in nombres), nombres
+    assert not any(n.endswith('SECC_L1') for n in nombres), 'el primer tramo pasaría el alimentador entero'
+    assert 1 < len(nombres) <= 4, nombres
+    assert any('seccionador nuevo en' in a and 'tramos posibles' in a for a in avisos), avisos
+    sin, av = oi.variantes_por_enlace('X', [{**enlace, 'tramos': tramos[:1]}], _p_098())
+    assert not sin and any('no se transfiere por él' in a for a in av), av

@@ -1308,6 +1308,33 @@ def test_el_factor_de_escala_que_mueve_el_conversor_no_es_un_cambio_manual(guion
     assert sorted(m['sed'] for m in viejos) == sorted([escalada, a_mano])
 
 
+def test_014_rf35_una_carga_a_cero_no_es_un_cambio_a_mano_y_se_recalibra(guion):
+    """014:RF-35 — una carga en servicio a cero que la calibración anterior dejó con demanda no se conserva «a mano»: en
+    PO101 (2026-12-11) 51 cargas a 1e-7 kW se conservaron y la escala de las demás subió a 6,17. La que el operador
+    sacó de servicio, y la que de verdad cambió a mano, siguen como antes."""
+    app = _app()
+    cargas = {o.loc_name: o for o in app.proyecto.GetContents('*.ElmLod', 1)}
+    for o in cargas.values():
+        o.plini = 0.05
+        o.scale0 = 1.0
+    ultima = {'nombre': 'la recalibración del 2026-12-07 11:58',
+              'sed': {s: list(guion.potencia_efectiva(o)) for s, o in cargas.items()},
+              'escrita': {s: list(guion.potencia(o)) for s, o in cargas.items()}}
+    a_cero, fuera, a_mano = sorted(cargas)[:3]
+    cargas[a_cero].plini = 1e-10
+    cargas[fuera].plini = 1e-10
+    cargas[fuera].outserv = 1
+    cargas[a_mano].plini = 0.08
+
+    recogidas: list = []
+    manuales, _ = guion.cambios_manuales(cargas, ultima, a_cero=recogidas)
+
+    assert sorted(m['sed'] for m in manuales) == sorted([fuera, a_mano])
+    assert [m['sed'] for m in recogidas] == [a_cero] and recogidas[0]['ajuste']['kw'] == 50.0
+    # Sin quien las recoja, tampoco se conservan.
+    assert a_cero not in {m['sed'] for m in guion.cambios_manuales(cargas, ultima)[0]}
+
+
 def test_el_ajuste_no_comprueba_la_red(guion):
     """015:RF-17, 015:RF-21 — el ajuste no relee ni compara la red: no trae la relectura del
     vínculo ni de los bancos, y calibra igual con un transformador sin capacidad, porque eso
@@ -2855,3 +2882,74 @@ def test_039_rf44_bancos_de_la_calibracion_con_la_medida_erronea_se_retiran(guio
     assert 'BC_CAL_LL202_1' not in borrados and 'EBCLL1_1' not in borrados
     assert 'Cub_BC_CAL_LL101_1' in borrados
     assert any('LL101: 45 bancos de una calibración anterior retirados' in a for a in hecho['avisos'])
+
+
+def test_015_rf78_con_sin_proyecto_ya_hecho_no_se_exige_verificar_el_base(guion, monkeypatch):
+    """015:RF-78 — Pisco(1), Nasca(1) e Ica(1) (10-12): copias hechas a mano en DIgSILENT, con «Sin proyecto» ya
+    calibrado y sin conversión con que verificar su «Caso base». Ya hecho «Sin proyecto», se usa tal cual: «Con proyecto»
+    sale de él sin pedir la verificación. Sin «Sin proyecto», la verificación sigue exigida."""
+    sys_casos = __import__('sys').modules['casos_pf']
+    app = _app()
+    monkeypatch.setattr(sys_casos, 'activar_proyecto', lambda app, ruta, carpeta=None: app.proyecto)
+    sin_verificar = {'project': 'P', 'feeders': ['F1'], 'caso_base_sin_verificar': {'F1': ['sin verificar']}}
+    informe, rc = sys_casos.preparar_sin(app, dict(sin_verificar))
+    assert rc == 2 and 'no está verificado' in informe['error'], 'sin «Sin proyecto», se exige'
+    _informe, rc = sys_casos.preparar_sin(app, {'project': 'P', 'feeders': ['F1'], 'caso_base_sin_verificar': {}})
+    assert rc == 0
+    informe, rc = sys_casos.preparar_con(app, dict(sin_verificar))
+    assert rc == 0, informe
+    nombres = [c.loc_name for c in app.carpetas['study'].GetContents('*.IntCase')]
+    assert 'Sin proyecto' in nombres and 'Con proyecto' in nombres, nombres
+
+
+@pytest.mark.parametrize('k', range(3))
+def test_022_rf127_la_etiqueta_vencida_no_manda(guion, k):
+    """022:RF-127 — Pisco(1): las cargas que alimenta F2 llevan casi todas la etiqueta de F1 (vencida): son de F2 y
+    no de F1. Con solo una ajena (una transferencia del operador), la etiqueta sigue mandando."""
+    rnd = random.Random(int(os.environ.get('CSG_SCALE_SEED', random.randrange(1 << 30))) + k)
+    n = rnd.randint(3, 8)
+    app = _app(n=n)
+    for i in range(1, n + 1):
+        _carga(app, f'F1_S{i}').SetAttribute('p:alimentador', ['F1'])
+        _carga(app, f'F2_S{i}').SetAttribute('p:alimentador', ['F1'])         # vencidas: F2 las alimenta
+    propia = rnd.randint(1, n)
+    _carga(app, f'F2_S{propia}').SetAttribute('p:alimentador', ['F2'])
+    alims = guion.Alimentadores(app, app.proyecto, ['F1', 'F2'])
+    f1, _ = guion.cargas_sed(alims, 'F1')
+    f2, _ = guion.cargas_sed(alims, 'F2', audit=(audit := {}))
+    assert sorted(f1) == sorted(f'F1_S{i}' for i in range(1, n + 1)), f1
+    assert sorted(f2) == sorted(f'F2_S{i}' for i in range(1, n + 1)), f2
+    assert audit['etiquetas_vencidas'] == n - 1
+    # Una sola carga ajena en F2: transferencia, no etiqueta vencida.
+    app2 = _app(n=n)
+    for i in range(1, n + 1):
+        _carga(app2, f'F1_S{i}').SetAttribute('p:alimentador', ['F1'])
+        _carga(app2, f'F2_S{i}').SetAttribute('p:alimentador', ['F2'])
+    _carga(app2, f'F2_S{propia}').SetAttribute('p:alimentador', ['F1'])
+    alims2 = guion.Alimentadores(app2, app2.proyecto, ['F1', 'F2'])
+    assert f'F2_S{propia}' in guion.cargas_sed(alims2, 'F1')[0]
+    assert f'F2_S{propia}' not in guion.cargas_sed(alims2, 'F2')[0]
+
+
+def test_081_rf100_la_etapa_de_otro_caso_del_sistema_se_adelanta_aunque_pase_la_ventana(guion):
+    """081:RF-100 — Pisco (2026-12-11): «Con proyecto» en …176023 y las cargas nuevas fechadas con la hora de «Cargas
+    nuevas» (…176030 + 10⁶); la de PI_4 quedó un segundo más allá de la ventana fija y no se adelantaba. Una etapa es del
+    sistema hasta la hora más alta de sus casos; la de un año del PIDE, no."""
+    import cargas_pf
+
+    app = _app()
+    hora = 5_000_000
+    app.caso.iStudyTime = hora
+    otro = app.carpetas['study'].CreateObject('IntCase', 'Cargas nuevas')
+    otro.iStudyTime = hora + cargas_pf.VENTANA_ETAPAS_S + 7
+    assert cargas_pf.limite_de_etapas_del_sistema(app, hora) == hora + cargas_pf.VENTANA_ETAPAS_S + 7
+    carga = app.carpetas['scheme'].CreateObject('IntScheme', 'Carga_PI_4')
+    carga.NewStage('Etapa_PI_4', hora + cargas_pf.VENTANA_ETAPAS_S + 1, 1)
+    pide = app.carpetas['scheme'].CreateObject('IntScheme', 'PIDE_2030')
+    pide.NewStage('Etapa_2030', hora + 2 * cargas_pf.UN_ANIO_S, 1)
+    app.grabando = None
+    app.caso.iStudyTime = hora
+    assert cargas_pf.etapas_al_dia(app) == ['Carga_PI_4']
+    etapa = carga.GetContents('*.IntSstage')[0]
+    assert etapa.tAcTime < hora and app.caso.iStudyTime == hora
+    assert pide.GetContents('*.IntSstage')[0].tAcTime == hora + 2 * cargas_pf.UN_ANIO_S

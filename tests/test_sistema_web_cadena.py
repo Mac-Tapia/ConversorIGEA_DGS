@@ -126,14 +126,19 @@ def test_operacion_corrige_en_su_variacion_solo_si_se_pide(escaneo, monkeypatch)
     feeders = [f'F{i}' for i in range(1, rnd.randint(2, 4))]
     creadas = []
     etapa_previa = _Obj(Activate=lambda *a: None)
-    app = SimpleNamespace(GetRecordingStage=lambda: etapa_previa)
+    # 028:RF-65: sin variaciones del operador activas, todo se corrige en ``Operacion_<sello>``.
+    app = SimpleNamespace(GetRecordingStage=lambda: etapa_previa, GetActiveStudyCase=lambda: _Obj(iStudyTime=0),
+                          GetActiveNetworkVariations=lambda: [])
     monkeypatch.setattr(cargas_pf, 'crear_variacion',
                         lambda app, nombre, tipo: creadas.append(nombre) or (_Obj(loc_name=nombre), None))
     monkeypatch.setattr(cargas_pf, 'flujo_de_carga', lambda app: {'converged': True})
     monkeypatch.setattr(escaneo, '_del_operador', lambda *a: True)
+    monkeypatch.setattr(escaneo, '_antes_de_todos_los_casos', lambda *a: None)
+    monkeypatch.setattr(escaneo, '_retirar_operacion_sin_efecto', lambda *a, **k: [])
 
     def informe_y_alims():
-        bancos = {f: _equipo(f'BANCO_{f}', outserv=1, ncapa=1, ncapx=1, qcapn=0.3) for f in feeders}
+        bancos = {f: _equipo(f'BANCO_{f}', outserv=1, ncapa=1, ncapx=1, qcapn=0.3, GetClassName=lambda: 'ElmShnt')
+                  for f in feeders}
         alims = SimpleNamespace(elm={f: None for f in feeders},
                                 objetos=lambda f, clase: [bancos[f][0]] if clase == 'ElmShnt' else [])
         return {'alimentadores': {f: {} for f in feeders}, 'avisos': []}, alims, bancos
@@ -324,9 +329,35 @@ def test_opciones_de_la_cadena_desde_la_web(tmp_path):
     traslado = Path(args[args.index('--trasladar-operador') + 1])
     assert json.loads(traslado.read_text(encoding='utf-8')) == {'alimentadores': {}}
     assert services.opciones_de_la_cadena(ws, 'J2', RecalibrarIn(project='P', periodo='2026').cadena()) == []
+    # 004:RF-128: la tasa escrita en la web llega a la consola; la de la máxima de cabecera, no la de las fijas.
+    assert services.opciones_de_la_cadena(ws, 'J4', RecalibrarIn(project='P', periodo='2026',
+                                                                  crecimiento=0.05).cadena()) == ['--crecimiento', '0.05']
     with pytest.raises(services.UserError):
         services.opciones_de_la_cadena(SimpleNamespace(escaneo={}, plans_dir=tmp_path), 'J3',
                                        {'trasladar_desde': 'NADIE'})
+
+
+def test_004_rf129_rango_de_tasas_desde_la_web(tmp_path):
+    """004:RF-129 — «hasta (%)» y «paso (%)» de la web llegan a ``sistema_web.py`` como ``--crecimiento-hasta`` y
+    ``--crecimiento-paso``, tras la tasa de partida; sin «hasta» no hay cadena de tasas y el paso solo no se admite."""
+    from pydantic import ValidationError
+
+    from convertersmartgrid.presentacion.web import services
+    from convertersmartgrid.presentacion.web.app import RecalibrarIn
+
+    ws = SimpleNamespace(escaneo={}, plans_dir=tmp_path)
+    rnd = random.Random(SEMILLA)
+    desde = round(rnd.uniform(0, 0.05), 3)
+    hasta = round(desde + rnd.uniform(0.01, 0.05), 3)
+    args = services.opciones_de_la_cadena(ws, 'J', RecalibrarIn(project='P', periodo='2026', crecimiento=desde,
+                                                                crecimiento_hasta=hasta, crecimiento_paso=0.01).cadena())
+    texto = ' '.join(args)
+    assert f'--crecimiento-hasta {hasta:g}' in texto and '--crecimiento-paso 0.01' in texto
+    assert (f'--crecimiento {desde:g}' in texto) == bool(desde)
+    with pytest.raises(ValidationError):
+        RecalibrarIn(project='P', periodo='2026', crecimiento=hasta, crecimiento_hasta=desde)
+    with pytest.raises(ValidationError):
+        RecalibrarIn(project='P', periodo='2026', crecimiento_paso=0.01)
 
 
 def test_verdad_del_sistema_lleva_la_cadena(tmp_path):
@@ -419,3 +450,167 @@ def test_091_rf47_lo_que_no_cuadro_se_recalibra_una_vez(sw, tmp_path):
         {'alimentador': 'SM220', 'estado': 'no cuadra'}, {'alimentador': 'TA124', 'estado': 'cuadra'}])
     leida = sw.Cadena(ruta)
     assert sw.sin_cuadrar_de_la_cadena(leida) == ([], ['SM220'])
+
+
+# --- 022:RF-137: la cola de sistemas ---------------------------------------------------------------------------------
+def test_022_rf137_la_cola_de_sistemas_corre_cada_sistema_por_su_cuenta(sw, monkeypatch, tmp_path):
+    """022:RF-137 — usuario (13-12): «cada sistema es individual; solo por avance se hace en cola, nada está encadenado».
+    La cola va en la orden: cada sistema con las opciones generales y sin las de otro; uno que no cierra o cae no para a
+    los demás. Solo la cancelación del operador para la cola."""
+    vistos, codigos = [], {}
+    monkeypatch.setattr(sw, 'otro_guion_del_espacio', lambda espacio: None)
+
+    def un_sistema(args):
+        sw.FUERA_DE_SERVICIO['DE_' + args.zonal] = 'apuntado por este sistema'
+        vistos.append((args.zonal, args.reconvertir, args.recalibracion, args.proyecto, args.periodo,
+                       sorted(sw.FUERA_DE_SERVICIO)))
+        return codigos.get(args.zonal, 0)
+    monkeypatch.setattr(sw, '_un_sistema', un_sistema)
+    orden = ['--espacio', 'E', '--zonal', 'Ica', '--demanda-dir', str(tmp_path), '--periodo', '2026', '--recalibracion',
+             '--proyecto', 'P_ICA', '--y-despues', 'Chincha:reconvertir', 'Nasca']
+    assert sw.main(orden) == 0
+    assert vistos == [('Ica', False, True, 'P_ICA', '2026', ['DE_Ica']),
+                      ('Chincha', True, False, None, '2026', ['DE_Chincha']),
+                      ('Nasca', False, False, None, '2026', ['DE_Nasca'])], 'un sistema heredó lo de otro'
+    vistos.clear()
+    codigos['Ica'] = 1                                      # Ica no cierra: Chincha y Nasca corren igual
+    assert sw.main(orden) == 1 and [v[0] for v in vistos] == ['Ica', 'Chincha', 'Nasca']
+    vistos.clear()
+    codigos['Ica'] = 0
+
+    def cae_en_chincha(args):
+        if args.zonal == 'Chincha':
+            raise RuntimeError('sin conexión')
+        return un_sistema(args)
+    monkeypatch.setattr(sw, '_un_sistema', cae_en_chincha)
+    assert sw.main(orden) == 1 and [v[0] for v in vistos] == ['Ica', 'Nasca'], 'un sistema que cae paró a los demás'
+    monkeypatch.setattr(sw, '_un_sistema', un_sistema)
+    vistos.clear()
+    codigos.update(Ica=0, Chincha=sw.CANCELADO)
+    assert sw.main(orden) == sw.CANCELADO and [v[0] for v in vistos] == ['Ica', 'Chincha']
+    with pytest.raises(SystemExit):
+        sw.main(['--espacio', 'E', '--zonal', 'Ica', '--demanda-dir', str(tmp_path), '--y-despues', 'Chincha:otra'])
+    with pytest.raises(SystemExit):
+        sw.main(['--espacio', 'E', '--red', 'SM218', '--demanda-dir', str(tmp_path), '--y-despues', 'Chincha'])
+
+
+# --- 042:RF-192: el camino del proyecto nuevo -------------------------------------------------------------------------
+class _Parar(Exception):
+    """Corta la orden en cuanto queda anotado lo que la prueba mira."""
+
+
+class _WebConversion:
+    """La web hasta la conversión: sin trabajos, con la fuente cargada y los proyectos vinculados del espacio."""
+
+    def __init__(self, vinculados):
+        self.vinculados = dict(vinculados)
+
+    def get(self, ruta, **kw):
+        assert ruta == '', ruta
+        return {'jobs': [], 'loaded': True, 'pf_projects': dict(self.vinculados)}
+
+    def post(self, ruta, **kw):
+        raise AssertionError(ruta)
+
+
+def _hasta_la_conversion(sw, monkeypatch, tmp_path, *, vinculados=None, antes=None, recalibracion=False,
+                         proyecto_existente=None, sin_fuente=False, ya_nuevo=False):
+    """``correr`` hasta anotar el paso ``conversion``; devuelve ese paso y si la orden va por el camino nuevo."""
+    ruta = tmp_path / 'cadena.json'
+    ruta.write_text(json.dumps({'pasos': {'conversion': antes}} if antes else {'pasos': {}}), encoding='utf-8')
+
+    class CadenaQueCorta(sw.Cadena):
+        def anotar(self, nombre, estado, **campos):
+            super().anotar(nombre, estado, **campos)
+            if nombre == 'conversion' and estado == 'hecho':
+                raise _Parar
+
+    monkeypatch.setattr(sw, 'CADENA', CadenaQueCorta(ruta))
+    monkeypatch.setattr(sw, 'FLUJO_NUEVO', ya_nuevo)
+    monkeypatch.setattr(sw, 'RECALIBRACION', recalibracion)
+    convertidos = []
+    monkeypatch.setattr(sw, '_convertir_e_importar', lambda web, *, grupo, **k: (
+        convertidos.append(grupo), (grupo, 'PROY_NUEVO'))[1])
+    monkeypatch.setattr(sw, 'sin_conversion', lambda web, proyecto: sin_fuente)
+    with pytest.raises(_Parar):
+        sw.correr(_WebConversion(vinculados or {}), 'Z', demanda_dir=tmp_path, periodo=None, reconvertir=False,
+                  transformadores=False, tension_pu=None, bancos=False, libros={},
+                  proyecto_existente=proyecto_existente)
+    return sw.CADENA.paso('conversion'), sw.FLUJO_NUEVO, convertidos
+
+
+def _pedido_con_proyecto(sw, monkeypatch, tmp_path):
+    """Lo que ``con_proyecto`` manda a ``/pf/obras/con-proyecto``, sin esperar el trabajo."""
+    monkeypatch.setattr(sw, 'CADENA', sw.Cadena(tmp_path / 'cadena_obras.json'))
+    pedidos = []
+
+    class Web:
+        def get(self, ruta, **kw):
+            return {'jobs': []}
+
+        def post(self, ruta, *, json=None, **kw):
+            pedidos.append((ruta, json))
+            raise _Parar
+
+    with pytest.raises(_Parar):
+        sw.con_proyecto(Web(), 'PROY_NUEVO', ['F1'])
+    (ruta, cuerpo), = pedidos
+    assert ruta == '/pf/obras/con-proyecto'
+    return cuerpo
+
+
+def test_042_rf192_la_orden_que_convierte_desde_cero_va_por_el_camino_nuevo(sw, monkeypatch, tmp_path):
+    """042:RF-192 — usuario (2026-12-13): «no modifiques el flujo del existente o actualización; crea un nuevo flujo para
+    este nuevo proyecto, pero no los mezcles: cada uno debe tener su propio camino». La orden que convierte e importa el
+    sistema anota ``origen='nuevo'`` y su «Con proyecto» lleva ``flujo_nuevo``; al pasar al siguiente sistema de la cola
+    (022:RF-137) no se hereda."""
+    paso, nuevo, convertidos = _hasta_la_conversion(sw, monkeypatch, tmp_path)
+    assert convertidos == ['SISTEMA_Z'] and paso['proyecto'] == 'PROY_NUEVO'
+    assert nuevo and paso['origen'] == 'nuevo' and paso['nota'] == 'convertido e importado'
+    assert _pedido_con_proyecto(sw, monkeypatch, tmp_path).get('flujo_nuevo') is True
+    sw.reiniciar_estado_del_sistema()
+    assert sw.FLUJO_NUEVO is False
+    assert 'flujo_nuevo' not in _pedido_con_proyecto(sw, monkeypatch, tmp_path)
+
+
+def test_042_rf192_al_retomar_el_proyecto_nuevo_sigue_por_su_camino(sw, monkeypatch, tmp_path):
+    """042:RF-192 — la orden retomada (Pisco, cadena de ``sistema_web.py`` cortada tras importar) ya encuentra el
+    proyecto vinculado y no lo convierte; la conversión anterior del mismo proyecto dice que nació nuevo (su ``origen``
+    o, en un registro de antes, la nota «convertido e importado»), y sigue nuevo. La de otro proyecto no cuenta."""
+    vinculados = {'SISTEMA_Z': 'PROY_NUEVO'}
+    for antes in ({'estado': 'hecho', 'proyecto': 'PROY_NUEVO', 'origen': 'nuevo'},
+                  {'estado': 'hecho', 'proyecto': 'PROY_NUEVO', 'nota': 'convertido e importado'}):
+        paso, nuevo, convertidos = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados, antes=antes)
+        assert not convertidos and nuevo and paso['origen'] == 'nuevo', (antes, paso)
+        assert _pedido_con_proyecto(sw, monkeypatch, tmp_path).get('flujo_nuevo') is True
+    otro = {'estado': 'hecho', 'proyecto': 'PROY_VIEJO', 'origen': 'nuevo'}
+    paso, nuevo, _c = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados, antes=otro)
+    assert not nuevo and paso['origen'] == 'existente'
+    # Chincha (2026-12-13): la reconstrucción por medida de la misma orden importa otro proyecto del sistema; la orden
+    # ya iba por el camino nuevo y lo sigue (en la siguiente del mismo proceso, la marca ya viene puesta).
+    paso, nuevo, _c = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados, antes=otro,
+                                           ya_nuevo=True)
+    assert nuevo and paso['origen'] == 'nuevo'
+    paso, nuevo, _c = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados, antes=otro,
+                                           ya_nuevo=True, recalibracion=True)
+    assert not nuevo, 'una recalibración nunca va por el camino nuevo'
+
+
+def test_042_rf192_la_recalibracion_y_el_proyecto_existente_siguen_su_camino(sw, monkeypatch, tmp_path):
+    """042:RF-192 — el proyecto que ya estaba (actualización por diferencias), la recalibración aunque el proyecto
+    naciera nuevo y el proyecto propio de DIgSILENT (018:RF-25) no mandan ``flujo_nuevo``: su camino no cambia."""
+    vinculados = {'SISTEMA_Z': 'PROY_NUEVO'}
+    paso, nuevo, convertidos = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados)
+    assert not convertidos and not nuevo and paso['origen'] == 'existente'
+    assert paso['nota'] == 'ya importado: se actualiza por diferencias'
+    assert 'flujo_nuevo' not in _pedido_con_proyecto(sw, monkeypatch, tmp_path)
+    nacio_nuevo = {'estado': 'hecho', 'proyecto': 'PROY_NUEVO', 'origen': 'nuevo'}
+    paso, nuevo, _c = _hasta_la_conversion(sw, monkeypatch, tmp_path, vinculados=vinculados, antes=nacio_nuevo,
+                                           recalibracion=True)
+    assert not nuevo and paso['origen'] == 'existente' and paso['nota'].startswith('recalibración')
+    assert 'flujo_nuevo' not in _pedido_con_proyecto(sw, monkeypatch, tmp_path)
+    propio = {'estado': 'hecho', 'proyecto': 'PROPIO', 'origen': 'nuevo'}
+    paso, nuevo, convertidos = _hasta_la_conversion(sw, monkeypatch, tmp_path, antes=propio,
+                                                    proyecto_existente='PROPIO', sin_fuente=True)
+    assert not convertidos and not nuevo and paso['origen'] == 'existente'
+    assert 'flujo_nuevo' not in _pedido_con_proyecto(sw, monkeypatch, tmp_path)

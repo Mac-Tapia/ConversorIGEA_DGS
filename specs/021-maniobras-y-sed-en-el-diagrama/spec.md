@@ -1,6 +1,6 @@
 # Spec 021 — Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración
 
-Estado: cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
+Estado: implementada (2026-12-12: RF-91 a RF-94 con su código y sus pruebas, T32 y T34; falta T33 y T35 en DIgSILENT) · antes cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -335,6 +335,11 @@ tensión se suba a la fuente en pu en DIgSILENT»)
   usará igual y se dirá. Con un instante pedido (coincidente o por barra, RF-50, 022:RF-40) manda ese instante. NA205 (Nasca, 2026): se calibraba el 23-10 a
   las 09:00 con la central generando 9 627 kW; su máxima de cabecera es el 14-10 a las 05:00, 10 782 kW, con la central
   parada.
+- RF-91: (Nasca, 2026-12-12; usuario: «en el alimentador NA205, que tiene su central térmica, se recalibró bien»)
+  CUANDO un alimentador con central se calibre con una tasa de crecimiento (004:RF-127), EL SISTEMA hará crecer con la
+  tasa el objetivo de cada zona (aguas arriba y aguas abajo, P y Q), igual que el de un alimentador sin central; la
+  central queda con lo que medía. NA205 se calibraba por zonas con 1 097,5 + 9 679,3 = 10 776,8 kW, la máxima sin el
+  5 % (11 315,7 kW con él), y el cierre lo daba por cuadrado.
 - Aclaración de RF-86 (26-11): la auditoría de completitud (RF-9) descuenta esas cargas en número, kW y kvar y lo dice
   («+ trafomix con su SED debajo N»); sin ello la aceptación de SM115 desde VNR-GIS paraba en «cargas: entrada 89 ≠ ElmLod
   74» y «kW: 3 665 ≠ 3 515».
@@ -401,3 +406,59 @@ mismos seccionadores. NA295 calibrado con su central en DIgSILENT en el registro
   SED). RF-12 se cumple así: la barra de la que cuelga una SED sola pasa a ser su barra
   de MT, dentro del `ElmSubstat`, con su nombre y sin el acoplador `SW_SE…`. Probado en
   DIgSILENT con NA293 + NA295: al mover SE50195 el cable la sigue.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-92: (usuario, 2026-12-12: «toda central debe estar en servicio en todos los casos, sin excepción») CUANDO la
+  calibración trate un alimentador con central, EL SISTEMA pondrá en servicio su generador en el caso activo, también
+  el que estaba fuera de servicio, y no creará otro encima: el que está fuera de servicio es el suyo.
+- RF-93: (Nasca, 2026-12-12: «Con proyecto» tenía activas ``Central_NA205`` y ``Central_NA205_2`` del conversor junto
+  al generador del operador, tres inyecciones) CUANDO el alimentador tenga la central del operador, EL SISTEMA dejará
+  inactivas las variaciones de central que creó antes el conversor (``Central_<alimentador>`` y las que DIgSILENT o el
+  conversor numeraron), sin borrarlas; las demás variaciones no se tocan.
+- RF-94: CUANDO se vuelva a activar lo apartado por 025:RF-88, EL SISTEMA reactivará las obras de «Con proyecto» y no
+  las centrales viejas del conversor que RF-93 apartó. (Nasca, 2026-12-12: la lista de centrales borraba la de
+  025:RF-88 y las 10 obras de «Con proyecto» no volvían.)
+
+
+
+
+
+
+
+
+
+

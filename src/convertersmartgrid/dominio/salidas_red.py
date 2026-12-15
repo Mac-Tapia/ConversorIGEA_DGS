@@ -44,7 +44,7 @@ SALIDAS: dict[str, Salida] = {
     'internet': Salida('CSG_SALIDA_INTERNET', 'GitHub, PyPI y arXiv',
                        'las búsquedas técnicas del asistente',
                        ('src/convertersmartgrid/aplicacion/asistente/internet.py',)),
-    'vias': Salida('CSG_SALIDA_VIAS', 'el enrutador OSRM del perfil de empresa',
+    'vias': Salida('CSG_SALIDA_VIAS', 'el enrutador de vías del perfil de empresa (Google Maps u OSRM)',
                    'trazar una línea nueva por la vía pública',
                    ('src/convertersmartgrid/aplicacion/vias.py',)),
     # 017:RF-111: también la imagen de ubicación del informe, que pide las teselas desde el servidor.

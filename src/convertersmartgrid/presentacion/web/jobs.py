@@ -1224,8 +1224,23 @@ class DiarioTrabajos:
             fichero.close()
 
     def terminar(self, job: Job) -> None:
-        """096:RF-6: conservar el recibo final de un sucesor; el registro largo ya no hace falta."""
+        """096:RF-6: conservar el recibo final de un sucesor; el registro largo ya no hace falta.
+
+        081:RF-103: el registro de un trabajo fallido o cancelado se conserva (sin su diario, que no se reanuda): es lo
+        único que dice qué midió y por qué se paró. Pisco (2026-12-12): al cancelar la escalera de obras se borró su
+        registro y el de la recalibración, y la causa de dos horas de medidas sobre una red sin sus cargas se tuvo que
+        reconstruir de los informes sueltos.
+        """
         with job.diario_gate:
+            # 081:RF-103: también el de un trabajo «parcial». Pisco (2026-12-12 03:01): la recalibración terminó
+            # «parcial» a los cuatro minutos y su registro se borró al cerrar; no quedó cómo saber qué paso falló.
+            if job.status in (FAILED, CANCELLED, PARCIAL) and not job.relanzado_de:
+                try:
+                    self._cerrar_registro(job.id)
+                    self._ruta(job.id, 'json').unlink(missing_ok=True)
+                except OSError as exc:
+                    logging.getLogger(__name__).warning('Diario del trabajo %s sin retirar: %s', job.id, exc)
+                return
             if not job.relanzado_de:
                 self.olvidar(job.id)
                 return

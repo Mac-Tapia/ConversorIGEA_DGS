@@ -239,3 +239,98 @@ def test_041_rf10_los_repartos_paran_solos_cuando_el_p50_ya_no_cambia():
 
     resumen, _ = montecarlo(rep, prob, que_no_para)
     assert resumen['muestras'] == 200 and 'convergencia' not in resumen
+
+
+class _OraculoRF12:
+    """041:RF-12: un oráculo de prueba con estado entre el flujo y su lectura, como el de la calibración; se serializa."""
+
+    def __init__(self):
+        self.evaluaciones = 0
+        self._ultimo = {}
+
+    def __call__(self, reps):
+        from convertersmartgrid.dominio.ajuste_cabecera import MedidaConjunta
+
+        self.evaluaciones += 1
+        kw = {k: sum(d.kw for d in r.demandas.values()) * 1.02 for k, r in reps.items()}
+        self._ultimo = kw
+        return MedidaConjunta(True, kw=kw, kvar={k: 0.3 * v for k, v in kw.items()})
+
+    def lectura(self, f, rep, banda=None):
+        return {'carga': {s: 50.0 for s in rep.base}, 'fuera_de_banda': False}
+
+
+def _tareas_rf12():
+    repartos, objetivos, tareas = {}, {}, []
+    for k, f in enumerate(('A1', 'A2', 'A3')):
+        repartos[f] = _reparto(n_esc=6 + k)
+        objetivos[f] = Objetivo(kw=3000.0 + 100 * k, kvar=600.0, medidor=f'M{k}', alimentador=f)
+    for k, (f, rep) in enumerate(repartos.items()):
+        tareas.append({'alimentador': f, 'reparto': rep, 'prob': Probabilistico(dispersion=0.4, pendiente=0.2, n=40,
+                                                                                 semilla=7 + k),
+                       'repartos': repartos, 'objetivos': objetivos, 'oraculo': _OraculoRF12(),
+                       'quietas': {x for x in repartos if x != f}, 'tolerancia': 0.01, 'max_flujos': 6, 'banda': None})
+    return tareas
+
+
+def test_041_rf12_los_repartos_en_paralelo_dan_lo_mismo_que_en_serie():
+    """041:RF-12 (mejora continua) — Ica (2026-12-12): los repartos de cada alimentador iban uno tras otro, unos 2,5 min
+    cada uno. En paralelo, con su copia del oráculo y su semilla, cada uno da lo mismo que en serie; si los procesos no
+    arrancan, se hace en serie y se dice."""
+    from convertersmartgrid.dominio import ajuste_cabecera as ac
+
+    tareas = _tareas_rf12()
+    serie, flujos_serie, aviso_serie = ac.montecarlo_en_paralelo(tareas, procesos=1)
+    paralelo, flujos_par, aviso_par = ac.montecarlo_en_paralelo(tareas, procesos=2)
+    assert aviso_serie == aviso_par == ''
+    assert set(serie) == set(paralelo) == {'A1', 'A2', 'A3'}
+    for f in serie:
+        assert serie[f][0] == paralelo[f][0]
+        assert {s: d.kw for s, d in serie[f][1].demandas.items()} == {s: d.kw for s, d in paralelo[f][1].demandas.items()}
+    assert flujos_serie == flujos_par > 0
+
+
+def test_041_rf12_sin_procesos_va_en_serie_y_lo_dice(monkeypatch):
+    """041:RF-12: el paralelo acelera, no decide: si el proceso no arranca, en serie y con su aviso."""
+    import concurrent.futures
+
+    from convertersmartgrid.dominio import ajuste_cabecera as ac
+
+    class Roto:
+        def __init__(self, *a, **k):
+            raise OSError('sin procesos')
+
+    monkeypatch.setattr(concurrent.futures, 'ProcessPoolExecutor', Roto)
+    hechos, _flujos, aviso = ac.montecarlo_en_paralelo(_tareas_rf12(), procesos=2)
+    assert set(hechos) == {'A1', 'A2', 'A3'} and 'en serie' in aviso and 'sin procesos' in aviso
+
+
+def test_041_rf12_el_guion_junta_los_del_oraculo_en_paralelo():
+    """041:RF-12: el guion manda en paralelo solo los repartos del oráculo; con DIgSILENT siguen en serie."""
+    from pathlib import Path
+
+    fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'ajuste_cabecera_pf.py').read_text(encoding='utf-8')
+    assert 'montecarlo_en_paralelo(en_paralelo, cancelado=cancelado)' in fuente
+    assert 'if oraculo is not None:\n            # 041:RF-12' in fuente
+
+def test_con_pocas_fijas_la_dispersion_sale_de_las_fijas_de_la_empresa():
+    """041:RF-12 — LL202 (2026-12-14) tenía 3 fijas: sin las 5 de la RF-3 ni perfil, el reparto no se hacía y el 78 %
+    de la cabecera iba con un factor común. Con las fijas medidas de los demás alimentadores de la empresa sí se hace,
+    sin las utilizaciones absurdas (menos del 0,5 % o más del triple de su kVA); sin bastantes, se dice."""
+    import math
+
+    from convertersmartgrid.dominio.ajuste_cabecera import probabilistico_de_empresa, probabilistico_del_plan
+
+    pares = [(100.0, 30.0), (250.0, 50.0), (50.0, 20.0), (630.0, 200.0), (160.0, 40.0),
+             (100.0, 0.001), (0.0, 10.0), (10.0, 500.0)]          # las tres últimas no cuentan
+    prob = probabilistico_de_empresa(pares, n=40, semilla=5)
+    logs = [math.log(kw / k) for k, kw in pares[:5]]
+    m = sum(logs) / 5
+    assert prob.dispersion == pytest.approx(math.sqrt(sum((x - m) ** 2 for x in logs) / 4))
+    assert (prob.pendiente, prob.n, prob.semilla) == (0.0, 40, 5) and prob.fuente == 'fijas de la empresa (5)'
+    assert probabilistico_de_empresa(pares[:4]) is None
+    rep = _reparto(n_fijas=3)
+    con, aviso = probabilistico_del_plan({'probabilistico': {'n': 30, 'semilla': 2, 'empresa': pares}}, rep)
+    assert aviso is None and con.fuente.startswith('fijas de la empresa')
+    sin, aviso = probabilistico_del_plan({'probabilistico': {'n': 30, 'semilla': 2, 'empresa': pares[:2]}}, rep)
+    assert sin is None and 'empresa' in aviso

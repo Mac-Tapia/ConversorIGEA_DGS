@@ -6,17 +6,20 @@ seccionadores más; reconvertir el sistema perdía los bancos y los cables en pa
 «Sin proyecto». Aquí:
 
 1. El DGS nuevo se importa en un proyecto temporal de la carpeta (nombre sin sello, que la 005:RF-22 no toca).
-2. En el proyecto de trabajo, con el «Caso base» activo (sin variaciones: lo que se escribe va a la red base, la de los
-   datos originales, 032), se copian con ``PasteCopy`` desde el temporal los elementos nuevos que dice el plan
+2. En el proyecto de trabajo, con «Sin proyecto» activo y la variación de la actualización grabando (022:RF-133:
+   ``Red_<archivo>``, una por cada archivo nuevo; la red base y el «Caso base» conservan los datos originales, 032), se
+   copian con ``PasteCopy`` desde el temporal los elementos nuevos que dice el plan
    (``aplicacion.actualizacion_red.diferencias``): barras, tramos, seccionadores, SED (su subestación entera), fuentes y
    alimentadores. Las referencias a lo que no se copia se anulan y se rehacen aquí: cada elemento copiado se une con
    sus cubículos a su barra del proyecto (por nombre o por la pareja del GPS) o a la copiada; los tipos que faltan se
    copian a la biblioteca del proyecto y los que ya están se usan por su nombre.
-3. Los tramos y las SED cambiados toman su largo, sus cables en paralelo y su tipo nuevos en la red base.
+3. Los tramos y las SED cambiados toman su largo, sus cables en paralelo y su tipo nuevos, en esa variación.
 4. Lo quitado no se borra: puede tener encima trabajo del operador; se dice.
-5. Un flujo en el «Caso base» dice si converge; el proyecto temporal se borra.
+5. La variación se activa también en «Cargas nuevas» y «Con proyecto» (022:RF-134); un flujo en «Sin proyecto» dice si
+   converge; el proyecto temporal se borra.
 
 Las variaciones del operador y del conversor de «Sin proyecto», el caso con cargas y «Con proyecto» no se tocan.
+Sin diferencias no se llama a este guion y no se crea ninguna variación.
 
     python tools/actualizar_red_pf.py --plan plan.json --output-json informe.json
 
@@ -487,6 +490,90 @@ def _mover_cubiculo(cub, barra, elemento, lado: int):
     return nuevo
 
 
+#: 022:RF-133: el prefijo de la variación de cada actualización de la red por diferencias.
+PREFIJO_ACTUALIZACION = 'Red_'
+
+
+def nombre_de_la_variacion(plan: dict) -> str:
+    """022:RF-133: ``Red_<archivo>`` (el nombre del fichero de la red sin su prefijo), una por archivo nuevo: así se
+    sabe de qué archivo viene cada parche y uno posterior no se mezcla con el anterior. Sin etiqueta en el plan, la
+    fecha del DGS nuevo."""
+    import re
+
+    etiqueta = str(plan.get('etiqueta') or '').strip()
+    if not etiqueta:
+        etiqueta = datetime.fromtimestamp(Path(plan['dgs']).stat().st_mtime).strftime('%y%m%d')
+    etiqueta = re.sub(r'(?i)^red[_\s-]*', '', etiqueta)
+    etiqueta = re.sub(r'[^0-9A-Za-z_]+', '_', etiqueta).strip('_') or 'actualizacion'
+    return f'{PREFIJO_ACTUALIZACION}{etiqueta}'[:40]
+
+
+def hay_que_grabar(dif: dict) -> bool:
+    """022:RF-133: solo con algo nuevo, cambiado o renombrado se graba una variación; la orden que solo repara el trazado
+    o las etiquetas de una actualización anterior (022:RF-108, RF-110) no crea ninguna."""
+    return any(any((dif.get(k) or {}).values()) for k in ('nuevos', 'cambiados', 'renombrados'))
+
+
+def _vista(red_base, variacion, clase: str) -> '_Indice':
+    """022:RF-133 con 022:RF-103: lo que ya está, en la red base y en la variación de la actualización (lo que añade una
+    etapa vive en ella, no en la red base): una segunda orden con el mismo archivo no copia nada otra vez."""
+    vistos, objetos = set(), []
+    for raiz in (red_base, variacion):
+        if raiz is None:
+            continue
+        for o in raiz.GetContents(f'*.{clase}', 1) or []:
+            clave = o.GetFullName()
+            if clave not in vistos:
+                vistos.add(clave)
+                objetos.append(o)
+    return _Indice(clase, objetos)
+
+
+def _activar_en_los_casos(app, variacion, casos: list, avisos: list[str]) -> list[str]:
+    """022:RF-134: la variación de la actualización, activa en cada caso de trabajo, encima de lo que ya tiene."""
+    hechos = []
+    for caso in casos:
+        if caso is None:
+            continue
+        caso.Activate()
+        if not any(_misma(v, variacion) for v in (app.GetActiveNetworkVariations() or [])):
+            if variacion.Activate():
+                avisos.append(f'la variación {variacion.loc_name} no se activó en el caso {caso.loc_name}')
+                continue
+        hechos.append(caso.loc_name)
+    return hechos
+
+
+#: El proyecto temporal en que se lee el DGS nuevo: es del conversor y de una sola orden.
+PREFIJO_TEMPORAL = 'TMP_ACT_'
+
+
+def es_temporal_del_conversor(nombre: str) -> bool:
+    """El temporal de esta orden se reconoce por su prefijo y su sello (``TMP_ACT_20261212104500``); ningún otro."""
+    import re
+
+    return bool(re.fullmatch(re.escape(PREFIJO_TEMPORAL) + r'\d{14}', str(nombre or '')))
+
+
+def borrar_temporales_viejos(app, carpeta: str | None, avisos: list[str]) -> list[str]:
+    """Los temporales que dejó una orden cortada, en la carpeta de los proyectos: se leen por su nombre y se borran."""
+    from convertersmartgrid.adaptadores.carpeta_pf import buscar_carpeta
+
+    try:
+        destino = buscar_carpeta(app.GetCurrentUser(), carpeta)
+    except Exception:  # noqa: BLE001 - sin la carpeta no hay temporales que buscar
+        return []
+    borrados = []
+    for p in (destino.GetContents('*.IntPrj') or []) if destino is not None else []:
+        if not es_temporal_del_conversor(p.loc_name):
+            continue
+        if p.Delete():
+            avisos.append(f'no se pudo borrar el temporal {p.loc_name} de una orden anterior: bórrelo a mano')
+            continue
+        borrados.append(p.loc_name)
+    return borrados
+
+
 def _red_destino(proyecto):
     """La red (``ElmNet``) del proyecto donde van los elementos nuevos: la que tiene más barras."""
     redes = list(proyecto.GetContents('*.ElmNet', 1) or [])
@@ -494,7 +581,7 @@ def _red_destino(proyecto):
 
 
 def ejecutar(app, plan: dict) -> tuple[dict, int]:
-    """Aplica las diferencias del plan en la red base del proyecto. Devuelve (informe, código)."""
+    """Aplica las diferencias del plan en la variación de la actualización (022:RF-133). Devuelve (informe, código)."""
     from powerfactory_acceptance import import_dgs_file
 
     dif = plan.get('diferencias') or {}
@@ -519,7 +606,10 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
     if 'ambiguos' in dif and any((dif.get('repetidos') or {}).values()):
         avisos.append('nombres repetidos en dos carpetas, emparejados por su carpeta: ' + ', '.join(
             f'{clase} {n}' for clase, ns in sorted(dif['repetidos'].items()) for n in ns[:20]))
-    temporal_nombre = f"TMP_ACT_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    # Usuario, 2026-12-12: «en DIgSILENT y el DGS no debe haber duplicados ni copias; se trabaja en los originales». El
+    # temporal solo sirve para leer el DGS nuevo y se borra al final; el que dejó una orden cortada se borra aquí.
+    informe['temporales_borrados'] = borrar_temporales_viejos(app, plan.get('folder'), avisos)
+    temporal_nombre = f"{PREFIJO_TEMPORAL}{datetime.now().strftime('%Y%m%d%H%M%S')}"
     imp = import_dgs_file(app, Path(plan['dgs']), project_name=temporal_nombre, carpeta=plan.get('folder'))
     if not imp.get('ok'):
         return {**informe, 'error': 'no se pudo importar el DGS nuevo: ' + '; '.join(imp.get('errors') or [])}, 2
@@ -532,14 +622,29 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         return {**informe, 'error': f"no está el proyecto {plan['project']!r} o el temporal"}, 2
     casos = casos_del_proyecto(app)
     inicial = app.GetActiveStudyCase()
+    variacion = None
+    grabar = hay_que_grabar(dif)
     try:
         if casos.get('base') is None:
-            return {**informe, 'error': 'falta el «Caso base»: los elementos nuevos van a la red base'}, 2
-        casos['base'].Activate()                      # sin variaciones activas: se escribe en la red base
-        if app.GetRecordingStage() is not None:
-            return {**informe, 'error': 'hay una etapa grabando en el «Caso base»: no se escribe en la red base'}, 2
-        # Solo la red base: en las variaciones hay copias de los mismos objetos con su nombre (Pisco, 2026-12-03: los
-        # tramos partidos se tomaban de una etapa y sus extremos no se movían).
+            return {**informe, 'error': 'falta el «Caso base»'}, 2
+        if grabar:
+            # 022:RF-133 (usuario, 2026-12-12): «esos nuevos parches deben ir en su nueva variación en DIgSILENT sin
+            # afectar lo que ya existe». Se graba sobre «Sin proyecto», con sus variaciones del operador y del conversor
+            # activas: lo que ya existe y la red base no se tocan, y la variación se reutiliza si ya está (comprobar
+            # antes de crear).
+            if casos.get('sin') is None:
+                return {**informe, 'error': 'falta «Sin proyecto»: la variación de la actualización se graba sobre él'}, 2
+            from ajuste_cabecera_pf import variacion_grabando
+
+            casos['sin'].Activate()
+            variacion, creada = variacion_grabando(app, nombre_de_la_variacion(plan), 'actualizacion_red')
+            informe['variacion'] = {'nombre': variacion.loc_name, 'creada': bool(creada)}
+        else:
+            casos['base'].Activate()                  # solo reparaciones de una actualización anterior (022:RF-108)
+            if app.GetRecordingStage() is not None:
+                return {**informe, 'error': 'hay una etapa grabando en el «Caso base»: no se repara nada'}, 2
+        # Solo la red base y la variación de la actualización: en las demás variaciones hay copias de los mismos objetos
+        # con su nombre (Pisco, 2026-12-03: los tramos partidos se tomaban de una etapa y sus extremos no se movían).
         red_base = app.GetProjectFolder('netdat') or proyecto
         # 0. 022:RF-121: lo que solo cambió de nombre se renombra antes de buscar nada por su nombre.
         renombrados = dif.get('renombrados') or {}
@@ -551,7 +656,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         tipos = {}
         for clase_tipo in CON_TIPO_DE_BIBLIOTECA.values():
             tipos.update(_por_nombre(biblioteca, clase_tipo))
-        barras = _por_nombre(red_base, 'ElmTerm')
+        barras = _vista(red_base, variacion, 'ElmTerm')
         tmp_barras = _por_nombre(tmp, 'ElmTerm')
         copia: dict[tuple[str, str], Any] = {}
 
@@ -575,8 +680,8 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         subestaciones_hechas: set[str] = set()
         for clase in COPIA_EN_ORDEN:
             tmp_objs = _por_nombre(tmp, clase)
-            en_base = _por_nombre(red_base, clase)
-            subs_base = _por_nombre(red_base, 'ElmSubstat')
+            en_base = _vista(red_base, variacion, clase)
+            subs_base = _vista(red_base, variacion, 'ElmSubstat')
             for nombre in nuevos.get(clase) or []:
                 o = tmp_objs.get(nombre)
                 if o is None:
@@ -612,7 +717,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         tmp_por_clase = {k: _por_nombre(tmp, k) for k in CONECTADOS}
         sin_barra: list[str] = []
         barras_copiadas: dict[tuple[str, str], Any] = {}
-        subestaciones_pf = _por_nombre(red_base, 'ElmSubstat')
+        subestaciones_pf = _vista(red_base, variacion, 'ElmSubstat')
 
         def sin_cubiculos_de_fuera(barra, subestacion) -> None:
             # Se quedan los cubículos de los equipos de la propia subestación copiada (las celdas de una SET); los que
@@ -686,7 +791,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
             avisos.append(f"sin su barra en el proyecto (no se unen): {', '.join(sorted(set(sin_barra))[:20])}")
         # 4. Alimentadores nuevos: su cubículo de cabecera en la barra del proyecto.
         tmp_alims = _por_nombre(tmp, 'ElmFeeder')
-        alims_base = _por_nombre(red_base, 'ElmFeeder')
+        alims_base = _vista(red_base, variacion, 'ElmFeeder')
         for nombre in nuevos.get('ElmFeeder') or []:
             if nombre in alims_base:                  # 022:RF-103
                 informe.setdefault('ya_estaban', {}).setdefault('ElmFeeder', []).append(nombre)
@@ -713,7 +818,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         # Los cubículos por (elemento, lado): en la copia de Pisco ``GetCubicle`` y ``bus1``/``bus2`` daban ``None`` con
         # los cubículos en su sitio; se buscan por lo que apuntan.
         cubiculo: dict[tuple[str, int], Any] = {}
-        for x in _cubiculos(red_base):
+        for x in [*_cubiculos(red_base), *(_cubiculos(variacion) if variacion is not None else [])]:
             o = getattr(x, 'obj_id', None)
             if o is not None:
                 cubiculo[(o.GetFullName(), int(getattr(x, 'obj_bus', 0) or 0))] = x
@@ -725,7 +830,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         for clase, por_elemento in cambiados.items():
             if clase not in CONECTADOS:
                 continue
-            del_proyecto = _por_nombre(red_base, clase)
+            del_proyecto = _vista(red_base, variacion, clase)
             originales = _por_nombre(tmp, clase)
             for nombre, d in por_elemento.items():
                 e = del_proyecto.get(nombre, como=originales.get(nombre))
@@ -776,14 +881,27 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
 
         informe['etiquetas_de_alimentador'] = _etiquetas_de_alimentador(
             red_base, alimentadores_de(parse_dgs(plan['dgs'])), avisos)
-        casos['base'].Activate()
         for (clase, nombre) in copia:
             informe['copiados'].setdefault(clase, []).append(nombre)
         if _AMBIGUOS:
             avisos.append('nombres repetidos sin una carpeta que los distinga, que no se tocan: '
                           + ', '.join(sorted(_AMBIGUOS)[:20]))
-        flujo = flujo_de_carga(app)
-        informe['flujo_caso_base'] = {k: flujo.get(k) for k in ('converged', 'ldf_valid', 'return_code') if k in flujo}
+        if variacion is not None:
+            # 022:RF-134 (usuario, 2026-12-12): «esas variaciones deben entrar en los demás casos, Sin proyecto, con
+            # cargas y con proyecto, como actualización». El «Caso base» se queda con los datos originales (032).
+            from casos_pf import caso_cargas_nuevas
+
+            informe['variacion']['casos'] = _activar_en_los_casos(
+                app, variacion, [casos.get('sin'), caso_cargas_nuevas(app), casos.get('con')], avisos)
+            casos['sin'].Activate()
+            flujo = flujo_de_carga(app)
+            informe['flujo_sin_proyecto'] = {k: flujo.get(k) for k in ('converged', 'ldf_valid', 'return_code')
+                                             if k in flujo}
+        else:
+            casos['base'].Activate()
+            flujo = flujo_de_carga(app)
+            informe['flujo_caso_base'] = {k: flujo.get(k) for k in ('converged', 'ldf_valid', 'return_code')
+                                          if k in flujo}
     finally:
         if inicial is not None:
             inicial.Activate()
@@ -816,8 +934,8 @@ def main(argv=None) -> int:
     salida.write_text(json.dumps(informe, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     copiados = {k: len(v) for k, v in (informe.get('copiados') or {}).items()}
     print(f"Actualización de {plan.get('project')}: copiados {copiados}; cambiados "
-          f"{ {k: len(v) for k, v in (informe.get('cambiados') or {}).items()} }; flujo del «Caso base» "
-          f"{informe.get('flujo_caso_base')}. Código {codigo}", flush=True)
+          f"{ {k: len(v) for k, v in (informe.get('cambiados') or {}).items()} }; variación {(informe.get('variacion') or {}).get('nombre') or '(ninguna)'}; flujo "
+          f"{informe.get('flujo_sin_proyecto') or informe.get('flujo_caso_base')}. Código {codigo}", flush=True)
     for aviso in informe.get('avisos') or []:
         print(f'  aviso: {aviso}', flush=True)
     return codigo

@@ -1,6 +1,6 @@
 # Spec 098 — La transferencia de carga del operador, en la calibración y en las obras
 
-Estado: cumplida (2026-12-10: T29 en DIgSILENT, «Con proyecto» de Nasca «done») · antes implementada (2026-12-01: RF-53 a RF-55) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
+Estado: implementada (2026-12-13, tarde: RF-65, en el camino del proyecto nuevo (042:RF-192), con su código y sus pruebas, T43; falta T40, T42 y T44 en DIgSILENT) · antes implementada (2026-12-13: RF-64 con su código y su prueba, T41; falta T40 y T42 en DIgSILENT) · antes implementada (2026-12-12, noche: RF-62 y RF-63 con su código y sus pruebas, T38 y T39; falta T40 en DIgSILENT) · antes implementada (2026-12-12: falta T34 y T36, AL106, PA108 y PI103 en DIgSILENT; RF-60 y RF-61 con su código y sus pruebas) · cumplida (2026-12-10: T29 en DIgSILENT, «Con proyecto» de Nasca «done») · antes implementada (2026-12-01: RF-53 a RF-55) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
 «para la recalibración y la calibración se debe desactivar la transferencia y hacerla con sus alimentadores completos»,
 y «todo esto debe servir para cualquier estudio parecido, no solo para el proyecto CA191_CHN192».
 
@@ -357,3 +357,100 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
 - `grep -rnoE "098:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-45.
 - Recalibrado por la web el proyecto CA191_CHN192 (mes 2026-07), sin pérdidas negativas y con la transferencia del
   operador como la dejó; «Con proyecto» corrido con la transferencia puesta.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-59: (Pisco, 2026-12-12: AL106, PA108 y PI103 con tramos al 106 %, 126 % y 104 % quedaron «dentro de límites»)
+  CUANDO un alimentador marcado sin cargas nuevas tenga en «Con proyecto» algún tramo sobre el límite de cargabilidad,
+  EL SISTEMA lo tratará como fuera de límites (RF-29) aunque no tenga barras bajas, y su escalera llevará la variante
+  del refuerzo (042:RF-43). La SED sobrecargada sola no lo hace (spec 020).
+- RF-60: (Pisco, 2026-12-12: AL106, sin cargas nuevas y con SEC_1091_308162 al 106 %, salía «ya cumple» de su escalera
+  y el cierre lo daba fuera de norma) CUANDO un alimentador sin cargas nuevas suba su escalera por lo que ya viola en «Con
+  proyecto» (RF-29, RF-59), EL SISTEMA lo juzgará con la norma y no contra «Sin proyecto», que sin cargas nuevas es la
+  misma red: lo que sigue bajo la tensión mínima o sobre el límite de cargabilidad no cumple, también cuando solo trae
+  tramos sobrecargados. La sobretensión que ya trae la barra de la SET sigue aparte (042:RF-162, RF-171).
+- RF-61: (Pisco, 2026-12-12: en la vuelta del cierre, 091:RF-55, AL209 daba «ya cumple» con lo que ya violaba en «Sin
+  proyecto») CUANDO un alimentador con cargas nuevas vuelva a su escalera desde sus obras, EL SISTEMA la juzgará con la
+  norma (RF-60), aunque no traiga barras previas.
+- RF-62: SI el flujo del oráculo no converge con una transferencia del operador o por un enlace que ya existe, ENTONCES
+- RF-63: EL SISTEMA no propondrá una transferencia ni un traslado desde la cabecera del alimentador: desde ella pasaría el
+- RF-64: CUANDO DIgSILENT haya medido en la escalera de un alimentador tres alternativas que cumplen, sumando los
+  escalones ya evaluados, EL SISTEMA cerrará la escalera sin medir los escalones siguientes (acota RF-45 y RF-46: el
+  costo elige entre las medidas); la definitiva integral, si falta entre ellas, la añade el oráculo a las alternativas
+  (042:RF-172). Ica (2026-12-13): IN113 tenía tres ternas medidas que cumplían y DIgSILENT siguió con la transferencia
+  y el regulador, unos 40 min más por alimentador; el usuario: «si buscara las tres alternativas, una ya solucionada ya
+  debería terminar: no debería probar con todas las obras».
+- RF-65: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo, convertido desde cero (042:RF-192), CUANDO
+  DIgSILENT haya confirmado en la escalera de un alimentador al menos una alternativa que cumple y el oráculo dé por
+  buenas, sin medir, las que faltan hasta tres (RF-64), EL SISTEMA cerrará la escalera de ese alimentador sin medir los
+  escalones siguientes y seguirá con el siguiente (acota RF-45 y RF-64 en ese camino; el proyecto existente y la
+  actualización siguen con las tres medidas de RF-64, sin cambios); SI el oráculo da por buena una sin
+  medir cuyo costo, con el margen de las pérdidas (RF-51), pueda quedar por debajo de la confirmada, ENTONCES la escalera
+  seguirá hasta medirla. Usuario (2026-12-13): «una vez dada la solución con la primera alternativa, las demás también
+  ya debería darlas; ese alimentador se cierra y continúa el siguiente». Hasta entonces DIgSILENT seguía midiendo
+  escalones hasta reunir tres que cumplieran; contra las 830 variantes medidas, en 14 de 28 alimentadores apareció
+  después una más barata que cumplía y en las 14 el oráculo ya la daba por buena: con esta condición se mide, y ninguna
+  se pierde.
+- RF-66: (Chincha, 2026-12-13) MIENTRAS haya en la escalera de un alimentador una obra ya confirmada con su costo
+  anual, EL SISTEMA no medirá en DIgSILENT una transferencia ni un traslado cuyo costo sin pérdidas (inversión y COyM)
+  ya pase de ese costo con el margen de la poda (RF-51), y dirá cuáles quedan fuera; la transferencia por un enlace que
+  ya existe, sin obra que costear, y la que no tiene costo en el CAPEX se miden. (PE104 cumplía con un banco de 450
+  kvar, 993 USD al año, y la escalera midió dos enlaces nuevos con CA105 y PE101 cuyo tramo ya costaba más.)
+- RF-67: (Chincha, 2026-12-13) MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (042:RF-192), EL SISTEMA
+  contará para cerrar el alimentador (RF-65) la obra que la escalera ya eligió con la máxima medida en DIgSILENT,
+  aunque sus sorteos no lleguen al umbral. (PE104 eligió un banco con el 91,3 % de los sorteos; el escalón decía
+  «cumplen 0» y la escalera siguió midiendo obras más caras. Usuario: «si ya encontró la solución, no debería
+  proponer más obras».)
+- RF-68: (usuario, Chincha, 2026-12-13: «si no hay interruptores, debe cerrarlo en el punto de enlace e implementar un
+  seccionador en la troncal donde se abre») CUANDO ninguna barra de la troncal (o de la rama) desde la que hacer una
+  transferencia o un traslado tenga un interruptor o seccionador que abrir, EL SISTEMA la propondrá igual con un
+  seccionador nuevo en el tramo que se abre, lo dirá, y la obra lo instalará y lo dejará abierto. (CA101, PE104 y PE106
+  quedaban sin transferencia porque ninguna barra de su troncal tenía maniobra.)
+- RF-69: (usuario, Chincha, 2026-12-13: «esas transferencias ya existen; se deben ver en los puntos de enlace que no
+  tienen interruptores») CUANDO el camino hasta un enlace que ya existe no tenga ninguna maniobra, EL SISTEMA propondrá
+  la transferencia por él con un seccionador nuevo (RF-68) en unos pocos tramos de ese camino, repartidos desde el enlace
+  hacia la cabecera y nunca en el primero, que pasaría el alimentador entero (RF-63); el oráculo elige cuál. Con un solo
+  tramo, no se transfiere por él y se dice.
+- RF-70: (usuario, Chincha, 2026-12-14: «CA101 con CHN102, en el punto donde se aproximan») DONDE el perfil local
+  indique en `transferencia_indicada` los vecinos de un alimentador, EL SISTEMA propondrá la transferencia a ellos
+  aunque no conserven margen de tensión o de carga: el oráculo y DIgSILENT dicen si sirve. (CHN102 lleva un tramo al
+  120 % y el filtro de margen lo dejaba fuera sin medirlo.)
+
+
+
+
+
+

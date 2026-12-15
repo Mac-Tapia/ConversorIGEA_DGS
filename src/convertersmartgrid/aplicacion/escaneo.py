@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from ..dominio.model import tension_entre_fases_del_banco
+from ..dominio.model import tension_del_banco_en_su_barra, tension_entre_fases_del_banco
 
 #: Prefijos de lo que crea el conversor, con quién lo crea (specs 004, 006, 007, 011, 016, 021, 022).
 PREFIJOS_PROPIOS: tuple[tuple[str, str], ...] = (
@@ -27,6 +27,7 @@ PREFIJOS_PROPIOS: tuple[tuple[str, str], ...] = (
     ('Fichas_', 'conductores con su ficha (032)'),
     ('SED_NTP_', 'transformadores de SED con su ficha (032)'),
     ('Operacion_', 'equipos del operador puestos en operación (028:RF-50)'),
+    ('Reposicion_', 'lo físico repuesto desde el proyecto de origen (101:RF-29)'),
 )
 
 #: Variaciones del catálogo (spec 032): activas en «Sin proyecto» y «Con proyecto», nunca en
@@ -105,7 +106,12 @@ def resumen(escaneo: Mapping[str, Any]) -> dict[str, dict[str, int]]:
                   'bancos_del_operador': sum(b.get('origen') == 'operador' for b in bancos),
                   'bancos_de_calibracion': sum(b.get('origen') == 'conversor' for b in bancos),
                   'cargas_cambiadas': len(d.get('cargas_cambiadas') or []),
-                  'tramos_nuevos': len(d.get('tramos_nuevos') or []),
+                  # 028:RF-62 (Nasca, 2026-12-12): los del conversor (la conexión de su central y los cortes de la
+                  # variación de fichas, 032) no son del operador: «LL203: 1 tramo nuevo» y «NA205: 3 tramos nuevos»
+                  # salían sin que el TXT de octubre trajera ningún incremento frente a DIgSILENT.
+                  'tramos_nuevos': sum(t.get('origen') != 'conversor' for t in d.get('tramos_nuevos') or []),
+                  'tramos_nuevos_del_conversor': sum(t.get('origen') == 'conversor'
+                                                     for t in d.get('tramos_nuevos') or []),
                   'tramos_cambiados': len(d.get('tramos_cambiados') or []),           # RF-26
                   'reguladores': len(d.get('reguladores') or [])}                       # RF-46
     return out
@@ -257,13 +263,18 @@ def revisar_operacion(equipo: Mapping[str, Any]) -> dict[str, list]:
         # 028:RF-58: DIgSILENT toma ``ushnm`` como tensión de línea (Bcap = Qcap/ushnm²). EBCPA1_1 de PA111 (Pisco,
         # 2026-12-07), puesto a mano con los 6 kV de sus unidades en estrella en una barra de 10 kV, entregaba
         # (10/6)² = 2,8 veces sus 960 kvar: la cabecera salía capacitiva (−2 508 kvar) y 70 barras sobre 1,06 p.u.
+        # 028:RF-64: el banco va a la tensión nominal de su barra, no a 6·√3 = 10,39 kV (EBCIN114 de Ica, 2026-12-12:
+        # en su barra de 10 kV daba el 93 % de sus 450 kvar); y uno ya puesto a otra tensión también vuelve a la barra.
         ushnm, barra_kv = equipo.get('ushnm_kv'), equipo.get('barra_kv')
-        linea = tension_entre_fases_del_banco(ushnm, barra_kv)
-        if linea is not None:
-            correcciones.append(('ushnm', round(linea, 4), (
+        if tension_entre_fases_del_banco(ushnm, barra_kv) is not None:
+            correcciones.append(('ushnm', round(float(barra_kv), 4), (
                 f'{nombre}: su tensión nominal ({ushnm:g} kV) es la fase-neutro de sus unidades en una barra de '
-                f'{barra_kv:g} kV y entregaba {(barra_kv / ushnm) ** 2:.1f} veces sus kvar; se pone la de línea, '
-                f'{linea:.2f} kV ({ushnm:g}·√3).')))
+                f'{barra_kv:g} kV y entregaba {(barra_kv / ushnm) ** 2:.1f} veces sus kvar; se pone la de su barra, '
+                f'{barra_kv:g} kV.')))
+        elif tension_del_banco_en_su_barra(ushnm, barra_kv) is not None:
+            correcciones.append(('ushnm', round(float(barra_kv), 4), (
+                f'{nombre}: su tensión nominal ({ushnm:g} kV) no es la de su barra y entregaba '
+                f'{(barra_kv / ushnm) ** 2:.2f} veces sus kvar; se pone la de su barra, {barra_kv:g} kV.')))
     if equipo.get('clase') == 'ElmVoltreg' and equipo.get('control') is False:
         correcciones.append(('ntrcn', 1, f'{nombre}: tenía el control de tomas desactivado; se activa.'))
     if equipo.get('energizado') is False and not correcciones and equipo.get('conectado') is not False:

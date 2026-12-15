@@ -219,12 +219,16 @@ class Reconstruccion:
                 f'{self.medida_donante_kw:,.0f} kW.')
 
 
-def _mas_cercano(model: FeederModel, receptor: str, distancia_max_m: float):
-    """(distancia, nodo propio, nodo de otro) más cercanos de la misma tensión, o None."""
+def _mas_cercano(model: FeederModel, receptor: str, distancia_max_m: float, solo: set[str] | frozenset[str] = frozenset(),
+                 excluir: set[str] | frozenset[str] = frozenset()):
+    """(distancia, nodo propio, nodo de otro) más cercanos de la misma tensión, o None; con ``solo``, el otro nodo es de
+    uno de esos alimentadores (022:RF-141)."""
     import math
 
     info = model.combined
-    barras = {b.node_id for b in info.barras_set} | {f.source_node for f in info.feeders}
+    # ``excluir``: las cabeceras de antes de esta orden. La de un donante partido (022:RF-143) pasa al heredero con otro
+    # nombre de fuente y TM103 se unía a la de TM104, a 67 m junto a la SET, en lugar de a su final.
+    barras = {b.node_id for b in info.barras_set} | {f.source_node for f in info.feeders} | set(excluir)
     # Solo los extremos de su red (un tramo): lo que falta está al final. Ni la barra de SET
     # ni las cabeceras, juntas en la SET; en Chincha (2026-10-18) un nodo de TM196 junto a la
     # SET quedaba a 7 m de TM194 y pasaba 2 000 de los 9 000 kVA que tocaban; su final está a 78 m.
@@ -243,7 +247,8 @@ def _mas_cercano(model: FeederModel, receptor: str, distancia_max_m: float):
         return p.x, p.y
 
     otros = [(m, xy(m)) for m, fs in sorted(info.feeder_of_node.items())
-             if receptor not in fs and m not in barras and info.node_kv.get(m) == kv]
+             if receptor not in fs and m not in barras and info.node_kv.get(m) == kv
+             and (not solo or any(f in solo for f in fs))]
     otros = [(m, p) for m, p in otros if p is not None]
     mejor = None
     for n in propios:
@@ -259,7 +264,8 @@ def _mas_cercano(model: FeederModel, receptor: str, distancia_max_m: float):
 
 def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
                            medidas_kw: dict[str, float], *,
-                           distancia_max_m: float = DISTANCIA_MAX_M
+                           distancia_max_m: float = DISTANCIA_MAX_M,
+                           donantes: dict[str, list[str]] | None = None
                            ) -> tuple[list[Reconstruccion], list[str]]:
     """Une cada alimentador de ``pedidos`` (alimentador → su medida en kW) a la red de otro
     por el tramo que falta y le pasa la parte que le toca (022:RF-57 a RF-60).
@@ -273,16 +279,29 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
         return [], ['La reconstrucción por medida necesita la red unida.']
     hechas: list[Reconstruccion] = []
     avisos: list[str] = []
-    for receptor in sorted(pedidos):
+    # 022:RF-143 (Chincha, 2026-12-13): TM103 y TM106 se unen a la misma rama del final de TM104; el primero se la
+    # llevaba y el segundo quedaba sin ningún nodo de TM104 a menos de 100 m. Primero el que más mide, y el que viene
+    # después puede unirse a la parte del donante que ya pasó a otro reconstruido de esta orden (su heredero), que
+    # entonces reparte con él según sus medidas.
+    orden = sorted(pedidos, key=lambda f: (-max(0.0, float(pedidos[f] or 0.0)), f))
+    herederos: dict[str, set[str]] = defaultdict(set)
+    cabeceras_de_antes = frozenset(f.source_node for f in info.feeders)
+    for posicion, receptor in enumerate(orden):
         medida = max(0.0, float(pedidos[receptor] or 0.0))
-        mejor, propios, kv = _mas_cercano(model, receptor, distancia_max_m)
+        # 022:RF-141 (Chincha, 2026-12-13): el donante es el vecino que dio el plan (el que tiene clientes que miden lo
+        # que falta), no el nodo más cercano: TM103 debía unirse a TM104 y se unió a TM105, se llevó sus SED (las de
+        # Exalmar) y TM105 dejó de caber en su red; la orden siguiente pedía reconstruir TM105, en cascada.
+        solo = frozenset((donantes or {}).get(receptor) or ())
+        if solo:
+            solo = solo | frozenset(h for d in solo for h in herederos.get(d, ()))
+        mejor, propios, kv = _mas_cercano(model, receptor, distancia_max_m, solo, cabeceras_de_antes)
         if mejor is None:
-            avisos.append(f'{receptor}: ningún nodo de otro alimentador de su tensión a menos de '
-                          f'{distancia_max_m:g} m; se convierte como está.'
+            avisos.append(f"{receptor}: ningún nodo de {' o '.join(sorted(solo)) if solo else 'otro alimentador'} de su "
+                          f'tensión a menos de {distancia_max_m:g} m; se convierte como está.'
                           if kv else f'{receptor}: no está en la red unida.')
             continue
         d, n, m = mejor
-        donante = sorted(f for f in info.feeder_of_node[m] if f != receptor)[0]
+        donante = sorted(f for f in info.feeder_of_node[m] if f != receptor and (not solo or f in solo))[0]
         # El árbol antes del tramo nuevo, solo en la red del donante y desde su cabecera: con
         # toda la red, el nodo de unión de TM194 se alcanzaba por otro camino y el corte
         # dejaba 2 000 de los 9 000 kVA que tocaban (Chincha, 2026-10-18).
@@ -316,9 +335,16 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
             for ld in model.loads:
                 kva_de[ld.node_id] += float(ld.connected_kva or 0.0)
         kva_donante = sum(kva_de[x] for x, fs in info.feeder_of_node.items() if donante in fs)
-        medida_donante = max(0.0, float(medidas_kw.get(donante) or 0.0))
-        objetivo = (kva_donante * medida / (medida + medida_donante)
-                    if medida > 0 and medida + medida_donante > 0 else 0.0)
+        # El heredero de esta orden mide lo que pidió, no está en ``medidas_kw``.
+        medida_donante = max(0.0, float(medidas_kw.get(donante, pedidos.get(donante)) or 0.0))
+        # 022:RF-143 (Chincha, 2026-12-13): TM103 (1 601 kW) y TM106 (4 665 kW) tienen su red en TM104, que mide
+        # 54 kW. Repartida solo contra los 54 kW, TM103 se llevó 78 de las 79 cargas y TM106 quedó sin ningún nodo de
+        # TM104 cerca (a las 12:33, al revés). El primero separa del donante la parte de todos los que vienen después
+        # con el mismo donante (8 130 de los 9 130 kVA de TM104); los siguientes la reparten con él como heredero.
+        medida_grupo = medida + sum(max(0.0, float(pedidos[o] or 0.0)) for o in orden[posicion + 1:]
+                                    if donante in ((donantes or {}).get(o) or ()))
+        objetivo = (kva_donante * medida_grupo / (medida_grupo + medida_donante)
+                    if medida > 0 and medida_grupo + medida_donante > 0 else 0.0)
         tramo_nuevo = f'{PREFIJO_RECONSTRUIDO}{receptor}_{m}'[:40]
         # Del mismo tipo que el tramo que llega al nodo propio: es el que se cortó en la base.
         plantilla = next(ln for ln in model.lines if n in (ln.from_node, ln.to_node))
@@ -331,6 +357,9 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
             for i in _camino(padre, m):
                 nombre, clase, a, b, _l, _ab = aristas[i]
                 if clase == 'acoplador' and nombre.startswith('CAB_'):
+                    continue
+                if nombre.startswith(PREFIJO_RECONSTRUIDO):
+                    # 022:RF-143: el tramo nuevo del heredero es su única unión; abrirlo dejaba a TM106 sin red.
                     continue
                 hijo = a if padre.get(a, (None,))[0] == b else b
                 abajo = aguas_abajo(hijo)
@@ -353,7 +382,7 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
                                        if receptor in fs and x not in barras_set)
                     partida = _partir_cabecera(hijos, aguas_abajo, kva_de, cabecera, m,
                                                kva_donante - objetivo, dist,
-                                               (kva_receptor, medida, kva_donante,
+                                               (kva_receptor, medida_grupo, kva_donante,
                                                 medida_donante))
                     if partida is not None:
                         quedan, abajo = partida
@@ -363,6 +392,20 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
         if medida_donante > 0:
             # RF-58b: con medida, el donante conserva algo de su red.
             candidatos = [c for c in candidatos if c[4] < kva_donante - 1e-9]
+        kva_propio = sum(kva_de[x] for x, fs in info.feeder_of_node.items()
+                         if receptor in fs and x not in barras_set)
+
+        def falta(c_kva):
+            # Lo que queda sin poder darse en los dos lados, en kVA frente a kW (RF-143).
+            return (max(0.0, medida_grupo - (kva_propio + c_kva))
+                    + max(0.0, medida_donante - (kva_donante - c_kva)))
+
+        if candidatos and all(falta(c[4]) > 0 for c in candidatos) and falta(0.0) < min(falta(c[4]) for c in candidatos):
+            # 022:RF-143 (Chincha, 2026-12-13): TM103 se une al final del tronco que TM106 acababa de recibir de TM104;
+            # el único corte le pasaba los 6 130 kVA del tronco y TM106 quedaba con 93 kW para sus 4 665. Si ningún
+            # corte deja a los dos dar su medida y no cortar deja menos sin cubrir, no se corta: el que no cabe se
+            # calibra con su máxima en la ventana en que le basta su red (RF-118).
+            candidatos = []
         if not candidatos:
             # RF-59: sin medida que pasar, el tramo nuevo queda abierto del lado del donante.
             model.devices.append(SwitchingDevice(
@@ -372,12 +415,10 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
             hechas.append(Reconstruccion(receptor, donante, n, m, d, tramo_nuevo, tramo_nuevo,
                                          medida, medida_donante, 0.0, kva_donante, 0))
             continue
-        kva_propio = sum(kva_de[x] for x, fs in info.feeder_of_node.items()
-                         if receptor in fs and x not in barras_set)
 
         def posible(c):
             # Los dos tienen que poder dar lo que miden: el kVA instalado no baja de su kW.
-            return (kva_propio + c[4] >= medida and kva_donante - c[4] >= medida_donante)
+            return (kva_propio + c[4] >= medida_grupo and kva_donante - c[4] >= medida_donante)
 
         _err, nombre, i, abajo, kva = min(
             candidatos, key=lambda c: (not posible(c), c[0], c[1]))[:5]
@@ -401,6 +442,7 @@ def reconstruir_por_medida(model: FeederModel, pedidos: dict[str, float],
                 model.seds[k] = replace(s, feeder=receptor, network_id=red or s.network_id)
         hechas.append(Reconstruccion(receptor, donante, n, m, d, tramo_nuevo, nombre, medida,
                                      medida_donante, kva, kva_donante, pasadas))
+        herederos[donante].add(receptor)                                     # 022:RF-143
     return hechas, avisos
 
 

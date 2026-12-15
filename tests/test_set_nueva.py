@@ -330,3 +330,19 @@ def test_sin_tasa_de_crecimiento_la_set_se_disena_igual():
     assert tasas == {'F1': 0.02, 'F2': 0.03, 'F3': 0.04} and 'F2' in avisos[0]
     assert sn.tasas_completas({'F1': None}, 0.05)[0] == {'F1': 0.05}
     assert sn.tasas_completas({'F1': 0.01}, 0.05) == ({'F1': 0.01}, [])
+
+
+def test_118_rf27_troncal_hasta_cada_carga_nueva():
+    """118:RF-27 — por carga: una rama por cada carga nueva, desde su barra existente más cercana; el existente se
+    queda con lo demás. Con una barra creada por la carga (fuera de ``existentes``) sube a la existente de encima, y una
+    rama dentro de otra queda solo la más profunda, y la carga de la de arriba sigue en el existente."""
+    red = _red([('H', 'A'), ('A', 'B'), ('B', 'C'), ('B', 'D'), ('D', 'N'), ('D', 'E')])
+    kw = {'A': 50.0, 'B': 10.0, 'C': 5.0, 'D': 7.0, 'E': 3.0}
+    ramas = sn.ramas_a_trasladar(red, 'H', {'C', 'N'}, kw, max_ramas=1, por_carga=True)
+    assert [r['nodo'] for r in ramas] == ['C', 'N']
+    assert sum(r['kw_existente'] for r in ramas) == pytest.approx(5.0)          # B, D y E siguen en el existente
+    nueva = sn.ramas_a_trasladar(red, 'H', {'C', 'N'}, kw, max_ramas=1, por_carga=True,
+                                 existentes={'H', 'A', 'B', 'C', 'D', 'E'})
+    assert [r['nodo'] for r in nueva] == ['C', 'D']                              # N la creó su carga: sube a D
+    anidada = sn.ramas_a_trasladar(red, 'H', {'D', 'N'}, kw, max_ramas=1, por_carga=True)
+    assert [r['nodo'] for r in anidada] == ['N'] and anidada[0]['destino'] == ['N']           # D sigue en el existente

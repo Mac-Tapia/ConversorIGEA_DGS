@@ -127,15 +127,16 @@ def test_042_rf153_con_obras_solo_se_verifica_y_desde_cero_va_por_la_escalera(si
     assert 'AL209' in salida and 'converge' in salida and 'no se tocan' in salida
 
 
-def test_042_rf153_todo_con_obras_y_sin_converger_lo_dice_y_no_cambia_nada(sistema, capsys):
-    """042:RF-153 — si «Con proyecto» no converge con el bloque nuevo, se dice con los mensajes de DIgSILENT y no se
-    lanza la escalera ni se toca ninguna obra."""
+def test_042_rf161_todo_con_obras_y_sin_converger_sigue_la_escalera_desde_ellas(sistema, capsys):
+    """042:RF-161 — si «Con proyecto» no converge con el bloque nuevo, no se para: las obras se conservan y la escalera
+    sigue desde ellas hasta que converja (usuario, 11-12: «nada debe quedar parado ni sin converger»)."""
     h, llamadas = sistema
     verificado = {'caso': 'Con proyecto', 'converge': False, 'mensajes': ['Maximum number of iterations reached'],
                   'con_obras': {'AL209': ['Obra_terna_AL209_2']}, 'desde_cero': []}
-    assert h.con_proyecto_tras_bloque(None, 'P', ['AL209'], verificado) == 1
-    assert llamadas == []
-    assert 'Maximum number of iterations reached' in capsys.readouterr().out
+    assert h.con_proyecto_tras_bloque(None, 'P', ['AL209'], verificado) == 0
+    assert llamadas == [(['AL209'], {'desde_sus_obras': True})]
+    salida = capsys.readouterr().out
+    assert 'Maximum number of iterations reached' in salida and 'la escalera sigue desde ellas' in salida
 
 
 def test_042_rf154_la_norma_tras_el_bloque_dice_quien_queda_fuera_y_por_que():
@@ -191,7 +192,9 @@ def test_042_rf154_el_guion_mide_la_norma_de_los_que_tienen_obras(guion, monkeyp
     hecho = guion.verificar_con_proyecto(app, con, ['NA205', 'NA102'], alims)
     # 042:RF-155: solo las barras de media, como la escalera y el diagnóstico (091:RF-40): la de baja a 0,80 p.u. no se juzga.
     assert hecho['estados']['NA205'] == {'tension_minima': [0.98, 'B1'], 'tension_maxima': [0.98, 'B1'],
-                                         'cargabilidad_maxima': [248.0, 'L1']}
+                                         'cargabilidad_maxima': [248.0, 'L1'],
+                                         # 042:RF-175: la de los transformadores, aparte e informativa
+                                         'cargabilidad_transformador': [60.0, 'T1'], 'tension_fuente': None}
     assert list(hecho['fuera_de_norma']) == ['NA205'] and 'L1 al 248 %' in hecho['fuera_de_norma']['NA205']
     assert 'en BT' not in hecho['fuera_de_norma']['NA205']
     assert app.activo is sin

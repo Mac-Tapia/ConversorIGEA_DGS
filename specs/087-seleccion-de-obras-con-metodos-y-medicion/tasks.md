@@ -198,6 +198,18 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       dice hasta dónde llegó su escalera. (RF-92, RF-93, RF-94)
       Hecho cuando: `pytest -q tests/test_oraculo_ubicacion_optima.py` pasa con el arreglo (sin él no existen la búsqueda del regulador ni el valle por barra),
       y `tests/test_optimizacion_oraculo.py`, `tests/test_valle.py` y `tests/test_escalera_optima.py` siguen en verde.
+- [x] T57. Con una carga que no cabe, el «ninguna cumple» del oráculo en los escalones de conductor no se mide en
+      DIgSILENT. (RF-100)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf100` pasa y las de la escalera y el oráculo
+      Cerrada el 2026-12-12: 2 de 2 con `-k "rf96 or rf95"` (hoy RF-100); 338 de 338 en las de selección, escalera, oráculo,
+- [x] T58. [DIgSILENT] Ica en la web reiniciada: la carga que no cabe pasa a la transferencia, el nivel o la SET nueva
+      sin medir sus escalones de conductor. (RF-100)
+      Hecho cuando: el Registro de «Con proyecto» de Ica dice, para la carga que el oráculo da por «no cabe», que
+      no se miden sus escalones de conductor y sigue con la transferencia, el nivel o la SET nueva.
+      Cerrada el 2026-12-12 con Ica, trabajo f49d62ae1109 (`datos/registros/trabajos`):
+      l. 1374-1376 «IN112: escalón … el oráculo da sus … candidatas sin cumplir con Carga_RDP_HHUU_Lom_IN112_…, que no
+      cabe en la red de hoy; DIgSILENT no las mide y la escalera sigue con la transferencia, el cambio de nivel o la SET
+      nueva», y l. 1577 se elige el paso a 22,9 kV.
 - [x] T54. La escalera deja de medir tandas de conductor cuando todas fallan solo por sobretensión en los sorteos.
       (RF-95)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py tests/test_escalera_optima.py -k rf95` falla por
@@ -222,3 +234,67 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       es del 09-12 y la web que corrió Ica no la tenía. Falta.
       Comprobado (09-12, cierre con la evidencia existente, sin correr nada): la corrida de Ica del 09-12 no trae la
       revisión física del oráculo (es posterior a esa web). No se cierra.
+- [x] T55. Los transformadores iguales en paralelo de una SED sobrecargada se cambian cada uno por la ficha de su parte.
+      (RF-96)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_escalera_transformador_sed.py -k rf96` pasa. Hecho
+      el 2026-12-12.
+- [x] T56. [DIgSILENT] En Pisco, PA217 queda en norma con sus transformadores cambiados, o dice por qué no, por la web.
+      (RF-96)
+      Hecho cuando: el diagnóstico de «Con proyecto» de Pisco da PA217 en norma o su motivo, y el cierre lo dice.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 360 «PA217: en norma» y el cierre de l. 372.
+- [x] T59. El flujo de «Con proyecto» que no converge al leer los vecinos no deja la escalera sin vecinos. (RF-97)
+      Hecho cuando: `pytest -q tests/test_obras_integrales.py -k los_vecinos_se_leen_de_una_pasada` pasa. Hecho el 2026-12-12.
+- [x] T60. El «ya cumple sin obra» del oráculo con obras activas en «Con proyecto» se confirma en DIgSILENT. (RF-98)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf98` pasa. Hecho el 2026-12-12.
+- [x] T61. La máxima de cada alimentador para el oráculo y los vecinos, de su última calibración. (RF-99)
+      Hecho cuando: `pytest -q tests/test_obras_integrales.py -k rf99` pasa. Hecho el 2026-12-12: IC107 de Ica tenía solo
+      a IN112 e IN114 como vecinos (los del último ajuste); con la última calibración de cada uno aparece «transferencia
+      … a SM220 (22.9 kV) con enlace de 4.52 km».
+- [ ] T62. [DIgSILENT] IC107 de Ica ve a sus vecinos de 22,9 kV y prueba su traspaso. (RF-97, RF-98, RF-99)
+      Hecho cuando: el Registro de «Con proyecto» de Ica muestra la transferencia de IC107 a SM220 o TA225 medida en
+      DIgSILENT, con su resultado.
+- [x] T63. El escalón que el oráculo da sin ninguna buena no se mide en DIgSILENT, haya o no carga que no cabe. (RF-101)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k "rf100 or rf101"` pasa. Hecho el 2026-12-13.
+- [ ] T64. [DIgSILENT] Un alimentador de cualquier sistema con escalones sin ninguna buena del oráculo pasa sin medirlos. (RF-101)
+      Hecho cuando: el Registro de «Con proyecto» dice «por debajo de la tensión mínima… DIgSILENT no las mide» y la escalera sigue
+      con la transferencia, el nivel o la SET nueva.
+- [x] T65. Cada variante medida con su escalón y el problema de su alimentador; el escalón que falló en los parecidos no se mide. (RF-102)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf102` pasa. Hecho el 2026-12-13.
+- [ ] T66. [DIgSILENT] Un alimentador de cualquier sistema salta un escalón por sus antecedentes parecidos. (RF-102)
+      Hecho cuando: el Registro de «Con proyecto» dice «con un problema parecido… no se mide» y la escalera sigue con el
+      siguiente escalón.
+- [x] T67. Sin carga que no cabe, el escalón sin buenas del oráculo se salta solo si todas quedan lejos de la tensión mínima. (RF-103)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k "rf100 or rf103"` pasa. Hecho el 2026-12-13.
+- [ ] T68. [DIgSILENT] Un alimentador con la mejor del oráculo cerca del límite mide una tanda de las más cercanas. (RF-103)
+      Hecho cuando: el Registro de «Con proyecto» muestra medido en DIgSILENT un escalón de conductor cuyo oráculo no daba
+      ninguna buena, con su resultado.
+- [x] T69. La ronda de la confirmación conjunta mide solo lo que el oráculo ya eligió. (RF-104)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf104` pasa. Hecho el 2026-12-13.
+- [ ] T70. [DIgSILENT] La ronda de un alimentador de cualquier sistema mide solo las variantes elegidas por el oráculo. (RF-104)
+      Hecho cuando: el Registro de «Con proyecto» dice «DIgSILENT mide solo las N variantes que el oráculo ya eligió».
+- [x] T71. En el proyecto nuevo (042:RF-192), DIgSILENT valida solo las buenas del oráculo y el escalón sin buenas no se mide aunque esté cerca del límite; el existente, como antes. (RF-105)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k "rf105 or cumplidoras or rf100 or no_cumplen"` pasa. Hecho el 2026-12-13: en verde.
+- [ ] T72. [DIgSILENT] Un proyecto convertido desde cero de cualquier sistema mide en DIgSILENT solo las variantes que el oráculo da por buenas. (RF-105)
+      Hecho cuando: en el Registro de su «Con proyecto», cada escalón medido dice «descartó» todas las que el oráculo no
+      da por buenas, y los escalones sin ninguna buena, «sin cumplir; DIgSILENT no las mide».
+- [x] T73. El que ya cumple con lo que tiene puesto juzga sus variantes solo con la máxima. (RF-106)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf106` pasa. Hecho el 2026-12-13: en verde.
+- [x] T74. El aviso de «ninguna variante cumple» dice los motivos de la más cercana. (RF-107)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf107` pasa. Hecho el 2026-12-13: en verde.
+- [x] T75. En el proyecto nuevo, DIgSILENT confirma las alternativas del oráculo con la máxima y el valle, sin sorteos. (RF-108)
+      Hecho cuando: `pytest -q tests/test_valle.py -k rf108` pasa. Hecho el 2026-12-13: en verde.
+- [x] T76. En el proyecto nuevo, las cargas que no caben las da el oráculo; DIgSILENT no repite su diagnóstico. (RF-109)
+      Hecho cuando: `pytest -q tests/test_valle.py -k rf109` pasa. Hecho el 2026-12-13: en verde.
+- [x] T77. En el proyecto nuevo, el oráculo mide también la transferencia con enlace nuevo, el traslado y la línea nueva; DIgSILENT solo confirma. (RF-110)
+      Hecho cuando: `pytest -q tests/test_oraculo_fases_gemelo.py tests/test_obras_integrales.py -k rf110` pasa. Hecho el 2026-12-13: en verde.
+- [x] T78. La del oráculo en bloque, todos los vecinos con margen para el oráculo y el frente juzgado con los sorteos.
+      (RF-111, RF-112, RF-113)
+      Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k rf198`, `pytest -q
+      tests/test_obras_integrales.py -k rf112` y `pytest -q tests/test_optimizacion_oraculo.py -k rf113` pasan. Hecho el
+      2026-12-15: en verde (`services._la_del_oraculo_en_bloque`, `obras_integrales.variantes` con `max_vecinos=None`,
+      `optimizacion_oraculo` con el frente en la tabla).
+- [ ] T79. [DIgSILENT] Chincha por la web: la confirmación en bloque de las del oráculo en un solo flujo del sistema, y
+      CA101 con todos sus vecinos con margen juzgados. (RF-111, RF-112, RF-113)
+      Hecho cuando: el registro del «Con proyecto» de Chincha dice «DIgSILENT la confirma con el sistema entero en un
+      solo flujo» y la transferencia de CA101 a CHN101 entre las juzgadas.

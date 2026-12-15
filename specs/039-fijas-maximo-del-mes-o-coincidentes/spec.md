@@ -1,6 +1,6 @@
 # Spec 039 — Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web
 
-Estado: implementada (2026-12-09: T22 cerrada con la recalibración de Nasca del 04-12, L-LL122 y L-LL123 corregidos desde el registro común de la empresa; falta T36 en DIgSILENT) · antes aprobada (2026-12-05: T20 cerrada con Ica en DIgSILENT; falta T22) · antes aprobada (2026-12-01: RF-33 a RF-42; faltaban T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
+Estado: implementada (2026-12-15: T41 y T42 cerradas con la recalibración de LL202 en DIgSILENT del 2026-12-14; falta T40 en DIgSILENT) · antes implementada (2026-12-12: RF-58 corregido, la fija en 0 se queda en 0, y RF-59 y RF-60 con su código y sus pruebas; T36 cerrada con Nasca; falta T38 y T40 en DIgSILENT) · antes implementada (2026-12-09: T22 cerrada con la recalibración de Nasca del 04-12, L-LL122 y L-LL123 corregidos desde el registro común de la empresa; falta T36 en DIgSILENT) · antes aprobada (2026-12-05: T20 cerrada con Ica en DIgSILENT; falta T22) · antes aprobada (2026-12-01: RF-33 a RF-42; faltaban T22 y T20 en DIgSILENT) · antes cumplida (2026-11-21: T11 cerrada con la corrida real en DIgSILENT de MEJ27-FIJAS; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-21 con MEJ27-FIJAS por orden del usuario: RF-24, RF-25) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS: RF-23) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras auditar a
 mano NA293 («implementa que exista opción para hacer análisis y estudios desde la web estas dos
 opciones … los valores máximos de fijos del mes y coincidente en la misma fecha»)
 
@@ -291,6 +291,13 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   largo que case con su alimentador; sin regla que case, factor 1. Una corrección registrada de ese medidor (RF-26)
   manda sobre la regla. El código no nombra empresas ni alimentadores: las reglas viven en el perfil, y la web las
   muestra junto a la búsqueda de la máxima, en coincidente y no coincidente.
+- RF-61: (LL202, 2026-12-14; usuario: «ninguna SED debe tener valor cero como demanda») EL SISTEMA tratará como fija en
+  0 también la que no trae registro del instante y tiene 0 kW de potencia del mes; SI no vuelve a consumir en el año
+  (sin máximo siguiente) y no está cortada (RF-62), ENTONCES dejará de ser fija y su SED irá al reparto de las escaladas
+  por su potencia instalada, y se dirá.
+- RF-62: (LL202, 2026-12-14; usuario: «está bien lo del cortado, sí debe ser cero») SI el libro de clientes da la fija
+  por cortada, de baja, retirada o desconectada (su motivo u observación; 700090487: «<=== Cortado, según
+  Facturación»), ENTONCES EL SISTEMA la dejará en 0 y lo dirá.
 
 ## Relación con otras specs
 
@@ -315,3 +322,35 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   cuadrada.
 - NA293 desde la web: «máximo del mes» da 7 707,5 kW y 3 725,5 kvar; «coincidente» con el periodo
   2026-09 da el registro de cada fija en el instante de su máxima de cabecera.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-58: (Nasca, 2026-12-12; usuario: «las fijas como estén en la tabla cruzada»; corregido el mismo día: la fija en 0
+  se queda en 0) CUANDO una fija tenga 0 kW en el instante de la máxima, EL SISTEMA la dejará en 0 como fija, sin
+  pasarla a las escaladas, y la auditoría del bloque la comprobará en 0. Una fija con consumo queda con lo que dé la
+  tabla cruzada en el instante. (SE70086 de LL202, liberada a las escaladas, salía con 245 kW.)
+- RF-59: (usuario, Nasca, 2026-12-12: «o puede que tenga otro NIS; debe validar los valores cero de las fijas, o cambio
+  de alimentador o SED») CUANDO una fija quede en 0 por RF-58, EL SISTEMA buscará en el mismo mes al cliente por su
+  nombre con otro NIS que sí consuma y dirá su NIS, su SED y su alimentador; sin otro, dirá que no consume. La fija
+  sigue en 0: lo hallado se informa.
+- RF-60: (usuario, Nasca, 2026-12-12: si consume en los meses posteriores, fue un corte de ese momento) CUANDO el NIS
+  de una fija en 0 vuelva a consumir en un mes posterior del año, EL SISTEMA la calibrará con el máximo del primer
+  mes en que vuelve, tomado de la evolución de los clientes fijos (spec 105), y lo dirá con su mes; si no vuelve,
+  queda en 0 (RF-58).
+
+
+
+
+
+

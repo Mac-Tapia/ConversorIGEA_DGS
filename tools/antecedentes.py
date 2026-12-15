@@ -144,18 +144,14 @@ def main(argv: list[str] | None = None) -> int:
             _imprimir(json.dumps(c['resumen'], ensure_ascii=False) + f" · reproduce: {'sí' if c['reproduce'] else 'no'}")
             return 0
         if a.episodios:
-            from convertersmartgrid.adaptadores.antecedentes import episodios_de_cartera, guardar_episodios
+            from convertersmartgrid.adaptadores.antecedentes import carteras_al_almacen
             from convertersmartgrid.adaptadores.coordinacion_agentes import AlmacenEpisodios
 
-            almacen = AlmacenEpisodios(a.episodios)
-            for h in ap.listar(a.espacio, 'pide'):
-                problema = ap.verificar(h)
-                if problema:
-                    _imprimir(f'aviso: {problema}')
-                    continue
-                obras = ap.leer_cartera(Path(h.ruta), hoja=h.hoja or None, alternativa=h.alternativa)['obras']
-                r = guardar_episodios(almacen, episodios_de_cartera(h, obras))
-                _imprimir(f"PIDE {h.periodo} ({h.rol}): {r['guardados']} episodios nuevos, {r['repetidos']} ya estaban")
+            lineas, avisos = carteras_al_almacen(a.espacio, AlmacenEpisodios(a.episodios))
+            for aviso in avisos:
+                _imprimir(f'aviso: {aviso}')
+            for linea in lineas:
+                _imprimir(linea)
             return 0
     except (AntecedenteError, OSError, ValueError) as exc:
         _imprimir(f'error: {exc}')

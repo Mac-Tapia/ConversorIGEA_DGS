@@ -434,6 +434,19 @@
             "title": "Completar Bancos",
             "type": "boolean"
           },
+          "crecimiento": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crecimiento"
+          },
           "criterio_fijas": {
             "default": "coincidente",
             "enum": [
@@ -482,6 +495,19 @@
           "project": {
             "title": "Project",
             "type": "string"
+          },
+          "proyecto_existente": {
+            "default": false,
+            "title": "Proyecto Existente",
+            "type": "boolean"
+          },
+          "recalibrar_por_la_red": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "title": "Recalibrar Por La Red",
+            "type": "array"
           },
           "recalibrar_todo": {
             "default": false,
@@ -1803,6 +1829,11 @@
             "title": "Feeders",
             "type": "array"
           },
+          "flujo_nuevo": {
+            "default": false,
+            "title": "Flujo Nuevo",
+            "type": "boolean"
+          },
           "minima_m": {
             "anyOf": [
               {
@@ -1826,6 +1857,11 @@
               }
             ],
             "title": "Nueva"
+          },
+          "por_parte_anual": {
+            "default": false,
+            "title": "Por Parte Anual",
+            "type": "boolean"
           },
           "project": {
             "title": "Project",
@@ -11718,6 +11754,11 @@
             "title": "Feeders",
             "type": "array"
           },
+          "flujo_nuevo": {
+            "default": false,
+            "title": "Flujo Nuevo",
+            "type": "boolean"
+          },
           "ids": {
             "items": {
               "type": "string"
@@ -14300,6 +14341,45 @@
             "title": "Corregir Cabecera",
             "type": "array"
           },
+          "crecimiento": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crecimiento"
+          },
+          "crecimiento_hasta": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crecimiento Hasta"
+          },
+          "crecimiento_paso": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crecimiento Paso"
+          },
           "criterio_fijas": {
             "default": "coincidente",
             "enum": [
@@ -14319,6 +14399,18 @@
               }
             ],
             "title": "Demanda Dir"
+          },
+          "demandas_sed": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demandas Sed"
           },
           "estudios": {
             "items": {
@@ -15589,6 +15681,16 @@
       "SistemaIn": {
         "description": "Spec 022, RF-48: los zonales a convertir; vacío, todos. RF-61: los alimentadores a\nreconstruir con su medida y las medidas de los demás, en kW.",
         "properties": {
+          "donantes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Donantes",
+            "type": "object"
+          },
           "medidas_kw": {
             "additionalProperties": {
               "type": "number"

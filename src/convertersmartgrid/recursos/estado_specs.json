@@ -10,10 +10,56 @@
     "id": "T20"
    }
   ],
+  "004": [
+   {
+    "digsilent": true,
+    "id": "T47"
+   },
+   {
+    "digsilent": true,
+    "id": "T62"
+   },
+   {
+    "digsilent": true,
+    "id": "T64"
+   },
+   {
+    "digsilent": true,
+    "id": "T69"
+   }
+  ],
+  "016": [
+   {
+    "digsilent": true,
+    "id": "T23"
+   }
+  ],
+  "021": [
+   {
+    "digsilent": true,
+    "id": "T35"
+   }
+  ],
   "022": [
    {
     "digsilent": true,
     "id": "T47"
+   },
+   {
+    "digsilent": true,
+    "id": "T56"
+   },
+   {
+    "digsilent": true,
+    "id": "T58"
+   },
+   {
+    "digsilent": true,
+    "id": "T60"
+   },
+   {
+    "digsilent": true,
+    "id": "T62"
    }
   ],
   "025": [
@@ -29,10 +75,6 @@
    }
   ],
   "028": [
-   {
-    "digsilent": true,
-    "id": "T24"
-   },
    {
     "digsilent": false,
     "id": "T25"
@@ -53,7 +95,7 @@
   "039": [
    {
     "digsilent": true,
-    "id": "T36"
+    "id": "T40"
    }
   ],
   "042": [
@@ -72,6 +114,50 @@
    {
     "digsilent": false,
     "id": "T111b"
+   },
+   {
+    "digsilent": true,
+    "id": "T121"
+   },
+   {
+    "digsilent": false,
+    "id": "T122"
+   },
+   {
+    "digsilent": true,
+    "id": "T126"
+   },
+   {
+    "digsilent": true,
+    "id": "T130"
+   },
+   {
+    "digsilent": true,
+    "id": "T134"
+   },
+   {
+    "digsilent": true,
+    "id": "T139"
+   },
+   {
+    "digsilent": true,
+    "id": "T141"
+   },
+   {
+    "digsilent": true,
+    "id": "T147"
+   },
+   {
+    "digsilent": true,
+    "id": "T155"
+   },
+   {
+    "digsilent": true,
+    "id": "T160"
+   },
+   {
+    "digsilent": true,
+    "id": "T163"
    }
   ],
   "043": [
@@ -106,6 +192,12 @@
    {
     "digsilent": false,
     "id": "T12"
+   }
+  ],
+  "054": [
+   {
+    "digsilent": true,
+    "id": "T9"
    }
   ],
   "058": [
@@ -158,6 +250,12 @@
    {
     "digsilent": true,
     "id": "T51b"
+   }
+  ],
+  "073": [
+   {
+    "digsilent": true,
+    "id": "T15"
    }
   ],
   "074": [
@@ -214,6 +312,10 @@
    {
     "digsilent": false,
     "id": "T35"
+   },
+   {
+    "digsilent": false,
+    "id": "T39"
    }
   ],
   "086": [
@@ -262,6 +364,34 @@
    {
     "digsilent": true,
     "id": "T51"
+   },
+   {
+    "digsilent": true,
+    "id": "T62"
+   },
+   {
+    "digsilent": true,
+    "id": "T64"
+   },
+   {
+    "digsilent": true,
+    "id": "T66"
+   },
+   {
+    "digsilent": true,
+    "id": "T68"
+   },
+   {
+    "digsilent": true,
+    "id": "T70"
+   },
+   {
+    "digsilent": true,
+    "id": "T72"
+   },
+   {
+    "digsilent": true,
+    "id": "T79"
    }
   ],
   "089": [
@@ -273,13 +403,43 @@
   "091": [
    {
     "digsilent": true,
-    "id": "T13"
+    "id": "T28"
+   },
+   {
+    "digsilent": true,
+    "id": "T30"
+   }
+  ],
+  "098": [
+   {
+    "digsilent": true,
+    "id": "T40"
+   },
+   {
+    "digsilent": true,
+    "id": "T42"
+   },
+   {
+    "digsilent": true,
+    "id": "T44"
+   },
+   {
+    "digsilent": true,
+    "id": "T47"
+   },
+   {
+    "digsilent": true,
+    "id": "T49"
    }
   ],
   "101": [
    {
     "digsilent": true,
     "id": "T12"
+   },
+   {
+    "digsilent": true,
+    "id": "T14"
    }
   ],
   "102": [
@@ -481,13 +641,131 @@
     "digsilent": true,
     "id": "T16"
    }
+  ],
+  "118": [
+   {
+    "digsilent": false,
+    "id": "T19"
+   },
+   {
+    "digsilent": false,
+    "id": "T16"
+   },
+   {
+    "digsilent": false,
+    "id": "T18"
+   },
+   {
+    "digsilent": false,
+    "id": "T8"
+   },
+   {
+    "digsilent": false,
+    "id": "T10"
+   },
+   {
+    "digsilent": false,
+    "id": "T12"
+   },
+   {
+    "digsilent": false,
+    "id": "T15"
+   },
+   {
+    "digsilent": false,
+    "id": "T20"
+   },
+   {
+    "digsilent": false,
+    "id": "T23"
+   },
+   {
+    "digsilent": false,
+    "id": "T24"
+   },
+   {
+    "digsilent": true,
+    "id": "T21"
+   },
+   {
+    "digsilent": true,
+    "id": "T13"
+   },
+   {
+    "digsilent": false,
+    "id": "T14"
+   },
+   {
+    "digsilent": true,
+    "id": "T28"
+   },
+   {
+    "digsilent": true,
+    "id": "T30"
+   },
+   {
+    "digsilent": false,
+    "id": "T31"
+   },
+   {
+    "digsilent": false,
+    "id": "T32"
+   },
+   {
+    "digsilent": false,
+    "id": "T33"
+   },
+   {
+    "digsilent": false,
+    "id": "T34"
+   },
+   {
+    "digsilent": false,
+    "id": "T35"
+   },
+   {
+    "digsilent": false,
+    "id": "T36"
+   },
+   {
+    "digsilent": false,
+    "id": "T37"
+   },
+   {
+    "digsilent": false,
+    "id": "T38"
+   },
+   {
+    "digsilent": false,
+    "id": "T39"
+   },
+   {
+    "digsilent": true,
+    "id": "T40"
+   },
+   {
+    "digsilent": false,
+    "id": "T41"
+   },
+   {
+    "digsilent": false,
+    "id": "T42"
+   },
+   {
+    "digsilent": false,
+    "id": "T43"
+   },
+   {
+    "digsilent": false,
+    "id": "T44"
+   }
   ]
  },
  "estados": {
   "001": "cumplida",
   "002": "aprobada",
   "003": "retirada",
-  "004": "cumplida",
+  "004": "implementada",
   "005": "cumplida",
   "006": "cumplida",
   "007": "cumplida",
@@ -499,12 +777,12 @@
   "013": "cumplida",
   "014": "cumplida",
   "015": "cumplida",
-  "016": "cumplida",
+  "016": "implementada",
   "017": "cumplida",
   "018": "cumplida",
   "019": "cumplida",
   "020": "cumplida",
-  "021": "cumplida",
+  "021": "implementada",
   "022": "implementada",
   "023": "cumplida",
   "024": "cumplida",
@@ -537,7 +815,7 @@
   "051": "cumplida",
   "052": "cumplida",
   "053": "cumplida",
-  "054": "cumplida",
+  "054": "implementada",
   "055": "cumplida",
   "056": "cumplida",
   "057": "cumplida",
@@ -556,7 +834,7 @@
   "070": "aprobada",
   "071": "cumplida",
   "072": "aprobada",
-  "073": "cumplida",
+  "073": "implementada",
   "074": "aprobada",
   "075": "cumplida",
   "076": "cumplida",
@@ -581,7 +859,7 @@
   "095": "cumplida",
   "096": "cumplida",
   "097": "cumplida",
-  "098": "cumplida",
+  "098": "implementada",
   "099": "cumplida",
   "100": "cumplida",
   "101": "implementada",
@@ -600,8 +878,9 @@
   "114": "aprobada",
   "115": "implementada",
   "116": "aprobada",
-  "117": "implementada"
+  "117": "implementada",
+  "118": "aprobada"
  },
- "huella_readme": "d79740293fbe0bfc1ea95607d84306ff619fcac248b19a0707dfd529cafacf99",
+ "huella_readme": "44bcd241427de6055785261027eb1b91c74d9635594434e18ce33aaee990cf15",
  "version": 1
 }

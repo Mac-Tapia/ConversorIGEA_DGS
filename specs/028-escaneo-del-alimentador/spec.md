@@ -1,6 +1,6 @@
 # Spec 028 — Escaneo del alimentador antes de recalibrar
 
-Estado: aprobada (2026-12-05: RF-52 a RF-55, la lectura y la variación de operación en el escaneo, pedidas al aplicar la calibración, y el escaneo cancelable y retomable; T26 hecha, falta T24 y T25 en DIgSILENT) · antes aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
+Estado: aprobada (2026-12-05: RF-52 a RF-55, la lectura y la variación de operación en el escaneo, pedidas al aplicar la calibración, y el escaneo cancelable y retomable; T26 hecha, falta T24 y T25 en DIgSILENT) · antes aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea · en wt_1012: aprobada (2026-12-12, noche: RF-63 a RF-65 con su código y sus pruebas, T35 a T37, y T38 cerrada con Ica) · antes aprobada (2026-12-12: RF-61 y RF-62 con su código y sus pruebas, T33 y T34; sigue faltando T24, T25, T27 y T28) · antes aprobada (2026-12-05: RF-52 a RF-55, la lectura y la variación de operación en el escaneo, pedidas al aplicar la calibración, y el escaneo cancelable y retomable; T26 hecha, falta T24 y T25 en DIgSILENT) · antes aprobada (2026-12-03: RF-50 con sus reglas en código; falta T24, la lectura en el escaneo y la variación de operación) · antes cumplida (2026-11-27: T20, el regulador de LL203 leído en DIgSILENT por el escaneo) · antes implementada (reabierta el 2026-11-27 por RF-46) · antes cumplida (reabierta el 2026-11-20 con MEJ11-MAXIMA por orden del usuario: RF-43, RF-44, T17) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) (revisión 033 del 2026-10-29) · pedida por el usuario el 2026-10-28 («en el interfaz debe tener un campo donde escanea
 al alimentador para hacer la recalibración donde identifique los cambios y centrales térmicas
 en cualquier alimentador; recuerda que este proyecto es universal, general, nada debe estar
 fijo»), tras decir que las centrales y los bancos de NA295 los pone él a mano en DIgSILENT.
@@ -264,6 +264,27 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
   cambiados; al volver a las fijas coincidentes, la huella de la mañana los dio por calibrados) CUANDO un intento de
   calibración escriba en DIgSILENT y no quede, EL SISTEMA quitará la huella (RF-47) de la calibración guardada de ese
   alimentador, para que la siguiente no se la salte.
+- RF-63: (Ica, 2026-12-12) CUANDO el escaneo halle en «Sin proyecto» un dato mal escrito de un equipo del operador (la
+  tensión fase-neutro de un banco, RF-58), EL SISTEMA lo corregirá en su variación también en una recalibración, sin
+  deshacer nada de lo que el operador hizo a mano y sin cambiar lo que él decide (servicio, celdas, escalones; 101:RF-21),
+  que solo dirá; y ese alimentador se recalibrará en P y Q aunque su huella (RF-47) sea la misma. (EBCIN114_1 y
+  EBCIN114_2(1), con 6 kV en barras de 10 kV, entregaban 2,8 veces sus 450 kvar; el escaneo lo veía, la recalibración no
+  lo corregía y la Q de IN112 e IN114 seguía calibrada con ese error. Usuario: «todas las modificaciones se hacen en el
+  caso sin proyecto; eso debe considerarse sin deshacer nada; sobre eso se hace la recalibración de P y Q».)
+- RF-64: (Ica, 2026-12-12) CUANDO la tensión nominal de un banco se aparte más de un 1 % de la de su barra (la fase-neutro
+  de RF-58, la de 6·√3 o cualquier otra), EL SISTEMA le pondrá la tensión nominal de su barra con sus mismos kvar, y lo
+  mismo hará el conversor con el banco fase-neutro de la fuente (115:RF-9). (El escaneo dejó EBCIN114_1 y EBCIN114_2(1)
+  a 10,39 kV en barras de 10 kV y daban el 93 % de sus 450 kvar. Usuario: «los bancos deben tener 10 kV, no 10,39 kV».)
+- RF-65: (Ica, 2026-12-12) CUANDO el escaneo corrija un equipo que graba una etapa activa del operador, EL SISTEMA lo
+  corregirá en esa etapa y no en una variación propia; un equipo de la red base, que ninguna etapa graba, irá a la etapa
+  en que el operador graba sus cambios de «Sin proyecto» si es suya y vale a la hora del caso; y retirará las variaciones
+  ``Operacion_`` que solo graben equipos así corregidos. Lo que ninguna etapa del operador deje grabar irá a la
+  variación propia, fechada dos ventanas
+  (2 × 10⁶ s) antes de la hora más temprana de los casos con variaciones, para que ninguna recalibración (que adelanta
+  10⁶ s la hora de sus casos, 081:RF-100) ni la reposición de una orden cancelada la deje después de la hora de un caso.
+  (EBCIN114, en la red base, se corrigieron cuatro veces en etapas fechadas un segundo antes de la hora del momento; la
+  hora de «Sin proyecto» pasó del 28-10 al 16-10, las etapas quedaron después y los bancos seguían en 6 kV, también en
+  la calibración de IN112 e IN114.)
 ## Fuera de alcance
 
 - Crear centrales o bancos desde el escaneo: solo se leen; los crea el operador o la
@@ -271,3 +292,30 @@ qué instante era común. «Son cosas diferentes, no se debe mezclar».
 - Emparejar de forma automática un generador con sus medidores CT por el nombre: lo elige el
   operador en la web (o el perfil, si los trae).
 - Comparar el proyecto con el DGS original (lo hace la verificación del «Caso base», spec 015).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-61: (Nasca, 2026-12-12) CUANDO una calibración guardada tenga la misma huella (RF-47) pero no valga con las reglas
+  de hoy, EL SISTEMA la rehará: una fija liberada por un motivo que ya no libera (039:RF-58) o la cabecera de una
+  central sin la tasa en sus zonas (021:RF-91). LL202 había liberado su fija de 0 kW y NA205 cuadraba sin el 5 %; los
+  dos se saltaban por la huella.
+- RF-62: (Nasca, 2026-12-12) CUANDO el escaneo compare «Sin proyecto» con el «Caso base», EL SISTEMA no contará como
+  tramos nuevos del operador los que puso el conversor: la conexión de su central y los cortes de la variación de
+  fichas. NA205, sin incremento en el TXT, salía con «tramos nuevos».
+

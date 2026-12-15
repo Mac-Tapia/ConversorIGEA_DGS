@@ -1446,6 +1446,20 @@ def nuevos_vinculados(actual: Mapping[str, Any], corte: Mapping[str, Any]) -> di
     return {'agentes': agentes, 'cabecera': cabecera, 'colab': len(actual.get('colab') or []), 'ordenes': ordenes}
 
 
+def episodios_desde_el_entrenamiento(actual: Mapping[str, int],
+                                     al_entrenar: Mapping[str, Any] | None) -> tuple[int, int]:
+    """113:RF-177: los episodios de los agentes nuevos desde los que tenía el último candidato entrenado, y cuántos eran.
+
+    ``actual`` son las líneas de cada fichero (:func:`lineas_de_episodios`) y ``al_entrenar`` el ``dataset_vigente`` que
+    copió ese candidato (su ``por_fichero``); sin candidato, todo es nuevo. Caso real (2026-12-14): el criterio contaba
+    desde el corte de ``vigilancia.json``, que avanza cada vez que el ciclo anota el dataset aunque no se entrene nada;
+    con 288 episodios de Pisco, Nasca, Ica y Chincha decía «0 nuevos, de los 288 con que entrenó», sin ningún MAPPO-GAT
+    entrenado y con el único MASAC (rechazado) hecho con 29."""
+    base = {k: int((v or {}).get('lineas') or 0) for k, v in ((al_entrenar or {}).get('por_fichero') or {}).items()}
+    nuevos = sum(max(0, int(n) - base.get(k, 0)) for k, n in actual.items())
+    return nuevos, sum(base.values())
+
+
 #: 043 T13: lo que usa la etapa de las familias vinculadas; las órdenes las usa el reentreno del asistente.
 DE_LA_ETAPA_VINCULADOS = ('agentes', 'cabecera', 'colab')
 

@@ -574,6 +574,14 @@
       Hecho el 2026-12-09 (subagente PIT-IA, sin commit): `escalera.aplazamientos` y `aviso_de_alternativas`; la
       aplazada lleva `anio_entrada` hasta la confirmación. Límite: las pérdidas de los años antes de su entrada se cuentan
       como con la obra (la red sin ella no se valora aparte) y se dice en sus motivos.
+- [x] T71. Terna, sección y regulador de la escalera en la imitación y en el paquete de Colab. (RF-148)
+      Hecho cuando: `pytest -q tests/test_cuaderno_colab_coherencia.py -k rf148` en verde con su rojo.
+      Hecho el 2026-12-15: `madrl_politica.elementos_de_obra` y `obra_casa_con`, usados por el paquete
+      (`coordinacion_agentes.episodios_obras_para_colab`), la imitación de MAPPO-GAT y las transiciones de MASAC.
+- [x] T72. Transferencia y cambio de tensión de las carteras de PIDE en el reparto del coordinador. (RF-149)
+      Hecho cuando: `pytest -q tests/test_agentes_varios_sistemas.py -k rf149` en verde con su rojo.
+      Hecho el 2026-12-15: `madrl_pide.TIPO_DE_FAMILIA`; las carteras de PIDE 2026 y 2021 registradas en el almacén
+      de los agentes con `tools/antecedentes.py --episodios` (255 episodios).
 
 Avance del 2026-12-07 (rama integracion/ia-0712, código y pruebas en CPU; cada tarea sigue abierta hasta su «Hecho cuando»):
 - T48: MotorAbiertoFases con la tensión y la carga de cada fase en MASAC y MAPPO-GAT (gatv2-escalera-fases-v1), reguladores

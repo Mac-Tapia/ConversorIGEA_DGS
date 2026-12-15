@@ -80,12 +80,23 @@ test('086:RF-156, RF-157, RF-158 — «Más opciones» de la recalibración con 
     trasladar_desde: 'P_VIEJO', con_proyecto: ['VA202'], cargas_nuevas: 'c.xlsx', capex: 'k.xlsx', tipo_cambio: 3.5,
     rehacer_obras: true, obra_integral: true, solo_conjunto: true });
   const sinObras = m.cuerpoCadena({ ...todo, conProyecto: [] });
-  assert.ok(!('rehacer_obras' in sinObras) && !('cargas_nuevas' in sinObras), 'las obras solo con «Con proyecto»');
+  assert.ok(!('rehacer_obras' in sinObras), 'las obras solo con «Con proyecto»');
+  // 004:RF-133: el libro de cargas nuevas va también sin «Con proyecto»: se calibra y queda en su caso, sin obras.
+  assert.equal(sinObras.cargas_nuevas, 'c.xlsx');
   assert.equal(m.faltaEnCadena({ ...m.CADENA_VACIA, tipoCambio: '0' }), 'El tipo de cambio es un número mayor que 0.');
   assert.equal(m.marcadasEnCadena(todo), 11);
   const pantalla = leer(PF, 'DemandaMedida.tsx');
   assert.match(pantalla, /a_su_maxima: aSuMaxima, \.\.\.cuerpoCadena\(cadena\)/);
   assert.match(pantalla, /<OpcionesRecalibrar estado=\{cadena\}/);
+});
+
+test('091:RF-36, RF-51 — «Resumen ejecutivo al final»: el flujo del sistema y el resumen de las obras en la misma orden', async () => {
+  // Pisco (2026-12-12): el resumen por alimentador, con el inicio y el fin de cada obra, solo se pedía por la consola.
+  const m = await modulo('src/features/powerfactory/operadorWeb');
+  assert.equal(m.CADENA_VACIA.resumen, false);
+  assert.deepEqual(m.cuerpoCadena({ ...m.CADENA_VACIA, resumen: true }), { estudios: ['flujo'], informe: true });
+  assert.ok(!('informe' in m.cuerpoCadena(m.CADENA_VACIA)), 'sin marcarla, la petición de siempre');
+  assert.match(leer(PF, 'BotonesOperador.tsx'), /poner\('resumen', e\.target\.checked\)\} \/> Resumen ejecutivo al final/);
 });
 
 test('086:RF-159, RF-160 — la tabla por año: medida, pronosticada, origen y el detalle de fijas y SED', async () => {

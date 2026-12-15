@@ -345,3 +345,95 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
 - [x] T49. La copia aceptada del DGS del vínculo y el diagrama de la red renombrada. (RF-125, RF-126)
       Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k "rf125 or rf121"` en verde. Hecho el 2026-12-07: verdes
       (23 de la actualización), con las clases del renombre tomadas del catálogo (115:RF-1).
+- [x] T50 CABECERA-QUE-ALIMENTA-OTRA (11-12). La cabecera cuyas cargas son en su mayoría de otro alimentador se dice y
+      no se calibra contra la suya. (RF-127)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py` en verde. Hecho el 2026-12-11: en verde.
+- [x] T51 AUDITORIA-DEL-PROYECTO (11-12). `aplicacion/auditoria_red.py` y `tools/auditar_red_pf.py`: el proyecto de
+      DIgSILENT frente al DGS, por clase y alimentador, y las SED de las cargas nuevas. (RF-128)
+      Hecho cuando: `pytest -q tests/test_auditoria_red.py` pasa y la corrida de Pisco deja su informe. Hecho el 2026-12-11:
+      en verde; Pisco frente al DGS de octubre: 502 SED cambian, 2 607 barras sin dibujar (el proyecto es de agosto).
+- [x] T52 SOLO-FUENTE-APARTE (11-12). `aplicacion/batch._por_set` separa los alimentadores de la estructura que el
+      archivo trae solo con su fuente y lo dice en un aviso. (RF-129)
+      Hecho cuando: `pytest -q tests/test_solo_fuente_por_set.py` pasa. Hecho el 2026-12-11.
+- [x] T53 ETAPAS-DEL-CONVERSOR-CON-LA-RED (11-12). `tools/ajuste_cabecera_pf.etapas_del_conversor_con_la_red`
+      (`SED_NTP_` y `Fichas_`), antes de calibrar en las dos rutas del ajuste. (RF-130, RF-131)
+      Hecho cuando: `pytest -q tests/test_sed_ntp_fases.py` pasa. Hecho el 2026-12-11: 4 en verde; en Pisco, TR_SE30466 y
+      TR_SE30302 quedaron con su tipo trifásico en `SED_NTP_` y SI112 validó (trabajo 302c4f15dba5).
+- [x] T54. [DIgSILENT] Pisco recalibrado al 5 % con AL105 válido tras `Fichas_` al día (SEC_1091_903921 trifásico).
+      (RF-131)
+      Hecho cuando: la recalibración de Pisco deja AL105 válido y cuadrado. Hecho el 2026-12-11: trabajo cc7b509c084b,
+      calibración con 10 válidos y ningún fallido; AL105 cuadra en el estudio (4 630,1 kW frente a 4 619,2, +0,24 %).
+- [x] T55 SIN-MEDICION-FUERA-TAMBIEN-EN-EXISTENTES (11-12). `ajuste_cabecera_pf._abrir_en_sin_proyecto` abre la
+      cabecera también con `solo_demandas`, y `tools/sistema_web.py` manda al plan los medidores sin máxima válida. (RF-112)
+      Hecho cuando: `pytest -q tests/test_proyecto_existente_sin_fisico.py tests/test_sistema_web.py` pasa. Hecho el
+      2026-12-11: en verde.
+- [ ] T56. [DIgSILENT] Pisco con AL107 y PI101 fuera de servicio en «Sin proyecto» y «Con proyecto». (RF-112)
+      Hecho cuando: la recalibración de Pisco dice los dos fuera de servicio y una sonda lee su cabecera abierta.
+      Avance (11-12, trabajo 604598ba87f4): la recalibración dice AL107, PI101 y SI114 fuera de servicio; el flujo de
+      las cargas deja sin tensión las cabeceras de AL107 y SI114, no la de PI101: falta la sonda de su cabecera.
+- [x] T57 CUBICULOS-SUELTOS-Y-SOLO-FUENTE (11-12). `cargas_pf.cubiculos_sueltos_reparados`, desde `etapas_al_dia`, quita de
+      la etapa del conversor que los añadió los cubículos de más y los que no tienen elemento; `ajuste_cabecera_pf.
+      _fuera_los_vacios` deja fuera de servicio al alimentador sin SED ni cliente; `tools/sistema_web.py` manda al plan
+      al sin medición aunque la huella no lo elija. (RF-112, RF-114, RF-132)
+      Hecho cuando: `pytest -q tests/test_cubiculos_sueltos.py tests/test_sistema_web.py tests/test_comprobacion_flujo.py`
+      pasa. Hecho el 2026-12-11: en verde.
+- [ ] T58. [DIgSILENT] Pisco con «Cargas nuevas» y «Con proyecto» calculando tras quitar el cubículo de más de SU FUNDO
+      GINI, y SI114 fuera de servicio. (RF-114, RF-132)
+      Hecho cuando: la recalibración de Pisco dice el cubículo quitado de `SED_NTP_`, los dos casos convergen y SI114 queda
+      fuera de servicio.
+      Avance (11-12, trabajo 604598ba87f4): «Cargas nuevas» y «Con proyecto» convergen y SI114 queda fuera de servicio;
+      el registro no dice ningún cubículo quitado: falta la sonda que lea los cubículos de LNE_SU_FUNDO_GINI.
+- [x] T59 RED-ACTUALIZADA-EN-SU-VARIACION (12-12). `tools/actualizar_red_pf.py` (`nombre_de_la_variacion`, `_vista`,
+      `_activar_en_los_casos`, `borrar_temporales_viejos`), `services.etiqueta_de_la_fuente` y
+      `actualizacion_red.fecha_de_la_fuente`, `kva_de_sed_movidos` y `recalibrar_por_la_red`; la recalibración de
+      `tools/sistema_web.py` pone al día la red y pasa `recalibrar_por_la_red` al plan. (RF-133, RF-134, RF-135, RF-136)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py tests/test_sistema_web.py -k "rf133 or rf134 or rf135 or
+      rf136 or rf79"` pasa. Hecho el 2026-12-12: en verde.
+- [ ] T60. [DIgSILENT] Un sistema con un TXT más reciente: su variación `Red_<archivo>` activa en los tres casos, sin
+      duplicados, y recalibrados solo los alimentadores con SED movidas; con el mismo TXT, nada. (RF-133 a RF-136)
+      Hecho cuando: la recalibración de Pisco o de Ica con el TXT de octubre dice la variación, sus casos y los
+      recalibrados por la red, y una segunda corrida con el mismo TXT dice que la red está al día.
+- [x] T61 COLA-DE-SISTEMAS (13-12). `tools/sistema_web.py` (`--y-despues`, `sistema_de_la_cola`,
+      `siguiente_de_la_cola`, `reiniciar_estado_del_sistema`, `_un_sistema`). (RF-137)
+      Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k rf137` pasa. Hecho el 2026-12-13: en verde.
+      Corregido el 2026-12-13 (usuario: «nada está encadenado»): un sistema que no cierra o cae ya no para la cola.
+- [ ] T62. [DIgSILENT] Una orden con dos sistemas en cola: cada uno corre y cierra por su cuenta, aunque el anterior
+      no cierre. (RF-137)
+      Hecho cuando: el registro de la orden dice «Cola de sistemas: <zonal> terminó con el código 0; sigue <siguiente>».
+- [x] T63. La reconstrucción por medida lleva ya los topes de los que no tienen vecino (`tools/sistema_web.py`). (RF-138)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf138` pasa. Hecho el 2026-12-13: en verde.
+- [x] T64. La reconstrucción por medida automática reconvierte con la máxima del plan, sin buscarla otra vez
+      (`tools/sistema_web.py`, `_reconstruir_e_importar`). (RF-139)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf138` pasa y comprueba dos búsquedas de la máxima, no
+      tres. Hecho el 2026-12-13: en verde.
+- [x] T65. El recorrido de los alimentadores del DGS se para en el cubículo con su StaSwitch abierto
+      (`aplicacion/actualizacion_red.alimentadores_de`). (RF-140)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf140` pasa. Hecho el 2026-12-13: en verde; en el DGS
+      reconstruido de Chincha, de 77 cargas en dos alimentadores a ninguna.
+- [x] T66. La reconstrucción solo se une al vecino que dio el plan (`aplicacion/enlaces.reconstruir_por_medida`,
+      `donantes`, por `/convert/sistema`). (RF-141)
+      Hecho cuando: `pytest -q tests/test_enlaces.py -k rf141 tests/test_sistema_web.py -k rf138` pasa. Hecho el
+      2026-12-13: en verde.
+- [x] T67. Lo reconstruido queda en la cadena y toda reconversión siguiente lo incluye (`tools/sistema_web.py`,
+      `reconstruidos_de_la_cadena`). (RF-142)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf138` pasa con la segunda orden. Hecho el 2026-12-13: en
+      verde.
+- [x] T68. [DIgSILENT] Chincha reconvertida con TM103 y TM106 unidos a TM104: TM105 conserva su red y su medida cabe,
+      sin ASIGNACION_SED_AMBIGUA. (RF-140 a RF-142)
+      Hecho cuando: el plan de calibración de Chincha no pide reconstruir TM105 ni da SED en dos alimentadores.
+      Cerrada el 2026-12-15 con la evidencia existente, sin correr nada: Chincha reconvertida del TXT de octubre e
+      importada el 13-12 (`20261213-144037_CSG_TXT_SISTEMA_CHINCHA`) y calibrada a las 15:12 por la web. TM105 con
+      74 SED, cuadrado y factor de escala 0,76 (su medida cabe), sin reconstruir; TM106 con 79 SED y la red de TM104 que
+      cuelga de él; las 1230 SED calibradas del sistema, cada una en un solo alimentador. Ningún registro de los trabajos
+      de Chincha desde el 13-12 dice ASIGNACION_SED_AMBIGUA ni reconstrucción. La relectura del 15-12 en DIgSILENT da cada
+      alimentador con su celda en la barra de su SET y sus líneas en el grid de esa SET.
+
+
+      Cerrada el 13-12 (proyecto 20261213-144037, ejecución 20261213T143552): el plan solo nombra TM103, ya
+      reconstruido; ninguna SED en dos alimentadores; la calibración da 26 válidos y 0 con fallos (TM105 −0,76 %,
+      TM106 −0,03 %); CA103 y TM101, sin medición de cabecera válida, fuera de servicio.
+- [x] T69. Dos reconstruidos con el mismo vecino: primero el que más mide, el siguiente se une a la parte ya pasada, sin
+      abrir el tramo de otro ni unirse a una cabecera de antes, y sin cortar si deja más demanda sin cubrir
+      (`aplicacion/enlaces.reconstruir_por_medida`, `tests/test_enlaces.py::test_022_rf143_...`). (RF-143)
+      Hecho cuando: sobre la red de Chincha del TXT (ejecución 20261213T143552), TM106 recibe 8 130 de los 9 130 kVA de
+      TM104 y su red da sus 4 665 kW en la calibración; TM103 queda abierto y con su máxima de ventana (256 kW).

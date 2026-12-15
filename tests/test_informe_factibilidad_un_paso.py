@@ -796,4 +796,8 @@ def test_042_rf130_rf131_primero_el_alimentador_nuevo_y_la_set_nueva_solo_si_no_
     if cumple:
         assert llamadas == [True] and not retiradas and r['set_nueva']['solucion'] == 'expreso'
     else:
-        assert llamadas == [True, False] and retiradas == ['Expreso_AL1'] and r['set_nueva']['solucion'] == 'set_nueva'
+        # 042:RF-186, RF-196: el alimentador nuevo se prueba entero (la troncal única y luego las ramas partidas, con cada
+        # conductor normalizado) antes de la SET nueva; cada intento que no basta se retira.
+        assert len(llamadas) >= 2 and all(llamadas[:-1]) and llamadas[-1] is False
+        assert set(retiradas) == {'Expreso_AL1'}
+        assert r['set_nueva']['solucion'] == 'set_nueva'

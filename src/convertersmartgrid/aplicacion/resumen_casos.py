@@ -455,12 +455,18 @@ def cuadre_de_la_maxima(resultados: Iterable[Mapping[str, Any]], objetivos: Mapp
             fila['estado'] = 'sin máxima calibrada'
         elif not r:
             fila['estado'] = 'sin flujo del sistema'
+        elif medido is None and r.get('converge', True):
+            # 091:RF-52: el flujo converge y la cabecera no lleva potencia: el alimentador está fuera de servicio (022:RF-112,
+            # RF-114). Pisco (2026-12-12): SI114, sin cargas, salía «el flujo no converge».
+            fila['estado'] = 'fuera de servicio'
         elif medido is None:
             fila['estado'] = 'el flujo no converge'
         elif _por_zonas(obj):
             _cuadre_por_zonas(fila, obj, medido, tol)
         elif _dedicado_con_medidores_distintos(obj):
             _cuadre_dedicado(fila, obj, maxima, medido, tol)
+        elif _dedicado_valido(obj):
+            _cuadre_dedicado_valido(fila, obj, maxima, medido, tol)
         else:
             fila['diferencia_kw'] = medido - maxima
             fila['diferencia_pct'] = 100.0 * (medido - maxima) / maxima if maxima else None
@@ -535,8 +541,41 @@ def _cuadre_dedicado(fila: dict[str, Any], obj: Mapping[str, Any], maxima: float
                       else 'no cuadra')
 
 
+#: 091:RF-50: el criterio del cuadre de un alimentador de solo fijas validado dentro de su tolerancia de medida.
+CRITERIO_DEDICADO_VALIDO = 'dedicado dentro de su medida'
+
+
+def _dedicado_valido(obj: Mapping[str, Any]) -> bool:
+    dedicado = obj.get('dedicado') or {}
+    return not dedicado.get('diferencia_medidores') and numero_o_none(dedicado.get('tolerancia')) is not None
+
+
+def _cuadre_dedicado_valido(fila: dict[str, Any], obj: Mapping[str, Any], maxima: float, medido: float,
+                            tol: float) -> None:
+    """091:RF-50: un alimentador sin escaladas (sus clientes son fijos) que su calibración dio por válido dentro de la
+    tolerancia de medida más sus pérdidas (039:RF-38, ``dedicado`` sin diferencia de medidores) se juzga en el cuadre con
+    esa misma tolerancia, no con la del 1 % de los que tienen escaladas: sus fijas a escala 1 no las cambia nada. Si el
+    flujo del sistema no da la cabecera de su calibración, algo cambió la demanda, y eso sí no cuadra.
+
+    Pisco (2026-12-11): PA219, solo fijas, sus fijas daban 4 637,8 kW con 195,7 kW de pérdidas frente a 4 746,5 kW
+    (−2,3 %, dentro del 6,1 % de medida más pérdidas) y la calibración lo validó; el cuadre lo juzgaba con el 1 % y salía
+    «no cuadra» a −2,29 %, con «calibración por revisar» en cada orden, aunque recalibrar daría lo mismo."""
+    dedicado = obj.get('dedicado') or {}
+    tol_medida = max(float(dedicado['tolerancia']), tol)
+    referencia = numero_o_none(obj.get('cabecera_calibrada_kw'))
+    fila.update({'criterio': CRITERIO_DEDICADO_VALIDO, 'tolerancia_pct': 100.0 * tol_medida,
+                 'cabecera_calibrada_kw': referencia, 'aviso': dedicado.get('texto'),
+                 'diferencia_kw': medido - maxima,
+                 'diferencia_pct': 100.0 * (medido - maxima) / maxima if maxima else None,
+                 'medidores_pct': 100.0 * (referencia - maxima) / maxima if referencia is not None and maxima else None})
+    en_medida = abs(medido - maxima) <= tol_medida * abs(maxima)
+    igual_que_calibrada = referencia is None or abs(medido - referencia) <= tol * max(abs(referencia), 1.0)
+    fila['estado'] = 'cuadra' if en_medida and igual_que_calibrada else 'no cuadra'
+
+
 def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violaciones: Iterable[Mapping[str, Any]],
-                             alimentadores: Iterable[str]) -> list[dict[str, Any]]:
+                             alimentadores: Iterable[str],
+                             fuentes_pu: Mapping[str, float] | None = None) -> list[dict[str, Any]]:
     """091:RF-40: por alimentador, si «Con proyecto» converge y qué queda fuera de los límites de la norma (tensión y
     cargabilidad del estudio de flujo), sin cambiar nada: es el diagnóstico con que termina la recalibración o la
     actualización del bloque. Usuario (2026-12-07): «al final se debe hacer un diagnóstico para ver si con proyecto no
@@ -544,10 +583,12 @@ def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violacione
     con = {str(r.get('alimentador')): r for r in resultados
            if r.get('caso') == CASOS['con_proyecto'] and r.get('estudio') == ESTUDIO_DEL_CUADRE}
     fuera: dict[str, list[dict[str, Any]]] = {}
+    informativas: dict[str, list[dict[str, Any]]] = {}
     for v in violaciones:
         if v.get('caso') == CASOS['con_proyecto'] and v.get('estudio') == ESTUDIO_DEL_CUADRE:
-            fuera.setdefault(str(v.get('alimentador')), []).append(
-                {k: v.get(k) for k in ('tipo', 'elemento', 'valor', 'limite', 'nueva')})
+            fila_v = {k: v.get(k) for k in ('tipo', 'elemento', 'valor', 'limite', 'nueva')}
+            destino = informativas if es_informativa(v, (fuentes_pu or {}).get(str(v.get('alimentador')))) else fuera
+            destino.setdefault(str(v.get('alimentador')), []).append(fila_v)
     filas = []
     for f in alimentadores:
         r = con.get(str(f))
@@ -555,8 +596,34 @@ def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violacione
         lista = fuera.get(str(f)) or []
         estado = ('sin flujo de «Con proyecto»' if r is None else 'no converge' if not converge
                   else 'fuera de norma' if lista else 'en norma')
-        filas.append({'alimentador': str(f), 'converge': converge, 'estado': estado, 'violaciones': lista})
+        filas.append({'alimentador': str(f), 'converge': converge, 'estado': estado, 'violaciones': lista,
+                      **({'informativas': informativas[str(f)]} if informativas.get(str(f)) else {})})
     return filas
+
+
+#: 091:RF-57: las clases de DIgSILENT de los transformadores (de las SED, dentro del alimentador).
+CLASES_TRANSFORMADOR = frozenset({'ElmTr2', 'ElmTr3', 'ElmTr4'})
+
+
+#: 091:RF-58: lo que la tensión de un alimentador puede pasar la de su fuente sin ser suya (redondeo de DIgSILENT).
+TOLERANCIA_FUENTE_PU = 0.005
+
+
+def es_informativa(v: Mapping[str, Any], fuente_pu: float | None = None) -> bool:
+    """091:RF-57: la sobrecarga de un transformador de SED se informa y no decide el diagnóstico ni el cierre.
+
+    Usuario (2026-12-12): «las cargabilidades de los trafos o SED no deberían ser juzgatorias, solo informativas; se debe
+    cerrar como están los trafos con la cargabilidad que tengan». PA217 (Pisco): TR_SE30642 y TR_SE30642-2 al 102,5 %
+    dejaban el sistema sin cerrar. La clase la da el estudio (``clase`` de la violación); sin ella, cuenta como antes."""
+    if v.get('tipo') == 'sobrecarga' and str(v.get('clase') or '') in CLASES_TRANSFORMADOR:
+        return True
+    # 091:RF-58 (usuario, 2026-12-12: «la tensión de barra se toma según la medición coincidente con el tiempo de máxima
+    # demanda; no le veo sentido»). AL209 (Pisco): su SET medía 24,24 kV (1,0585 p.u.) en el instante de su máxima y
+    # toda su red quedaba sobre 1,05: es la SET, no el alimentador, y ninguna obra suya lo cambia. Se informa; lo que pase
+    # la tensión de su propia fuente (por sus bancos, p. ej.) sí cuenta.
+    valor, limite = numero_o_none(v.get('valor')), numero_o_none(v.get('limite'))
+    return bool(v.get('tipo') == 'tension_alta' and fuente_pu is not None and limite is not None and valor is not None
+                and fuente_pu > limite and valor <= fuente_pu + TOLERANCIA_FUENTE_PU)
 
 
 def seccion_de_perdidas(cuadro: Mapping[str, Any]) -> dict[str, Any] | None:

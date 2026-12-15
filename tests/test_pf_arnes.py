@@ -176,8 +176,23 @@ def test_conectar_anota_que_ya_conecto(turno):
 def test_digsilent_abierto_a_mano_no_se_lanza():
     """019:RF-13 — con DIgSILENT abierto a mano se avisa y no se toma el turno."""
     with pytest.raises(PFNoDisponible, match='abierto a mano.*1234'):
-        pf_arnes.tomar_turno('a.py', abierto=lambda: [1234])
+        pf_arnes.tomar_turno('a.py', abierto=lambda: [1234], gracia_manual_s=0)
     assert pf_arnes.leer_turno() is None
+
+
+def test_019_rf30_el_motor_que_se_esta_cerrando_no_es_abierto_a_mano():
+    """019:RF-30 — un PowerFactory.exe que se cierra dentro de la gracia no tumba la acción; uno que sigue, sí."""
+    t = [0.0]
+    vistos = iter([[10568], [10568], []])
+    ruta = pf_arnes.tomar_turno('a.py', abierto=lambda: next(vistos, []), reloj=lambda: t[0],
+                                dormir=lambda s: t.__setitem__(0, t[0] + s), gracia_manual_s=90)
+    assert ruta.exists() and t[0] == 4.0
+    pf_arnes.soltar_turno()
+    t[0] = 0.0
+    with pytest.raises(PFNoDisponible, match='abierto a mano.*777'):
+        pf_arnes.tomar_turno('a.py', abierto=lambda: [777], reloj=lambda: t[0],
+                             dormir=lambda s: t.__setitem__(0, t[0] + s), gracia_manual_s=90)
+    assert t[0] >= 90 and pf_arnes.leer_turno() is None
 
 
 def test_dos_procesos_a_la_vez_se_turnan(turno, tmp_path):

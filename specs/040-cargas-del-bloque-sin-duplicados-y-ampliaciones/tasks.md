@@ -52,3 +52,5 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       en el espacio de los sistemas dicen siempre 16 en `ya_en_digsilent`, 2 duplicadas del libro y ninguna carga con
       más de una variación; en el del 05-12 por la tarde, las 26 variaciones activas son las mismas al empezar y al
       terminar.
+- [x] T9. La SED con el nombre de la fila no es su ampliación. (RF-19)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion_040.py -k rf19` pasa. Hecho el 2026-12-13: en verde.

@@ -1,6 +1,6 @@
 # Spec 091 — De la calibración al estudio, en su orden y sin avisos que engañen
 
-Estado: implementada (2026-12-07: RF-44, los estudios con la última calibración de cada alimentador, T15; RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
+Estado: implementada (2026-12-07: RF-44, los estudios con la última calibración de cada alimentador, T15; RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07 · en wt_1012: implementada (2026-12-12 por la noche: RF-59, la elección del oráculo hecha en la misma red no se repite, T29; T13 y T26 cerradas con el cierre de Pisco; falta T28 y T30 en DIgSILENT) · antes implementada (2026-12-12: RF-53 a RF-58 con su código y sus pruebas) · antes implementada (2026-12-07: RF-44, los estudios con la última calibración de cada alimentador, T15; RF-42 y RF-43, la máxima de la última calibración de cada alimentador y el cuadre por zonas de la central, T14; RF-39 a RF-41, cuadre de la máxima y diagnóstico de «Con proyecto» al final de toda orden, T12; falta T13 en DIgSILENT; 2026-12-05: RF-36 a RF-38, la cadena sigue hasta los estudios y el informe; T10 hecha, falta T11 en DIgSILENT) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-05 · Origen: orden del usuario · Integrada en main: 2026-11-07
 
 Sustituye a la reserva del número 091 (rama `fix/091-flujo-calibracion`). Al integrarla, el integrador de `main`
 cambió tres cosas según las reglas del proyecto («Reconstruir, no bloquear» y «Cada fallo, una comprobación»): el
@@ -161,6 +161,17 @@ Lo que se informa
   (usuario, 2026-12-10): los estudios hechos antes de que la baja de las SED dejara de juzgarse (042:RF-155) retomaban
   su diagnóstico viejo, y hubo que quitar el paso a mano; «el conversor debe ser adaptable, acomodarse en algo ya hecho…
   que cumple sobre la normativa y debe continuar».
+- RF-50: CUANDO un alimentador sin escaladas que calibrar (sus clientes son fijos) llegue al cuadre con una calibración que
+  lo dio por válido dentro de la tolerancia de medida más sus pérdidas (039:RF-38), EL SISTEMA lo juzgará con esa misma
+  tolerancia frente a su máxima, y además con la de la calibración frente a la cabecera que dejó; SI el flujo no da esa
+  cabecera, dirá «no cuadra». Pisco (2026-12-11): PA219, solo fijas, validado a −2,3 % (6,1 % de medida más pérdidas),
+  salía «no cuadra» con el 1 % y «calibración por revisar» en cada orden, aunque recalibrar daba lo mismo.
+- RF-51: (Pisco, 2026-12-12; usuario: «después debe entrar un resumen ejecutivo de resultados de obras por alimentador»)
+  EL SISTEMA ofrecerá en «Más opciones» de la recalibración la casilla «Resumen ejecutivo al final», que pide en la misma
+  orden el flujo del sistema (RF-39, RF-40) y el resumen ejecutivo (RF-36); sin marcarla, la petición es la de siempre.
+- RF-52: (Pisco, 2026-12-12: SI114, fuera de servicio por no tener cargas, salía en el cuadre «el flujo no converge»)
+  SI el flujo del sistema converge y la cabecera de un alimentador no lleva potencia, ENTONCES EL SISTEMA dirá en el cuadre
+  que está fuera de servicio, no que el flujo no converge.
 
 ## Fuera de alcance
 
@@ -177,3 +188,56 @@ Lo que se informa
 Por la web, sobre un proyecto de prueba importado de los TXT originales: calibración, recalibración y estudio, en ese
 orden, con el ajuste apagado y explicado hasta que hay máxima del proyecto y tabla cruzada, y el estudio avisado hasta
 la recalibración; y con DIgSILENT abierto a mano, el mensaje que pide cerrarlo.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-53: (PO101, 2026-12-12) CUANDO la cadena anote un paso otra vez, EL SISTEMA no conservará el error ni los
+  fallidos de la vez anterior: solo los de quien lo anota ahora.
+- RF-54: (usuario, 2026-12-12: «el conversor debió ver esos errores y fallos y lo que falta, no tú») CUANDO termine
+  una orden con «Con proyecto», EL SISTEMA revisará su cuadre y su diagnóstico y dirá, alimentador por alimentador, lo
+  que impide cerrar el sistema (no cuadra, fuera de norma, sin flujo de «Con proyecto»); solo sin nada pendiente dirá
+  que está cerrado, y con algo pendiente la orden no terminará bien.
+- RF-55: SI tras RF-54 un alimentador queda fuera de norma, ENTONCES EL SISTEMA lo devolverá una vez por orden a su
+  escalera desde sus obras (042:RF-154), estudiará otra vez y aplicará RF-54 al resultado.
+- RF-56: (Pisco, 2026-12-12: AL107 y PI101, fuera de servicio por no tener medición de cabecera válida, 022:RF-112,
+  salían en el cierre «sin flujo de “Con proyecto”» y el sistema no cerraba) CUANDO RF-54 revise el cierre, EL SISTEMA
+  no contará los alimentadores fuera de servicio sin medición: los dirá aparte y juzgará el cierre con los que están en
+  servicio.
+- RF-57: (usuario, 2026-12-12: la cargabilidad de los transformadores de las SED solo informa) CUANDO el diagnóstico
+  de «Con proyecto» halle un transformador de SED sobre su límite, EL SISTEMA lo dirá en ``informativas`` y no lo
+  contará para el fuera de norma ni para el cierre; la sobrecarga de un tramo sigue decidiendo. (PA217 de Pisco,
+  TR_SE30642 al 102,5 %.)
+- RF-58: (usuario, 2026-12-12: «la tensión de barra se toma según la medición coincidente con el tiempo de máxima»)
+  CUANDO la tensión alta de un alimentador no pase la de su fuente, medida en la máxima, más una tolerancia de
+  redondeo, EL SISTEMA la tendrá por de la barra de la SET: se dice aparte y no decide el fuera de norma ni el cierre.
+  (AL209 de Pisco: la SET a 1,0585 p.u.)
+- RF-59: (usuario, 2026-12-12: «no debe rehacer nada, debe adaptarse y continuar con lo que falta»; «debe retomar en lo
+  que se dejó la última vez, nada de trabajos duplicados») CUANDO la selección de obras con el oráculo de un alimentador
+  ya se hizo en la misma red (el mismo proyecto, la misma calibración, las mismas cargas nuevas, las mismas obras en
+  «Con proyecto», las mismas variantes y la misma semilla) dentro de la vigencia de las evaluaciones, EL SISTEMA
+  reutilizará esa elección, lo dirá en el Registro y pasará a confirmarla en DIgSILENT sin elegirla otra vez; si algo de
+  eso cambió, la elegirá de nuevo. (Ica, 2026-12-12: DIgSILENT se cerró a mitad del «Con proyecto» y la vuelta del
+  cierre volvió a elegir con el oráculo los 13 alimentadores desde el principio.)
+
+
+
+

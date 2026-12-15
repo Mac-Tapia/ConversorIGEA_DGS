@@ -705,6 +705,11 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
   (`modelos/colab/traidos`): lo copiará si falta o es distinto, comprobará su huella en el destino y solo entonces lo
   borrará del equipo, con las carpetas que queden vacías; la sal de los seudónimos y los preparados se quedan; durante
   la suite o sin Drive no moverá nada.
+- RF-177: (usuario, 2026-12-14: «diagnostica qué hueco existe… para entrenar los MADRL») EL SISTEMA contará los
+  episodios nuevos de MAPPO-GAT y de MASAC desde los que tenía el último candidato entrenado de cada familia (su
+  `dataset_vigente`, aprobado o rechazado), fichero por fichero, y sin candidato todos serán nuevos; nunca desde el
+  corte de `vigilancia.json`, que avanza cada vez que el ciclo anota el dataset aunque no se entrene (cambia RF-95
+  para estas dos familias). Caso real: 288 episodios de cuatro sistemas daban «0 nuevos, de los 288 con que entrenó».
 
 ## Casos límite
 

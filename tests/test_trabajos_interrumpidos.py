@@ -547,7 +547,10 @@ def test_la_api_lo_muestra_tras_reiniciar(tmp_path):
 
 
 def test_terminar_con_normalidad_retira_su_diario(tmp_path):
-    """086:RF-9 — el diario solo guarda lo que quedó a medias: lo terminado no se acumula."""
+    """086:RF-9 — el diario solo guarda lo que quedó a medias: lo terminado no se acumula.
+
+    081:RF-103 — del fallido y del cancelado queda su registro, sin su diario: es lo que dice qué hizo y por qué se paró
+    (Pisco, 2026-12-12: al cancelar la escalera se perdieron sus registros)."""
     from convertersmartgrid.presentacion.web.jobs import JobManager
 
     diario = tmp_path / '_trabajos'
@@ -573,8 +576,30 @@ def test_terminar_con_normalidad_retira_su_diario(tmp_path):
     _esperar(jobs, uno, dos, tres, cancelado)
     jobs.shutdown(10)
     assert (uno.status, dos.status, tres.status, cancelado.status) == ('done', 'failed', 'done', 'cancelled')
-    assert list(diario.iterdir()) == []
+    quedan = {r.name for r in diario.iterdir()}
+    assert f'{dos.id}.log' in quedan and quedan <= {f'{dos.id}.log', f'{cancelado.id}.log'}
+    assert (diario / f'{dos.id}.log').read_text(encoding='utf-8').count('otra') == 1
     assert JobManager(lambda *a: None, diario=diario).list() == []
+
+
+def test_081_rf103_el_registro_del_parcial_tambien_se_conserva(tmp_path):
+    """081:RF-103 — Pisco (2026-12-12 03:01): la recalibración terminó «parcial» (el libro de cargas nuevas no existía) y su
+    registro se borró con el diario; sin él no se sabía por qué. El del «parcial» queda como el del fallido."""
+    from convertersmartgrid.presentacion.web.jobs import JobManager
+
+    diario = tmp_path / '_trabajos'
+    jobs = JobManager(lambda *a: None, diario=diario)
+
+    def a_medias(ctx):
+        ctx.log('el libro no existe')
+        return {'estado_trabajo': 'parcial'}
+
+    job = jobs.submit(WID, 'k', 't', a_medias, lane='conversion')
+    _esperar(jobs, job)
+    jobs.shutdown(10)
+    assert job.status == 'parcial'
+    assert (diario / f'{job.id}.log').read_text(encoding='utf-8').count('el libro no existe') == 1
+    assert not (diario / f'{job.id}.json').exists()
 
 
 def test_el_trabajo_de_un_servidor_vivo_no_se_marca_interrumpido(tmp_path):

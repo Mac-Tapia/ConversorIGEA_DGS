@@ -126,6 +126,14 @@ export interface OpcionesCadena {
   rehacer_obras?: boolean;
   obra_integral?: boolean;
   solo_conjunto?: boolean;
+  /** 004:RF-128: la tasa de crecimiento de la máxima de cabecera (0,05 = 5 %); las fijas no crecen. */
+  crecimiento?: number;
+  /** 004:RF-129: la recalibración en cadena, de ``crecimiento`` (o 0) hasta esta tasa, con su paso. */
+  crecimiento_hasta?: number;
+  crecimiento_paso?: number;
+  /** 091:RF-36: los estudios del final (el flujo del sistema, con su cuadre y su diagnóstico) y el resumen ejecutivo. */
+  estudios?: string[];
+  informe?: boolean;
 }
 
 export const api = {
@@ -242,10 +250,14 @@ export const api = {
   // Spec 028, RF-21, RF-22: recalibrar el sistema del proyecto, aparte de la calibración inicial.
   recalibrarDatos: (id: string, project: string) =>
     request<{ zonal?: string; demanda_dir?: string; grupo?: string; alimentadores?: string[]; del_sistema?: string[];
-      disponible?: boolean; motivo?: string }>(`${ws(id)}/demanda/recalibrar?project=${encodeURIComponent(project)}`),
+      disponible?: boolean; motivo?: string;
+      /** 004:RF-130: un proyecto de DIgSILENT sin conversión, recalibrable sin fuente en el espacio. */
+      de_digsilent?: boolean; proyecto_existente?: string }>(`${ws(id)}/demanda/recalibrar?project=${encodeURIComponent(project)}`),
   // 028:RF-40: ``solo``, los alimentadores del sistema que se recalibran; vacío, todos.
   recalibrar: (id: string, body: { project: string; periodo: string; zonal?: string; demanda_dir?: string; transformadores?: boolean;
-    criterio_fijas?: CriterioFijas; solo?: string[]; maximo_mes?: string[]; a_su_maxima?: string[] } & OpcionesCadena) =>
+    criterio_fijas?: CriterioFijas; solo?: string[]; maximo_mes?: string[]; a_su_maxima?: string[];
+    /** 004:RF-135: ruta del libro de demandas por SED (plantilla de 3.1); esas SED entran fijas, sin tasa. */
+    demandas_sed?: string } & OpcionesCadena) =>
     request<Job>(`${ws(id)}/demanda/recalibrar`, json('POST', body)),
   // Spec 028, RF-9: escanear alimentadores en DIgSILENT antes de recalibrar.
   pfEscanear: (id: string, project: string, feeders: string[], anio: number | null = null) =>
@@ -287,7 +299,7 @@ export const api = {
     request<Job>(`${ws(id)}/powerfactory/verificar`, json('POST', { project, feeders })),
   cargasPlan: (id: string, project: string, feeders: string[], demandas?: File | null,
     nuevas?: File | null, nueva?: Record<string, string> | null, economia?: Economia | null,
-    ajusteJobId?: string | null, minimaM?: number | null) => {
+    ajusteJobId?: string | null, minimaM?: number | null, porParteAnual = false) => {
     const fd = new FormData();
     fd.append('project', project);
     feeders.forEach((f) => fd.append('feeders', f));
@@ -299,6 +311,8 @@ export const api = {
     if (ajusteJobId) fd.append('ajuste_job_id', ajusteJobId);
     // Spec 016, RF-73: la distancia mínima para enganchar en una barra sin partir el tramo.
     if (minimaM != null) fd.append('minima_m', String(minimaM));
+    // 030:RF-29: una carga por cada año de ingreso del libro, con nombre corto; antes solo lo pedía sistema_web.py.
+    if (porParteAnual) fd.append('por_parte_anual', 'true');
     return request<CargasPlan>(`${ws(id)}/lote/plan`, { method: 'POST', body: fd });
   },
   cargasSimular: (id: string, token: string) =>
@@ -466,7 +480,7 @@ export const api = {
   demandaCompararFijas: (id: string, body: { project: string; alimentadores: string[]; periodo?: string;
     maximas: Record<string, { fecha: string | null; kw: number | null; kvar: number | null; fp: number | null }> }) =>
     request<Job>(`${ws(id)}/demanda/clientes/comparar`, json('POST', body)),
-  ajustePlan: (id: string, body: { project: string; job_id: string; medidor: string; medidores?: string[]; tolerancia: number; desconectados?: string[]; centrales?: Record<string, CentralTermica>; tension_fuente_pu?: number | null; tensiones_fuente?: Record<string, number | null>; completar_bancos?: boolean; transformadores_del_archivo?: boolean; criterio_fijas?: CriterioFijas; criterio_por_alimentador?: Record<string, CriterioFijas>; a_su_maxima?: string[] }) =>
+  ajustePlan: (id: string, body: { project: string; job_id: string; medidor: string; medidores?: string[]; tolerancia: number; desconectados?: string[]; centrales?: Record<string, CentralTermica>; tension_fuente_pu?: number | null; tensiones_fuente?: Record<string, number | null>; completar_bancos?: boolean; transformadores_del_archivo?: boolean; criterio_fijas?: CriterioFijas; criterio_por_alimentador?: Record<string, CriterioFijas>; crecimiento?: number; a_su_maxima?: string[] }) =>
     request<AjustePlan>(`${ws(id)}/demanda/ajuste/plan`, json('POST', body)),
   ajusteSimular: (id: string, token: string) =>
     request<Job>(`${ws(id)}/demanda/ajuste/${enc(token)}/simular`, { method: 'POST' }),

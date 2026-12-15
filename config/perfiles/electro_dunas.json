@@ -25,8 +25,9 @@
     "factor_potencia_minimo_fijas": 0.98,
     "_comentario_factor_potencia_minimo_escaladas": "035:RF-28: al recalibrar, las SED escaladas bajan su FP hasta 0,90 si hace falta para cuadrar la Q de cabecera (usuario, 2026-10-31: «sí se puede bajar hasta 0.9, hasta lo necesario»).",
     "factor_potencia_minimo_escaladas": 0.9,
+    "_comentario_bancos_kvar_por_tension": "Banco normalizado de 450 kvar en 10 kV y en 22,9 kV (usuario, 2026-12-12: «existen bancos normalizados en 10 y 22,9 kV; ambos deben ser de 450 kvar»). Hasta entonces, 300 kvar en 10 kV.",
     "bancos_kvar_por_tension": {
-      "10": 300,
+      "10": 450,
       "22.9": 450
     },
     "transformadores_sed": {
@@ -213,11 +214,18 @@
   ],
   "_comentario_vias": "Enrutador de vías para trazar el enlace por la vía pública (spec 016, RF-81 a RF-87), elegido por el usuario el 2026-10-16: OSRM sobre OpenStreetMap. Solo salen las coordenadas de los dos extremos.",
   "vias": {
-    "servicio": "osrm",
-    "url": "https://router.project-osrm.org",
+    "servicio": "google",
+    "clave_env": "CSG_GOOGLE_MAPS_KEY",
     "perfil": "driving",
     "fuera_de_via_max_m": 50,
-    "tiempo_max_s": 10
+    "tiempo_max_s": 10,
+    "respaldo": {
+      "servicio": "osrm",
+      "url": "https://router.project-osrm.org",
+      "perfil": "driving",
+      "fuera_de_via_max_m": 50,
+      "tiempo_max_s": 10
+    }
   },
   "_comentario_normas": "Normas de calidad distintas de la principal (spec 024, RF-31). NTCSER (RD 016-2008-EM/DGE, numeral 4.1.2): ±6 % en media tensión y ±7,5 % en baja; buscado por el usuario el 2026-10-21.",
   "_comentario_escalera": "Escalera optimizada de obras (spec 025, RF-49 a RF-58): una variante vale si cumple en «Con proyecto» con la máxima y en el 95 % de 200 sorteos de la curva de cabecera del año (usuario, 2026-10-24); tolerancias de «no empeorar» propuestas el mismo día. Costo de pérdidas (pedido por el usuario el 2026-10-24, «de la web de VAD de Osinergmin que corresponde a la empresa»): precios en barra definitivos de mayo 2026 a abril 2027, Res. 164-2026-OS/CD (Res. 70-2026 modificada por la 133-2026), Cuadro N.º 2, barra Ica 220 kV: PEMP 16,09 y PEMF 13,99 ctm. S/./kWh y PPM 22,06 S/./kW-mes; la energía, ponderada con 5 h de punta de 24 (como el PIDE): 0,1443 S/./kWh. En el VAD de Electro Dunas (Inf. Téc. 174-2024-GRT) las pérdidas no tienen precio propio: entran por los factores de expansión de pérdidas. Se trabaja en dólares (usuario, 2026-10-24), como el libro CAPEX (kUSD): los precios de pérdidas quedan en soles, como los publica Osinergmin, y se pasan a dólares con el tipo de cambio que escribe el operador en la web (RF-67; la Res. 70-2026 fijó sus precios con S/ 3,495 por USD de la SBS). Bancos y reguladores no están en el libro CAPEX: sus costos unitarios en USD van en costos_unitarios cuando la empresa los dé; sin ellos, esas variantes se evalúan pero no se eligen. Sin COyM, el costo anual va sin él y lo dice.",
@@ -233,7 +241,7 @@
     "migrar_a_kv": 22.9,
     "_comentario_normalizadas": "Secciones de refuerzo de Electro Dunas (CAPEX 2027 y ratios de inversión): aéreos AL 50, 120 y 240 mm², subterráneo N2XSY 120 mm²; planeamiento al 80 % de capacidad (usuario, 2026-11-03, 042:RF-27, RF-28).",
     "_comentario_70": "042:RF-126 (usuario, 2026-12-01): la sección sube de calibre en calibre, 50, 70, 120 y 240 mm²; el AAAC de 70 mm² (AA07003D, 235 A, ficha Indeco del catálogo) faltaba y la escalera pasaba de 50 a 120 mm².",
-    "_comentario_modulos_max": "Bancos de 300 kvar en 10 kV y 450 kvar en 22,9 kV, de 1 a 3 módulos según se requiera; el valle (mínima demanda del periodo largo, spec 073) puede admitir menos (usuario, 2026-12-01).",
+    "_comentario_modulos_max": "Bancos de 450 kvar en 10 kV y en 22,9 kV, de 1 a 3 módulos según se requiera; el valle (mínima demanda del periodo largo, spec 073) puede admitir menos (usuario, 2026-12-01).",
     "modulos_max": 3,
     "secciones_normalizadas": [
       "AA05003D",
@@ -285,6 +293,7 @@
     },
     "_comentario_transformador_set": "Spec 042: lo que el libro CAPEX no trae del transformador de la SET nueva. uk mínima por potencia de la IEC 60076-5:2006, tabla 1 (hasta 25 MVA 8 %, hasta 40 MVA 10 %, hasta 63 MVA 11 %, hasta 100 MVA 12,5 %); cambiador en alta de ±8 tomas de 1,25 %. Hasta 2 transformadores iguales en paralelo cuando ningún módulo cubre solo la potencia de diseño (usuario, 2026-10-31, spec 042 RF-14).",
     "transformador_set": {
+      "kv_alta": 60,
       "uk_pct_hasta_mva": [
         [
           0.63,

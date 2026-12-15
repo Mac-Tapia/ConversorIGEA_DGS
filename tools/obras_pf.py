@@ -56,7 +56,10 @@ Códigos de salida: 0 hecho, 2 no se pudo (el informe dice por qué), 3 sin API.
 
 from __future__ import annotations
 
+import functools
 import argparse
+import contextlib
+import copy
 import json
 import os
 import math
@@ -70,7 +73,7 @@ from typing import Any, Callable, Iterable
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico, fichas_del_plan
 from cargas_pf import (
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
-    error_inesperado, es_cable, completar_diagrama, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
+    error_inesperado, es_cable, completar_diagrama, etapas_al_dia, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
     flujo_de_carga_con_mensajes,
     gps_de,
     leer_cabecera, leer_red, medir_estado,
@@ -290,6 +293,12 @@ def bibliotecas(app, plan: dict) -> tuple[dict, int]:
 
     # 042:RF-40: a la tensión que se lee de cada alimentador, para cualquier empresa.
     tensiones = sorted({float(a['kv']) for a in informe['alimentadores'].values() if a.get('kv')})
+    informe['tensiones_kv'] = tensiones
+    # 042:RF-168: los tipos que faltan se crean una vez por tensión en el trabajo. Pisco (2026-12-12): la escalera pedía
+    # la biblioteca alimentador por alimentador (6 veces, unos 44 s cada una) y siempre «0 creados, 7 ya estaban».
+    hechas = {round(float(x), 3) for x in plan.get('tensiones_ya_preparadas') or []}
+    tensiones_nuevas = [kv for kv in tensiones if round(kv, 3) not in hechas]
+    tensiones = tensiones_nuevas
     if plan.get('secciones_nuevas') and tensiones:
         # 042:RF-30: los normalizados que no están en ninguna biblioteca, desde su ficha.
         from convertersmartgrid.aplicacion.catalog import filas_de_conductores, tipo_de_ficha
@@ -320,6 +329,11 @@ def bibliotecas(app, plan: dict) -> tuple[dict, int]:
         elif biblioteca_de_otro(otro) is None:
             informe['avisos'].append(f'El proyecto {ruta!r} no tiene biblioteca de tipos.')
             otro = None
+    # 042:RF-168: sin nada creado y con los tipos ya leídos en el trabajo, no se leen otra vez las tres bibliotecas.
+    creados = informe.get('conductores_creados') or informe.get('reguladores_creados')
+    if plan.get('sin_tipos') and not creados:
+        informe['tipos_omitidos'] = True
+        return informe, 0
     informe['tipos'] = leer_tipos(app, clases, otro, str(plan.get('otro_proyecto') or ''))
     return informe, 0
 
@@ -1466,6 +1480,102 @@ def _elevador_dedicado(ctx, cabecera, nodo, origen: float, destino: float) -> No
     ctx.fila['elevador'] = {'transformador': tr.loc_name, 'mva': mva, 'barra': cabecera.loc_name, 'nodo': nodo.loc_name}
 
 
+def _transformador_de_set(ctx, cabecera, nodo, destino: float) -> None:
+    """042:RF-178: la SET sin barra de la tensión de destino recibe un transformador nuevo de su alta a esa tensión, con
+    su barra de destino nueva, y la salida pasa por una celda en ella.
+
+    Usuario (2026-12-12): «para migrar a 22,9 kV se debe considerar si la SET tiene barra de 22,9 kV; si no, proponer un
+    trafo de 60/22,9 kV»; IC107 (Ica) salía con un elevador dedicado de 10/22,9 kV colgado de la barra de 10 kV, que
+    carga todavía el transformador de 10 kV de la SET. La alta es la barra de esa tensión de la SET si el modelo la tiene
+    (``barra_de_destino``); si la SET está modelada desde su media con una red externa, se crea la barra de alta con una
+    red externa de los datos de la de cabecera, como en la SET nueva (``construir_set_nueva``). Las barras nuevas llevan
+    el GPS de la cabecera: otro alimentador de la misma SET que pase después sale por una celda en la misma barra
+    (042:RF-51) y no pone otro transformador.
+    """
+    if cabecera is None or nodo is None:
+        raise RuntimeError(f'sin cabecera o sin el nodo para el transformador de la SET de {ctx.obra.alimentador}')
+    media = _barra_de_set_a(ctx, cabecera, destino)
+    _celda_nueva(ctx, nodo, media.loc_name, destino)
+
+
+def _barra_de_set_a(ctx, cabecera, destino: float):
+    """La barra nueva de ``destino`` kV de la SET de ``cabecera``, con su transformador nuevo desde la alta (042:RF-178).
+
+    La comparten la migración con transformador de SET y la troncal nueva a otra tensión (118:RF-33: TM105 de Chincha,
+    2026-12-15, con su celda en 22,9 kV mientras el alimentador sigue en 10 kV)."""
+    o, app, fila = ctx.obra, ctx.app, ctx.fila
+    alta_kv = float(o.kv_alta or 60.0)
+    mva = float(o.transformador_set_mva)
+    red = cabecera.GetParent()
+    gps = gps_de(cabecera)
+    base = nombre_pf(f'{red.loc_name}')
+    creados = []
+
+    def barra_nueva(kv: float, sufijo: str):
+        barra = red.CreateObject('ElmTerm', nombre_libre(red, 'ElmTerm', nombre_pf(f'B_{base}_{sufijo}')))
+        barra.uknom, barra.iUsage = kv, 0
+        if gps:
+            try:
+                barra.SetAttribute('GPSlat', float(gps[0]))
+                barra.SetAttribute('GPSlon', float(gps[1]))
+            except Exception:  # noqa: BLE001, S110  # justificado: una versión sin GPS en la barra; la barra vale igual
+                pass
+        creados.append(barra.loc_name)
+        return barra
+
+    alta = barra_de_destino(app, cabecera, alta_kv)
+    xnet_nueva = None
+    if alta is None:
+        fuentes = _fuentes_en(cabecera)
+        if not fuentes:
+            raise RuntimeError(f'la SET de {o.alimentador} no tiene barra de {alta_kv:g} kV ni red externa en su cabecera: '
+                               'no se sabe con qué alimentar su transformador nuevo')
+        alta = barra_nueva(alta_kv, f'{alta_kv:g}kV')
+        xnet_nueva = red.CreateObject('ElmXnet', nombre_libre(red, 'ElmXnet', nombre_pf(f'Red_{base}_{alta_kv:g}kV')))
+        for a in ATRIBUTOS_RED_EXTERNA:
+            valor = getattr(fuentes[0], a, None)
+            if valor is not None:
+                try:
+                    setattr(xnet_nueva, a, valor)
+                except Exception:  # noqa: BLE001, S110  # justificado: un atributo que no tiene esta versión de DIgSILENT
+                    pass
+        xnet_nueva.bustp = 'SL'
+        cub = alta.CreateObject('StaCubic', nombre_pf(f'Cub_{xnet_nueva.loc_name}'))
+        cub.obj_id, cub.obj_bus = xnet_nueva, 0
+    media = barra_nueva(destino, f'{destino:g}kV')
+    cfg = (datos_perfil().get('planificacion') or {}).get('transformador_set') or {}
+    equip = app.GetProjectFolder('equip') or ctx.proyecto
+    tipo = equip.CreateObject('TypTr2', nombre_libre(equip, 'TypTr2', nombre_pf(f'TR_SET_{mva:g}MVA_{alta_kv:g}-{destino:g}kV')))
+    tipo.strn, tipo.utrn_h, tipo.utrn_l = mva, alta_kv, destino
+    tipo.uktr = _uk_del_perfil(mva, cfg)
+    frecuencia = float(getattr(red, 'frnom', 0) or 0)
+    if frecuencia:
+        tipo.frnom = frecuencia
+    tipo.itapch, tipo.tap_side = 1, 0
+    tipo.dutap = float(cfg.get('toma_paso_pct') or 0.0)
+    tipo.ntpmn, tipo.ntpmx, tipo.nntap0 = -int(cfg.get('tomas') or 0), int(cfg.get('tomas') or 0), 0
+    tr = red.CreateObject('ElmTr2', nombre_libre(red, 'ElmTr2', nombre_pf(f'TR_{base}_{alta_kv:g}-{destino:g}kV')))
+    tr.typ_id, tr.ntnum, tr.outserv, tr.nntap = tipo, 1, 0, 0
+    # Como la SET nueva (042:RF-16): la media nueva a la consigna de la cabecera actual, con el cambiador regulando.
+    fuentes = _fuentes_en(cabecera)
+    consigna = float(getattr(fuentes[0], 'usetp', 0) or 1.0) if fuentes else 1.0
+    for atributo, valor in (('ntrcn', 1), ('usetp', consigna)):
+        try:
+            setattr(tr, atributo, valor)
+        except Exception:  # noqa: BLE001, S110  # justificado: un atributo que no tiene esta versión de DIgSILENT
+            pass
+    for barra, lado in ((alta, 0), (media, 1)):
+        c = barra.CreateObject('StaCubic', nombre_pf(f'Cub{lado + 1}_{tr.loc_name}'))
+        c.obj_id, c.obj_bus = tr, lado
+    fila['transformador_set'] = {'transformador': tr.loc_name, 'mva': mva, 'kv_alta': alta_kv, 'kv_media': destino,
+                                 'barra_alta': alta.loc_name, 'barra_media': media.loc_name, 'barras_nuevas': creados,
+                                 'red_externa_nueva': xnet_nueva.loc_name if xnet_nueva is not None else None}
+    if xnet_nueva is not None:
+        fila['avisos'].append(f'La SET de {o.alimentador} está modelada desde su media: su barra de {alta_kv:g} kV se crea '
+                              f'con una red externa de los datos de la de cabecera ({xnet_nueva.loc_name}).')
+    return media
+
+
 def barra_de_destino(app, cabecera, kv: float, radio_m: float = 500.0):
     """La barra principal a ``kv`` de la misma SET: la más cercana a la cabecera, por GPS (042:RF-51).
 
@@ -1539,11 +1649,13 @@ def construir_migracion(ctx) -> None:
             trafo.typ_id = _tipo_a_tension(ctx, trafo, 'TypTr2', 'utrn_h', origen, destino)
     entrada = parte.entrada                                                          # RF-58
     acopladores = {c.loc_name: c for c in ctx.elm.GetObjs('ElmCoup')}
-    if o.salida or o.elevador_mva:
+    if o.salida or o.elevador_mva or o.transformador_set_mva:
         bancos = [s for s in ctx.elm.GetObjs('ElmShnt')
                   if getattr(getattr(getattr(s, 'bus1', None), 'cterm', None), 'loc_name', None) in dentro]
         if o.salida:
             _celda_nueva(ctx, barras.get(o.nodo), o.salida, destino)                 # 042:RF-51
+        elif o.transformador_set_mva:
+            _transformador_de_set(ctx, cabecera, barras.get(o.nodo), destino)        # 042:RF-178
         else:
             _elevador_dedicado(ctx, cabecera, barras.get(o.nodo), origen, destino)   # 042:RF-61
         for banco in bancos:
@@ -1563,9 +1675,28 @@ def construir_migracion(ctx) -> None:
                 # ElmLne: Nominal voltage differs by -56,33 % from bus voltage … Load flow calculation not executed».
                 abrir(ctx, 'ElmLne', lineas[entrada])
         else:
-            abrir(ctx, 'ElmLne', lineas[entrada])
-            fila['avisos'].append(f'{entrada} no tiene interruptor ni seccionador: sale de servicio para separar la parte '
-                                  'que pasa.')
+            # 098:RF-68 (usuario, Chincha 2026-12-13): sin maniobra en la troncal se instala un seccionador nuevo en el
+            # tramo que se abre, como haría la cuadrilla; el enlace queda cerrado en su punto de unión (más abajo).
+            nuevo = None
+            if o.seccionador_nuevo:
+                cub_n = next((c for c in (getattr(lineas[entrada], 'bus1', None), getattr(lineas[entrada], 'bus2', None))
+                              if c is not None), None)
+                nuevo = cub_n.CreateObject('StaSwitch', nombre_pf(f'SECC_{entrada}')) if cub_n is not None else None
+            if nuevo is not None:
+                nuevo.on_off = 1
+                try:
+                    nuevo.aUsage = 'dct'                                   # seccionador (no interruptor)
+                except Exception:  # noqa: BLE001, S110  # justificado: el uso es informativo; abrir es lo que cuenta
+                    pass
+                abrir(ctx, 'StaSwitch', nuevo)
+                if not misma:
+                    abrir(ctx, 'ElmLne', lineas[entrada])                    # 016:RF-95: entre dos tensiones
+                fila['avisos'].append(f'{entrada} no tenía interruptor ni seccionador: se instala el seccionador '
+                                      f'{nuevo.loc_name}, abierto, para separar la parte que pasa.')
+            else:
+                abrir(ctx, 'ElmLne', lineas[entrada])
+                fila['avisos'].append(f'{entrada} no tiene interruptor ni seccionador: sale de servicio para separar la '
+                                      'parte que pasa.')
     elif entrada in acopladores:
         abrir(ctx, 'ElmCoup', acopladores[entrada])
     if nuevos:
@@ -1598,7 +1729,7 @@ def construir_migracion(ctx) -> None:
             fila['avisos'].append(f'El enlace {linea.loc_name} ya une barras de {destino:g} kV: '
                                   f'queda en servicio y cerrado ({cuales}); la parte que pasa '
                                   f'se alimenta por él.')
-    otros = [] if o.salida or o.elevador_mva else [
+    otros = [] if o.salida or o.elevador_mva or o.transformador_set_mva else [
         s.loc_name for s in ctx.elm.GetObjs('ElmShnt') + ctx.elm.GetObjs('ElmVoltreg')
         if getattr(getattr(getattr(s, 'bus1', None), 'cterm', None), 'loc_name', None) in dentro]
     if otros:
@@ -2058,17 +2189,64 @@ def construir_expreso(ctx) -> None:
         parte = aguas_abajo(rama_red.topologia, rama_red.cabecera, nodo)
         lineas_f = {ln.loc_name: ln for ln in elm.GetObjs('ElmLne')}
         acopladores = {c.loc_name: c for c in elm.GetObjs('ElmCoup')}
-        if parte.entrada in lineas_f:
-            abrir(ctx, 'ElmLne', lineas_f[parte.entrada])                               # 042:RF-19, 081:RF-80
-        elif parte.entrada in acopladores:
-            abrir(ctx, 'ElmCoup', acopladores[parte.entrada])
+        # 042:RF-183: la rama pasa entera y sola al alimentador nuevo. Se abre su entrada y también cualquier otro tramo
+        # cerrado que la una con el resto del alimentador viejo (un lazo, un enlace normalmente cerrado): con él, las SED
+        # trasladadas seguirían conectadas por los dos lados. Cada apertura queda registrada para restituirla (081:RF-80),
+        # y se relee: lo que no quede abierto para la obra.
+        uniones = uniones_con_el_resto(rama_red.topologia.tramos, parte.barras, parte.entrada)
+        abiertos = []
+        for nombre_t in [x for x in [parte.entrada, *uniones] if x]:
+            if nombre_t in lineas_f:
+                abrir(ctx, 'ElmLne', lineas_f[nombre_t])                                # 042:RF-19, 081:RF-80
+                abierto = int(getattr(lineas_f[nombre_t], 'outserv', 0) or 0) == 1
+            elif nombre_t in acopladores:
+                abrir(ctx, 'ElmCoup', acopladores[nombre_t])
+                abierto = int(getattr(acopladores[nombre_t], 'on_off', 1)) == 0
+            else:
+                abierto = False
+            if not abierto:
+                raise RuntimeError(f'{alim}: no se pudo abrir {nombre_t} para separar la rama de {nodo} del alimentador '
+                                   'viejo: quedaría con doble conexión')                     # 042:RF-183
+            abiertos.append(nombre_t)
         tipo = (ctx.tipo('TypLne', ctx.obra.tipo.nombre) if ctx.obra.tipo is not None else
-                getattr(lineas_f.get((rama_red.troncal or ('',))[0]), 'typ_id', None))
+                tipo_de_la_troncal(rama_red.troncal, lineas_f))                          # 042:RF-180
         if tipo is None:
             raise RuntimeError(f'sin tipo de línea para el alimentador expreso hasta {nodo}: indíquelo')
-        red = cabecera.GetParent()
+        # 118:RF-33: la troncal nueva a otra tensión sale de la barra de esa tensión de la SET (la que ya tenga o una
+        # nueva con su transformador), y la rama que pasa cambia de tensión como en la migración (016:RF-54 a RF-56):
+        # sus barras de media, sus tramos y la alta de sus SED. El alimentador viejo sigue en la suya.
+        salida_barra = cabecera
+        origen_kv = float(getattr(cabecera, 'uknom', 0) or 0)
+        destino_kv = float(ctx.obra.kv_destino or 0)
+        if destino_kv and not _misma_tension(origen_kv, destino_kv):
+            salida_barra = barra_de_destino(ctx.app, cabecera, destino_kv) or _barra_de_set_a(ctx, cabecera, destino_kv)
+            # La parte que pasa, recorrida en el modelo con la entrada ya abierta (042:RF-187), no la topología leída
+            # antes: en TM105 (2026-12-15) esa no tenía el extremo de la troncal, y SEC_1091_963057/963059/963061 y
+            # el banco BC_CAL_TM105_1 quedaron a 10 kV entre barras de 22,9: «Nominal voltage differs by -56,33 %».
+            medias = [b for b in recorrido_desde(barras[nodo], tope=cabecera)['barras']
+                      if clave_pf(b) != clave_pf(cabecera) and _misma_tension(getattr(b, 'uknom', 0), origen_kv)]
+            dentro_kv = {b.loc_name for b in medias}
+            for b in medias:
+                b.uknom = destino_kv
+            for ln in ctx.app.GetCalcRelevantObjects('*.ElmLne') or []:
+                if len(_barras_de(ctx.app, ln)) == 2 and _barras_de(ctx.app, ln) <= dentro_kv \
+                        and ln.loc_name not in abiertos:
+                    ln.typ_id = _tipo_a_tension(ctx, ln, 'TypLne', 'uline', origen_kv, destino_kv)
+            for trafo in ctx.app.GetCalcRelevantObjects('*.ElmTr2') or []:
+                if _barra_del_lado(trafo, 'bushv') in dentro_kv:
+                    trafo.typ_id = _tipo_a_tension(ctx, trafo, 'TypTr2', 'utrn_h', origen_kv, destino_kv)
+            for banco in ctx.app.GetCalcRelevantObjects('*.ElmShnt') or []:
+                if _barra_del_lado(banco, 'bus1') in dentro_kv:
+                    banco.ushnm = destino_kv
+            # El tipo de la troncal, copiado a la tensión de destino igual que los de la rama.
+            tipo = _tipo_a_tension(ctx, SimpleNamespace(typ_id=tipo, loc_name=tipo.loc_name), 'TypLne', 'uline',
+                                   origen_kv, destino_kv)
+            # La entrada, entre dos tensiones, ya la dejó fuera de servicio ``abrir`` más arriba, anotada para
+            # restituirla (016:RF-95, 081:RF-80).
+        red = salida_barra.GetParent()
         linea = red.CreateObject('ElmLne', nombre_libre(red, 'ElmLne', nombre_pf(f'EXP_{alim}_{nodo}')))
         linea.typ_id, linea.nlnum, linea.outserv = tipo, 1, 0
+        cabecera = salida_barra
         for barra, lado in ((cabecera, 0), (barras[nodo], 1)):
             c = barra.CreateObject('StaCubic', nombre_pf(f'Cub_{linea.loc_name}_{lado}'))
             c.obj_id, c.obj_bus = linea, lado
@@ -2086,13 +2264,182 @@ def construir_expreso(ctx) -> None:
         linea.dline = max(largo_m / 1000.0, 1e-3)
         nuevo = red.CreateObject('ElmFeeder', nombre_libre(red, 'ElmFeeder', nombre_pf(f'EXP_{alim}_{nodo}')))
         nuevo.obj_id, nuevo.iorient = salida, 0
+        # 042:RF-182: antes de medir, que esté bien modelado: un extremo suelto o una rama que no pasa no la ve el flujo.
+        kv_barra = getattr(cabecera, 'uknom', None)
+        # Las SED y cargas que pasan, por su conexión a las barras de la rama (no depende de que DIgSILENT ya haya
+        # recorrido el ``ElmFeeder`` nuevo, que recién creado puede volver vacío).
+        dentro = set(parte.barras)
+        seds_rama = [tr for tr in elm.GetObjs('ElmTr2') or [] if _barra_del_lado(tr, 'bushv') in dentro]
+        baja = {_barra_del_lado(tr, 'buslv') for tr in seds_rama} - {None}
+        cargas_n = sum(1 for ld in elm.GetObjs('ElmLod') or [] if _barra_del_lado(ld, 'bus1') in dentro | baja)
+        # 042:RF-187: lo que alimenta de verdad el expreso, recorrido en el modelo desde su llegada por lo que conduce, sin
+        # pasar por la barra de la SET. Antes se pedía al ``ElmFeeder`` recién creado, que vuelve vacío hasta que DIgSILENT
+        # rehace la topología, y entonces se comparaba la rama consigo misma: en SM218 (Ica, 2026-12-13) no podía fallar.
+        otras_cabeceras = {}
+        for f_otro in red.GetContents('*.ElmFeeder') or []:
+            b_otro = cabecera_de(f_otro)
+            if b_otro is not None and clave_pf(f_otro) != clave_pf(nuevo) and b_otro.loc_name != cabecera.loc_name:
+                otras_cabeceras[b_otro.loc_name] = f_otro.loc_name
+        recorrido = recorrido_desde(barras[nodo], tope=cabecera)
+        halladas = [t.loc_name for t in recorrido['barras'] if clave_pf(t) != clave_pf(cabecera) and (
+                    not kv_barra or abs(float(getattr(t, 'uknom', 0) or 0) - float(kv_barra)) < 0.1 * float(kv_barra))]
+        llega_a = sorted({otras_cabeceras[t.loc_name] for t in recorrido['barras'] if t.loc_name in otras_cabeceras})
+        # Las barras del alimentador viejo: una de ellas alcanzada fuera de la rama es doble conexión; las que no son de él
+        # (la barra propia de una carga nueva) son del expreso.
+        conocidas = {b for t in rama_red.topologia.tramos or () for b in (t.desde, t.hasta)}
+        # Cada extremo, releído del modelo: la barra que tiene un cubículo con la línea nueva en ese lado.
+        extremos = [next((b.loc_name for b in (cabecera, barras[nodo])
+                          if any(clave_pf(getattr(c, 'obj_id', None) or b) == clave_pf(linea)
+                                 and int(getattr(c, 'obj_bus', -1)) == lado
+                                 for c in b.GetContents('*.StaCubic') or [])), None) for lado in (0, 1)]
+        fallos = fallos_fisicos_del_expreso(
+            extremos=extremos, esperados=[cabecera.loc_name, nodo], interruptor_cerrado=int(interruptor.on_off) == 1,
+            kv_tipo=getattr(tipo, 'uline', None), kv_barra=kv_barra, fases_tipo=getattr(tipo, 'nlnph', None),
+            barras_rama=parte.barras, barras_halladas=halladas, barras_conocidas=conocidas,
+            otras_cabeceras=llega_a)
+        if fallos:
+            raise RuntimeError(f"alimentador expreso hasta {nodo} mal modelado: {'; '.join(fallos)}")
+        seds = len(seds_rama)
+        # 042:RF-187: lo que el recorrido halló conectado, que es lo que DIgSILENT calculará con el expreso.
+        seds_r, cargas_r = len(recorrido['seds']), len(recorrido['cargas'])
+        if (seds_r, cargas_r) != (seds, cargas_n):
+            print(f'  expreso hasta {nodo}: la topología leída da {seds} SED y {cargas_n} cargas; conectadas en el '
+                  f'modelo, {seds_r} y {cargas_r}', flush=True)
+        seds, cargas_n = seds_r, cargas_r
+        print(f'  expreso {linea.loc_name}: {extremos[0]} → {extremos[1]}, {getattr(tipo, "loc_name", "")}, '
+              f'{len(parte.barras)} barras de media, {seds} SED y {cargas_n} cargas; abiertos {", ".join(abiertos)}'
+              + (f' ({len(uniones)} para que la rama no quede con doble conexión)' if uniones else ''),
+              flush=True)  # 042:RF-182, RF-183
         # 087:RF-34: la salida, el trazado y la llegada, georreferenciados.
         hechos.append({'alimentador': alim, 'nodo': nodo, 'entrada': parte.entrada, 'linea': linea.loc_name,
+                       'tipo': getattr(tipo, 'loc_name', None),                              # 042:RF-181
+                       'verificado': {'barras': len(parte.barras), 'seds': seds, 'cargas': cargas_n,  # 042:RF-182
+                                      'abiertos': abiertos, 'uniones_abiertas': uniones},             # 042:RF-183
                        'feeder': nuevo.loc_name, 'largo_m': largo_m, 'desde': cabecera.loc_name,
                        'celda': {'barra': cabecera.loc_name, 'interruptor': interruptor.loc_name},
                        'salida_gps': list(inicio) if inicio else None, 'llegada_gps': list(fin) if fin else None,
                        'trazado': [list(q) for q in ruta.puntos] if inicio and fin else []})
     ctx.fila['expreso'] = {'alimentadores_nuevos': hechos}
+
+
+def _barra_del_lado(obj, lado: str):
+    """El nombre de la barra del extremo ``lado`` (``bus1``, ``bushv``…) de un elemento, o ``None``."""
+    return getattr(getattr(getattr(obj, lado, None), 'cterm', None), 'loc_name', None)
+
+
+def uniones_con_el_resto(tramos, barras_rama, entrada) -> list[str]:
+    """042:RF-183: los tramos cerrados que unen la rama trasladada con el resto del alimentador, aparte de su entrada.
+
+    Usuario (Ica, 2026-12-13): una SED que pasa a la troncal nueva no puede seguir conectada por el alimentador viejo: con
+    un lazo o un enlace cerrado, la rama quedaría alimentada por los dos lados."""
+    dentro = set(barras_rama)
+    return sorted({t.nombre for t in tramos or () if getattr(t, 'cerrado', True) and t.nombre != entrada
+                   and (t.desde in dentro) != (t.hasta in dentro)})
+
+
+def recorrido_desde(inicio, *, tope=None, maximo: int = 50000) -> dict[str, list]:
+    """042:RF-187: las barras, SED y cargas conectadas a ``inicio`` en el modelo, por lo que conduce.
+
+    Un elemento conduce si está en servicio, si es un acoplador cerrado y si ningún interruptor de sus cubículos está
+    abierto. ``tope`` (la barra de la SET) se alcanza pero no se cruza: por ella se llegaría a toda la red. Es lo que
+    calculará DIgSILENT con el expreso puesto, sin depender del ``ElmFeeder`` recién creado."""
+    lados = ('bus1', 'bus2', 'bushv', 'busmv', 'buslv')
+
+    def abierto(cub) -> bool:
+        return any(not int(getattr(sw, 'on_off', 1)) for sw in (cub.GetContents('*.StaSwitch') or []))
+
+    # Por ``clave_pf`` y no por ``id()`` ni ``is``: DIgSILENT da un envoltorio nuevo en cada acceso y Python reutiliza el
+    # ``id`` del que se descarta. Ica (2026-12-13): con ``id()``, la troncal de SM218 desde 10441 «no llevaba» 363 de sus
+    # 366 barras y la barra de la SET no se reconocía como tope; el doble de las pruebas reutiliza el objeto y no lo veía.
+    clave_tope = clave_pf(tope) if tope is not None else None
+    visto, cola, barras, seds, cargas, elementos = {clave_pf(inicio)}, [inicio], [inicio], [], [], set()
+    while cola and len(barras) < maximo:
+        t = cola.pop()
+        if clave_tope is not None and clave_pf(t) == clave_tope:
+            continue
+        for o in t.GetConnectedElements() or []:
+            if o is None or clave_pf(o) in elementos:
+                continue
+            elementos.add(clave_pf(o))
+            if int(getattr(o, 'outserv', 0) or 0):
+                continue
+            clase = o.GetClassName()
+            if clase == 'ElmCoup' and not int(getattr(o, 'on_off', 1)):
+                continue
+            cubs = [c for c in (getattr(o, lado, None) for lado in lados) if c is not None]
+            if any(abierto(c) for c in cubs):
+                continue
+            if clase == 'ElmLod':
+                cargas.append(o)
+            elif clase == 'ElmTr2':
+                seds.append(o)
+            for c in cubs:
+                otra = getattr(c, 'cterm', None)
+                if otra is not None and clave_pf(otra) not in visto:
+                    visto.add(clave_pf(otra))
+                    barras.append(otra)
+                    cola.append(otra)
+    return {'barras': barras, 'seds': seds, 'cargas': cargas}
+
+
+def fallos_fisicos_del_expreso(*, extremos, esperados, interruptor_cerrado: bool, kv_tipo, kv_barra, fases_tipo,
+                               barras_rama, barras_halladas, entrada_abierta: bool = True,
+                               uniones: tuple | list = (), barras_conocidas=None,
+                               otras_cabeceras: tuple | list = ()) -> list[str]:
+    """042:RF-182: lo que está mal modelado en el alimentador expreso recién construido, antes de medirlo; ``[]`` si nada.
+
+    Usuario (Ica, 2026-12-13): la troncal nueva desde la celda tiene que estar bien modelada en DIgSILENT, conectada a
+    las SED y los tramos de su rama, sin fallos físicos. Un extremo suelto o una rama que no pasa al alimentador nuevo
+    no los ve el flujo: las barras sin tensión no cuentan como fuera de norma."""
+    fallos = []
+    if not entrada_abierta:
+        fallos.append('el tramo de entrada de la rama sigue cerrado: la rama queda conectada a los dos alimentadores')
+    if uniones:
+        fallos.append(f"la rama sigue unida al alimentador viejo por {len(uniones)} tramos cerrados "
+                      f"({', '.join(list(uniones)[:5])}): doble conexión")                       # 042:RF-183
+    if tuple(extremos) != tuple(esperados):
+        fallos.append(f"la línea une {' y '.join(str(e) for e in extremos)}, no {' y '.join(str(e) for e in esperados)}")
+    if not interruptor_cerrado:
+        fallos.append('el interruptor de la celda está abierto')
+    if kv_tipo and kv_barra and abs(float(kv_tipo) - float(kv_barra)) > 0.1 * float(kv_barra):
+        fallos.append(f'el conductor es de {float(kv_tipo):.1f} kV y la barra de {float(kv_barra):.1f} kV')
+    if fases_tipo is not None and int(fases_tipo) != 3:
+        fallos.append(f'el conductor tiene {int(fases_tipo)} fases, no 3')
+    if otras_cabeceras:
+        fallos.append(f"la rama llega a la cabecera de {', '.join(otras_cabeceras)}: doble alimentación")  # 042:RF-187
+    rama, halladas = set(barras_rama), set(barras_halladas)
+    faltan, sobran = sorted(rama - halladas), halladas - rama
+    if barras_conocidas is not None:
+        sobran &= set(barras_conocidas)       # 042:RF-187: la barra propia de una carga nueva no es del viejo
+    sobran = sorted(sobran)
+    if faltan:
+        fallos.append(f"{len(faltan)} barras de la rama no pasan al alimentador nuevo ({', '.join(faltan[:5])})")
+    if sobran:
+        fallos.append(f"{len(sobran)} barras de fuera de la rama entran en el alimentador nuevo ({', '.join(sobran[:5])})")
+    return fallos
+
+
+def tipo_de_la_troncal(troncal, lineas: dict):
+    """042:RF-180: el tipo de línea del alimentador expreso, sin uno indicado: el que más longitud suma en la troncal.
+
+    Ica (2026-12-13): el expreso tomaba el tipo del primer tramo de la troncal de SM218, la salida de la celda (31 m de
+    cable de 70 mm², N207003D), para una línea de unos 15 km; la troncal es de AAAC 120 mm² (AA12003D) en casi toda su
+    longitud. ``None`` si ningún tramo de la troncal tiene tipo."""
+    largo: dict[str, float] = {}
+    tipos: dict[str, Any] = {}
+    for nombre in troncal or ():
+        ln = lineas.get(nombre)
+        tipo = getattr(ln, 'typ_id', None)
+        if tipo is None:
+            continue
+        # La API devuelve otro envoltorio del mismo tipo en cada lectura: se agrupa por su ruta, no por el objeto.
+        lleno = getattr(tipo, 'GetFullName', None)
+        clave = str(lleno() if callable(lleno) else getattr(tipo, 'loc_name', id(tipo)))
+        tipos[clave] = tipo
+        largo[clave] = largo.get(clave, 0.0) + float(getattr(ln, 'dline', 0.0) or 0.0)
+    if not largo:
+        return None
+    return tipos[max(largo, key=lambda k: largo[k])]
 
 
 def barra_trifasica_aguas_arriba(camino, fases: dict, validas) -> str | None:
@@ -2177,6 +2524,14 @@ def construir_maniobra(ctx) -> None:
 
     o, fila, app = ctx.obra, ctx.fila, ctx.app
     maniobra = next(iter(_con_nombre(app, o.maniobra_clase, o.maniobra, o.maniobra_ruta or None)), None)
+    if maniobra is None and o.seccionador_nuevo and o.tramo:
+        # 098:RF-69: el camino hasta el enlace existente no tenía maniobra: se instala el seccionador en su tramo.
+        linea = next(iter(_con_nombre(app, 'ElmLne', o.tramo, None)), None)
+        cub = next((c for c in (getattr(linea, 'bus1', None), getattr(linea, 'bus2', None)) if c is not None), None)
+        maniobra = cub.CreateObject('StaSwitch', nombre_pf(o.maniobra or f'SECC_{o.tramo}')) if cub is not None else None
+        if maniobra is not None:
+            maniobra.on_off = 1
+            fila.setdefault('avisos', []).append(f'Se instala el seccionador {maniobra.loc_name} en {o.tramo}.')
     enlace = next(iter(_con_nombre(app, o.enlace_clase, o.enlace, o.enlace_ruta or None)), None)
     if maniobra is None or enlace is None:
         raise RuntimeError(f'no está {o.maniobra if maniobra is None else o.enlace} en el proyecto: la transferencia '
@@ -2292,6 +2647,16 @@ def _leer(app, plan, alims, feeders, obras, casos) -> tuple[dict, list, list[str
     # alimenta TA295), y leída en «Sin proyecto» la terna se rechazaba (2026-10-15).
     en_con = {f for f, clases in toca.items()
               if clases <= set(SOLO_CON_PROYECTO) or solo_con.get(f)}
+    # 042:RF-166: al evaluar variantes, la red y los tipos se leen una vez por orden. Cada variante se borra y su red
+    # se restituye antes de la siguiente, así que la lectura es la misma. Pisco (2026-12-12): CHI201 leía en cada
+    # variante el alimentador entero, con su flujo, y toda la biblioteca de tipos. Sus 3 flujos de medida tardaban
+    # 2,6 s y la orden 159 s.
+    memoria = plan.get('_lecturas') if isinstance(plan.get('_lecturas'), dict) else None
+    clave = (tuple(sorted(f for f in feeders if f in en_con)), tuple(sorted(f for f in feeders if f not in en_con)),
+             tuple(sorted(con_troncal)), str(plan.get('otro_proyecto') or ''))
+    if memoria is not None and clave in memoria:
+        casos['sin'].Activate()
+        return copy.deepcopy(memoria[clave])
     for rol, grupo in (('con', [f for f in feeders if f in en_con]),
                        ('sin', [f for f in feeders if f not in en_con])):
         if not grupo:
@@ -2319,6 +2684,8 @@ def _leer(app, plan, alims, feeders, obras, casos) -> tuple[dict, list, list[str
             avisos.append(f"No se pudo leer el proyecto {plan['otro_proyecto']!r}.")
             otro = None
     tipos = [tipo_de_ficha(t) for t in leer_tipos(app, CLASES_TIPO, otro, str(plan.get('otro_proyecto') or ''))]
+    if memoria is not None:
+        memoria[clave] = copy.deepcopy((redes, tipos, avisos))                # 042:RF-166
     return redes, tipos, avisos
 
 
@@ -2380,6 +2747,8 @@ def _aplicar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
         _grabar_una(app, plan, proyecto, casos, alims, obra, fila, red, redes)
         if apartadas and fila['variacion'] and obra.clase in ('terna', 'seccion'):
             _obra_en_sus_mitades(app, fila, apartadas)                                     # 082:RF-114
+        if apartadas and fila['variacion'] and obra.clase == 'expreso' and obra.kv_destino:
+            _tension_en_las_cargas_nuevas(app, fila, apartadas)                            # 118:RF-33
     finally:
         if apartadas:
             casos['con'].Activate()
@@ -2418,6 +2787,62 @@ def _aplicar_una(app, plan, proyecto, casos, alims, obra: Obra, fila: dict, red,
         return                    # 042:RF-23: el flujo es del plan completo, después de crearlas todas
     for rol in roles:                                                     # RF-66
         _flujo_con_la_obra(app, proyecto, casos, obra, fila, variacion, rol, plan=plan)
+
+
+def _tension_en_las_cargas_nuevas(app, fila: dict, apartadas: list) -> None:
+    """118:RF-33: lo que una carga nueva creó dentro de la rama que pasa a otra tensión, también a esa tensión.
+
+    TM105 (Chincha, 2026-12-15): la troncal nueva en 22,9 kV se graba con las cargas nuevas apartadas; al devolverlas,
+    la barra que partió el tramo y sus mitades (SEC_1091_883991(1), SEC_1091_1080985(1)) seguían a 10 kV entre barras
+    de 22,9: «Line is connected between different voltage levels» y el flujo no se ejecutaba. Como con las mitades de
+    la terna (082:RF-114): cada carga se activa sola, se recorre en el modelo desde la llegada de la troncal y lo que
+    está a la tensión vieja se graba a la nueva en la etapa de la obra; nunca en la de la carga."""
+    etapa = app.GetRecordingStage()
+    hechos = [x for x in (fila.get('expreso') or {}).get('alimentadores_nuevos') or []]
+    if etapa is None or not hechos:
+        return
+    destino = float(fila.get('kv_destino') or 0) or None
+    for h in hechos:
+        salida = next((b for b in app.GetCalcRelevantObjects('*.ElmTerm') or [] if b.loc_name == h.get('desde')), None)
+        llegada = next((b for b in app.GetCalcRelevantObjects('*.ElmTerm') or [] if b.loc_name == h.get('nodo')), None)
+        if salida is None or llegada is None:
+            continue
+        destino = destino or float(getattr(salida, 'uknom', 0) or 0)
+        for v in apartadas:
+            v.Activate()
+            try:
+                if app.GetRecordingStage() is None or clave_pf(app.GetRecordingStage()) != clave_pf(etapa):
+                    etapa.Activate(1)
+                if app.GetRecordingStage() is None or clave_pf(app.GetRecordingStage()) != clave_pf(etapa):
+                    fila['avisos'].append(f'Con la carga nueva {v.loc_name} activa, la etapa de la troncal nueva no '
+                                          'graba: lo que esa carga creó en la rama no se pasa de tensión.')
+                    continue
+                medias = [b for b in recorrido_desde(llegada, tope=salida)['barras']
+                          if clave_pf(b) != clave_pf(salida) and float(getattr(b, 'uknom', 0) or 0) >= 1.0
+                          and not _misma_tension(getattr(b, 'uknom', 0), destino)]
+                if not medias:
+                    continue
+                origen = float(medias[0].uknom)
+                ctx = SimpleNamespace(tipos={}, fila=fila, app=app)
+                dentro = {b.loc_name for b in medias}
+                for b in medias:
+                    b.uknom = destino
+                dentro |= {b.loc_name for b in recorrido_desde(llegada, tope=salida)['barras']}
+                cambiados = []
+                for ln in app.GetCalcRelevantObjects('*.ElmLne') or []:
+                    if _barras_de(app, ln) <= dentro and len(_barras_de(app, ln)) == 2 and ln.typ_id is not None \
+                            and not _misma_tension(getattr(ln.typ_id, 'uline', 0), destino):
+                        ln.typ_id = _tipo_a_tension(ctx, ln, 'TypLne', 'uline', origen, destino)
+                        cambiados.append(ln.loc_name)
+                for tr in app.GetCalcRelevantObjects('*.ElmTr2') or []:
+                    if _barra_del_lado(tr, 'bushv') in dentro and tr.typ_id is not None \
+                            and not _misma_tension(getattr(tr.typ_id, 'utrn_h', 0), destino):
+                        tr.typ_id = _tipo_a_tension(ctx, tr, 'TypTr2', 'utrn_h', origen, destino)
+                        cambiados.append(tr.loc_name)
+                fila['avisos'].append(f'Lo que creó la carga nueva {v.loc_name} en la rama pasa también a {destino:g} '
+                                      f'kV: {len(medias)} barras y {", ".join(cambiados) or "ningún tramo"}.')
+            finally:
+                v.Deactivate()
 
 
 #: 082:RF-114: lo que la terna y la sección cambian en el tramo y la mitad partida lleva igual: el conductor, los
@@ -4118,6 +4543,31 @@ def fases_de_tipo(tipo) -> int:
     return n if n in (1, 2, 3) else 3
 
 
+@contextlib.contextmanager
+def bancos_fuera_en_valle(alims, feeders):
+    """073:RF-43: los bancos (``ElmShnt``) de los alimentadores del perfil en ``bancos_automaticos_en_valle``, fuera de
+    servicio mientras se mide el valle, y como estaban al salir.
+
+    Usuario (Chincha, 2026-12-14): CA101 quedaba a 1,076 p.u. a demanda media con sus 4 bancos de calibración fijos, y el
+    valle rechazaba todo banco nuevo y la sección escalonada: «desactiva los bancos». El oráculo hace lo mismo
+    (``optimizacion_oraculo.Oraculo.en_valle``): los dos juzgan con la misma red."""
+    from convertersmartgrid.adaptadores.optimizacion_oraculo import bancos_automaticos_en_valle
+
+    marcados = bancos_automaticos_en_valle()
+    apagados = []
+    try:
+        for f in feeders or ():
+            elm = (getattr(alims, 'elm', None) or {}).get(f) if str(f) in marcados else None
+            for banco in (elm.GetObjs('ElmShnt') if elm is not None else []) or []:
+                if not int(getattr(banco, 'outserv', 0) or 0):
+                    banco.outserv = 1
+                    apagados.append(banco)
+        yield apagados
+    finally:
+        for banco in apagados:
+            banco.outserv = 0
+
+
 def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
     """042:RF-32: activa en «Con proyecto» las variaciones de ``variaciones`` que estén desactivadas."""
     informe: dict[str, Any] = {'project': plan.get('project'), 'modo': 'reponer_cargas', 'repuestas': [], 'avisos': []}
@@ -4128,10 +4578,46 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
     casos = casos_del_proyecto(app, anio)
     if con_o_copia(app, casos, anio, informe.setdefault('avisos', [])) is None:                   # 098:RF-53
         return {**informe, 'error': f"falta «{nombre_caso('con', anio)}»"}, 2
+    # 042:RF-200: con «Cargas nuevas», «Con proyecto» tiene sus mismas cargas del bloque y nada más de cargas; la lista
+    # de la última aplicación ya no manda.
+    from casos_pf import caso_cargas_nuevas
+
+    nuevas = caso_cargas_nuevas(app, anio) if plan.get('flujo_nuevo') else None     # 042:RF-192: el existente, igual
+    if nuevas is not None:
+        # 042:RF-200, RF-202 (usuario, Chincha 2026-12-14): «Con proyecto» ya existe con las obras de los alimentadores que
+        # cumplen; se trabaja sobre él, sin copiarlo de nuevo ni renovar escenarios. Cada orden lo copiaba otra vez desde
+        # «Cargas nuevas» y renombraba el anterior: un riesgo para lo ya hecho en los demás alimentadores.
+        apartar = set(plan.get('apartar') or ())
+        inicial = app.GetActiveStudyCase()
+        try:
+            # 042:RF-201: la carga que el operador aparta («va a otro punto de diseño») se desactiva en los dos casos.
+            for c in (nuevas, casos['con']):
+                c.Activate()
+                for v in app.GetActiveNetworkVariations() or []:
+                    if v.loc_name in apartar:
+                        v.Deactivate()
+                        informe.setdefault('apartadas', []).append(f'{v.loc_name} ({c.loc_name})')
+        finally:
+            if inicial is not None:
+                inicial.Activate()
+        if informe.get('apartadas'):
+            informe['avisos'].append(f"Apartadas por el operador, desactivadas: {', '.join(informe['apartadas'])}.")
+        # 042:RF-200: la carga que no dejó converger «Cargas nuevas» queda allí desactivada y el caso convergido; en «Con
+        # proyecto» se activa, porque las obras son las que la resuelven (la de 1750 kW de TM105).
+        _activar_variaciones_en_con(app, casos['con'], set(plan.get('variaciones') or ()) - apartar, informe)
+        if informe['repuestas']:
+            informe['avisos'].append(f"Activadas en «{casos['con'].loc_name}» para resolverlas con obras (en «{nuevas.loc_name}» "
+                                     f"no dejaron converger): {', '.join(informe['repuestas'])}.")
+        return informe, 0
+    _activar_variaciones_en_con(app, casos['con'], set(plan.get('variaciones') or ()), informe)
+    return informe, 0
+
+
+def _activar_variaciones_en_con(app, con, nombres: set[str], informe: dict) -> None:
+    """042:RF-32: activa en ``con`` las variaciones de ``nombres`` que estén desactivadas; las repuestas van al informe."""
     inicial = app.GetActiveStudyCase()
-    nombres = set(plan.get('variaciones') or ())
     try:
-        casos['con'].Activate()
+        con.Activate()
         activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
         carpeta = app.GetProjectFolder('scheme')
         for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else []) or []:
@@ -4144,7 +4630,6 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
     finally:
         if inicial is not None:
             inicial.Activate()
-    return informe, 0
 
 
 def es_obra_de(nombre: str, alimentador: str) -> bool:
@@ -4239,13 +4724,26 @@ def anio_de_problemas(app, plan: dict) -> tuple[dict, int]:
         existentes = {c.loc_name for f in feeders for c in _cargas_de(alims, f)}
         casos['con'].Activate()
         flujo_de_carga(app)
+        # 042:RF-188: también los alimentadores que la obra creó en «Con proyecto» (el expreso) y las barras de las cargas
+        # nuevas, estén donde estén. Ica (2026-12-13): el expreso de SM218 se dio por bueno midiendo solo SM218, cuando las
+        # cargas nuevas y sus líneas de 15 km ya eran de los alimentadores nuevos y nadie las miraba.
+        extra = [str(f) for f in plan.get('feeders_nuevos') or () if str(f) not in feeders]
+        alims_con = Alimentadores(app, proyecto, feeders + extra) if extra else alims
+        sin_elm = [f for f in extra if f not in alims_con.elm]
+        if sin_elm:
+            return {**informe, 'error': f"no están en «Con proyecto» los alimentadores nuevos {', '.join(sin_elm)}"}, 2
+        barras_nuevas = [str(b) for b in plan.get('barras') or ()]
 
         def medir(anio: int) -> bool:
             if str(anio) in informe['anios']:
                 return informe['anios'][str(anio)]['cumple']
             with _Sorteo(app, alims, feeders, existentes) as s:
                 s.escalar({f: (1.0 + tasa) ** int(anio) for f in feeders})
-                bien, motivos = definitiva(medida_para_criterio(app, alims, feeders, ligera=True), p)
+                medida = medida_para_criterio(app, alims_con, feeders + extra, ligera=True, barras=barras_nuevas)
+                faltan = sorted(set(barras_nuevas) - set(medida.get('u') or {}))
+                bien, motivos = definitiva(medida, p)
+                if faltan and medida.get('converge'):
+                    bien, motivos = False, [*motivos, f"sin tensión en {', '.join(faltan[:5])}"]   # 042:RF-188
             informe['anios'][str(anio)] = {'cumple': bool(bien), 'motivos': list(motivos)}
             print(f"  año {anio}: {'cumple' if bien else 'no cumple: ' + '; '.join(motivos)}", flush=True)
             return bool(bien)
@@ -4392,8 +4890,11 @@ def enlaces_existentes(app, alims, feeders, tramos_red: list[dict], margen: dict
                 camino = camino_electrico(tramos_red, cab.loc_name, propia.loc_name) if cab is not None else []
                 puntos = [{'rama': t['nombre'], 'barra': t.get('hasta'), 'maniobra': t['maniobra']} for t in camino
                           if t.get('maniobra') and t['maniobra'].get('nombre') != o.loc_name]
+                # 098:RF-69: los tramos del camino, para abrir uno con un seccionador nuevo si el camino no tiene maniobra.
+                tramos_c = [{'rama': t['nombre'], 'barra': t.get('hasta')} for t in camino
+                            if t.get('nombre') and t.get('nombre') != o.loc_name and not t.get('puente')]
                 out[f].append({'enlace': o.loc_name, 'clase': clase, 'ruta': o.GetFullName(), 'cerrado': bool(cerrado),
-                               'vecino': vecino, 'barra': propia.loc_name, 'puntos': puntos,
+                               'vecino': vecino, 'barra': propia.loc_name, 'puntos': puntos, 'tramos': tramos_c,
                                **(margen.get(vecino) or {})})
     return {f: sorted(x, key=lambda e: (e['vecino'], e['enlace'])) for f, x in out.items()}
 
@@ -4521,10 +5022,16 @@ def seds_sobrecargadas(elm, con: dict, sin: dict, fichas: dict | None, motivo_si
         if fichas is None:
             x['propuesta'] = {'kva': None, 'motivo': motivo_sin_fichas or 'el perfil de empresa no trae tablas de fichas '
                               'de transformadores (calibracion.transformadores_sed)'}
-        elif len(trs) != 1:
-            x['propuesta'] = {'kva': None, 'motivo': f'la SED tiene {len(trs)} transformadores: no se sabe cuál cambiar'}
+        elif len({(float(t['kva'] or 0.0), int(t['unidades'] or 1), t['kv_at']) for t in trs}) != 1:
+            x['propuesta'] = {'kva': None, 'motivo': f'la SED tiene {len(trs)} transformadores distintos: no se sabe cómo '
+                                                     'se reparten su carga'}
         else:
-            prop = proponer(s, trs[0]['kv_at'], fichas['tablas'], umbral)
+            # 087:RF-96: iguales en paralelo se reparten la carga por partes iguales; cada uno se cambia por la ficha de su
+            # parte. PA217 de Pisco (2026-12-12): TR_SE30642 y TR_SE30642-2 al 102,5 % quedaban sin obra («no se sabe
+            # cuál cambiar») y el cierre daba el alimentador fuera de norma.
+            prop = proponer(s / len(trs), trs[0]['kv_at'], fichas['tablas'], umbral)
+            if len(trs) > 1:
+                prop['por_unidad'] = len(trs)
             if prop['kva'] is not None:
                 prop['tipo_nuevo'] = nombre_tipo(prop['kva'], prop['codigo'], trs[0]['kv_at'], trs[0]['v_bt'],
                                                  trs[0]['grupo'])
@@ -4568,7 +5075,24 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
         # leída con dos tramos abiertos de una transferencia a medias, toda la escalera se rehízo sobre una red rota.
         restituir_pendientes(app, plan, casos, informe)
         comprobar_servicio_con_proyecto(app, plan, casos, informe)
-        casos['con'].Activate()
+        falta = con_proyecto_con_sus_cargas(app, casos, [b for f in feeders for b in (plan.get('barras') or {}).get(f, [])])
+        if falta:                                                                   # 081:RF-101
+            informe['error'] = falta
+            print(f'ERROR: {falta}', flush=True)
+            return informe, 1
+        if plan.get('reactivar_obras'):
+            # 042:RF-203 con RF-173: la confirmación conjunta reactiva las obras de sus alimentadores que existen
+            # apagadas; no las rehace. Chincha (2026-12-15): las de CA101 estaban apagadas, la conjunta no midió y la
+            # ronda rehizo su escalera durante hora y media (11 variantes) para acabar en otra obra. Solo las que el
+            # espacio da por aplicadas: una sustituida que sigue en el proyecto no vuelve.
+            from convertersmartgrid.aplicacion.obras_pf import obras_apagadas
+
+            carpeta = app.GetProjectFolder('scheme') if hasattr(app, 'GetProjectFolder') else None
+            todas = {v.loc_name: v for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else [])}
+            pedidas = {str(n) for n in plan['reactivar_obras']}
+            activas_antes = [v.loc_name for v in app.GetActiveNetworkVariations() or []]
+            informe['reactivadas'] = [n for n in obras_apagadas(todas, activas_antes, feeders)
+                                      if n in pedidas and todas[n].Activate() == 0]
         # 025:RF-73: el estado de «Con proyecto» con el que se medirá; una evaluación anterior
         # solo se reutiliza si es el mismo.
         informe['variaciones_activas'] = sorted(v.loc_name for v in app.GetActiveNetworkVariations() or [])
@@ -4779,7 +5303,10 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                     informe['avisos'].append(
                         f"El enlace {d_['enlace']} entre {' y '.join(d_['alimentadores'])} une {d_['kv'][0]:g} kV con "
                         f"{d_['kv'][1]:g} kV sin transformador: no se propone transferir por él.")
+            # 042:RF-171: la consigna de la red externa de su cabecera, para el escalón de la toma de la SET.
+            consignas = [float(getattr(x, 'usetp', 0) or 0) for x in (_fuentes_en(cab) if cab is not None else [])]
             informe['alimentadores'][f] = {'troncal': troncal, 'fuera_desde': fuera, 'indices': indices, 'nivel': nivel,
+                                           'fuente_pu': max(consignas) if consignas else None,
                                            'enlaces': enlaces.get(f, []),
                                            'bajas': [{'barra': n, 'u': round(u, 4)} for u, n in bajas[:MAX_BAJAS]],
                                            'banco_en': banco_en, 'caminos': caminos, 'sobrecargados': sobrecargados,
@@ -4989,6 +5516,17 @@ def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False
         # 042:RF-28: los transformadores de la SET que alimenta al alimentador, con el mismo límite.
         elm = alims.elm.get(f)
         cab = cabecera_de(elm) if elm is not None else None
+        # 042:RF-177: la tensión de la barra de la SET de donde sale, con la variante puesta. Ica (2026-12-12): el paso de
+        # IN112 a 22,9 kV por una celda en B_SET44_22_9kV llevó sus barras de cabecera a 1,0566 p.u., la tensión a la que
+        # ya trabaja esa barra con IN215 e IN216; el criterio lo daba «sale de los límites» y descartaba la obra que
+        # dejaba en norma a las cargas, Lomas de Carhuas incluida. Tras la celda nueva el ElmFeeder sale de esa barra.
+        try:
+            # 082:RF-29: la peor fase, por el sitio común; ``m:u`` no lo es en el flujo desequilibrado.
+            u_cab = u_minima_de_fases(cab) if cab is not None and cab.HasResults() else None
+        except Exception:  # noqa: BLE001 - sin resultado, sin fuente
+            u_cab = None
+        if u_cab:
+            out.setdefault('fuentes', {})[f] = u_cab
         for c in (cab.GetContents('*.StaCubic') if cab is not None else []) or []:
             e = getattr(c, 'obj_id', None)
             if e is not None and e.GetClassName() in ('ElmTr2', 'ElmTr3'):
@@ -5002,10 +5540,20 @@ def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False
     faltan = {str(b) for b in barras} - set(out['u'])
     relevantes = getattr(app, 'GetCalcRelevantObjects', None) if faltan else None
     for b in (relevantes('*.ElmTerm') or []) if relevantes is not None else []:
-        if b.loc_name in faltan and float(getattr(b, 'uknom', 0) or 0) >= 1.0 and b.HasResults():
-            u = u_minima_de_fases(b)
-            if u is not None:
-                out['u'][b.loc_name] = u
+        if b.loc_name not in faltan:
+            continue
+        # 042:RF-191 (usuario, 2026-12-13: «la baja tensión es solo informativa; genera errores y faltas que dicen que no
+        # cumple»): la carga nueva que cuelga de la barra de baja de su SED (una ampliación, 040:RF-4) se juzga en la de
+        # media de esa SED, nunca en la de baja. Solo la escalera la pasaba a la de media; la medida del expreso (RF-188),
+        # la del año de problemas y la confirmación la dejaban sin tensión y «queda a ? p.u.» la daba por no cumple.
+        m = _media_de(b)
+        try:
+            if m is not None and float(getattr(m, 'uknom', 0) or 0) >= 1.0 and m.HasResults():
+                u = u_minima_de_fases(m)
+                if u is not None:
+                    out['u'][b.loc_name] = u
+        except Exception:  # noqa: BLE001, S110  # justificado: sin resultado queda sin tensión y la confirmación la dice «?»
+            pass
     if ligera:                                                                  # 042:RF-89: el criterio no usa pérdidas
         TIEMPOS['lectura_s'] += time.perf_counter() - medio
         return out
@@ -5097,6 +5645,31 @@ def guardar_base(ruta: str | None, sin_sorteos: list, sin_valle: list) -> None:
         pass
 
 
+def con_proyecto_con_sus_cargas(app, casos, barras: Iterable[str]) -> str | None:
+    """«Con proyecto» activo, con las etapas de sus variaciones aplicadas, y cada barra de carga nueva en el cálculo;
+    si falta alguna, el motivo (081:RF-101).
+
+    Pisco (2026-12-11): «Con proyecto» tenía su hora antes de las etapas de las cargas nuevas del bloque; sus variaciones
+    estaban activas y sus cargas no entraban. La escalera midió dos horas AL209 sin ellas: las barras propias de PI_4 y
+    PI_11 daban «?» y las demás la tensión de la fuente sin carga, y cada variante salía «no cumple» por las cargas que
+    faltaban, no por la obra. Antes de medir, las etapas se ponen al día; si aun así falta una barra, no se mide nada.
+    """
+    casos['con'].Activate()
+    adelantadas = etapas_al_dia(app)
+    if adelantadas:
+        print(f"  «{NOMBRES['con']}»: etapas adelantadas a su hora: {', '.join(adelantadas)}", flush=True)
+    pedidas = [b for b in dict.fromkeys(barras or []) if b]
+    if not pedidas:
+        return None
+    en_calculo = {t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm') or []}
+    faltan = [b for b in pedidas if b not in en_calculo]
+    if faltan:
+        return (f"en «{NOMBRES['con']}» no están las barras de {cuenta(len(faltan), 'carga nueva', 'cargas nuevas')} "
+                f"({', '.join(faltan[:6])}): sus variaciones no se aplican en ese caso; no se mide ninguna obra sobre "
+                'una red sin sus cargas')
+    return None
+
+
 class _Sorteo:
     """Escenario temporal, copia del del caso, donde se escalan las cargas existentes por el
     factor de su alimentador; se borra al salir y vuelve el escenario del caso (025:RF-51).
@@ -5116,9 +5689,19 @@ class _Sorteo:
                                'operación: no se sortea sobre él')
         carpeta = app.GetProjectFolder('scen', 1)
         nombre = nombre_libre(carpeta, 'IntScenario', 'CSG_sorteo_escalera')
+        self.base, self.nuevas = {}, {}
         self.temporal = carpeta.AddCopy(self.original, nombre)
         self.original.Deactivate(0)
         self.temporal.Activate()
+        try:
+            return self._leer_cargas()
+        except BaseException:
+            # 081:RF-102: un fallo al entrar no llega a ``__exit__``; sin esto el temporal quedaba activo en el caso
+            # (Pisco, 2026-12-12: «CSG_sorteo_escalera» se quedó en «Con proyecto» tras un error al leer sus cargas).
+            self.__exit__()
+            raise
+
+    def _leer_cargas(self):
         # 063:RF-28: se escala ``scale0``, no ``plini``/``qlini``. Sonda en una copia de SM298
         # (2026-11-02): las existentes daban 7,2 MW; tras escribir ``plini × 0,35`` en el
         # escenario, 9,1 MW, y lo mismo con cualquier factor (en PC escribir la Q mueve el cos φ
@@ -5184,6 +5767,11 @@ def sin_cambio(antes: dict, despues: dict, tol_u: float = 1e-6, tol_carga: float
             and all(abs(float(ca[e] or 0) - float(cd[e] or 0)) <= tol_carga for e in cd))
 
 
+def consigna_ofrecida(plan: dict) -> bool:
+    """042:RF-171: si alguna variante del plan es la consigna de cabecera (la toma de la SET)."""
+    return any(o.get('clase') == 'consigna' for v in plan.get('variantes') or [] for o in v.get('obras') or [])
+
+
 def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
     """Cada variante de la escalera en «Con proyecto <año>»: con la máxima y, si cumple, en los
     sorteos; sin dejar ninguna obra ni el escenario temporal (025:RF-50 a RF-52b, RF-44b).
@@ -5199,12 +5787,16 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                                                     plan_de_horizonte)
     from convertersmartgrid.adaptadores.informes import clasificar_bajo_limite
     from convertersmartgrid.aplicacion.valle import CASOS_CARGAS, anotar_punto, sin_comprobar
+    if plan.get('objetivo_absoluto'):
+        # 098:RF-60: el alimentador sin cargas nuevas se juzga con la norma, no contra «Sin proyecto» (la misma red).
+        cumple = functools.partial(cumple, absoluto=True)
     # 042:RF-118: aquí y no arriba: escalera_optima arrastra módulos con itertools.pairwise, que no tiene el Python
     # 3.9 de los DIgSILENT antiguos (103:RF-5); el guion se carga con él.
     from convertersmartgrid.aplicacion.escalera_optima import puntos_criticos as _puntos_criticos
 
     informe: dict[str, Any] = {'project': plan.get('project'), 'modo': 'evaluar', 'variantes': [],
                                'avisos': [], 'cancelado': False}
+    plan = {**plan, '_lecturas': {}}                 # 042:RF-166: la red y los tipos, una vez por orden
     try:
         p = parametros(plan.get('parametros') or {}, plan.get('tipo_cambio'))       # 025:RF-67
     except ValueError as exc:
@@ -5228,7 +5820,13 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         informe['avisos'].append('En valle, la Q se escala con el factor de la P (scale0): la Q medida entra con '
                                  'la calibración a valle.')
     inicial = app.GetActiveStudyCase()
-    casos['con'].Activate()
+    falta = con_proyecto_con_sus_cargas(app, casos, barras)                       # 081:RF-101
+    if falta:
+        informe['error'] = falta
+        print(f'ERROR: {falta}', flush=True)
+        if inicial is not None:
+            inicial.Activate()
+        return informe, 1
     # 042:RF-123: con las cargas nuevas activas, también su barra propia: la tensión que cuenta es la de la carga.
     barras = list(dict.fromkeys(barras + barras_propias_de_cargas(
         [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm') or [] if float(getattr(t, 'uknom', 0) or 0) > 1.0],
@@ -5244,6 +5842,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         sin_obras = medida_para_criterio(app, alims, feeders, barras=barras)
         casos['con'].Activate()
         bien, motivos = cumple(sin_obras, con_obras, barras, p)
+        if bien and consigna_ofrecida(plan) and any(u > p.tension_max_pu for u in (con_obras.get('u') or {}).values()):
+            bien, motivos = False, ['sobre la tensión máxima por la fuente: se prueba la consigna de cabecera']   # 042:RF-171
         if bien:
             informe['ya_cumple'] = {'fraccion': 1.0, 'perdidas_kw': con_obras.get('perdidas_kw'), 'con_sus_obras': propias,
                                     'medida': 'con la máxima y sus obras aprobadas; los sorteos y el valle, en la '
@@ -5310,7 +5910,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             return len(sin_valle) == len(puntos_valle)
 
         if puntos_valle and not puntos_valle_listos():
-            with _Sorteo(app, alims, feeders, existentes) as s:
+            with _Sorteo(app, alims, feeders, existentes) as s, bancos_fuera_en_valle(alims, feeders):   # 073:RF-43
                 for pt in puntos_valle:
                     s.escalar(pt['factores'], 0.0)
                     sin_valle.append(medida_para_criterio(app, alims, feeders, ligera=True, barras=barras))
@@ -5321,9 +5921,12 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         def medir_valle() -> dict[str, Any]:
             """Lo que está activo en cada punto de valle, sin las cargas nuevas y con ellas, en un
             escenario temporal (073:RF-17, RF-25, RF-39)."""
+            from convertersmartgrid.adaptadores.optimizacion_oraculo import MOTIVO_SIN_VALLE, sin_valle as no_juzga_valle
+            if feeders and all(no_juzga_valle(f) for f in feeders):                       # 073:RF-44, como el oráculo
+                return sin_comprobar(MOTIVO_SIN_VALLE)
             fila = sin_comprobar()
             casos_valle = CASOS_CARGAS if barras else CASOS_CARGAS[:1]
-            with _Sorteo(app, alims, feeders, existentes) as s:
+            with _Sorteo(app, alims, feeders, existentes) as s, bancos_fuera_en_valle(alims, feeders):   # 073:RF-43
                 for pt, sin_i in zip(puntos_valle, sin_valle):
                     for caso, factor_nuevas in casos_valle:
                         s.escalar(pt['factores'], factor_nuevas)
@@ -5519,7 +6122,11 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             return informe, 0
         # 087:RF-44: al aplicar la obra ya elegida no hay sorteos (042:RF-59) y sin ellos «ya cumple» con la máxima
         # salía al 100 %: CHI291 (Pisco, 2026-11-04) se dio por resuelto con su sección elegida y sin aplicarla.
-        if not plan.get('aplicando_elegida') and cumple(sin_max, con_actual, barras, p)[0]:
+        # 042:RF-171: con la consigna de cabecera ofrecida y barras sobre el máximo, no «ya cumple»: la sobretensión de la
+        # fuente se perdona a las obras (RF-162), pero la toma de la SET la corrige. AL209 de Pisco (2026-12-12), a 1,058.
+        sobre_max = consigna_ofrecida(plan) and any(u > p.tension_max_pu for u in (con_actual.get('u') or {}).values())
+        if not plan.get('aplicando_elegida') and not sobre_max and cumple(sin_max, con_actual, barras, p)[0]:
+
             fraccion = por_etapas()[0] if sorteos else 1.0
             if fraccion is None:
                 return informe, 2
@@ -5621,6 +6228,44 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         def confirmar(v, fila) -> None:
             confirmadas.append(float(v['costo_base']) + k_perdidas * float(fila.get('perdidas_kw') or 0.0))
 
+        # 042:RF-167: lo que la variante necesita si cumple con la máxima (su alcance y la primera etapa de sorteos) se
+        # mide con la misma creación. Pisco (2026-12-12): la sección de 61 km de CHI201 se creó tres veces (máxima,
+        # alcance y sorteos), con su lectura, sus flujos y su restitución; los flujos de medida eran 2,6 s de 159.
+        precalculo: dict[str, dict[str, Any]] = {}
+
+        def medir_con_la_misma_creacion(v, con, en_valle) -> None:
+            if not (con.get('converge') and v.get('costo_base') is not None
+                    and (plan.get('alternativas') or plan.get('basta_una'))
+                    and (en_valle or {}).get('valle') is not False and cumple(sin_max, con, barras, p)[0]):
+                return
+            extra: dict[str, Any] = {}
+            if horizonte:
+                extra['horizonte'] = alcance()
+            if sorteos:
+                # Solo la primera etapa: su referencia sin obra ya está medida. La segunda la mide en «Sin proyecto»
+                # (042:RF-88), donde esta variante puede estar activa; esa sigue por ``por_etapas``.
+                fraccion = sortear(0, en_primera)
+                decidida = bool(certeza.get('parada')) if plan.get('parada_bayesiana') else False
+                if fraccion is not None and (decidida or not hace_falta_seguir(fraccion, en_primera, len(sorteos), p)):
+                    extra.update(fraccion=fraccion, sorteos_medidos=certeza.get('sorteos_usados') or en_primera,
+                                 sorteos_fallidos=list(fallidos), certeza=dict(certeza))
+            precalculo[v['nombre']] = extra
+
+        def alcance_de(v):
+            """042:RF-167: el alcance medido con su creación; si no, se crea para medirlo."""
+            pre = precalculo.get(v['nombre']) or {}
+            return (pre['horizonte'], None) if 'horizonte' in pre else con_variante(v, alcance)
+
+        def etapas_de(v):
+            """042:RF-167: los sorteos medidos con su creación; si no, por etapas, creándola."""
+            pre = precalculo.get(v['nombre']) or {}
+            if 'fraccion' not in pre:
+                return por_etapas(v)
+            fallidos[:] = pre['sorteos_fallidos']
+            certeza.clear()
+            certeza.update(pre['certeza'])
+            return pre['fraccion'], None, pre['sorteos_medidos']
+
         def ya_basta(resto) -> bool:
             """042:RF-135: con las alternativas del perfil que cumplen (variantes, aunque sean del mismo tipo) se para en
             cuanto ninguna de las que quedan puede costar menos que la última de ellas: su costo sin pérdidas ya no
@@ -5638,6 +6283,9 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             return not any(float(x['costo_base']) < tope for x in resto if x.get('costo_base') is not None)
 
         medidas_sin_regulador: dict[str, tuple[str, dict]] = {}                       # 098:RF-34
+        perdidas_seguidas = 0                                                         # 081:RF-104
+        midio_las_barras = False                                                      # 081:RF-104
+        con_tension_sin_obra = {b for b, x in ((con_actual or {}).get('u') or {}).items() if x is not None}
         # 098:RF-32: las ya medidas con la misma huella (la web las da): no se miden, pero cuentan para parar.
         conocidas = {str(x.get('nombre')): x for x in plan.get('ya_medidas') or [] if x.get('nombre')}
         for i_v, v in enumerate(variantes):
@@ -5656,7 +6304,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 if plan.get('alternativas') and cumple_aqui:                            # 042:RF-55
                     primera_que_cumple = len(filas) if primera_que_cumple is None else primera_que_cumple
                     if horizonte and not fila.get('horizonte'):                     # 098:RF-37
-                        fila['horizonte'], error = con_variante(v, alcance)
+                        fila['horizonte'], error = alcance_de(v)
                         fila['error'] = fila['error'] or error
                     hay_definitiva = hay_definitiva or bool((fila.get('horizonte') or {}).get('definitiva'))
                     clases_que_cumplen.add(frozenset(v.get('escalones') or ()))
@@ -5665,7 +6313,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                         break
                 elif plan.get('basta_una') and cumple_aqui and (fila.get('fraccion') or 0) >= p.cumplimiento:   # 073:RF-18
                     if horizonte and not fila.get('horizonte'):                     # 042:RF-129
-                        fila['horizonte'], error = con_variante(v, alcance)
+                        fila['horizonte'], error = alcance_de(v)
                         fila['error'] = fila['error'] or error
                     if horizonte and not (fila.get('horizonte') or {}).get('definitiva'):
                         continue                                                    # 042:RF-129: no aguanta el periodo
@@ -5681,7 +6329,9 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 # Usuario (2026-11-30, LL202): «solo debería ser del valle solo para bancos; lo de sección solo debe ser
                 # en su máxima demanda».
                 con = medida_para_criterio(app, alims, feeders, barras=barras)
-                return con, (medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None)
+                en_valle = medir_valle() if puntos_valle and con.get('converge') and con_bancos(v) else None
+                medir_con_la_misma_creacion(v, con, en_valle)                       # 042:RF-167
+                return con, en_valle
 
             medido, fila['error'] = con_variante(v, medir_todo)
             con_max, en_valle = medido if medido is not None else (None, None)
@@ -5710,6 +6360,32 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 # bancos, ver cuánto mejora»).
                 u = con_max.get('u') or {}
                 fila['u_cargas'] = {b: u.get(b) for b in barras}
+                sin_tension = [b for b in barras if u.get(b) is None] if con_max.get('converge') else []
+                if sin_tension and set(sin_tension) <= con_tension_sin_obra and (midio_las_barras or perdidas_seguidas < 2):
+                    # 081:RF-104: sin obra esas barras tienen tensión: es esta variante la que las deja fuera del cálculo
+                    # (Pisco, 2026-12-12: la sección de AL209 hasta SEC_1091_1189533(1) dejó 11 sin tensión y los bancos
+                    # del mismo peldaño las medían; el trabajo entero falló dos veces, la segunda con «bancos + esa
+                    # sección» justo después). Se descarta y la escalera sigue mientras otra variante las haya medido;
+                    # si ninguna las mide en tres seguidas, ya no es la variante sino la red (RF-101).
+                    perdidas_seguidas += 1
+                    fila['no_aplicada'] = fila['error'] = (
+                        f"{NO_APLICADA}: deja {cuenta(len(sin_tension), 'la barra', 'las barras')} de carga nueva "
+                        f"{', '.join(sin_tension[:6])} fuera del cálculo de «{NOMBRES['con']}», que sin obra tienen tensión")
+                    print(f"  {v['nombre']}: {fila['no_aplicada']}", flush=True)
+                    filas.append((v, fila))
+                    continue
+                if sin_tension:
+                    # 081:RF-101: una carga nueva sin tensión no es una obra que no cumple: la red dejó de tener sus cargas.
+                    # Pisco (2026-12-11): AL209 midió así 32 variantes en dos horas; se para en la primera.
+                    fila['error'] = informe['error'] = (
+                        f"con «{v['nombre']}», {cuenta(len(sin_tension), 'la barra', 'las barras')} de carga nueva "
+                        f"{', '.join(sin_tension[:6])} {'queda' if len(sin_tension) == 1 else 'quedan'} fuera del "
+                        f"cálculo de «{NOMBRES['con']}»: la escalera se detiene sin dar la variante por no cumplir")
+                    print(f"ERROR: {informe['error']}", flush=True)
+                    filas.append((v, fila))
+                    break
+                perdidas_seguidas = 0
+                midio_las_barras = True
                 fila['u_min_mt'] = min(u.values()) if u else None
                 fila['u_max_mt'] = max(u.values()) if u else None                    # 082:RF-112
                 # 042:RF-118: los puntos más críticos, con su caída y cómo estaban sin la obra.
@@ -5736,7 +6412,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 # 098:RF-37: el alcance de cada una que cumple, no solo de la primera de su clase: la de largo plazo es
                 # la más barata que aguanta el horizonte, y sin medirlas no se sabe cuál es.
                 if horizonte:                                                  # 042:RF-92
-                    fila['horizonte'], error = con_variante(v, alcance)
+                    fila['horizonte'], error = alcance_de(v)
                     fila['error'] = fila['error'] or error
                     hay_definitiva = hay_definitiva or bool((fila['horizonte'] or {}).get('definitiva'))
                     print(f"  {v['nombre']}: alcance {fila['horizonte']}", flush=True)
@@ -5749,7 +6425,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             elif (plan.get('basta_una') and fila['maxima'] and v.get('costo_base') is not None
                     and fila.get('valle') is not False):                                # 073:RF-18
                 if sorteos:
-                    fila['fraccion'], error, fila['sorteos_medidos'] = por_etapas(v)         # 042:RF-88
+                    fila['fraccion'], error, fila['sorteos_medidos'] = etapas_de(v)         # 042:RF-88
                     fila['error'] = fila['error'] or error
                     fila['sorteos_fallidos'] = list(fallidos)
                     fila['certeza'] = dict(certeza)
@@ -5760,7 +6436,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                     if horizonte:
                         # 042:RF-129: la que cumple hoy y no aguanta el periodo no detiene la escalera: LL202 (2026-11-30)
                         # aplicó un regulador que no aguantaba ningún año sin medir los calibres mayores ni la terna.
-                        fila['horizonte'], error = con_variante(v, alcance)
+                        fila['horizonte'], error = alcance_de(v)
                         fila['error'] = fila['error'] or error
                         print(f"  {v['nombre']}: alcance {fila['horizonte']}", flush=True)
                         if not (fila['horizonte'] or {}).get('definitiva'):
@@ -5801,7 +6477,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
             elif not sorteos:
                 fila['fraccion'] = 1.0
             else:
-                fila['fraccion'], error, fila['sorteos_medidos'] = por_etapas(v)             # 042:RF-88
+                fila['fraccion'], error, fila['sorteos_medidos'] = etapas_de(v)             # 042:RF-88
                 fila['error'] = fila['error'] or error
                 fila['sorteos_fallidos'] = list(fallidos)                     # 063:RF-28
             print(f"  {v['nombre']}: sorteos {100 * (fila['fraccion'] or 0):.0f} %", flush=True)
@@ -5818,7 +6494,7 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
         avisar_no_devueltas(informe, devolver_apartadas(app, plan, casos, diario_apartadas, ajenas))   # 098:RF-36, 087:RF-77
         if inicial is not None and app.GetActiveStudyCase() is not inicial:
             inicial.Activate()
-    return informe, 0
+    return informe, (1 if informe.get('error') else 0)                             # 081:RF-101
 
 
 def demanda_no_baja(horizonte: dict, anios: list) -> bool:
@@ -5980,6 +6656,15 @@ def datos_vecinos(app, plan: dict) -> tuple[dict, int]:
     try:
         casos['con'].Activate()
         flujo = flujo_de_carga(app)
+        if not flujo['converged'] and casos.get('sin') is not None:
+            # 087:RF-97: sin flujo de «Con proyecto», el margen de los vecinos se lee en «Sin proyecto», y DIgSILENT mide
+            # después cada traslado con los dos alimentadores (098:RF-25). Ica (2026-12-12): con «Con proyecto» sin
+            # converger por la carga de IN112 todos los vecinos salían sin margen, y ni IN112 ni IN111 (a TA225, que pidió
+            # el usuario) tuvieron un solo traslado ni transferencia con enlace nuevo que medir.
+            casos['sin'].Activate()
+            flujo = flujo_de_carga(app)
+            informe['avisos'].append('El flujo de «Con proyecto» no converge: el margen de los vecinos es el de «Sin '
+                                     'proyecto»; cada traslado se mide después con los dos alimentadores.')
         if not flujo['converged']:
             informe['avisos'].append('El flujo de «Con proyecto» no converge: sin margen de los vecinos.')
         todos = {f.loc_name: f for f in app.GetCalcRelevantObjects('*.ElmFeeder')}

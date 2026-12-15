@@ -56,3 +56,7 @@ origen, activo, con el `scale0` de cada carga por el factor de su alimentador; e
       Hecho cuando: `pytest -q tests/test_pide_corto_plazo.py -k rf28` en rojo con el `services.py` anterior y en verde
       con el nuevo. Hecho el 2026-12-07: rojo `assert 'tasa_del_alimentador' == 'sin_validar'` con HEAD y verde; con
       las de PIDE, proyección y escalera, 695 passed y 5 omitidas.
+- [x] T7 CARGAS-POR-PARTE-ANUAL (10-12). Nombres cortos, una carga por parte y año, y las partes de una misma fila sin
+      tomarse por duplicadas ni por ampliación. (RF-29, RF-30, RF-31)
+      Hecho cuando: `pytest -q tests/test_cargas_por_parte_anual.py tests/test_sistema_web.py` en verde. Hecho el
+      2026-12-11: en verde, y las 51 cargas de Nasca(1) con sus partes por año (registro solo_cargas_NA1_20261211b).

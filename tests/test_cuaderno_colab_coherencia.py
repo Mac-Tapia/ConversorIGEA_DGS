@@ -308,6 +308,35 @@ def test_113_rf89_el_paquete_de_mappo_lleva_los_episodios_con_los_seudonimos_de_
     assert ' --episodios D/episodios ' in orden
 
 
+def test_114_rf148_terna_seccion_y_regulador_llegan_a_la_imitacion_por_sus_tramos():
+    """114:RF-148 — la escalera nombra el camino de la terna y la sección en ``tramos``; el paquete los lleva con las
+    identidades de su red, el regulador va por su tramo, y una clase sin acción en el entorno se cuenta aparte. En la
+    imitación, la obra casa con la acción del entorno que comparte un tramo de su camino. Caso real (2026-12-15): de
+    131 obras de los cuatro sistemas solo pasaban las de condensador; las 35 ternas se perdían por leer ``tramo``."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import episodios_obras_para_colab
+    from convertersmartgrid.adaptadores.madrl_politica import demostraciones_de, obra_casa_con
+    tramo_tres = 'ElmLne:Red\\Sistema Inventado\\Tramo Tres.ElmLne'
+    grafo = {'nodos': {_BARRA: {'v': 1.0}}, 'ramas': [{'id': _TRAMO}, {'id': tramo_tres}]}
+    episodios = [_episodio('Proyecto Inventado', [
+        {'clase': 'terna', 'tramos': ['Tramo Dos', 'Tramo Tres']},
+        {'clase': 'seccion', 'tramos': ['Tramo Tres']},
+        {'clase': 'regulador', 'tramo': 'Tramo Dos'},
+        {'clase': 'terna', 'tramos': ['Tramo Dos', 'Tramo Fantasma']},          # un tramo que no está: no sale
+        {'clase': 'transformador', 'sed': 'SED INVENTADA'}])]                    # sin acción en el entorno
+    salen, cuenta = episodios_obras_para_colab(episodios, grafo, proyecto='Proyecto Inventado')
+    assert cuenta == {'episodios': 1, 'obras': 3, 'obras_fuera': 1, 'otros': 0, 'obras_sin_accion': 1}
+    assert salen[0]['elegida']['obras'] == [{'clase': 'terna', 'tramos': [_TRAMO, tramo_tres]},
+                                            {'clase': 'seccion', 'tramos': [tramo_tres]},
+                                            {'clase': 'regulador', 'tramo': _TRAMO}]
+    demos, _ = demostraciones_de(salen)
+    assert demos == [[('terna', tramo_tres, (_TRAMO, tramo_tres)), ('seccion', tramo_tres), ('regulador', _TRAMO)]]
+    terna = demos[0][0]
+    assert obra_casa_con(terna, 'terna', 'otro', ramas=('x', _TRAMO))       # comparte un tramo del camino
+    assert not obra_casa_con(terna, 'seccion', tramo_tres, ramas=(tramo_tres,))
+    assert not obra_casa_con(terna, 'terna', 'otro', ramas=('x',))
+    assert obra_casa_con(('banco', 'B'), 'banco', 'B') and not obra_casa_con(('banco', 'B'), 'banco', 'C')
+
+
 def test_113_rf90_sin_episodios_mappo_entrena_solo_con_ppo():
     """113:RF-90 — la orden lleva siempre la carpeta de episodios del paquete; sin ella, o sin ningún episodio con obra
     medida, la política entrena solo con PPO y lo dice, como antes, en vez de fallar."""

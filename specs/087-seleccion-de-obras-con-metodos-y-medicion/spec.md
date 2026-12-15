@@ -1,6 +1,6 @@
 # Spec 087 — Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora
 
-Estado: implementada (2026-12-09: T41 reabierta, el acuerdo en «factible» no llega al 95 % en ningún sistema con todas sus filas nuevas; RF-89 a RF-91, revisión física en el oráculo y ninguna carga sin dueño, con su código y sus pruebas; falta T51 en DIgSILENT. 2026-12-08: RF-76 a RF-82, «Con proyecto» siempre convergido antes de la escalera, con correcciones físicas, con su código y sus pruebas; falta T46 en DIgSILENT. 2026-12-06: RF-75 y T45, lo medido se guarda tanda por tanda; T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
+Estado: implementada (2026-12-13, noche: RF-106, el que ya cumple no sortea sus variantes, T73; RF-107, el aviso dice por qué no cumple, T74; RF-108, DIgSILENT confirma con la máxima, T75 · 2026-12-13, tarde: RF-105, en el camino del proyecto nuevo (042:RF-192), con su código y sus pruebas, T71; falta T64, T66, T68, T70 y T72 en DIgSILENT) · antes implementada (2026-12-13: RF-101 a RF-104 con su código y sus pruebas, T63, T65, T67 y T69; falta T64, T66, T68 y T70 en DIgSILENT) · antes implementada (2026-12-12, noche: RF-97 a RF-100 con su código y sus pruebas, T57, T59, T60 y T61; falta T58 y T62 en DIgSILENT) · antes implementada (2026-12-09: T41 reabierta, el acuerdo en «factible» no llega al 95 % en ningún sistema con todas sus filas nuevas; RF-89 a RF-91, revisión física en el oráculo y ninguna carga sin dueño, con su código y sus pruebas; falta T51 en DIgSILENT. 2026-12-08: RF-76 a RF-82, «Con proyecto» siempre convergido antes de la escalera, con correcciones físicas, con su código y sus pruebas; falta T46 en DIgSILENT. 2026-12-06: RF-75 y T45, lo medido se guarda tanda por tanda; T41 en DIgSILENT, Pisco 19 de 19; 2026-12-05: RF-74, el oráculo leído sin la obra que la escalera aparta; 2026-12-03: RF-62 a RF-69, la precisión del oráculo, y RF-70 a RF-73, la conjunta que no converge, con su código y sus pruebas. Antes, cumplida el 2026-11-08 por orden del usuario) · Fecha: 2026-11-04 · Origen: petición del usuario tras la corrida de Pisco
 
 ## Contexto y objetivo
 Pisco (2026-11-04): la evaluación por alimentador (042:RF-24) prueba cada variante en DIgSILENT, a cerca de 1 min cada una, hasta 150 por
@@ -313,3 +313,91 @@ debe quedar apartado; nuevo alimentador, nueva terna, SET nueva».
   regulador, otro nivel o transferir carga, y seguirá con la transferencia, el nivel y el regulador. Nasca (2026-12-09),
   NA205: doce tandas de terna y sección en el 10-20 % de los sorteos, todas por las cargas nuevas a 1,05-1,12 p.u. en
   los instantes de factor negativo (flujo inverso); un conductor mayor baja la caída y sube la tensión.
+- RF-96: (Pisco, 2026-12-12: SE30642 de PA217, con TR_SE30642 y TR_SE30642-2 al 102,5 %, quedaba sin obra con «no se
+  sabe cuál cambiar», RF-84) CUANDO una SED sobrecargada tenga varios transformadores iguales en paralelo (misma
+  potencia, unidades y tensión), EL SISTEMA propondrá para cada uno la ficha de su parte de la carga y la escalera los
+  cambiará todos; con transformadores distintos seguirá sin obra y dirá por qué.
+- RF-97: SI el flujo de «Con proyecto» no converge al leer los vecinos de un alimentador (RF-32), ENTONCES EL SISTEMA
+  leerá su margen de tensión y de carga en «Sin proyecto», lo dirá, y medirá después cada transferencia o traslado con
+  los dos alimentadores (098:RF-25). Ica (2026-12-12): con «Con proyecto» sin converger por la carga de IN112, todos los
+  vecinos salían sin margen y ni IN112 ni IN111 tuvieron un traslado que medir; el usuario: «IN111 debe proponer
+  traslado de carga a TA225».
+- RF-98: CUANDO el oráculo dé un alimentador por cumplido sin obra nueva (RF-10) y «Con proyecto» tenga activas obras de
+  corridas anteriores de ese alimentador, EL SISTEMA dirá que cumple con ellas y cuáles son, y las guardará con su
+  elección; y SI la lectura de «Con proyecto» no converge y no deja tensiones medidas, dirá que el oráculo no se contrasta
+  con DIgSILENT (098:RF-30) y que DIgSILENT confirma cada alimentador. Ica (2026-12-12): «IN111: ya cumple sin obra»
+  con Obra_terna_IN111, Obra_terna_IN111_2 y Obra_seccion_IN111_2 activas en «Con proyecto», que el oráculo leyó con la
+  red (la troncal con el doble de capacidad y la mitad de impedancia), mientras DIgSILENT medía en «Sin proyecto» 0,869
+  p.u. y la troncal al 116 %; el usuario lo tomó por un fallo del oráculo. IC107, SL143 y SM115, con las suyas, igual.
+- RF-99: EL SISTEMA tomará la máxima de cada alimentador, para el oráculo y para saber qué vecinos operan (RF-53), de
+  su última calibración aplicada en cualquier ejecución del espacio (091:RF-42), y encima la del último ajuste. Ica
+  (2026-12-12): el último ajuste solo traía IN112 e IN114, los recalibrados en esa corrida (los demás los saltó su huella,
+  028:RF-47), y SM220, SL145, IC106 y TA225 salían «sin demanda medida, no operan»: IC107 no probó pasar un tramo a
+  ningún vecino de 22,9 kV; el usuario: «no necesariamente todo el alimentador migra: pasa un tramo a un alimentador de
+  22,9 kV cercano».
+- RF-100: CUANDO un alimentador tenga una carga nueva que el oráculo dio por «no cabe» (RF-78) y el oráculo juzgue que
+  ninguna candidata de un escalón de bancos, sección, terna, regulador o transformador cumple, EL SISTEMA no medirá ese
+  escalón en DIgSILENT: lo dirá en el Registro y la escalera seguirá con la transferencia, el cambio de nivel, la obra
+  integral, el alimentador nuevo o la SET nueva (042:RF-3). Sin carga que no cabe, se confirman como siempre (RF-39). Ica
+  (2026-12-12), IN112 con la RDP Lomas de Carhuas (1,66 MW a 17 km): el oráculo daba sus 87 variantes sin cumplir y
+  DIgSILENT pasó 40 minutos midiendo las más cercanas, todas sin converger; el oráculo yerra sobre todo dando por buenas
+  obras que DIgSILENT rechaza (243 de los 266 desacuerdos en 637 variantes), casi nunca al revés.
+- RF-101: CUANDO el oráculo juzgue que ninguna candidata de un escalón de bancos, sección, terna, regulador o
+  transformador cumple, EL SISTEMA no medirá ese escalón en DIgSILENT, haya o no carga que no cabe (amplía RF-100 y acota
+  RF-39): lo dirá en el Registro y la escalera seguirá con la transferencia, el cambio de nivel o la SET nueva. El
+  escalón donde el oráculo da alguna buena se confirma como siempre, en el orden de lo aprendido de las medidas de los
+  demás alimentadores (RF-18 a RF-20). Ica (2026-12-13): SM117 y SM218, con el oráculo dando sus 13 y 89 variantes sin
+  cumplir, pasaron una hora cada uno midiendo las «más cercanas» de cada escalón, ninguna buena; el usuario: «el oráculo,
+  según el diagnóstico, ve qué obra podría dar una solución; no debería estar probando con obras que no van a dar
+  solución».
+- RF-102: EL SISTEMA guardará con cada variante medida en DIgSILENT su escalón y el problema de su alimentador, en
+  números y sin nombres (el margen de demanda sin obras que da el oráculo y los kW de sus cargas nuevas); CUANDO en al
+  menos cinco variantes de un escalón medidas en otros alimentadores con un problema parecido (margen a no más de 0,10 y
+  cargas nuevas entre la mitad y el doble), de al menos dos alimentadores, ninguna haya cumplido, EL SISTEMA no medirá ese escalón en DIgSILENT: lo dirá
+  en el Registro y la escalera seguirá con el siguiente. Ica (2026-12-13), usuario: «el oráculo debe ser inteligente:
+  usar los antecedentes, las obras puestas en problemas similares; no sirve estar comenzando desde cero con obras si ya
+  ha solucionado problemas similares… si no da con la obra, pasa a la siguiente, pero se ahorra probar con todas».
+  El búfer de esos antecedentes es uno por máquina, para cualquier alimentador, sistema y empresa, y vale igual en la
+  actualización de un proyecto existente de DIgSILENT que en uno convertido desde cero (usuario, 2026-12-13: «el
+  procedimiento de poner las obras es lo mismo»).
+- RF-103: SIN una carga que no cabe, EL SISTEMA aplicará RF-101 solo CUANDO todas las candidatas del escalón queden, en
+  las barras que juzga el oráculo, a más de 0,04 p.u. por debajo de la tensión mínima (ninguna de las 825 variantes medidas hasta el 2026-12-13 que DIgSILENT dio por buenas quedaba más lejos en el oráculo); una candidata sin tensión juzgada
+  no cuenta como lejana. Si alguna queda más cerca, DIgSILENT medirá una tanda de las más cercanas (RF-39). Ica
+  (2026-12-13), SM117: el oráculo dejaba su mejor variante a 0,942 p.u. y se saltaron los bancos y la terna; fue a la SET
+  nueva, la confirmación conjunta dio 0,646 p.u. y en la ronda siguiente DIgSILENT dio por buenas los bancos de 2×450 y
+  3×450 kvar con terna (0,954 y 0,964 p.u.).
+- RF-104: CUANDO la confirmación conjunta no cumpla y un alimentador afectado tenga ya la elección del oráculo, EL
+  SISTEMA medirá en su ronda solo las variantes que el oráculo eligió (las que da por buenas y una tanda de las más
+  cercanas, RF-39), no todas; el que llegue sin elección (su escalera venía guardada, 042:RF-156) la pide al oráculo para
+  él solo antes de medir. Ica (2026-12-13): la ronda de SM218 medía en DIgSILENT sus 150 variantes, una a una, tras dar
+  el oráculo sus 89 sin cumplir; y retomada, con su escalera guardada, iba a medir 146.
+- RF-105: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo, convertido desde cero (042:RF-192), CUANDO el
+  oráculo haya juzgado las candidatas de un alimentador o de un escalón, EL SISTEMA pasará a DIgSILENT solo las que el
+  oráculo da por buenas (cumplen y tienen su costo anual), en el orden del oráculo, sin la tanda de las más cercanas
+  (cambia RF-39, RF-103 y RF-104 en ese camino); CUANDO el oráculo no dé ninguna buena en un escalón de bancos, sección,
+  terna, regulador o transformador por debajo de la transferencia, EL SISTEMA no medirá ese escalón en DIgSILENT, esté
+  cerca o lejos de la tensión mínima y haya o no carga que no cabe (amplía RF-100 y RF-101), lo dirá en el Registro y la
+  escalera seguirá con el siguiente. Sin tabla del oráculo (no juzgó ninguna), DIgSILENT medirá las primeras de la
+  tanda, como antes. El proyecto existente y la actualización siguen con RF-39, RF-100, RF-101 y RF-103, sin cambios
+  (usuario, 2026-12-13: «no modifiques el flujo del existente o actualización»). Usuario (2026-12-13): «DIgSILENT debe validar solo con las alternativas que le pasa
+  el oráculo, nada más»; en Ica, SM117 con su mejor variante a 0,942 p.u. en el oráculo seguía midiendo en DIgSILENT la
+  tanda de las más cercanas de cada escalón (RF-103).
+
+- RF-106: CUANDO el alimentador ya cumpla en el oráculo con lo que «Con proyecto» tiene puesto, el sistema DEBE juzgar sus variantes solo con la máxima, sin los sorteos de cada una, y conservar su orden por si DIgSILENT no lo confirma. PE104 de Chincha (2026-12-13), con su banco repuesto, dijo «ya cumple sin obra» tras 12 167 flujos y 190 s.
+- RF-107: CUANDO ninguna variante cumpla con el oráculo, el aviso DEBE decir, además de la tensión de la más cercana, los motivos que la dejan fuera. TM102 de Chincha (2026-12-13): «deja 1,013 p.u.» parecía en norma y la troncal quedaba al 130 %.
+- RF-108: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (042:RF-192), CUANDO DIgSILENT confirme una tanda de alternativas del oráculo, el sistema DEBE medirla con un flujo en la máxima del año y en el valle, sin los sorteos, que ya hizo el oráculo. Usuario (Chincha, 2026-12-13): «DIgSILENT no debe sortear eso; solo correr flujos con las alternativas que le pasa el oráculo».
+- RF-109: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (042:RF-192), CUANDO «Con proyecto» no converja con todas las cargas nuevas y el oráculo ya haya dicho cuáles no caben, el sistema DEBE tomar esas cargas como las que lo impiden, sin pedir a DIgSILENT el diagnóstico de cada carga sola y sin cada una (cambia RF-77 en ese camino). TM105 de Chincha (2026-12-13): más de 10 minutos de diagnóstico de 17 cargas en DIgSILENT, que se repetía en cada alimentador, cuando el oráculo ya había nombrado las dos que no caben.
+- RF-110: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (042:RF-192), el oráculo DEBE medir, en el mismo bloque que los bancos, la sección y la terna de todos los alimentadores, también la transferencia con enlace nuevo y el traslado de cada uno a un vecino de su misma tensión: los vecinos de todos se leen de DIgSILENT una sola vez, y cada enlace y migración lleva para el oráculo la barra del vecino, el nodo, el conductor, el largo y el tramo que se abre; el oráculo mide también la línea nueva entre dos barras que abre los tramos que se le dan (alimentador nuevo y línea de la SET nueva). CUANDO el oráculo haya elegido las de ese escalón, DIgSILENT DEBE confirmarlas sin volver a leer los vecinos ni generar otras. La migración a otra tensión sigue midiéndola DIgSILENT. Usuario (Chincha, 2026-12-13): «el oráculo debió evaluar todas las obras de la escalera, todas»; TM105 y TM102 llegaban a la transferencia sin una sola medida del oráculo.
+- RF-111: (usuario, Chincha, 2026-12-13: «el oráculo lo hace en bloque y también DIgSILENT en bloque») MIENTRAS «Con
+  proyecto» vaya por el camino del proyecto nuevo (042:RF-192), EL SISTEMA aplicará a cada alimentador la variante más
+  barata que el oráculo da por buena, con su costo anual, y DIgSILENT la confirmará con el sistema entero en un solo
+  flujo, sin medirla variante por variante; el alimentador que DIgSILENT no confirme sigue con su escalera. Sin ninguna
+  buena del oráculo, o si ya cumple sin obra (RF-106), no hay nada que aplicar en bloque.
+- RF-112: (usuario, Chincha, 2026-12-14: CA101 tenía a CHN101 a 3,6 km con margen y su transferencia nunca se midió)
+  CUANDO el oráculo juzgue las transferencias de un alimentador, EL SISTEMA le pasará todos los vecinos que conservan
+  margen, sin el tope de los más cercanos (`max_vecinos`), porque el oráculo los mide todos en segundos; DIgSILENT
+  sigue midiendo solo lo que el oráculo elige.
+- RF-113: (CA101, Chincha, 2026-12-14: la bayesiana elegía la más barata con 0,951 p.u. en la máxima y el 75 % de los
+  sorteos, y el frente tenía combinaciones de terna y sección por tramos con 0,96 a 0,99 que nunca se juzgaban) CUANDO
+  el frente de Pareto traiga combinaciones medidas solo con la máxima, EL SISTEMA las juzgará como las de la escalera,
+  con los sorteos, de la más barata a la más cara hasta la primera que cumple, y las pondrá en la tabla.

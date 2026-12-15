@@ -1,6 +1,6 @@
 # Spec 082 — El oráculo calcula todo lo del modelo, y por fases
 
-Estado: aprobada · Fecha: 2026-11-03 · Ampliada: 2026-12-09
+Estado: aprobada · Fecha: 2026-11-03 · Ampliada: 2026-12-13
 
 ## Contexto y objetivo
 
@@ -326,6 +326,44 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   elegirá el conductor como `obras_pf._conductor_de_terna`: el de cable en un tramo de cable y el aéreo en los demás,
   solo si lleva más corriente. El tramo es de cable si la red leída lo dice y, si no, si la susceptancia de su tipo está
   más cerca (en escala logarítmica) de la del cable de la obra que de la del aéreo.
+- RF-124: (Pisco, 2026-12-12) CUANDO la concordancia lea una medida de DIgSILENT de una variante, EL SISTEMA le dará su
+  clase (`reglas_conversor.clase_de_medida`: cumple, no cumple, no aplicada, carga nueva sin tensión, error al crear la
+  obra) y contará «no aplicada» y «carga nueva sin tensión» como rechazo de DIgSILENT, es decir, como falso factible si
+  el oráculo la aprobó; dirá cuántas filas hay de cada clase. SI la obra no se pudo crear, ENTONCES la fila no entrará:
+  no juzga ni al oráculo ni a DIgSILENT. Las filas anteriores, sin la medida, no cambian ni su huella. (En Pisco, 299
+  aciertos de 563, cota de Wilson 0,490, con 241 falsos factibles; las 57 no aplicadas y las 18 sin tensión del 12-12 no
+  se contaban.)
+- RF-125: (Nasca, 2026-12-13) CUANDO el oráculo mida un sorteo que trae el factor de cada alimentador, EL SISTEMA
+  escalará la carga existente de cada barra por el factor de su alimentador, solo en el alimentador evaluado y los de sus
+  obras, y dejará las demás cargas en su máxima y las centrales sin escalar, como `obras_pf._Sorteo.escalar` (el `scale0`
+  de las ElmLod del plan). En la versión 2026-12-09.5, 39 de los 64 falsos factibles eran de sorteos, 35 de ellos de
+  NA205: el oráculo escalaba toda la red por la media de los factores del sistema (0,5-0,8) y DIgSILENT ponía NA205 a su
+  propio factor, negativo en el flujo inverso (-0,09 a -0,19), con sus cargas nuevas a 1,050-1,054 p.u.
+- RF-126: CUANDO la barra de una carga nueva esté en baja tensión, EL SISTEMA (oráculo) la juzgará con la tensión de la
+  barra de media de su SED, la del lado de alta de su transformador, con el nombre de la de baja, como
+  `obras_pf.medida_para_criterio` (042:RF-191); ninguna barra de baja se juzgará por sí misma.
+- RF-127: CUANDO el oráculo calcule la fracción de sorteos que cumplen, EL SISTEMA aplicará la regla de DIgSILENT: la
+  primera etapa de `sorteos_etapa`, el resto solo si queda entre `sorteos_decide_no` y `sorteos_decide_si` (042:RF-87) y
+  la parada en cuanto los fallos pasan de los que admite `cumplimiento` (025:RF-72), y dirá cuántos sorteos se usaron y
+  el factor y los motivos de cada sorteo que falla.
+- RF-128: CUANDO el plan con que DIgSILENT confirmará lleve `parada_bayesiana` (087:RF-8), EL SISTEMA (oráculo)
+  cortará sus sorteos con la misma parada bayesiana, con la regla de RF-127; la web le pasará el mismo valor que pone en
+  el plan.
+- RF-129: CUANDO DIgSILENT vaya a juzgar la escalera con la norma (`objetivo_absoluto`, 098:RF-60: desde sus obras),
+  EL SISTEMA (oráculo) la juzgará igual, en la máxima, en los sorteos, en el valle y en lo que explora con el flujo
+  físico: lo que ya violaba y sigue violando también rechaza. (IN113, Ica, 2026-12-12: «sigue sobre su límite» en
+  DIgSILENT y «cumple» en el oráculo.)
+- RF-130: CUANDO la escalera guarde una variante medida en `variantes_medidas.jsonl`, EL SISTEMA guardará en `cumple`
+  si cumplió en DIgSILENT con el criterio de hoy (la máxima, la fracción de sorteos del perfil y el valle), sin su costo,
+  y aparte si era factible (con costo) y si es definitiva en el horizonte; las filas de antes, sin esos campos, se leerán
+  como estaban. (La que cumplía sin costo unitario contaba como falso factible del oráculo.)
+- RF-131: CUANDO la escalera guarde una variante medida, EL SISTEMA guardará el primer motivo por el que no cumple en
+  cada lado (oráculo y DIgSILENT): su clase, su valor con la variante y su unidad y, si lo da, el de «Sin proyecto»,
+  sin nombres de barras ni tramos (087:RF-17); `None` en el lado que cumple.
+- RF-132: CUANDO un alimentador medido en su subred (RF-24) pida la tensión de su SET con una demanda, EL SISTEMA la
+  tomará del flujo del sistema entero que otro alimentador ya pidió con esa misma demanda y esas cargas nuevas, y cada
+  flujo del sistema guardará la tensión de todas las barras de SET. (Chincha, 2026-12-13: 1292 flujos en 953 s; cada
+  alimentador repetía el mismo flujo del sistema, de 0,6 s, por cada demanda sorteada.)
 
 ## Fuera de alcance
 

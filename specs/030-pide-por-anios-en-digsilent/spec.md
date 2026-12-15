@@ -113,6 +113,22 @@ servidor. La proyección y las tasas manuales son de la 031 (RF-32, RF-34, RF-35
   04) y los años, sin la «aceptada», con la tasa de la cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con
   proyecto» no convergían del año 02 al 04.
 
+- RF-29: CUANDO el libro de cargas nuevas vaya a DIgSILENT, EL SISTEMA nombrará cada carga con un nombre corto: las
+  iniciales de lo que distingue al cliente en su descripción (sin «SU», la razón social, la potencia ni el lugar), o la
+  sigla del libro si la trae (093:RF-1), el alimentador y las dos últimas cifras del año en que entra
+  (`<iniciales>_<alimentador>_<aa>`). Una fila con su SED (ampliación de una SED existente, 040:RF-3) conserva su nombre;
+  dos clientes distintos con el mismo nombre corto se distinguen con un número tras las iniciales. Usuario, 2026-12-10:
+  «las cargas deberán llevar su nombre carga y los últimos dígitos del año que va conectar» y «los nombres de cargas
+  deben ser cortos, deben ir sus iniciales, alimentador».
+- RF-30: CUANDO una carga fraccionada (RF-13) tenga partes en más de un año, EL SISTEMA la llevará a DIgSILENT como una
+  carga por año, cada una con la potencia de su parte, su año de ingreso, el punto UTM de su fila y el nombre de RF-29
+  seguido de `_<n>` (1, 2… por año de entrada): «si son varias partes poner 1, 2 así sucesivamente». Cada parte
+  conserva la descripción y el expediente de su fila, y el libro la reclama por los dos (099:RF-13). Solo con la opción del plan del
+  módulo «Cargas en DIgSILENT» (`por_parte_anual`); sin ella (el PIT, el F-100, la web), el libro se lee como antes.
+- RF-31: EL SISTEMA no tratará como duplicadas (040:RF-1, 099:RF-1, RF-14) ni como ampliación una de otra (040:RF-3) dos
+  partes de la misma fila del libro, aunque estén en el mismo punto: la huella de cada carga guarda su fila y su parte.
+  Dos filas distintas en el mismo punto siguen siendo la misma carga.
+
 ## Fuera de alcance
 
 - Aplicar en los casos de cada año las obras del PIDE: siguen en «Con proyecto» (024:RF-46, RF-47).

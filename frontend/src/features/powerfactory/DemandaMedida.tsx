@@ -1438,12 +1438,16 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
   const [maximoMesR, setMaximoMesR] = useState<string[] | null>(null);
   const [carpeta, setCarpeta] = useState('');
   const [transformadores, setTransformadores] = useState(false);
+  // 004:RF-130: un proyecto de DIgSILENT sin conversión: su primera calibración ya es una recalibración solo en demandas.
+  const [sinConversion, setSinConversion] = useState(false);
+  // 004:RF-135: el libro de demandas por SED (plantilla de 3.1), por su ruta; esas SED entran fijas, sin tasa.
+  const [demandasSed, setDemandasSed] = useState('');
   // 086:RF-158 (D5): las opciones que solo daba ``sistema_web.py`` por consola, plegadas.
   const [cadena, setCadena] = useState(CADENA_VACIA);
   const [error, setError] = useState('');
   const libros = claveLibros(ws.demanda);
   // Lo elegido se borra al cambiar de proyecto, no al cambiar los libros en «2.1».
-  useEffect(() => { setSolo([]); setMaximoMesR(null); setCadena(CADENA_VACIA); }, [ws.id, project]);
+  useEffect(() => { setSolo([]); setMaximoMesR(null); setCadena(CADENA_VACIA); setDemandasSed(''); }, [ws.id, project]);
   // 086:RF-158: los proyectos con escaneo guardado, para traer antes los cambios del operador.
   const [origenes, setOrigenes] = useState<string[]>([]);
   useEffect(() => {
@@ -1454,12 +1458,12 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
     return () => { vivo = false; };
   }, [ws.id, project]);
   useEffect(() => {
-    setError('');
+    setError(''); setSinConversion(false);
     if (!project) return;
     void api.recalibrarDatos(ws.id, project).then((d) => {
       if (d.disponible === false) { setError(d.motivo ?? ''); return; }      // 028:RF-21: el motivo, sin error de la web
       setZonal(d.zonal ?? ''); setCarpeta(d.demanda_dir ?? ''); setAlimentadores(d.alimentadores ?? []);
-      setDelSistema(d.del_sistema ?? []);
+      setDelSistema(d.del_sistema ?? []); setSinConversion(Boolean(d.de_digsilent));
     })
       .catch((e: Error) => setError(e.message));
   }, [ws.id, project, libros]);                                               // 086:RF-62
@@ -1470,7 +1474,7 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
   const marcadosMes = maximoMesR ?? maximoMesTabla;
   const periodoUsado = periodo.trim() || periodoTabla;
   const faltaCadena = faltaEnCadena(cadena);
-  const listo = calibrado && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodoUsado) && !error
+  const listo = (calibrado || sinConversion) && Boolean(project) && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(periodoUsado) && !error
     && !faltaCadena;
   return (
     <div className="step-box">
@@ -1483,13 +1487,27 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
       {error ? <p className="muted small">{error}</p> : (
         <div className="row">
           {alimentadores.length ? <label className="field"><span>Alimentadores del proyecto</span>
-            <input value={alimentadores.join(' + ')} readOnly /></label> :
+            <input value={alimentadores.join(' + ')} readOnly /></label> : sinConversion ? null :
             <label className="field"><span>Sistema</span>
               <input value={zonal} onChange={(e) => setZonal(e.target.value)} /></label>}
           <label className="field"><span>Periodo</span>
             <input value={periodo} placeholder={periodoTabla || '2026-07'} onChange={(e) => setPeriodo(e.target.value)} /></label>
           <label className="field"><span>Carpeta de los libros</span>
             <input value={carpeta} onChange={(e) => setCarpeta(e.target.value)} /></label>
+          <label className="field" title="La máxima de cada cabecera × (1 + tasa); las fijas no crecen"><span>Crecimiento (%)</span>
+            <input value={cadena.crecimiento} inputMode="decimal" size={5} placeholder="0"
+              onChange={(e) => setCadena({ ...cadena, crecimiento: e.target.value })} /></label>
+          {/* 004:RF-129: la recalibración en cadena hasta una tasa; se para en la primera que no valida. */}
+          <label className="field" title="Recalibra con cada tasa hasta esta; queda la última que valida"><span>hasta (%)</span>
+            <input value={cadena.crecimientoHasta} inputMode="decimal" size={5} placeholder="—"
+              onChange={(e) => setCadena({ ...cadena, crecimientoHasta: e.target.value })} /></label>
+          <label className="field" title="Paso entre tasas; vacío, 1 %"><span>paso (%)</span>
+            <input value={cadena.crecimientoPaso} inputMode="decimal" size={4} placeholder="1"
+              disabled={!cadena.crecimientoHasta.trim()}
+              onChange={(e) => setCadena({ ...cadena, crecimientoPaso: e.target.value })} /></label>
+          <label className="field" title="Plantilla de 3.1: cada SED con su P y Q queda fija, sin tasa; las demás se escalan">
+            <span>Demandas por SED</span>
+            <input value={demandasSed} placeholder="opcional" onChange={(e) => setDemandasSed(e.target.value)} /></label>
           <label className="row small"><input type="checkbox" checked={transformadores}
             onChange={(e) => setTransformadores(e.target.checked)} /> Implementar transformadores</label>
           <SelectorCriterio valor={criterioFijas} cambiar={elegirCriterio} />
@@ -1500,6 +1518,7 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
             onClick={() => startJob(() => api.recalibrar(ws.id, {
               project, periodo: periodoUsado, zonal: zonal.trim(), demanda_dir: carpeta.trim(), transformadores,
               criterio_fijas: criterioFijas, solo, maximo_mes: marcadosMes.filter((a) => candidatos.includes(a)),
+              ...(demandasSed.trim() ? { demandas_sed: demandasSed.trim() } : {}),
               a_su_maxima: aSuMaxima, ...cuerpoCadena(cadena) }))}>
             {solo.length ? `Escanear y recalibrar ${solo.join(' + ')}` : 'Escanear y recalibrar'}</button>
         </div>
@@ -1529,7 +1548,9 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
           </div>
         </fieldset>
       )}
-      {!calibrado && project && <small className="muted">Se activa con la primera calibración del proyecto (2.2 a 2.4).
+      {sinConversion && <small className="muted">Proyecto de DIgSILENT sin conversión: se recalibra con lo que trae,
+        solo en demandas y con la máxima propia de cada alimentador.</small>}
+      {!calibrado && !sinConversion && project && <small className="muted">Se activa con la primera calibración del proyecto (2.2 a 2.4).
         Para recalibrar eligiendo antes la máxima del alimentador o de su barra y SET y revisando la tabla cruzada, use
         esos mismos pasos: después de la primera, el botón de 2.4 es «Recalibrar (n.º k)».</small>}
     </div>

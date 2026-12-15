@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 629 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 631 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 161 |
+| Herramientas y guiones | `tools/` | 165 |
 | Interfaz | `frontend/src/` | 147 |
 | Pruebas de la interfaz | `frontend/test/` | 89 |
-| Pruebas | `tests/` | 857 |
+| Pruebas | `tests/` | 876 |
 | Pruebas de modelos | `tests_ml/` | 6 |
-| Specs | `specs/` | 351 |
+| Specs | `specs/` | 354 |
 
-`web/services.py` tiene 20960 líneas y 683 funciones, pendiente de partir (002).
+`web/services.py` tiene 22895 líneas y 733 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 83 |
-| aprobada | 22 |
-| implementada | 11 |
+| cumplida | 77 |
+| aprobada | 23 |
+| implementada | 17 |
 | retirada | 1 |
 
-117 specs con 5599 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5842 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
 | adaptadores | Ada | 287 |
-| aplicacion | Apl | 171 |
+| aplicacion | Apl | 173 |
 | dominio | Dom | 95 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-616 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+618 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -452,6 +452,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/crecimiento.py` | Apl | 029 | Tasa anual de crecimiento de la demanda de cada alimentador desde la medición de cabecera: máximas de los meses comunes del primer y el último año,… |
 | `aplicacion/valle.py` | Apl | 073 | El valle de un alcance desde la medición: limpieza de lo dudoso con su motivo, energía de sus medidores, inicio y duración por búsqueda exacta, por… |
 | `aplicacion/actualizacion_red.py` | Apl | 022, 104, 115 | Diferencias entre el DGS con que se hizo un proyecto y uno más nuevo de la misma fuente: barras emparejadas por nombre o por GPS, elementos nuevos,… |
+| `aplicacion/auditoria_bloque.py` | Apl | 004, 139, 140 | Auditoría por alimentador del libro de cargas nuevas y de la tasa de crecimiento frente a lo leído de DIgSILENT: cada carga del libro una vez,… |
+| `aplicacion/auditoria_red.py` | Apl | 022, 128 | Auditoría de un proyecto de DIgSILENT frente al DGS de su sistema, sin escribir nada: lo que falta, sobra o cambia por clase y por alimentador, las… |
 | `aplicacion/escaneo.py` | Apl | 028 | Reglas del escaneo de un alimentador antes de recalibrar: de quién es cada generador, banco y variación por los prefijos del conversor, resumen y… |
 | `dominio/transferencia_operador.py` | Dom | 098 | Transferencias de carga del operador: qué SED están transferidas, qué zona forman, qué abrir y qué cerrar para calibrar con la red de la fuente, y lo… |
 | `aplicacion/trafos_sed.py` | Apl | 020 | Transformador nuevo para una SED fija sobrecargada: la menor potencia de la tabla de fichas del perfil (por tensión primaria) con la máxima en el… |
@@ -1054,6 +1056,10 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `powerfactory_acceptance.py` | — | 034, 010, 015, 054, 078 | Puerta de aceptación: importa un DGS en PowerFactory, o adopta un proyecto existente, y verifica su «Caso base» frente al archivo original. |
 | `casos_pf.py` | — | 011, 014, 015, 016, 025, 037, 073 | Guion de DIgSILENT: los casos «Caso base», «Sin proyecto» y «Con proyecto», cada uno con su escenario y sus variaciones. |
 | `ajuste_cabecera_pf.py` | — | 006, 008, 011, 014, 015, 020, 021, 022, 025, 032, 035, 039, 041, 094, 095, 091 | Guion de DIgSILENT: ajusta un alimentador a su máxima de cabecera, en el escenario de «Sin proyecto». |
+| `crecimiento_caso_pf.py` | — | 030 | Guion de DIgSILENT del planeamiento general: las cargas existentes de un caso × (1 + tasa) en su escenario, sin las del bloque, con la convergencia… |
+| `restituir_fisico_pf.py` | — | 101 | Guion de DIgSILENT: los transformadores y bancos de «Sin proyecto», de vuelta a la lectura del gemelo de antes de una corrida, con su flujo |
+| `auditar_bloque_pf.py` | — | 004, 139, 140 | Guion de DIgSILENT, solo lectura: corre el flujo en «Cargas nuevas», «Con proyecto» y «Sin proyecto», lee cada carga y cada cabecera por alimentador… |
+| `auditar_red_pf.py` | — | 022, 128 | Guion de DIgSILENT, solo lectura: el inventario del «Caso base» de un proyecto (barras con GPS, tramos, SED, fuentes, seccionadores, bancos,… |
 | `entradas_calibracion.py` | — | 006 | Rehace el libro de entradas de la calibración de un proyecto ya calibrado, con los ajustes de todos los espacios o de los que se indiquen. |
 | `cargas_pf.py` | — | 004, 007, 008, 011, 016, 022, 035, 040, 054, 099 | Guion de DIgSILENT: demandas y cargas nuevas en un proyecto existente. |
 | `obras_pf.py` | — | 011, 103, 016, 042, 048, 073, 098 | Guion de DIgSILENT de las obras de mejora: con `--bibliotecas`, alimentadores y tipos de las tres bibliotecas. |

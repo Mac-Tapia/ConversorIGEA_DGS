@@ -262,3 +262,23 @@ def test_087_rf87_el_oraculo_nombra_el_transformador_y_calcula_su_cambio():
     texto = services._frase_de_la_prediccion(r, {'Var_CLIENTE': {'sed': 'CLIENTE', 'alimentador': 'F1'}})
     assert 'transformador TR_SED_B' in texto and 'SET nueva' in texto
     assert services.ESCALON_DE_CLASE['transformador'] == 'transformador'
+
+
+def test_087_rf96_la_sed_con_dos_transformadores_iguales_lleva_propuesta_por_unidad():
+    """087:RF-96 — PA217 de Pisco (2026-12-12): SE30642 con dos transformadores iguales al 102,5 % salía «no se sabe cuál
+    cambiar» y sin obra. Iguales en paralelo, la propuesta es la ficha de la mitad de la carga, para cada uno."""
+    obras = cargar_herramienta('obras_pf.py', 'obras_rf96_trafo', tools_en_path=True)
+    tipo = _Obj('TypTr2', loc_name='TR_50kVA', strn=0.05, utrn_h=10.0, utrn_l=0.4, tr2cn_h='D', tr2cn_l='YN', nt2ag=5)
+    bt = _Barra('SED_P_BT')
+    trafos = [_Obj('ElmTr2', loc_name=n, typ_id=tipo, ntnum=1, outserv=0, buslv=SimpleNamespace(cterm=bt))
+              for n in ('TR_SED_P', 'TR_SED_P-2')]
+    bt.conectados.extend(trafos)
+    carga = _Obj('ElmLod', loc_name='SED_P', plini=0.1025, qlini=0.0, scale0=1.0, outserv=0,
+                 bus1=SimpleNamespace(cterm=bt))
+    app = SimpleNamespace(GetCalcRelevantObjects=lambda patron: [carga])
+    demanda = obras.demanda_por_barra(app)
+    elm = SimpleNamespace(GetObjs=lambda clase: trafos if clase == 'ElmTr2' else [])
+    (x,) = obras.seds_sobrecargadas(elm, demanda, demanda, FICHAS)
+    assert x['carga_pct'] == pytest.approx(102.5) and len(x['transformadores']) == 2
+    assert x['propuesta']['kva'] and x['propuesta']['por_unidad'] == 2
+    assert x['propuesta']['carga_pct_prevista'] == pytest.approx(100.0 * 51.25 / x['propuesta']['kva'])

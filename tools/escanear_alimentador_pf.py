@@ -335,6 +335,9 @@ CLASES_OPERACION = ('ElmShnt', 'ElmVoltreg', *CLASES_GENERADOR, 'ElmTr2', 'ElmLn
 CLASES_MANIOBRA = ('ElmLne', 'ElmCoup')
 #: 028:RF-52: por debajo de esta tensión (p.u.) tras el flujo, la barra no tiene tensión.
 SIN_TENSION_PU = 0.05
+#: 028:RF-63: las correcciones que arreglan un dato mal escrito, no una decisión del operador; van también en una
+#: recalibración.
+CORRECCIONES_DE_DATO = ('ushnm',)
 
 
 def _nuevos_frente_al_base(fila: dict) -> set[tuple[str, str]]:
@@ -358,8 +361,15 @@ def _del_operador(o, clase: str, de_objeto: dict, de_dgs: set[str],
     """028:RF-52: un equipo es del operador si lo graba una variación suya, si es nuevo frente al «Caso base» sin ser
     del conversor (:func:`_nuevos_frente_al_base`), o si es un tramo que no venía en el DGS aceptado. Lo que trae el
     archivo sin variación es de la fuente: su estado lo decide ella, no se toca."""
+    from convertersmartgrid.aplicacion.escaneo import PREFIJO_OPERACION
+
     variacion = de_objeto.get((clase, o.loc_name))
     if variacion is not None:
+        # 028:RF-64: la variación ``Operacion_`` del escaneo solo graba equipos del operador; si se la tomara como del
+        # conversor, lo que ella corrigió no se volvería a revisar. EBCIN114 de Ica (2026-12-12): quedaron a 10,39 kV y
+        # el escaneo siguiente los saltaba (78 revisados de 80) en lugar de ponerlos a los 10 kV de su barra.
+        if str(variacion).startswith(PREFIJO_OPERACION):
+            return True
         return origen_de('', variacion)['origen'] == 'operador'
     if (clase, o.loc_name) in nuevos:
         return origen_de(o.loc_name)['origen'] == 'operador'
@@ -429,6 +439,100 @@ def _corregir(o, barras: list, interruptores: list, correcciones: list) -> list[
     return hechos
 
 
+def _etapa_del_operador(app, o, clase: str):
+    """028:RF-65: la etapa más reciente de una variación activa del operador que graba el equipo y vale a la hora del
+    caso, o ``None``. Una etapa posterior a la hora del caso no se aplica: corregir en ella no cambiaría nada."""
+    caso = app.GetActiveStudyCase()
+    hora = int(getattr(caso, 'iStudyTime', 0) or 0)
+    mejor = None
+    for v in app.GetActiveNetworkVariations() or []:
+        if origen_de('', v.loc_name)['origen'] != 'operador':
+            continue
+        for etapa in v.GetContents('*.IntSstage') or []:
+            cuando = int(getattr(etapa, 'tAcTime', 0) or 0)
+            if hora and cuando > hora:
+                continue
+            graba = any(x.GetClassName() == clase and x.loc_name == o.loc_name
+                        for x in (etapa.GetContents('*', 1) or []))
+            if graba and (mejor is None or cuando >= mejor[0]):
+                mejor = (cuando, etapa)
+    if mejor is not None:
+        return mejor[1]
+    # Un equipo de la red base (ninguna etapa lo graba) va a la etapa en que el operador graba sus cambios de «Sin
+    # proyecto»: se aplica siempre, como todo lo que él hizo a mano. Ica (2026-12-12): EBCIN114, en la red base,
+    # corregidos cinco veces en variaciones propias que DIgSILENT no aplicaba en la orden siguiente; el usuario: «las
+    # modificaciones se hacen en el caso sin proyecto; sobre eso se hace la recalibración de P y Q».
+    grabando = app.GetRecordingStage()
+    padre = grabando.GetParent() if grabando is not None and hasattr(grabando, 'GetParent') else None
+    if padre is None or origen_de('', getattr(padre, 'loc_name', ''))['origen'] != 'operador':
+        return None
+    if hora and int(getattr(grabando, 'tAcTime', 0) or 0) > hora:
+        return None
+    return grabando
+
+
+def _grabando_en(app, etapa) -> bool:
+    """028:RF-65: deja grabando la etapa del operador y dice si DIgSILENT la aceptó (manual de PF, 16.5: con otras
+    etapas de la misma fecha puede negarse); si no, el equipo se corrige en una variación propia."""
+    from cargas_pf import _misma
+
+    if not _misma(app.GetRecordingStage(), etapa):
+        try:
+            etapa.Activate(1)
+        except Exception:  # noqa: BLE001 - una etapa que no se deja grabar no tumba el escaneo: va a la variación propia
+            return False
+    return _misma(app.GetRecordingStage(), etapa)
+
+
+def _antes_de_todos_los_casos(app, variacion, etapa) -> None:
+    """028:RF-65: la etapa de la corrección, antes de la hora de todos los casos que llevan variaciones.
+
+    Ica (2026-12-12): la hora de «Sin proyecto» pasaba del 28-10 al 16-10 entre corridas; cada etapa ``Operacion_`` se
+    fechaba justo antes de la hora del momento y quedaba después de la siguiente, sin aplicarse: EBCIN114 seguían en
+    6 kV tras cuatro escaneos y la calibración de IN112 e IN114 corría con ellos así. El «Caso base» no lleva ninguna
+    variación (015) y no cuenta."""
+    from cargas_pf import VENTANA_ETAPAS_S, fecha_de_etapa_nueva
+
+    from convertersmartgrid.aplicacion.estudios_pf import CASO_BASE
+
+    if etapa is None:
+        return
+    horas = [int(getattr(c, 'iStudyTime', 0) or 0)
+             for c in (app.GetProjectFolder('study').GetContents('*.IntCase', 0) or []) if c.loc_name != CASO_BASE]
+    horas = [h for h in horas if h > 0]
+    if not horas:
+        return
+    # Cada recalibración adelanta 10⁶ s la hora de los casos que calibra (081:RF-100) y una orden cancelada la repone:
+    # dos ventanas antes de la más temprana, ningún movimiento de una corrida la deja después de la hora de un caso.
+    objetivo = min(horas) - 2 * VENTANA_ETAPAS_S
+    if int(getattr(etapa, 'tAcTime', 0) or 0) <= objetivo:
+        return
+    etapa.tAcTime = fecha_de_etapa_nueva(app.GetProjectFolder('scheme'), objetivo + VENTANA_ETAPAS_S)
+    variacion.Deactivate()                       # como en etapas_al_dia: DIgSILENT vuelve a mirar sus etapas
+    variacion.Activate()
+
+
+def _retirar_operacion_sin_efecto(app, corregidos: set[tuple[str, str]], salvo: str | None = None) -> list[str]:
+    """028:RF-65: las variaciones ``Operacion_`` que solo graban equipos ya corregidos (en la etapa de su operador o en
+    la variación nueva) se retiran: no cambiaban nada, y si alguna vez se aplicaran pondrían otro valor (Ica,
+    2026-12-12: cuatro, una de ellas con los 10,39 kV de antes de RF-64). Lo que grabe otro equipo se queda."""
+    from casos_pf import objetos_de_variacion
+
+    from convertersmartgrid.aplicacion.escaneo import PREFIJO_OPERACION
+
+    carpeta = app.GetProjectFolder('scheme')
+    retiradas = []
+    for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else []):
+        if not v.loc_name.startswith(PREFIJO_OPERACION) or v.loc_name == salvo:
+            continue
+        objetos = set(objetos_de_variacion(v))
+        if objetos and objetos <= corregidos:
+            v.Deactivate()
+            v.Delete()
+            retiradas.append(v.loc_name)
+    return sorted(retiradas)
+
+
 def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str], plan: dict, informe: dict,
                es_sin: bool) -> None:
     """028:RF-50, RF-52: los equipos del operador revisados y, si el plan lo pide, puestos en operación.
@@ -464,6 +568,9 @@ def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str]
                     continue
                 propia['revisados'] += 1
                 propia['correcciones'] += [m for _q, _v, m in ficha['correcciones']]
+                # 028:RF-63: el dato corregido cambia la red: este alimentador se recalibra aunque su huella sea la misma.
+                propia.setdefault('correcciones_de_dato', []).extend(
+                    m for q, _v, m in ficha['correcciones'] if q in CORRECCIONES_DE_DATO)
                 propia['sin_arreglo'] += ficha['sin_arreglo']
                 if ficha['correcciones']:
                     por_corregir.append((o, barras, interruptores, ficha['correcciones']))
@@ -475,7 +582,25 @@ def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str]
     informe['operacion'] = resumen
     if not por_corregir:
         return
-    if not plan.get('poner_en_operacion'):
+    if not plan.get('poner_en_operacion') and plan.get('corregir_datos'):
+        # 028:RF-63: en una recalibración no se toca lo que decide el operador (servicio, celdas, escalones; 101:RF-21),
+        # pero sí el dato mal escrito: la tensión fase-neutro de un banco (RF-58) no es una maniobra. Ica (2026-12-12):
+        # EBCIN114_1 y EBCIN114_2(1) con 6 kV en barras de 10 kV entregaban 2,8 veces sus 450 kvar; el escaneo lo veía,
+        # la calibración no lo corregía por ser recalibración y la Q de IN112 e IN114 quedaba calibrada con ese error.
+        solo_datos = []
+        for o, barras, interruptores, correcciones in por_corregir:
+            datos = [c for c in correcciones if c[0] in CORRECCIONES_DE_DATO]
+            if datos:
+                solo_datos.append((o, barras, interruptores, datos))
+        decisiones = len(por_corregir) - len(solo_datos)
+        if decisiones:
+            informe['avisos'].append(f'{decisiones} equipos del operador no están en operación; en una recalibración '
+                                     'no se cambia lo que decide el operador: revíselos en DIgSILENT.')
+        por_corregir = solo_datos
+        resumen['por_corregir'] = len(por_corregir)
+        if not por_corregir:
+            return
+    elif not plan.get('poner_en_operacion'):
         informe['avisos'].append(f'{len(por_corregir)} equipos del operador no están en operación; la calibración los '
                                  'corrige antes de aplicar.')  # 028:RF-50
         return
@@ -486,11 +611,31 @@ def _operacion(app, alims, feeders: list[str], de_objeto: dict, de_dgs: set[str]
         return
     previa = app.GetRecordingStage()
     try:
-        sello = str(plan.get('stamp') or time.strftime('%Y%m%d_%H%M%S'))
-        variacion, _etapa = crear_variacion(app, f'{PREFIJO_OPERACION}{sello}', 'operacion')
-        resumen['variacion'] = variacion.loc_name
-        for o, barras, interruptores, correcciones in por_corregir:
-            resumen['corregidos'] += _corregir(o, barras, interruptores, correcciones)
+        # 028:RF-65: lo que graba una etapa del operador se corrige en esa etapa. EBCIN114 de Ica (2026-12-12): los creó
+        # el operador en su etapa «EBC», con la misma fecha que la del caso; la etapa ``Operacion_`` del escaneo tenía
+        # esa misma fecha, DIgSILENT aplicaba la del operador encima y los bancos seguían en 6 kV tras tres escaneos.
+        resto, etapas, en_su_etapa = [], [], set()
+        for item in por_corregir:
+            clase = item[0].GetClassName()
+            etapa = _etapa_del_operador(app, item[0], clase)
+            if etapa is not None and _grabando_en(app, etapa):
+                resumen['corregidos'] += _corregir(*item)
+                etapas.append(etapa.loc_name)
+                en_su_etapa.add((clase, item[0].loc_name))
+            else:
+                resto.append(item)
+        if etapas:
+            resumen['etapas_del_operador'] = sorted(set(etapas))
+            resumen['retiradas'] = _retirar_operacion_sin_efecto(app, en_su_etapa)
+        if resto:
+            sello = str(plan.get('stamp') or time.strftime('%Y%m%d_%H%M%S'))
+            variacion, etapa = crear_variacion(app, f'{PREFIJO_OPERACION}{sello}', 'operacion')
+            resumen['variacion'] = variacion.loc_name
+            for o, barras, interruptores, correcciones in resto:
+                resumen['corregidos'] += _corregir(o, barras, interruptores, correcciones)
+            _antes_de_todos_los_casos(app, variacion, etapa)
+            resumen['retiradas'] = sorted(set(resumen.get('retiradas') or []) | set(_retirar_operacion_sin_efecto(
+                app, {(o.GetClassName(), o.loc_name) for o, *_r in resto}, salvo=variacion.loc_name)))
         flujo = flujo_de_carga(app)
         resumen['flujo'] = {'converge': bool(flujo.get('converged', flujo.get('converge')))}
     finally:
@@ -616,8 +761,8 @@ def ejecutar(app, plan: dict, *, cancelado=lambda: False, previo: dict | None = 
                 informe['alimentadores'][f]['cargas_de_una_orden_cortada'] = a_medias
             if f in fotos_base:                                                   # 028:RF-45
                 from convertersmartgrid.aplicacion.escaneo import diferencias_frente_al_base
-                _sumar_frente_al_base(informe['alimentadores'][f],
-                                      diferencias_frente_al_base(fotos_base[f], _foto(alims, f)), de_objeto)
+                d = diferencias_frente_al_base(fotos_base[f], _foto(alims, f))
+                _sumar_frente_al_base(informe['alimentadores'][f], d, de_objeto)
         except Exception as exc:  # noqa: BLE001 - un alimentador no tumba el escaneo (RF-8)
             informe['alimentadores'][f] = {'error': f'{type(exc).__name__}: {exc}'}
     _transferencias(app, alims, plan, informe)

@@ -147,6 +147,19 @@ def test_022_rf104_solo_los_alimentadores_que_cambian_se_rehacen():
     assert r['alimentadores_quitados'] == ['F3'] and 'F3' not in r['tocados'] and 'F3' not in r['sin_cambios']
 
 
+def test_022_rf140_el_tramo_con_su_seccionador_abierto_en_el_cubiculo_separa_los_alimentadores():
+    """022:RF-140 — Chincha (2026-12-13): la reconstrucción por medida abrió un tramo de TM105 con un StaSwitch en su
+    cubículo; el recorrido lo cruzaba y cinco SED quedaban en TM103 y TM105 a la vez (ASIGNACION_SED_AMBIGUA)."""
+    dgs = _red('1', '0.02')
+    dgs['ElmLne']['rows_dict'].append({'FID': 'eL3', 'loc_name': 'L3', 'dline': '1', 'nlnum': '1'})
+    dgs['StaCubic']['rows_dict'] += [{'FID': 'cL30', 'fold_id': 'bY', 'obj_id': 'eL3', 'obj_bus': '0'},
+                                     {'FID': 'cL31', 'fold_id': 'bB', 'obj_id': 'eL3', 'obj_bus': '1'}]
+    cerrado = ar.alimentadores_de({**dgs, 'StaSwitch': {'rows_dict': [{'FID': 'sL3', 'fold_id': 'cL31', 'on_off': '1'}]}})
+    assert cerrado[('ElmLod', 'D1')] == {'F1', 'F2'}, 'con el seccionador cerrado, F2 llega a D1'
+    abierto = ar.alimentadores_de({**dgs, 'StaSwitch': {'rows_dict': [{'FID': 'sL3', 'fold_id': 'cL31', 'on_off': '0'}]}})
+    assert abierto[('ElmLod', 'D1')] == {'F1'} and abierto[('ElmLne', 'L3')] == {'F2'}
+
+
 def _espacio(tmp_path, binding):
     import threading
     from types import SimpleNamespace
@@ -855,3 +868,154 @@ def test_022_rf110_la_etiqueta_del_alimentador_es_la_del_archivo():
     assert hecho == {'PO101': ['ElmLod SE30983 (era AL108)']} and not avisos
     assert movida.etiqueta == ['PO101'] and suya.etiqueta == ['AL108'] and del_operador.etiqueta == ['AL108']
     assert guion._etiquetas_de_alimentador(red_base, duenos, avisos) == {}, 'una segunda vez no hace nada'
+
+
+def test_022_rf135_solo_se_recalibra_el_que_movio_sed_que_cuentan():
+    """Usuario, 2026-12-12: «siempre cuando se haya hecho parche de muchos transformadores; si no hay cambios no
+    debería recalibrar». Con el 1 % de su potencia instalada, como la tolerancia del cuadre."""
+    tocados = {
+        'F1': {'kva_sed': {'movidos': 250.0, 'total': 5000.0}},    # 5 %: se recalibra
+        'F2': {'kva_sed': {'movidos': 25.0, 'total': 8000.0}},     # 0,3 %: la cabecera sigue cuadrando
+        'F3': {'kva_sed': {'movidos': 0.0, 'total': 3000.0}},      # solo tramos o maniobras
+        'F4': {'total': 3},                                         # sin SED en el parche
+    }
+    assert ar.recalibrar_por_la_red(tocados) == ['F1']
+    assert ar.recalibrar_por_la_red({}) == []
+
+
+def test_022_rf135_los_kva_de_sed_movidos_por_alimentador():
+    viejo = {'TypTr2': {'rows_dict': [{'FID': 't1', 'strn': '0.1'}]},
+             'ElmTr2': {'rows_dict': [{'loc_name': 'TR_A', 'typ_id': 't1'}, {'loc_name': 'TR_Q', 'typ_id': 't1'}]}}
+    nuevo = {'TypTr2': {'rows_dict': [{'FID': 'u1', 'strn': '0.1'}, {'FID': 'u2', 'strn': '0.25'}]},
+             'ElmTr2': {'rows_dict': [{'loc_name': 'TR_A', 'typ_id': 'u1'}, {'loc_name': 'TR_N', 'typ_id': 'u2'}]}}
+    dif = ar.Diferencias(nuevos={'ElmTr2': ['TR_N']}, quitados={'ElmTr2': ['TR_Q']})
+    de_nuevo = {('ElmTr2', 'TR_A'): {'F1'}, ('ElmTr2', 'TR_N'): {'F1'}}
+    de_viejo = {('ElmTr2', 'TR_A'): {'F1'}, ('ElmTr2', 'TR_Q'): {'F1'}}
+    assert ar.kva_de_sed_movidos(viejo, nuevo, dif, de_viejo, de_nuevo) == {'F1': {'movidos': 350.0, 'total': 350.0}}
+
+
+def test_022_rf136_solo_una_fuente_mas_reciente_actualiza(tmp_path):
+    import json
+    import os
+
+    def ejecucion(nombre, cabecera):
+        carpeta = tmp_path / nombre
+        (carpeta / 'originales').mkdir(parents=True)
+        (carpeta / 'originales' / 'RED.txt').write_text(cabecera, encoding='latin-1')
+        (carpeta / 'source_manifest.json').write_text(json.dumps({'files': [
+            {'slot': 'red', 'path': 'originales/RED.txt', 'source_path': ''}]}), encoding='utf-8')
+        return carpeta
+
+    agosto = ar.fecha_de_la_fuente(ejecucion('a', '[GENERAL]\nDATE=03/08/2026 10:36:31\n'))
+    octubre = ar.fecha_de_la_fuente(ejecucion('o', '[GENERAL]\nDATE=23/10/2026 09:53:20\n'))
+    assert agosto and octubre and octubre > agosto
+    assert ar.fuente_mas_reciente(octubre, agosto)
+    assert not ar.fuente_mas_reciente(octubre, octubre)        # la misma fecha: no se hace nada
+    assert not ar.fuente_mas_reciente(agosto, octubre)
+    assert ar.fuente_mas_reciente(None, agosto)                # sin fecha, manda la huella
+    # Una base o un paquete sin fecha propia: la del fichero original.
+    original = tmp_path / 'base.mdb'
+    original.write_bytes(b'x')
+    os.utime(original, (1_700_000_000, 1_700_000_000))
+    carpeta = tmp_path / 'm'
+    carpeta.mkdir()
+    (carpeta / 'source_manifest.json').write_text(json.dumps({'files': [
+        {'slot': 'mdb', 'path': 'originales/base.mdb', 'source_path': str(original)}]}), encoding='utf-8')
+    assert ar.fecha_de_la_fuente(carpeta) == 1_700_000_000
+
+
+def _guion_actualizar():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    import actualizar_red_pf as guion
+    return guion
+
+
+def test_022_rf133_los_parches_van_en_su_variacion_con_el_nombre_del_archivo():
+    """022:RF-133 — usuario, 2026-12-12: «esos nuevos parches deben ir en su nueva variación en DIgSILENT sin afectar lo que ya
+    existe». Una variación por archivo, y sin nada nuevo, cambiado o renombrado no se graba ninguna."""
+    from pathlib import Path
+
+    guion = _guion_actualizar()
+    assert guion.nombre_de_la_variacion({'etiqueta': 'RED_231026', 'dgs': 'x'}) == 'Red_231026'
+    assert guion.nombre_de_la_variacion({'etiqueta': 'Base Jul25 1', 'dgs': 'x'}) == 'Red_Base_Jul25_1'
+    assert not guion.hay_que_grabar({'nuevos': {'ElmLne': []}, 'cambiados': {}, 'renombrados': {}})
+    assert guion.hay_que_grabar({'nuevos': {'ElmTr2': ['TR_SE1']}})
+    assert guion.hay_que_grabar({'cambiados': {'ElmLne': {'L1': {'dline': (1, 2)}}}})
+    texto = Path(guion.__file__).read_text(encoding='utf-8')
+    assert "variacion_grabando(app, nombre_de_la_variacion(plan), 'actualizacion_red')" in texto
+    assert "casos['sin'].Activate()" in texto, 'se graba sobre «Sin proyecto», no en la red base'
+
+
+def test_022_rf133_lo_que_ya_esta_se_busca_tambien_en_la_variacion():
+    guion = _guion_actualizar()
+
+    class O:
+        def __init__(self, nombre, ruta):
+            self.loc_name, self._ruta = nombre, ruta
+
+        def GetFullName(self):
+            return self._ruta
+
+        def GetParent(self):
+            return None
+
+    class Raiz:
+        def __init__(self, *objs):
+            self.objs = objs
+
+        def GetContents(self, _p, _r=0):
+            return list(self.objs)
+
+    base = Raiz(O('N1', 'red\\N1'))
+    variacion = Raiz(O('N2', 'var\\N2'), O('N1', 'red\\N1'))         # el mismo objeto por las dos vías no se repite
+    vista = guion._vista(base, variacion, 'ElmTerm')
+    assert set(vista) == {'N1', 'N2'} and not vista.repetidos
+    assert set(guion._vista(base, None, 'ElmTerm')) == {'N1'}
+
+
+def test_022_rf134_la_variacion_entra_en_sin_proyecto_cargas_nuevas_y_con_proyecto():
+    """022:RF-134 — usuario, 2026-12-12: «esas variaciones deben entrar en los demás casos, Sin proyecto, con cargas y con proyecto,
+    como actualización». El «Caso base» no la lleva; si ya está activa en un caso, no se activa otra vez."""
+    guion = _guion_actualizar()
+    activas: dict[str, list] = {'Sin proyecto': [], 'Cargas nuevas': [], 'Con proyecto': []}
+    estado = {'caso': None}
+
+    class Var:
+        loc_name = 'Red_231026'
+
+        def GetFullName(self):
+            return 'Red_231026'
+
+        def Activate(self):
+            activas[estado['caso']].append(self)
+            return 0
+
+    class Caso:
+        def __init__(self, nombre):
+            self.loc_name = nombre
+
+        def Activate(self):
+            estado['caso'] = self.loc_name
+
+    class App:
+        def GetActiveNetworkVariations(self):
+            return activas[estado['caso']]
+
+    v = Var()
+    activas['Con proyecto'].append(v)                                   # ya estaba: no se duplica
+    hechos = guion._activar_en_los_casos(App(), v, [Caso('Sin proyecto'), Caso('Cargas nuevas'), None,
+                                                    Caso('Con proyecto')], [])
+    assert hechos == ['Sin proyecto', 'Cargas nuevas', 'Con proyecto']
+    assert all(len(x) == 1 for x in activas.values())
+
+
+def test_022_rf133_solo_se_borra_el_temporal_del_conversor():
+    """022:RF-133 — usuario, 2026-12-12: «en DIgSILENT y el DGS no debe haber duplicados ni copias». El temporal en que se lee el DGS
+    nuevo, si una orden cortada lo dejó, se borra; ningún proyecto del operador ni de un sistema se toca."""
+    guion = _guion_actualizar()
+    assert guion.es_temporal_del_conversor('TMP_ACT_20261212104500')
+    for otro in ('TMP_ACT_', 'TMP_ACT_copia', '20261201-185159_CSG_TXT_SISTEMA_X', 'TMP_ACT_20261212104500(1)'):
+        assert not guion.es_temporal_del_conversor(otro)

@@ -227,16 +227,34 @@ TOLERANCIA_FASE_NEUTRO = 0.10
 def tension_entre_fases_del_banco(banco_kv: float | None, barra_kv: float | None) -> float | None:
     """115:RF-9: la tensión de línea de un banco que la fuente da en fase-neutro, o ``None`` si ya es de línea.
 
-    Unidades en estrella de 6 kV en una barra de 10 kV (10/√3 = 5,77 kV) son de 6·√3 = 10,39 kV entre fases. Solo si la
-    tensión del banco queda a un 10 % de la de la barra entre √3 y a más de un 25 % de la de la barra: un banco de 10,5 kV
-    en 10 kV es de línea y se queda como está.
+    Unidades en estrella de 6 kV en una barra de 10 kV (10/√3 = 5,77 kV): el banco pasa a la tensión nominal de su barra,
+    10 kV, con sus mismos kvar. Hasta el 2026-12-12 se ponía 6·√3 = 10,39 kV y EBCIN114 de Ica entregaba en su barra de
+    10 kV solo el 93 % de sus 450 kvar del módulo normalizado; el operador los quiere a la tensión de la barra. Solo si la
+    tensión del banco queda a un 10 % de la de la barra entre √3 y a más de un 25 % de la de la barra.
     """
     if not banco_kv or not barra_kv or banco_kv <= 0 or barra_kv <= 0:
         return None
     fase = float(barra_kv) / math.sqrt(3.0)
     if abs(float(banco_kv) / fase - 1.0) <= TOLERANCIA_FASE_NEUTRO and abs(float(banco_kv) / float(barra_kv) - 1.0) > 0.25:
-        return float(banco_kv) * math.sqrt(3.0)
+        return float(barra_kv)
     return None
+
+
+#: 028:RF-64: cuánto puede apartarse la tensión nominal de un banco de la de su barra sin que el escaneo la cambie.
+TOLERANCIA_BANCO_BARRA = 0.01
+
+
+def tension_del_banco_en_su_barra(banco_kv: float | None, barra_kv: float | None) -> float | None:
+    """028:RF-64: la tensión nominal de su barra para un banco que tiene otra, o ``None`` si ya es la de su barra.
+
+    El módulo normalizado del operador (450 kvar) entrega sus kvar a la tensión de la barra; con otra nominal DIgSILENT
+    lo escala por (barra/banco)². EBCIN114 de Ica (2026-12-12) quedó a 10,39 kV en su barra de 10 kV y daba 417 kvar.
+    """
+    if not banco_kv or not barra_kv or banco_kv <= 0 or barra_kv <= 0:
+        return None
+    if abs(float(banco_kv) / float(barra_kv) - 1.0) <= TOLERANCIA_BANCO_BARRA:
+        return None
+    return float(barra_kv)
 
 
 def resolve_capacitor_capacity(
@@ -256,7 +274,7 @@ def resolve_capacitor_capacity(
     correction = None
     tension = tension_entre_fases_del_banco(bank.nominal_kv, nominal_kv)
     if tension is not None:
-        # 115:RF-9: la fuente da la tensión de las unidades en estrella, fase-neutro; DIgSILENT pide la de línea. EBCPA1_1
+        # 115:RF-9: la fuente da la tensión de las unidades en estrella, fase-neutro; el banco toma la de su barra. EBCPA1_1
         # de Pisco (2026-12-07): 6 kV en una barra de 10 kV entregaba 3,07 Mvar de sus 0,96 y subía PA111 a 1,072 p.u.
         voltage = tension
         correction = {'code': 'CAPACITOR_KV_FASE_NEUTRO', 'node_id': bank.node_id, 'before_kv': bank.nominal_kv,
@@ -389,7 +407,9 @@ class FeederModel:
 #:
 #: Vive aquí, y no en el lector de Access, porque las dos vías de entrada —el TXT y la
 #: base— traen el mismo código y deben decodificarlo igual. Tenerlo en un solo sitio es
-#: lo que evita que una de las dos se desvíe sin que nadie lo note.
+#: lo que evita que una de las dos se desvíe sin que nadie lo note. Vale para los tramos de la
+#: base; el código de las cargas de un TXT real resultó ser máscara (3 = AB): cada carga con 3 o 4
+#: se lee con su tramo (054:RF-13, :func:`fases_de_carga_por_su_tramo`).
 PHASE_CODES = {1: 'A', 2: 'B', 3: 'C', 4: 'AB', 5: 'AC', 6: 'BC', 7: 'ABC'}
 
 #: Orden de fases de PowerFactory: r, s, t ≙ A, B, C.
@@ -1387,6 +1407,49 @@ def _short_default_node_aliases(
     return aliases
 
 
+#: El otro código de fase que se encuentra en las fuentes: una máscara de bits (A = 1, B = 2, C = 4).
+FASES_POR_MASCARA = {1: 'A', 2: 'B', 3: 'AB', 4: 'C', 5: 'AC', 6: 'BC', 7: 'ABC'}
+
+
+def fases_de_carga_por_su_tramo(name: str, loads: list[Load],
+                                tramos: Mapping[str, Line]) -> tuple[list[Load], list[str]]:
+    """El código de fase de cada carga leído con su tramo (054:RF-13).
+
+    Las dos maneras de numerar las fases solo se cruzan en el 3 y el 4: la enumeración de
+    ``PHASE_CODES`` (3 = C, 4 = AB) y la máscara de bits (3 = AB, 4 = C). En un sistema real (TXT,
+    revisado el 2026-12-12) las 762 cargas con código 3 colgaban todas de tramos AB y
+    ninguna de un tramo con C: leídas como C, 054:RF-9 las pasaba a «A» y las SED bifásicas salían
+    monofásicas. Cada carga con 3 o 4 se lee como lo que cabe en su tramo; si caben las dos, como
+    leen las demás cargas del alimentador; sin ninguna que lo resuelva, como hasta ahora.
+    """
+    votos = {'mascara': 0, 'enumeracion': 0}
+    caben: dict[int, tuple[bool, bool]] = {}
+    for i, c in enumerate(loads):
+        try:
+            codigo = int(str(c.phase).strip())
+        except (TypeError, ValueError):
+            continue
+        if codigo not in (3, 4) or c.section_id not in tramos:
+            continue
+        del_tramo = set(decode_phase(tramos[c.section_id].phase) or 'ABC')
+        en_mascara = set(FASES_POR_MASCARA[codigo]) <= del_tramo
+        en_enumeracion = set(PHASE_CODES[codigo]) <= del_tramo
+        caben[i] = (en_mascara, en_enumeracion)
+        if en_mascara != en_enumeracion:
+            votos['mascara' if en_mascara else 'enumeracion'] += 1
+    if not votos['mascara']:
+        return loads, []
+    por_defecto = 'mascara' if votos['mascara'] > votos['enumeracion'] else 'enumeracion'
+    salida = list(loads)
+    for i, (en_mascara, en_enumeracion) in caben.items():
+        manera = ('mascara' if en_mascara else 'enumeracion') if en_mascara != en_enumeracion else por_defecto
+        if manera == 'mascara':
+            salida[i] = replace(loads[i], phase=FASES_POR_MASCARA[int(str(loads[i].phase).strip())])
+    leidas = sum(1 for i in caben if salida[i] is not loads[i])
+    return salida, [f'{name}: FASE_DE_CARGA, {cuenta(leidas, "carga", "cargas")} con el código de fase 3 o 4 '
+                    'leído como máscara de bits (3 = AB, 4 = C), el que cabe en su tramo.']
+
+
 def _fases_coherentes(name: str, source_node: str, lines: list[Line],
                       loads: list[Load]) -> tuple[list[Line], list[Load], list[str]]:
     """Cada tramo y SED del TXT o de la MDB con fases que le lleguen (054:RF-9).
@@ -1554,7 +1617,9 @@ def build_feeder_model(
         ))
 
     loads = _assign_load_display_names(loads)
+    loads, aviso_codigo = fases_de_carga_por_su_tramo(name, loads, section_by_id)
     lines, loads, aviso_fases = _fases_coherentes(name, source_node, lines, loads)
+    aviso_fases = aviso_codigo + aviso_fases
     section_by_id = {line.section_id: line for line in lines}
 
     seds: list[Sed] = []

@@ -178,3 +178,9 @@ Cierre
 - [x] T21. El lazo externo que no converge sube su propio tope de iteraciones. (RF-96)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf147` en verde, con la lista de ajustes del flujo en
       su orden. Hecho el 2026-12-07: verde; las pruebas de obras (016, 042, transferencia y guion), 300 passed.
+- [x] T22. El trazo del alimentador nuevo y del enlace por las vías, con la ruta de Google Maps si hay clave. (RF-97)
+      Hecho cuando: `pytest -q tests/test_vias.py` pasa. Hecho el 2026-12-12; la clave va solo en la variable de entorno
+      `CSG_GOOGLE_MAPS_KEY`, nunca en el perfil ni en git.
+- [ ] T23. [DIgSILENT] Un enlace nuevo trazado por la ruta de Google Maps en un sistema real. (RF-97)
+      Hecho cuando: con `CSG_GOOGLE_MAPS_KEY` puesta, el informe de «Con proyecto» de un enlace nuevo dice que su trazo
+      sigue la ruta y su longitud es la de la ruta. Falta la clave (12-12).

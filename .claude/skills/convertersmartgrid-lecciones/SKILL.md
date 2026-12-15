@@ -40,13 +40,6 @@ agentes aprenden lo mismo.
 - No converger es un error del conversor, nunca un resultado: leer primero el `historial` de DIgSILENT en el informe,
   aislar con sus mensajes y corregir el conversor (oráculo antes de importar, 057; transformadores que impiden
   converger, 101). Los agentes aprenden esas correcciones (tarjeta c10 de la 114).
-- «Con proyecto» que no converge antes de ninguna obra (Ica, 08-12) hace fallar todas las variantes de la escalera: la
-  corrección es física y con su costo (transformador de SED, sección o terna, regulador, bancos, transferencia en un
-  punto de maniobra, alimentador o SET nueva), primero en los alimentadores cuyas cargas no caben (087:RF-76 a RF-82).
-  Ajustar el solucionador o apartar cargas no cuenta como corrección; sin partida convergida, el resultado es
-  `sin_validar`, nunca «cumple».
-- Un cambio en `services.py` o en la web no llega a una corrida en marcha: la web cargó el código viejo. Reiniciarla
-  (avisando al operador) antes de relanzar.
 
 ## Integrar sin tirar la máquina (07-12)
 
@@ -60,13 +53,6 @@ agentes aprenden lo mismo.
   pruebas de las imágenes del C4 redibujan en la primera corrida y pasan en la segunda.
 - Ningún nombre real de distribuidora en src, tests ni specs; ningún `@import` en `styles.css` (086:RF-21).
 - Revisar cada entrega de subagente (diff, pruebas, corrección) antes de integrarla; nada aparcado.
-- Las pruebas de todas las sesiones y agentes pasan por `turno_pytest.ps1`, en cola por orden de llegada (08-12: una
-  corrida esperó 30 min porque otras tomaban el cerrojo antes); mirar la memoria libre antes de lanzar más agentes.
-- Fusionar entregas con tres vías por fichero, con los finales de línea normalizados; dos agentes que escriben el mismo
-  lector se unifican antes de integrar (VNR, 08-12: 13 choques por lectores duplicados).
-- Nada se descarga sin permiso expreso del usuario, ni por un agente: una norma que falta se pide, y la descargada se
-  guarda con su huella y su origen.
-- Escribir JSON siempre con `publicar_duradero` (001:RF-5): dos entregas del 08-12 escribían con `write_text`.
 - Copiar un worktree para un subagente: el `.git` de un worktree es un fichero, y `robocopy /XD .git` no lo excluye
   (09-12: el `git init` y el commit de las copias fueron al worktree de integración; se deshizo con `update-ref` y
   `read-tree`). Borrar ese fichero en la copia y comprobar `git rev-parse --absolute-git-dir` antes de escribir.
@@ -74,8 +60,6 @@ agentes aprenden lo mismo.
   (09-12: escribió el `config/entrega.json` del checkout principal). Rutas absolutas siempre.
 - Una prueba en verde no prueba que el flujo use el módulo: 31 módulos solo los importaban las pruebas (009:RF-19). Y un
   paquete que el entorno de desarrollo trae por otra vía no está en el instalador (086:RF-186).
-- Trabajar sobre lo vigente (09-12): antes de repartir trabajo, comparar la base con el árbol de integración y con lo
-  que otra sesión dejó en el checkout principal; unir lo nuevo de cada lado, sin pisar ninguno.
 
 ## Medidores de cabecera (08-12)
 
@@ -99,33 +83,110 @@ agentes aprenden lo mismo.
   cierra entre órdenes al pasar de 2 500 MB (019:RF-29).
 - Un solo criterio de norma: la verificación tras el bloque juzgaba solo media tensión y el diagnóstico también la BT;
   LL202, LL203 y NA101 pasaban como «en norma» sin estarlo (042:RF-155). Decidir y diagnosticar con la misma medida.
-- Antes de «recalibrar lo que no cuadra», leer por qué no cuadra: en Ica (08-12) SM220, TA124 y SM119 tienen un solo
-  cliente fijo que mide tanto como su cabecera; con sus pérdidas, la cabecera nunca da la máxima. Recalibrar con la
-  misma medida da lo mismo (la huella de la 028 lo saltaba). Es diferencia de medidores y se dice así (091:RF-48).
+- Antes de pedir otra tanda, leer por qué fallan los sorteos de la anterior (09-12, NA205): doce tandas de terna y
+  sección al 10-20 %, todas por sobretensión de las cargas nuevas con factor negativo (flujo inverso). Un conductor
+  mayor sube la tensión: si la causa no la corrige la familia del escalón, se pasa al siguiente (087:RF-95).
 
-## Oráculo frente a DIgSILENT (09-12)
+## Proyectos de DIgSILENT que el conversor no creó (11-12)
 
-- Un falso factible se busca en lo que DIgSILENT hizo, no en el flujo: NA203 (Nasca) tenía 102 de los 140 de la
-  concordancia, todos con la mitad «X(1)» de un tramo partido por una carga nueva al 190 %. DIgSILENT graba la obra con las
-  cargas apartadas y la lleva al tramo entero; el oráculo reforzaba las dos mitades (082:RF-110). Reevaluar con el grafo
-  de la corrida (`oraculo_datos_*.json`) y el plan de cada tanda (`planes/escalera_evaluar_*.json`) reproduce el veredicto
-  del oráculo sin DIgSILENT: así se ve la causa antes de tocar código.
-- Lo que el oráculo no puede aplicar no cumple (082:RF-111), y una variante sin sortear no es un «no cumple» (RF-113).
+- Una copia o un proyecto del operador (sin vínculo, 018:RF-25) se recalibra solo en demandas aunque sea su primera vez
+  (101:RF-23, regla `proyecto_existente_solo_demandas`): nada físico se cambia ni se retira. Las marcas del conversor
+  (`SED_NTP_`, `BC_CAL_`) no prueban que algo sea suyo: en Pisco(1) venían con la copia y llevaban el trabajo del
+  operador; retirarlas dejó la red sin converger aun con las cargas casi a cero.
+- Si un flujo no converge con las cargas casi a cero, el fallo es de la red, no de la demanda: mirar qué se cambió o
+  retiró en lo físico antes de tocar las cargas.
+- DIgSILENT no tiene papelera ni versiones para lo borrado por la API. Lo físico se recupera con la lectura del gemelo de
+  antes de la corrida (`gemelo_lectura_*.json` de `runs/<corrida>/salida`): `tools/restituir_fisico_pf.py --simular`
+  primero, luego sin él (101:RF-25). Antes de borrar algo, que exista esa lectura.
+- La tasa de crecimiento va en la calibración, no después, y **solo a la máxima de cada cabecera**: las fijas son fijas y
+  constantes, sin tasa (usuario, 11-12; 004:RF-127). El resto, por el reparto probabilístico; luego la copia a «Cargas
+  nuevas» con el bloque. En la web, el campo «Crecimiento (%)» (RF-128); un rango en cadena con `--crecimiento DESDE
+  --crecimiento-hasta HASTA --crecimiento-paso PASO`, que se para en la primera que no valida y deja la última válida
+  (RF-129).
+- La huella de la calibración distingue «solo demandas» (101:RF-24): lo calibrado con cambios físicos se rehace una vez
+  y desde entonces se retoma sin `--recalibrar-todo`.
+- La web de un worktree se arranca con `PYTHONPATH=src`: sin él cargó el paquete instalado del árbol principal y no veía
+  el espacio. Y la orden pasa ese mismo paquete a sus subprocesos.
+- Cancelar un trabajo de la web (`POST /api/jobs/<id>/cancel`) espera a que termine su paso; reiniciar la web solo
+  cuando no escribe en DIgSILENT.
 
-## Expediente VNR-GIS (09-12)
+## Recalibrar un proyecto que ya existe (11-12, Pisco al 5 %)
 
-- Toda vía de lectura del `.bak` elige sus tablas igual: la copia abierta en SQLite elegía sin contar filas y copiaba
-  `Consolida_vnrMetradoAdaIE`, vacía, en vez de `vnrMetradoPreIE` (108:RF-75). Si una vía cambia una regla, las otras
-  también.
-- Cuadrar contra `vnrMetradoPreIE` subcomponente a subcomponente antes de dar por leído el expediente: las estructuras BT
-  y los controles del AP se reparten por la red de su tramo (3106, 3107, 3206; 3105, 3205; 108:RF-150). 1501 es propio
-  de VNR-GIS, fuera del Anexo 3 de la Guía: no se metra.
-- Un código del Anexo 2 puede estar en varias filas (PX0801 en 1 D1, 3 A6.1, 3 A6.2 y 3 B6): la fila del formato sale
-  del subcomponente del elemento, no de la primera del código; si no, el cotejo cuadra y el libro no (108:RF-150).
-- Antes de comparar un VNR con otro, mirar las letras de tensión y los códigos del SICODI que se usa: el de los
-  archivos de cálculo del VAD pone toda la BT con la letra X y no trae los códigos BT del expediente (AS01611…), así que
-  el VNR queda sin total aunque el metrado esté entero. La comparación con el vigente se hace entonces por cantidades
-  (116:RF-21) y lo que falta se dice.
+- La recalibración no verifica el «Caso base» en la cadena (015:RF-79): sin DGS en el espacio fallaba (Nasca).
+- «Con proyecto» lleva la demanda exacta de «Sin proyecto»; comparar con la precisión de DIgSILENT (1e-6).
+- Un alimentador de solo fijas validado por su tolerancia de medida (039:RF-38) se juzga en el cuadre con esa misma
+  tolerancia (091:RF-50): con el 1 % salía «no cuadra» y «por revisar» en cada orden, y recalibrar da lo mismo.
+- Si la calibración del alimentador cuadra y el flujo del sistema no (PO101 −4 %, PA217 +3,7 %), la causa no es la
+  demanda: mirar en DIgSILENT la fuente duplicada, la transferencia o la SED compartida antes de recalibrar.
+- La recalibración retoma el libro del bloque y los «Con proyecto» de la última orden (004:RF-138): la cadena entera
+  sin pedirlos otra vez.
+- Recalibrar = solo demandas. No se verifica su «Caso base» contra el DGS del espacio (el proyecto puede ser de otro TXT:
+  Pisco era de agosto y el espacio de octubre → siete alimentadores «no verificados (gps_barras)» y nada calibrado), no se
+  lleva la red del archivo por diferencias y no se limita a «los que cambian»: la huella (028:RF-47) salta lo ya al día
+  (015:RF-79, `--recalibracion`, que pone la web).
+- **Un arreglo tiene que llegar por el camino que usa la web**: la marca se puso solo con `--proyecto`, pero un sistema
+  vinculado va con `--zonal`; el segundo intento falló igual. Antes de relanzar, leer la orden exacta en el registro
+  (`GET /api/jobs/<id>/registro`, primera línea `$ …`) y una prueba que reproduzca ese camino, en rojo sin el arreglo.
+- Leer el registro y el `recalibrar_resumen_<trabajo>.json` de la corrida (el 400 de `/demanda/ajuste/plan` trae la causa)
+  antes de tocar nada; un aviso «X no se recalibran y conservan su última calibración» con una tasa nueva es un fallo.
+- En el Bash de esta máquina, `MSYS_NO_PATHCONV=1` al pasar rutas `/api/...` como argumento: Git Bash las vuelve
+  `C:/...`. El estado de un trabajo es `GET /api/jobs/<id>` (no bajo el espacio).
+- **Una corrida fallida también escribe**: la primera de Pisco cayó en el plan, pero antes ya había llevado la red de
+  octubre por diferencias (`actualizar_red_<id>.json` a las 19:08). Tras un fallo, buscar qué dejó escrito
+  (`actualizaciones_red/`, `runs/*/salida/*.json` más nuevos que la última calibración válida) antes de relanzar.
+- «Una carga no consume lo escrito» con la barra en tensión: mirar en DIgSILENT las fases del transformador frente a las
+  de la carga y la barra, y comparar el caso con el «Caso base». SE30466: la red base pasó a trifásica y la etapa de
+  `SED_NTP_` seguía con `TR_50kVA_1F` (D/D): tres fases iguales, `m:U1` = 0 y la carga en triángulo a 0 kW. Una etapa del
+  conversor que sobrescribe un elemento queda vieja cuando la red base cambia: se repara antes de calibrar (022:RF-130).
+- Lo mismo con los tramos de `Fichas_`: AL105 siguió con la SED a 0,98/0,34/0,64 p.u. porque su etapa tenía
+  `SEC_1091_903921` con `AA05003D_10kV_FICHA_2F` y la base ya era trifásica. Antes de calibrar, toda etapa del conversor
+  (`SED_NTP_`, `Fichas_` y las que vengan) toma de la base sus fases y su largo (022:RF-131); si sus barras difieren, no
+  se toca y se informa. Vale para cualquier alimentador, sistema y empresa: el flujo lo hace solo, sin sondas a mano.
+- **Una recalibración recorre todo el sistema**: la de Pisco calibró 5 y luego 11 de 22 porque la regla «solo los sin
+  calibración válida» de la actualización por diferencias (022:RF-111) se aplicaba también al recalibrar (015:RF-79).
+  Señal: el plan nombra menos alimentadores que el sistema sin decir por qué.
+- **Una tasa que no cabe no bloquea**: PA218 pedía 188 kW con el 5 % y su red daba 183 kW; se calibra con lo medido y el
+  exceso va al diagnóstico de «Con proyecto» (004:RF-137). Nunca un alimentador «bloqueado» por la tasa.
+- **Sin medición = fuera de servicio, también en un proyecto existente** (022:RF-112, 101:RF-23 enmendado): AL107 (0 kW)
+  y PI101 (sin registro numérico en el año) siguieron en servicio porque el proyecto existente se saltaba la regla y el
+  medidor con error no llegaba al plan. Revisar en el plan que cada alimentador sin medición diga «fuera de servicio».
+- **Cubículos de más o sin elemento** (022:RF-132): SU FUNDO GINI quedó con tres cubículos para dos extremos, uno grabado
+  en `SED_NTP_` por una corrida anterior; al adelantar la etapa, DIgSILENT dijo «Cubicle/Feeder … point to same Element»
+  y ni «Cargas nuevas» ni «Con proyecto» calculaban. Se quitan de la etapa del conversor que los añadió, con ella
+  grabando; nunca de la variación de una carga nueva ni del operador. Antes de crear algo en DIgSILENT, mirar si ya
+  existe: si existe, no se pone ni se duplica.
+- **Solo fuente = fuera de servicio** (022:RF-114 enmendado): SI114, 127 m de línea sin SED ni cliente, queda fuera de
+  servicio como el que no tiene medición, y en la recalibración el sin medición va al plan aunque la huella no lo elija.
+- **Tras recalibrar, la cadena completa**: activar las cargas nuevas (desactivadas, con su demanda al 100 %), verificar
+  «Cargas nuevas», recalibrar «Con proyecto» desactivando solo sus cargas y obras (no las variaciones de «Sin proyecto»),
+  diagnosticar por norma; lo que cumple no se toca; lo que no, sigue desde sus obras y, si no basta, oráculo y DIgSILENT.
+  La orden de la web lleva `con_proyecto` y el libro del bloque; sin ellos, la cadena terminaba en estudios con «Con
+  proyecto» viejo.
+- Orden para el siguiente sistema (Nasca, Ica, Chincha, otra empresa): leer el plan entero antes de que calibre (todos
+  los alimentadores, sin bloqueados por tasa, los sin medición fuera de servicio) y, al terminar, que el informe traiga
+  `sed_ntp_fases` con lo reparado en las etapas; si un alimentador «no consume lo escrito», es una etapa vieja: no relanzar
+  sin hallar el elemento.
+
+## Escalera sobre una red sin sus cargas (12-12, Pisco AL209)
+
+- Una variante con una carga nueva a «?» p.u. no es una obra que no cumple: la red dejó de tener sus cargas. Se para y se
+  busca la causa; seguir midiendo costó dos horas y 32 variantes inútiles (081:RF-101 lo hace solo).
+- La tensión de una barra existente no prueba que su carga esté: sin la carga da la de la fuente (1,058 en AL209). Mirar la
+  barra propia de la carga (NODE_T_*) o la carga misma.
+- Cada recalibración adelanta 10⁶ s la hora de los casos que calibra. Un caso que no se adelantó deja inactivas las etapas
+  fechadas con la hora de otro, aunque su variación esté activa. Comparar `iStudyTime` de los casos y `tAcTime` de las
+  etapas antes de suponer un borrado (081:RF-100).
+- Subir la hora dentro de una orden no se mantiene: el servidor repone la de su foto. Lo que persiste es mover la etapa.
+- Un `__enter__` que falla no llama a `__exit__`: el escenario temporal se quedaba activo en el caso (081:RF-102).
+- Antes de cancelar un trabajo, guardar su registro: al terminar se borraba (081:RF-103 ya lo conserva).
+- Auditar en cuanto aparece algo raro en el registro: no esperar a que el usuario pregunte por qué tarda.
+
+## Sistemas completos por SET (11-12, Chincha)
+
+- Antes de importar un sistema nuevo, revisar el DGS por grid: cada SET su ElmNet, sus alimentadores y cargas, ninguno
+  vacío. Un alimentador del TXT con solo su fuente (PN208, CN103) no se dibuja vacío: va en `solo_fuente` del manifiesto
+  con su causa (022:RF-129). Comparar la lista de la estructura con el libro de medidores: un alimentador nuevo (CHN101)
+  puede tener medidor y no estar en la lista vieja de la web.
 
 ## Llevar la lección a los agentes
 

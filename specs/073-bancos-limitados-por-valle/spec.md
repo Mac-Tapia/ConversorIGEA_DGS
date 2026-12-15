@@ -1,6 +1,6 @@
 # Spec 073 — El número de bancos lo define la tensión en las ventanas de valle
 
-Estado: cumplida (2026-12-01: RF-42, los bancos con la demanda media sin ceros) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-02 · Origen: orden del usuario
+Estado: implementada (2026-12-15: RF-43 y RF-44, los bancos automáticos fuera en el valle y los alimentadores sin valle, con su código y sus pruebas, T14; falta T15 en DIgSILENT) · antes cumplida (2026-12-01: RF-42, los bancos con la demanda media sin ceros) · antes cumplida (2026-11-08: tareas cerradas por orden del usuario, sin corrida propia; su aceptación pasa a la spec 100) · Fecha: 2026-11-02 · Origen: orden del usuario
 
 ## Contexto y objetivo
 
@@ -146,3 +146,9 @@ tiempos o bajos que no harían mucho impacto en la operación», tras pedir banc
   y no con el mínimo del valle (RF-1); el valle se sigue calculando y mostrando. Un perfil puede volver al mínimo del
   valle con `valle.punto_de_bancos: "minimo"`. Los módulos van de 1 hasta `escalera.modulos_max` (3 en Empresa A), y el
   punto de comprobación puede bajar ese tope, nunca subirlo (042:RF-128).
+- RF-43: (usuario, Chincha, 2026-12-14) DONDE el perfil local ponga un alimentador en `bancos_automaticos_en_valle`,
+  EL SISTEMA juzgará su valle con sus bancos desconectados, los de la calibración y los nuevos, en el oráculo y en
+  DIgSILENT: la obra se juzga en la máxima con bancos y en el valle sin ellos. (CA101 quedaba a 1,076 p.u. a demanda
+  media con sus 4 bancos de calibración fijos, y el valle rechazaba todo banco y hasta la sección escalonada.)
+- RF-44: DONDE el perfil local ponga un alimentador en `sin_valle`, EL SISTEMA no juzgará su valle: la fila queda «no
+  comprobado en valle», nunca «no cumple», y el valle no pone techo a sus bancos.

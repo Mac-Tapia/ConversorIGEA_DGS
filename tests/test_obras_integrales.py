@@ -61,6 +61,37 @@ def test_primero_transferir_luego_trasladar_con_enlace_y_migracion():
     assert len(avisos) == 2 and all('conserva margen de tensión y de carga' in a for a in avisos)
 
 
+def test_087_rf110_los_traslados_de_todos_van_al_oraculo_con_una_sola_lectura(monkeypatch):
+    """087:RF-110 — Chincha (2026-12-13): el oráculo mide también la transferencia con enlace nuevo y el traslado de cada
+    alimentador; los vecinos de todos se leen de una vez en DIgSILENT, y solo el enlace a la misma tensión lleva su
+    geometría (barra del vecino, nodo, largo y el tramo que se abre). El de 22,9 kV lo sigue midiendo DIgSILENT."""
+    llamadas = []
+    vecinos = {'B3': [_vecino('V1', 1000)], 'R1B': [_vecino('V2', 500, kv=22.9)]}
+
+    def guion(_ws, _ctx, guion_, plan, **k):
+        llamadas.append((guion_, plan, k.get('args')))
+        return 0, {'vecinos': {f: vecinos for f in plan['nodos']}}, None
+
+    monkeypatch.setattr(services, '_guion_pf', guion)
+
+    class Ctx:
+        def log(self, _m):
+            pass
+
+    datos = {'alimentadores': {f: {'troncal': [{'nombre': n} for n in sorted(TRONCAL)], 'caminos': {'CARGA': CAMINO}}
+                               for f in ('F1', 'F2')}}
+    nuevas = [{'alimentador': f, 'barra': 'CARGA', 'kw': 500.0} for f in ('F1', 'F2')]
+    out = services._traslados_para_el_oraculo(None, Ctx(), {'project': 'P'}, datos, nuevas, {'F1': 10.0, 'F2': 10.0},
+                                              TIPOS, P, {'F1': {'kw': 1}, 'F2': {'kw': 1}, 'V1': {'kw': 1}, 'V2': {'kw': 1}})
+    assert len(llamadas) == 1 and llamadas[0][2] == ('--vecinos',) and sorted(llamadas[0][1]['nodos']) == ['F1', 'F2']
+    transferencia, traslado = out['F1']
+    enlace, migracion = transferencia.obras
+    assert enlace['oraculo'] == {'desde': 'X', 'hasta': 'B3', 'tipo': enlace['tipo'],
+                                 'largo_km': pytest.approx(1.0 * oi.FACTOR_RUTA)}
+    assert migracion['oraculo'] == {'abrir': ['T3']} and oo.modelable(transferencia)
+    assert not oo.modelable(traslado), 'el traslado a 22,9 kV lo mide DIgSILENT'
+
+
 def test_el_area_del_alimentador_nuevo():
     """087:RF-34, 087:RF-38 — centro de carga, demanda presente y a horizonte, contorno y barras que pasan."""
     nuevas = [{'sed': 'N1', 'kw': 300.0, 'lat': -13.70, 'lon': -76.20}, {'sed': 'N2', 'kw': 100.0, 'lat': -13.72, 'lon': -76.22}]
@@ -110,7 +141,8 @@ def test_tras_la_escalera_transferir_y_trasladar_antes_que_el_nivel(monkeypatch,
     monkeypatch.setattr(services, '_reponer_cargas_nuevas', lambda *a, **k: None)
     v = eo.Variante('bancos', ('bancos',), [{'clase': 'condensador'}], {})
     monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *a, **k: {
-        'alimentadores': {'F1': {'orden': [v], 'tabla': [{'nombre': 'bancos', 'cumple': False}], 'ya_cumple': False}},
+        # 087:RF-101: el oráculo la da por buena; si no diese ninguna, el escalón no se mediría en DIgSILENT.
+        'alimentadores': {'F1': {'orden': [v], 'tabla': [{'nombre': 'bancos', 'cumple': True}], 'ya_cumple': False}},
         'tanda': 3})
     llamadas = []
 
@@ -174,6 +206,23 @@ def test_los_vecinos_se_leen_de_una_pasada_con_su_margen(monkeypatch):
     filas = informe['vecinos']['F1']['N']
     assert [f['alimentador'] for f in filas] == ['V1'] and filas[0]['barra'] == 'V1a'
     assert filas[0]['u_min'] == 0.98 and filas[0]['carga_max_pct'] == 40 and filas[0]['distancia_m'] < 200
+    # 087:RF-97 — Ica (2026-12-12): «Con proyecto» sin converger dejaba a todos los vecinos sin margen y ningún traslado
+    # se proponía (IN111 a TA225). El margen se lee entonces en «Sin proyecto», y se dice.
+    activos, flujos = [], iter([{'converged': False}, {'converged': True}])
+
+    class CasoNombrado(Caso):
+        def __init__(self, nombre):
+            self.nombre = nombre
+
+        def Activate(self):
+            activos.append(self.nombre)
+
+    monkeypatch.setattr(guion, 'casos_del_proyecto', lambda app, anio: {'con': CasoNombrado('con'), 'sin': CasoNombrado('sin')})
+    monkeypatch.setattr(guion, 'flujo_de_carga', lambda app: next(flujos))
+    informe, rc = guion.datos_vecinos(App(), {'project': 'P', 'nodos': {'F1': ['N']}})
+    assert rc == 0 and activos == ['con', 'sin'], informe
+    assert informe['vecinos']['F1']['N'][0]['u_min'] == 0.98
+    assert any('el de «Sin proyecto»' in a for a in informe['avisos'])
 
 
 def test_la_celda_del_expreso_y_su_trazado_en_el_guion():
@@ -225,7 +274,7 @@ def test_la_obra_elegida_se_aplica_sin_el_atajo_de_ya_cumple():
     import inspect
 
     fuente = inspect.getsource(cargar_herramienta('obras_pf.py', 'obras_rf44', tools_en_path=True).evaluar)
-    assert "if not plan.get('aplicando_elegida') and cumple(sin_max, con_actual, barras, p)[0]:" in fuente
+    assert "if not plan.get('aplicando_elegida') and not sobre_max and cumple(sin_max, con_actual, barras, p)[0]:" in fuente
     assert "**({'aplicando_elegida': True} if solo and f in solo else {})" in inspect.getsource(services.obras_escalera)
 
 
@@ -462,6 +511,43 @@ def test_la_transferencia_sale_de_la_barra_mas_cercana_a_cada_vecino():
     assert [v.obras[1]['nodo'] for v in vs if v.escalones == ('traslado',)] == ['RAMA']
 
 
+def test_098_rf63_desde_la_cabecera_no_se_traspasa():
+    """098:RF-63 — la maniobra de salida deja la cabecera como primer punto con maniobra: desde ella pasaría el alimentador
+    entero (IC107 a IC106 por 0,01 km); se proponen solo las barras con maniobra aguas abajo."""
+    salida = {'maniobra_previa': SW}
+    rama = [{'nombre': 'R1', 'desde': 'CAB', 'hasta': 'R1B', 'largo_m': 500, 'u': {'R1B': 0.93}, 'corriente_a': 40,
+             **salida},
+            {'nombre': 'R2', 'desde': 'R1B', 'hasta': 'CARGA', 'largo_m': 500, 'u': {'CARGA': 0.92}, 'corriente_a': 40,
+             'maniobra': SW}]
+    # El traslado salta la maniobra de salida y sale de la siguiente, aguas abajo: un tramo, no el alimentador.
+    assert oi.nodo_de_traslado(rama, set(), 'CARGA') == 'CARGA'
+    nodos = oi.nodos_de_traspaso(rama, set(), 'CARGA', P)
+    assert nodos['traslado'] == 'CARGA' and nodos['transferencia'] == []
+    vecinos = {'CAB': [_vecino('VECINO_DE_BARRA', 10)], 'CARGA': [_vecino('V22', 3000, kv=22.9)]}
+    vs, _av = oi.variantes('F1', 10.0, rama, set(), 'CARGA', vecinos, TIPOS, P)
+    assert [(v.obras[1]['nodo'], v.obras[0]['alimentador'], v.obras[1]['kv_destino']) for v in vs] == [('CARGA', 'V22', 22.9)]
+    sin_otra = [rama[0], {**rama[1], 'maniobra': None}]
+    # 098:RF-68: sin otra maniobra en la rama, el traslado sale de su primera barra con un seccionador nuevo.
+    sin = oi.nodos_de_traspaso(sin_otra, set(), 'CARGA', P)
+    assert sin['traslado'] == 'R1B' and sin['seccionador_nuevo'] == ['R1B']
+    troncal = [{**CAMINO[0], **salida}, *CAMINO[1:]]
+    nodos = oi.nodos_de_traspaso(troncal, TRONCAL, 'CARGA', P)
+    assert 'CAB' not in nodos['transferencia'] and nodos['traslado'] == 'R1B'
+
+
+def test_087_rf99_la_maxima_de_cada_alimentador_de_su_ultima_calibracion(tmp_path, monkeypatch):
+    """087:RF-99 — el último ajuste solo trae los recalibrados en la corrida; los demás alimentadores conservan la máxima
+    de su última calibración aplicada y siguen contando como vecinos que operan."""
+    from test_casos_por_anio import _escalera_falsa
+
+    services_, ws, ctx, _, _, _ = _escalera_falsa(tmp_path, monkeypatch, lambda _: {}, {})
+    monkeypatch.setattr(services_, 'ultimo_informe_por_alimentador', lambda ws_, project: {
+        'F1': {'objetivo': {'kw': 1.0}}, 'VECINO_22_9': {'objetivo': {'kw': 4711.9}}})
+    r = services_.obras_escalera(ws, ctx, 'PROYECTO-UNIVERSAL', ['F1'], solo_comun=True)
+    assert r['objetivos']['VECINO_22_9'] == {'kw': 4711.9}
+    assert r['objetivos']['F1'] != {'kw': 1.0}                       # el del último ajuste manda
+
+
 def test_solo_reciben_carga_los_vecinos_que_operan(monkeypatch):
     """087:RF-53 — un vecino sin demanda medida en su calibración (SC215 ya no opera) no se propone, y se dice."""
     camino = [{'nombre': 'T1', 'desde': 'CAB', 'hasta': 'B1', 'largo_m': 1000, 'u': {'B1': 0.94}, 'corriente_a': 50,
@@ -512,12 +598,15 @@ def test_una_zona_pequena_sola_va_al_alimentador_nuevo(monkeypatch):
 
 def test_042_rf141_el_expreso_y_la_set_nueva_quedan_con_el_origen_de_la_escalera():
     """042:RF-141 — cada obra que aplica el plan de las zonas (expreso, SET nueva y el plan completo) se registra con el
-    origen de la escalera: los tres expresos de SI112 (Pisco, 2026-12-07) quedaron como del operador y nadie los retiraba."""
+    origen de la escalera: los tres expresos de SI112 (Pisco, 2026-12-07) quedaron como del operador y nadie los retiraba.
+
+    042:RF-192 (2026-12-13): ``con_proyecto_optimizar`` solo fija el camino (nuevo o existente) y el trabajo lo hace
+    ``_con_proyecto_optimizar``: es ahí donde se aplican las obras."""
     import ast
     import inspect
     import textwrap
 
-    for funcion in (services.set_nueva_proponer, services.con_proyecto_optimizar):
+    for funcion in (services.set_nueva_proponer, services._con_proyecto_optimizar):
         arbol = ast.parse(textwrap.dedent(inspect.getsource(funcion)))
         llamadas = [n for n in ast.walk(arbol) if isinstance(n, ast.Call)
                     and getattr(n.func, 'id', None) == 'obras_ejecutar']
@@ -595,3 +684,26 @@ def test_042_rf116_lo_retirado_para_rehacer_se_guarda_en_el_acto(monkeypatch):
     services._retirar_obras(ws, _Ctx(), 'P', ['F1'], 2026, variaciones=['Obra_terna_F1'])
     assert [o['variacion'] for o in ws.obras_aplicadas] == ['Obra_mia_F1']
     assert guardados and guardados[-1] == ['Obra_mia_F1'], 'lo retirado no se guarda: el registro vuelve a nombrarla'
+
+def test_098_rf70_el_vecino_indicado_se_propone_aunque_no_tenga_margen():
+    """098:RF-70 — Chincha (2026-12-14): el vecino que el operador indica («CA101 con CHN102») entra en las transferencias
+    aunque esté sobre su límite de carga; sin indicarlo, el filtro de margen lo deja fuera."""
+    vecinos = {'B3': [_vecino('LLENO', 1000, carga=120.0)]}
+    con_enlace = lambda vs: [v for v in vs if any(o.get('alimentador') == 'LLENO' for o in v.obras if o.get('clase') == 'enlace')]
+    sin, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P)
+    con, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, indicados=['LLENO'])
+    assert not con_enlace(sin) and con_enlace(con)
+
+
+def test_087_rf112_sin_tope_entran_todos_los_vecinos_con_margen():
+    """087:RF-112 — CA101 de Chincha (2026-12-14) tenía a CHN101 a 3,6 km con margen y su transferencia nunca se midió:
+    con el tope de dos solo entraban los dos más cercanos (CA105 y PE104). Con ``max_vecinos=None``, el del oráculo que
+    los mide todos en segundos, entran todos los que conservan margen; con el tope, los más cercanos."""
+    vecinos = {'B3': [_vecino('A', 500), _vecino('B', 1000), _vecino('C', 3600)]}
+
+    def reciben(vs):
+        return sorted({o['alimentador'] for v in vs if v.nombre.startswith('transferencia')
+                       for o in v.obras if o.get('clase') == 'enlace'})
+    con_tope, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=2)
+    todos, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=None)
+    assert reciben(con_tope) == ['A', 'B'] and reciben(todos) == ['A', 'B', 'C']

@@ -943,6 +943,13 @@ def _web_de_copia(tmp_path, monkeypatch):
     _solo_estos_datos(monkeypatch, copia, raiz)
     destino = tmp_path / 'drive' / 'copias_de_datos'
     destino.mkdir(parents=True)
+    # La revisión diaria arranca con la web y, al acabar, lanza la copia si venció y hay carpeta recordada
+    # (086:RF-189).
+    # En la puerta del 2026-12-11, con la máquina cargada, la primera revisión acabó justo después de que «Copiar»
+    # recordara la carpeta: encoló «Copia de los datos (mantenimiento diario)» y el botón recibió 409. Esa copia
+    # automática se prueba aparte; aquí solo cuenta el botón.
+    from convertersmartgrid.presentacion.web import copia_datos_api
+    monkeypatch.setattr(copia_datos_api, 'copia_si_vence', lambda **_kw: None)
     return copia, create_app(raiz, host='127.0.0.1'), raiz, wid, destino
 
 

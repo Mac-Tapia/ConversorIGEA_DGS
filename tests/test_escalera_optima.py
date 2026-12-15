@@ -92,6 +92,53 @@ def _flujo(u, carga, converge=True):
     return {'converge': converge, 'u': u, 'carga': carga}
 
 
+def test_087_rf96_transformadores_iguales_en_paralelo_se_cambian_cada_uno():
+    """087:RF-96 — PA217 de Pisco (2026-12-12): TR_SE30642 y TR_SE30642-2 al 102,5 % quedaban sin obra («no se sabe
+    cuál cambiar»). Iguales en paralelo, cada uno se cambia por la ficha de su parte; distintos, sigue sin obra."""
+    trs = [{'transformador': 'TR_SE30642', 'kva': 250.0, 'unidades': 1, 'kv_at': 10.0},
+           {'transformador': 'TR_SE30642-2', 'kva': 250.0, 'unidades': 1, 'kv_at': 10.0}]
+    x = {'sed': 'SE30642', 'carga_pct': 102.5, 'kva_carga': 512.5, 'transformadores': trs,
+         'propuesta': {'kva': 400.0, 'unidades': 1, 'por_unidad': 2, 'tipo_nuevo': 'T400'}}
+    obras = eo.obras_transformador('PA217', [x])
+    assert [o['transformador'] for o in obras] == ['TR_SE30642', 'TR_SE30642-2']
+    assert all(o['kva'] == 400.0 and o['kva_carga'] == 256.2 for o in obras)
+    assert eo.mva_de_transformadores(obras) == 0.8
+    avisos = []
+    sin = {**x, 'propuesta': {'kva': 400.0, 'unidades': 1}}
+    assert eo.obras_transformador('PA217', [sin], avisos) == [] and avisos
+
+
+def test_042_rf171_consigna_de_cabecera_cuando_la_fuente_pasa_el_maximo():
+    """042:RF-171 — AL209 de Pisco (2026-12-12): la barra de la SET medida a 1,0585 p.u. en su máxima; ninguna obra de
+    media la baja (RF-162) y el cierre lo daba fuera de norma. La consigna de cabecera (019:RF-12) va primera, sin
+    inversión; con la fuente dentro del máximo no se propone."""
+    avisos = []
+    v = eo.variante_de_consigna('F1', 1.0585, P, avisos)
+    assert v is not None and v.escalones == ('consigna',) and v.cantidades == {}
+    assert v.obras == [{'clase': 'consigna', 'alimentador': 'F1', 'casos': [eo.CON_PROYECTO],
+                        'consigna_pu': round(P.tension_max_pu - 2 * P.tolerancia_pu, 3)}]
+    assert P.tension_min_pu <= v.obras[0]['consigna_pu'] < P.tension_max_pu and avisos
+    assert eo.variante_de_consigna('F1', P.tension_max_pu, P, []) is None
+    assert eo.variante_de_consigna('F1', None, P, []) is None
+    assert eo.escalon(v.escalones) == -1 and eo.plazo_de(v.escalones) == 'corto'
+
+
+def test_098_rf60_el_sin_cargas_nuevas_se_juzga_con_la_norma():
+    """098:RF-60 — Pisco (2026-12-12): AL106, sin cargas nuevas y con SEC_1091_308162 al 106 %, salía «ya cumple»
+    de su escalera: contra «Sin proyecto», que es la misma red, todo lo que viola «ya estaba». Con ``absoluto`` lo que
+    sigue fuera de la norma no cumple; la sobretensión que ya trae la barra de la SET sigue aparte (042:RF-162)."""
+    sin = _flujo({'A': 0.97, 'B': 0.90}, {'SEC_1': 105.6})
+    misma = _flujo({'A': 0.97, 'B': 0.90}, {'SEC_1': 105.6})
+    assert eo.cumple(sin, misma, [], P) == (True, [])
+    ok, motivos = eo.cumple(sin, misma, [], P, absoluto=True)
+    assert not ok and any('SEC_1 sigue sobre su límite' in m for m in motivos)
+    assert any('B sigue bajo el límite' in m for m in motivos)
+    corregida = _flujo({'A': 0.97, 'B': 0.96}, {'SEC_1': 70.0})
+    assert eo.cumple(sin, corregida, [], P, absoluto=True) == (True, [])
+    alta = _flujo({'A': 1.058}, {})
+    assert eo.cumple(alta, _flujo({'A': 1.058}, {}), [], P, absoluto=True) == (True, [])
+
+
 def test_cumple_no_empeorar_y_tension_de_las_cargas():
     """025:RF-50 — converge, cada carga nueva entre los límites y nada peor que «Sin proyecto»:
     lo que estaba dentro sigue dentro y lo que estaba fuera no empeora más que la tolerancia."""
@@ -250,7 +297,8 @@ def test_el_libro_capex_pasa_a_la_moneda_de_trabajo_con_su_escala():
     # 098:RF-35: y la sección y la terna, del km del cambio de nivel, por confirmar.
     # 087:RF-85: y el cambio de transformador de SED, del MVA del elevador, por confirmar.
     assert set(eo.costos_de_alternativas({}, sin)) == set(eo.COSTOS_NIVEL_DE_REFERENCIA) | {'nuevo_alimentador', 'cambio_seccion',
-                                                                                           'nueva_terna', 'cambio_transformador'}
+                                                                                           'nueva_terna', 'cambio_transformador',
+                                                                                           'transformador_set'}
 
 
 def test_sin_regulador_salvo_que_el_perfil_lo_pida():
@@ -276,7 +324,8 @@ def test_la_seccion_sube_de_una_en_una(semilla):
     carga = [{'barra': 'B', 'existe': True, 'indice_troncal': len(troncal) - 1}]
     tipos = _tipos(kv)
     vs, _ = eo.variantes('F1', kv, troncal, carga, tipos, P, banco_kvar=None)
-    secciones = [v for v in vs if v.escalones == ('seccion',)]
+    # 042:RF-197: las escalonadas (dos obras, mayor y menor) van aparte; aquí, las de una sección para todo el camino.
+    secciones = [v for v in vs if v.escalones == ('seccion',) and len(v.obras) == 1]
     nombres = [v.obras[0]['tipo']['nombre'] for v in secciones]
     # 042:RF-117: los aptos llevan la corriente con el margen de seguridad de las obras.
     aptos = [t['nombre'] for t in eo.conductores_aptos(tipos, kv, max(float(t['corriente_a']) for t in troncal),
@@ -307,7 +356,10 @@ def test_la_seccion_solo_cambia_los_tramos_mas_delgados(semilla):
     vs, _ = eo.variantes('F1', kv, troncal, carga, tipos, P, banco_kvar=None)
     delgados = {t['nombre'] for t in troncal if t['inom_a'] < inoms[0]}
     for v in (v for v in vs if v.escalones == ('seccion',)):
-        assert set(v.obras[0]['tramos']) == delgados, semilla
+        # 042:RF-197: una escalonada reparte los mismos tramos entre su mayor y su menor, sin repetir ninguno.
+        partes = [o['tramos'] for o in v.obras]
+        assert set().union(*map(set, partes)) == delgados, semilla
+        assert sum(map(len, partes)) == len(set().union(*map(set, partes))), semilla
     if not delgados:
         assert not any(v.escalones == ('seccion',) for v in vs)
 
@@ -697,14 +749,13 @@ def test_a_22_9_kv_no_hay_paso_de_tension():
     assert not [v for v in vs if 'nivel' in v.escalones]
 
 
-def test_sin_barra_de_destino_con_su_fuente_o_a_la_set_nueva():
-    """042:RF-52, 042:RF-53 — sin cabecera compartida cambia con su fuente; compartida, lo dice y sigue la escalera."""
-    solo = {'salida': '', 'nodo': '', 'km': 3.0, 'seds': 5, 'compartida': False}
-    vs, _ = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None, nivel=solo)
-    (v,) = [v for v in vs if 'nivel' in v.escalones]
-    assert v.obras[0]['clase'] == 'tension' and 'celda_nivel' not in v.cantidades
-    vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None, nivel={**solo, 'compartida': True})
-    assert not [v for v in vs if 'nivel' in v.escalones] and any('sigue la escalera hasta la SET nueva' in a for a in avisos)
+def test_sin_barra_de_destino_ni_primer_nodo_sigue_a_la_set_nueva():
+    """042:RF-53, 042:RF-178 — sin barra de destino y sin el primer nodo de la salida, lo dice y sigue la escalera."""
+    for compartida in (False, True):
+        solo = {'salida': '', 'nodo': '', 'km': 3.0, 'seds': 5, 'compartida': compartida}
+        vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None, nivel=solo)
+        assert not [v for v in vs if 'nivel' in v.escalones]
+        assert any('primer nodo' in a and 'sigue la escalera hasta la SET nueva' in a for a in avisos)
 
 
 def test_el_paso_de_tension_se_costea_aunque_el_libro_no_lo_traiga():
@@ -757,35 +808,36 @@ def test_una_alternativa_que_los_sorteos_desmienten_no_se_presenta():
 COMPARTIDA = {'salida': '', 'nodo': 'N1', 'km': 3.0, 'seds': 5, 'compartida': True}
 
 
-def test_cabecera_compartida_sin_barra_de_destino_lleva_elevador_dedicado():
-    """042:RF-61 — 100 A a 10 kV con 100 % de límite son 1,73 MVA: el de 2 MVA, costeado por MVA y por confirmar."""
-    vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None, nivel=COMPARTIDA)
+def test_042_rf178_sin_barra_de_destino_transformador_nuevo_en_su_set():
+    """042:RF-178 — la SET sin barra de 22,9 kV recibe un transformador nuevo de su alta a 22,9 kV (no un elevador
+    colgado de la barra de 10 kV): obra de migración con sus MVA y su alta, costeada por MVA y por confirmar. Usuario
+    (2026-12-12): «si la SET no tiene barra de 22,9 kV, proponer un trafo de 60/22,9 kV»."""
+    for compartida in (True, False):
+        vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None,
+                                  nivel={**COMPARTIDA, 'compartida': compartida})
+        (v,) = [v for v in vs if 'nivel' in v.escalones]
+        obra = v.obras[0]
+        assert (obra['clase'], obra['nodo'], obra['transformador_set_mva'], obra['kv_destino']) == ('migracion', 'N1', 5.0, 22.9)
+        assert 'elevador_mva' not in obra and not obra.get('salida')
+        assert 'transformador nuevo de 60/22.9 kV de 5 MVA en su SET' in v.nombre
+        assert v.cantidades == {'nivel': 3.0, 'sed_nivel': 5.0, 'trafo_set_nivel': 5.0, 'celda_nivel': 1.0}
+    # Sin la tensión de alta en el perfil, 60 kV supuesto y avisado.
+    assert obra['kv_alta'] == 60.0 and any('planificacion.transformador_set.kv_alta' in a for a in avisos)
+    p = eo.parametros({**PERFIL, 'planificacion': {**PERFIL['planificacion'], 'transformador_set': {'kv_alta': 66}}})
+    vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], p, banco_kvar=None, nivel=COMPARTIDA)
     (v,) = [v for v in vs if 'nivel' in v.escalones]
-    obra = v.obras[0]
-    assert (obra['clase'], obra['nodo'], obra['elevador_mva'], obra['kv_destino']) == ('migracion', 'N1', 2.0, 22.9)
-    assert not obra.get('salida') and not any('RF-62' in a for a in avisos)
+    assert v.obras[0]['kv_alta'] == 66.0 and not any('kv_alta' in a for a in avisos)
     costos = eo.costos_de_alternativas({}, P)
-    assert costos['elevador']['unidad'] == 'MVA' and 'por confirmar' in costos['elevador']['origen']
-    inversion = eo.costo(v, costos, P, perdidas_kw=0.0, factor_perdidas=None)['inversion']
-    assert inversion == pytest.approx(3 * 40000 + 5 * 9000 + 2 * 50000)
+    assert costos['transformador_set']['unidad'] == 'MVA' and 'por confirmar' in costos['transformador_set']['origen']
+    assert eo.plazo_de(('trafo_set_nivel',)) == 'largo'
 
 
-def test_el_elevador_que_no_conviene_dice_su_motivo_y_sigue_a_la_set_nueva():
-    """042:RF-62 — más de 20 MVA, o sin primer nodo: lo dice con su motivo; hay variantes de los demás escalones."""
-    grande = [{**t, 'corriente_a': 2000.0} for t in _tramos_de(5.0)]
-    vs, avisos = eo.variantes('F1', 10.0, grande, [], [], P, banco_kvar=None, nivel=COMPARTIDA)
-    assert not [v for v in vs if 'nivel' in v.escalones]
-    assert any('pasaría de 20 MVA' in a and 'sigue la escalera hasta la SET nueva' in a for a in avisos)
-    _vs, avisos = eo.variantes('F1', 10.0, _tramos_de(5.0), [], [], P, banco_kvar=None, nivel={**COMPARTIDA, 'nodo': ''})
-    assert any('primer nodo' in a for a in avisos)
-
-
-def test_el_elevador_lleva_el_margen_de_lo_que_no_cuenta_el_crecimiento():
-    """042:RF-70 — 100 A a 10 kV son 1,73 MVA, por 1,25 son 2,17: el de 3 MVA, no el de 2."""
+def test_042_rf178_el_transformador_lleva_el_margen_de_lo_que_no_cuenta_el_crecimiento():
+    """042:RF-70, 042:RF-178 — 400 A a 10 kV son 6,93 MVA; por 1,25, 8,66: el de 10 MVA, no el de 7."""
     p = eo.parametros({**PERFIL, 'planificacion': {**PERFIL['planificacion'], 'factor_seguridad_set': 1.0,
                                                    'factor_seguridad_set_sin_tasa': 1.25}})
-    assert eo.mva_del_elevador(10.0, 100.0, p) == 3.0
-    assert eo.mva_del_elevador(10.0, 100.0, P) == 2.0
+    assert eo.mva_transformador_set(10.0, 400.0, p) == 10.0
+    assert eo.mva_transformador_set(10.0, 400.0, P) == 7.0
 
 
 def test_una_alternativa_dice_si_cumple_en_valle():
@@ -1363,15 +1415,19 @@ def test_042_rf140_la_seccion_no_cambia_los_tramos_monofasicos_ni_bifasicos():
         mixta = _con_fases(troncal, fases)
         cargas = [{'barra': 'B', 'existe': True, 'camino': mixta}]
         vs, _ = eo.variantes('F', kv, mixta, cargas, _tipos(kv), P, banco_kvar=None)
-        secciones = [o for v in vs for o in v.obras if o['clase'] == 'seccion']
+        # 042:RF-197: una escalonada parte esos tramos entre sus dos obras; juntas cambian los mismos.
+        secciones = [[o for o in v.obras if o['clase'] == 'seccion'] for v in vs]
+        secciones = [s for s in secciones if s]
         assert secciones
-        for o in secciones:
-            assert o['tramos'] == ['T0', 'T1', 'T2', 'T3'], (fases, o['tramos'])
-            assert [n['tramo'] for n in o['nodos']] == o['tramos']
+        for obras in secciones:
+            assert sum((o['tramos'] for o in obras), []) == ['T0', 'T1', 'T2', 'T3'], (fases, obras)
+            for o in obras:
+                assert [n['tramo'] for n in o['nodos']] == o['tramos']
     # Sin el dato (una lectura anterior), todos se tratan como trifásicos.
     cargas = [{'barra': 'B', 'existe': True, 'camino': troncal}]
     vs, _ = eo.variantes('F', kv, troncal, cargas, _tipos(kv), P, banco_kvar=None)
-    assert all(len(o['tramos']) == 6 for v in vs for o in v.obras if o['clase'] == 'seccion')
+    assert all(sum(len(o['tramos']) for o in v.obras if o['clase'] == 'seccion') == 6
+               for v in vs if any(o['clase'] == 'seccion' for o in v.obras))
 
 
 def test_042_rf140_el_conductor_de_la_terna_tampoco_cambia_el_tipo_de_los_monofasicos():
@@ -1469,3 +1525,40 @@ def test_087_rf95_la_tanda_de_conductor_que_solo_falla_por_sobretension_detiene_
     # Sin sorteos medidos o sin cumplir con la máxima, no se juzga.
     assert eo.solo_sobretension([{**_medida_rf95('terna 1', sobre), 'maxima': False}], P) is None
     assert eo.solo_sobretension([], P) is None
+
+
+def test_042_rf162_la_sobretension_de_la_fuente_no_es_culpa_de_la_obra():
+    """042:RF-162 — AL209 de Pisco (2026-12-12): la salida a 1,058 p.u. desde la SET; una obra que quita caída lleva la
+    carga nueva de cabecera hacia la tensión de la fuente. Si ya estaba sobre el máximo sin la carga y la obra no la sube
+    más de la tolerancia, cumple; si la sube más, o la barra estaba dentro, no."""
+    hi = P.tension_max_pu
+    sin = _flujo({'N': hi + 0.008, 'A': 1.0}, {})
+    assert eo.cumple(sin, _flujo({'N': hi + 0.008, 'A': 1.0}, {}), ['N'], P) == (True, [])
+    ok, motivos = eo.cumple(sin, _flujo({'N': hi + 0.008 + P.tolerancia_pu + 0.002, 'A': 1.0}, {}), ['N'], P)
+    assert not ok and any('carga nueva en N' in m for m in motivos)
+    ok, motivos = eo.cumple(_flujo({'N': 1.0}, {}), _flujo({'N': hi + 0.005}, {}), ['N'], P)
+    assert not ok and any('carga nueva en N' in m for m in motivos)
+    # Sin la barra en «Sin proyecto» (la crea la carga), el límite es estricto.
+    ok, _m = eo.cumple(_flujo({'A': 1.0}, {}), _flujo({'N': hi + 0.005, 'A': 1.0}, {}), ['N'], P)
+    assert not ok
+
+
+def test_042_rf177_la_sobretension_de_la_barra_de_la_set_no_es_de_la_obra():
+    """042:RF-177 — IN112 de Ica (2026-12-12): el paso a 22,9 kV por una celda en B_SET44_22_9kV, que ya trabaja a 1,0566
+    p.u., dejó sus cargas en norma y sus barras de cabecera a 1,051-1,057; se descartaba por «sale de los límites». Hasta
+    la tensión de la fuente con la variante, cumple; por encima de ella, o con la fuente dentro de la norma, no."""
+    sin = _flujo({'C': 1.010, 'N': 0.896}, {})
+    con = {**_flujo({'C': 1.0566, 'N': 1.011}, {}), 'fuentes': {'IN112': 1.0566}}
+    assert eo.cumple(sin, con, ['N'], P) == (True, [])
+    mas = {**_flujo({'C': 1.0566 + P.tolerancia_pu + 0.003, 'N': 1.011}, {}), 'fuentes': {'IN112': 1.0566}}
+    ok, motivos = eo.cumple(sin, mas, ['N'], P)
+    assert not ok and any('C sale de los límites' in m for m in motivos)
+    dentro = {**_flujo({'C': 1.055, 'N': 1.011}, {}), 'fuentes': {'IN112': 1.03}}
+    ok, motivos = eo.cumple(sin, dentro, ['N'], P)
+    assert not ok and any('C sale de los límites' in m for m in motivos)
+    # En el horizonte (042:RF-74), igual: hasta la tensión de la fuente no es motivo; por encima, sí.
+    assert eo.definitiva({**_flujo({'C': 1.0505}, {}), 'fuentes': {'IN112': 1.0566}}, P) == (True, [])
+    assert not eo.definitiva({**_flujo({'C': 1.0505}, {}), 'fuentes': {'IN112': 1.03}}, P)[0]
+    assert not eo.definitiva({**_flujo({'C': 1.07}, {}), 'fuentes': {'IN112': 1.0566}}, P)[0]
+    # La carga nueva a la tensión de la fuente tampoco es culpa de la obra.
+    assert eo.cumple(sin, {**_flujo({'C': 1.02, 'N': 1.056}, {}), 'fuentes': {'IN112': 1.0566}}, ['N'], P) == (True, [])

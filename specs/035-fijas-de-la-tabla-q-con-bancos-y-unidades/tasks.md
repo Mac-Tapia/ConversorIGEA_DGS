@@ -62,3 +62,6 @@ Estado: pedida por el usuario el 2026-10-29. Plan: [plan.md](plan.md).
       Hecho cuando: rojo por aserción sobre 2f9de358 y verde con `tests/test_ajuste_cabecera.py -k rf32`; la corrida en DIgSILENT la decide d8.
       Hecho el 2026-11-20 (d8, cierre de la fila gSIG por orden del usuario «nada abierto»): rojo D:/csg/PM_IMPL/MEJ10_FIJAS/rojo.log (test_035_rf32_fija_sin_consumo_en_el_instante_es_su_registro); verde ídem; verde integrado del hueco de MEJ567 sobre c4326366 (D:/csg/PM_IMPL/MEJ567/verde_20261120_163024.log, 2423 passed, rc=0;
       npm_test_20261120_163024.log y e2e_20261120_163024.log) y la puerta gSIG que integra esta casilla (0 fallidas, 0 omitidas).
+- [x] T13. Por debajo de la medida, las escaladas se quedan en su FP mínimo con cada P, sin volver al de perfil. (RF-33)
+      Hecho cuando: `pytest -q tests/test_q_con_bancos.py -k fp_minimo` en verde. Hecho el 2026-12-14: verde; en DIgSILENT,
+      LL202 recalibrado pasó de -196 kvar a +15,8 kvar en la cabecera con las escaladas a FP 0,90 (ajuste_cabecera_aplicacion_ed7c194f822f.json).

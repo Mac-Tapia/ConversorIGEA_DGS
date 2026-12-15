@@ -105,6 +105,21 @@ def test_ampliacion_se_reconoce_por_el_nombre_y_por_la_distancia(guion):
     assert crearian['LEJOS'].get('ampliacion') is None
 
 
+def test_040_rf19_la_sed_con_el_nombre_de_la_fila_no_es_su_ampliacion(guion):
+    """040:RF-19 — PE104 de Chincha (2026-12-13): la SED que la propia fila había creado (a 0 m, con su mismo nombre) se
+    tomó por la de un cliente existente; la carga pasó a «ampliación», su variación se borró y la ampliación no pudo
+    colgarse. La SED de la red con el nombre de la fila no es su ampliación ni se borra nada por ella; la de otro nombre a
+    la misma distancia sí lo es."""
+    app = _app()
+    p = _punto(app, 'F1_B2', 0.0001)
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('F1 S2', alimentador='F1', **p)]), simular=True)
+    assert rc == 0, informe
+    crearian = {c['sed']: c for f in informe['feeders'] for c in f['crearian']}
+    assert crearian['F1 S2'].get('ampliacion') is None and not informe.get('eliminarian')
+    otro, rc = guion.ejecutar(_app(), _plan(['F1'], nuevas=[_nueva('OTRO', alimentador='F1', **p)]), simular=True)
+    assert {c['sed']: c for f in otro['feeders'] for c in f['crearian']}['OTRO']['ampliacion']['sed'] == 'F1_S2'
+
+
 def test_una_carga_nueva_creada_antes_no_es_sed_existente(guion):
     """040:RF-3 — la SED de una carga nueva de una variación anterior no cuenta como SED
     existente, aunque su variación esté activa."""

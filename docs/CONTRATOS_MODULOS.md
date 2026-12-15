@@ -18,7 +18,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 11 | 0 |
 | [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 4 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
-| [`obras`](#obras) | 8 | obras | digsilent | 4 | 26 | 0 |
+| [`obras`](#obras) | 8 | obras | digsilent | 4 | 29 | 0 |
 | [`estudios`](#estudios) | 9 | abierto, obras | digsilent | 2 | 12 | 0 |
 | [`informes`](#informes) | 4 | obras | digsilent | 2 | 5 | 3 |
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
@@ -281,6 +281,7 @@ Recursos: digsilent.
 | `<salida>/retirar_obras_*.json` | .json | no | informe del retiro |
 | `planes/escalera_*.json` | .json | no | datos y evaluación de la escalera |
 | `<salida>/escalera_*.json` | .json | no | informes de la escalera |
+| `cargas_apartadas.json` | .json | no | cargas nuevas que el operador aparta, por proyecto (042:RF-201) |
 | `planes/conjunto_*.json` | .json | no | datos y evaluación de un conjunto de obras |
 | `<salida>/conjunto_*.json` | .json | no | informes del conjunto de obras |
 | `planes/anio_problemas_*.json` | .json | no | año en que aparecen los problemas |
@@ -288,6 +289,8 @@ Recursos: digsilent.
 | `<salida>/alimentador_nuevo_cumple_*.json` | .json | no | informe del alimentador nuevo |
 | `planes/oraculo_previo_*.json` | .json | no | déficit de la carga con el oráculo antes de la obra |
 | `<salida>/oraculo_previo_*.json` | .json | no | informe del oráculo previo |
+| `planes/oraculo_expreso_*.json` | .json | no | grafo de la zona para medir la troncal nueva con el oráculo |
+| `<salida>/oraculo_expreso_*.json` | .json | no | informe del grafo de la troncal nueva |
 | `<salida>/anio_problemas_*.json` | .json | no | informe del año de los problemas |
 | `planes/set_nueva_*.json` | .json | no | datos y operación de una SET nueva |
 | `<salida>/set_nueva_*.json` | .json | no | informe de la SET nueva |

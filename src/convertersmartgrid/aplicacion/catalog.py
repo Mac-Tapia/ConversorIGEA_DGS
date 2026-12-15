@@ -1385,8 +1385,22 @@ def tipo_de_ficha(codigo: str, kv: float, filas: Sequence[dict[str, Any]]) -> di
              'cohl_': 1 if aereo else 0, 'qurs': float(seccion), 'nlnph': 3, 'systp': 0}
     if (b1 := _valor(fila, 'B1', 'uS_km')) is not None:
         datos['bline'] = b1
-    return {'codigo': codigo, 'kv': float(kv), 'nombre': f"{codigo}_{float(kv):g}kV_FICHA".replace('.', '_'),
+    return {'codigo': codigo, 'kv': float(kv), 'nombre': nombre_de_ficha(codigo, kv),
             'datos': datos, 'fuente': str(fila.get('fuente') or '')}
+
+
+def nombre_de_ficha(codigo: str, kv: float) -> str:
+    """042:RF-30, RF-196: el nombre del ``TypLne`` de ficha de un código a una tensión (``AA12003D_22_9kV_FICHA``)."""
+    return f"{codigo}_{float(kv):g}kV_FICHA".replace('.', '_')
+
+
+def conductores_de_troncal_nueva(secciones: Sequence[str], minima_mm2: float = 120.0) -> list[str]:
+    """042:RF-196: los conductores aéreos normalizados con que se prueba una troncal nueva desde su celda, de menor a
+    mayor sección y desde ``minima_mm2``. Usuario (Chincha, 2026-12-13): «las troncales nuevas con celda deben ser de
+    120 y 240 mm²»; el expreso tomaba el tipo que más longitud suma en la troncal vieja, que puede ser de 70 mm²."""
+    aereos = [(s, c) for c in secciones if not str(c).upper().startswith('N2')
+              and (s := seccion_de_codigo(str(c))) and float(s) >= minima_mm2]
+    return [c for _s, c in sorted(aereos, key=lambda x: (float(x[0]), str(x[1])))]
 
 
 def asegurar_catalogo_empresa(ruta: Path | str) -> Path:

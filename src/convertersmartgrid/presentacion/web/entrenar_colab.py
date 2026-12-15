@@ -557,6 +557,14 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
         if reservado:
             detalle['sistema_reservado'] = reservado['seudonimo']                       # 113:RF-123
     if con_coordinador:
+        # 116:RF-27: lo registrado en el espacio entra antes en el almacén, sin un paso aparte del operador.
+        from ...adaptadores.antecedentes import carteras_al_almacen
+        from ...adaptadores.coordinacion_agentes import AlmacenEpisodios
+        from .agente_sombra import raiz_agente
+        lineas, avisos = (carteras_al_almacen(ws.root, AlmacenEpisodios(raiz_agente() / 'episodios'))
+                          if getattr(ws, 'root', None) else ([], []))
+        for linea in [*lineas, *(f'aviso: {a}' for a in avisos)]:
+            ctx.log(f'Carteras de PIDE: {linea}')
         detalle['coordinador'] = _demostraciones_del_coordinador(ctx, datos, sal)
         # 113:RF-125 a RF-128; lo del PIDE del sistema reservado tampoco sale (RF-123).
         salen = [p for p in (proyecto, *otros) if not reservado or p != reservado['proyecto']]
@@ -843,8 +851,11 @@ def _episodios_de_la_escalera(ctx: Any, datos: Path, proyecto: str, grafo: dict[
         ruta.parent.mkdir(parents=True, exist_ok=True)
         publicar_duradero(ruta, ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in episodios))
         ctx.log(f"Colab: {cuenta['episodios']} episodios de la escalera con {cuenta['obras']} obras para imitar"
-                + (f"; {cuenta['obras_fuera']} obras sin su elemento en la red no salen." if cuenta['obras_fuera']
-                   else '.'))
+                + (f"; {cuenta['obras_fuera']} obras sin su elemento en la red no salen" if cuenta['obras_fuera']
+                   else '')
+                # 114:RF-148: las clases sin acción en el entorno se dicen aparte; no son elementos que falten.
+                + (f"; {cuenta['obras_sin_accion']} obras de una clase sin acción en el entorno (transformador, "
+                   'enlace, migración) no se imitan' if cuenta.get('obras_sin_accion') else '') + '.')
     else:
         ctx.log(f'Colab: {nombre or proyecto} no tiene episodios de la escalera con obra medida en DIgSILENT; la política '
                 'aprenderá solo con PPO.')

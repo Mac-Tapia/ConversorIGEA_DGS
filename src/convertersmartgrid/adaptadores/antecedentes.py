@@ -103,3 +103,26 @@ def guardar_episodios(almacen: AlmacenEpisodios, episodios: Sequence[Mapping[str
     """116:RF-15: los guarda en el almacén de los agentes; uno ya guardado no se repite."""
     guardados = sum(1 for e in episodios if almacen.guardar(e))
     return {'guardados': guardados, 'repetidos': len(episodios) - guardados}
+
+
+def carteras_al_almacen(raiz: Any, almacen: AlmacenEpisodios) -> tuple[list[str], list[str]]:
+    """116:RF-27: las carteras de PIDE registradas en el espacio ``raiz``, como episodios del almacén de los agentes;
+    lo ya guardado no se repite. Devuelve una línea por cartera y los avisos (fichero movido o con otra huella).
+
+    Caso real (2026-12-15): las carteras de PIDE 2026 y 2021 estaban registradas en el espacio, pero solo
+    ``tools/antecedentes.py --episodios`` las pasaba al almacén y nadie lo había corrido: el paquete de Colab salía con
+    «el almacén de los agentes no tiene carteras de PIDE» y el coordinador sin demostraciones."""
+    from pathlib import Path
+
+    from ..aplicacion import antecedentes as ap
+
+    lineas, avisos = [], []
+    for h in ap.listar(raiz, 'pide'):
+        problema = ap.verificar(h)
+        if problema:
+            avisos.append(problema)
+            continue
+        obras = ap.leer_cartera(Path(h.ruta), hoja=h.hoja or None, alternativa=h.alternativa)['obras']
+        r = guardar_episodios(almacen, episodios_de_cartera(h, obras))
+        lineas.append(f"PIDE {h.periodo} ({h.rol}): {r['guardados']} episodios nuevos, {r['repetidos']} ya estaban")
+    return lineas, avisos

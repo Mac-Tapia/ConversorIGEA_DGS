@@ -127,6 +127,9 @@ que leen los antecedentes con su cita; el revisor que coteja un estudio nuevo co
   abrirlos, y dará la huella del material leído.
 - RF-26: SI el expediente no trae un formato, o su libro no se puede abrir o no tiene datos, ENTONCES EL SISTEMA lo dará
   como hueco con su motivo, nunca supuesto ni como cero.
+- RF-27: CUANDO se prepare un paquete de los agentes con el coordinador, EL SISTEMA pasará antes al almacén de los
+  agentes las carteras de PIDE registradas en el espacio (116:RF-15), sin repetir las ya guardadas, y dirá en el registro
+  cuántas entraron y qué fichero ya no está en su ruta.
 
 ## Requisitos no funcionales
 

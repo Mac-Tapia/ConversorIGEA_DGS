@@ -613,13 +613,23 @@ def test_018_rf23_la_misma_fuente_cargada_otra_vez_no_se_descarta_al_adoptar(tmp
         source_run_id=origen.run_id, source_fingerprint=origen.fingerprint,
         dgs_sha256={'IN191': sha256_file(origen.root / 'salida' / 'IN191.dgs')}))
     red = object()
-    for huella, queda in ((origen.fingerprint, True), ('otra', False)):
+    # 018:RF-27 (Chincha, 2026-12-13): el recibo de lo leído (034:RF-20) de la carga de las 13:22, con los mismos bytes.
+    mismos = {slot: {'size': it.size, 'sha256': it.sha256} for slot, it in sorted(origen.files.items())}
+    otros = {**mismos, next(iter(mismos)): {'size': 1, 'sha256': '0' * 64}}
+    for huella, ficheros, queda in ((origen.fingerprint, mismos, True), ('otra', mismos, False),
+                                    (origen.fingerprint, otros, False)):
         ws = _espacio_sin_fuente(raiz, registro)
         ws.dataset, ws.loaded_run_id, ws.loaded_source_fingerprint = red, 'carga-de-las-13-22', huella
+        ws.loaded_source_receipt = {'run_id': 'carga-de-las-13-22', 'fingerprint': origen.fingerprint,
+                                    'files': ficheros}
         services.adoptar_fuente_del_vinculo(ws, 'Oct/IN191')
-        assert (ws.dataset is red) is queda, huella
+        assert (ws.dataset is red) is queda, (huella, ficheros is mismos)
         assert ws.active_run_id == origen.run_id
         assert ws.loaded_run_id == (origen.run_id if queda else None)
+        if queda:
+            # La guarda de la reconversión compara este recibo con el de la ejecución activa: ahora coinciden.
+            assert ws.loaded_source_receipt == {'run_id': origen.run_id, 'fingerprint': origen.fingerprint,
+                                                'files': mismos}
 
 
 def test_018_rf10_ejecucion_con_otra_huella_no_se_usa(tmp_path):

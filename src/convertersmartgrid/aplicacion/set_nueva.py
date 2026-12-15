@@ -329,7 +329,8 @@ def cuantas_caben(n: int, cabe) -> tuple[int, list[dict[str, Any]]]:
 
 # =========================================================================== RF-6
 def ramas_a_trasladar(red, cabecera: str, destino: set[str], kw_por_barra: Mapping[str, float], *,
-                      max_ramas: int, existentes: set[str] | None = None) -> list[dict[str, Any]]:
+                      max_ramas: int, existentes: set[str] | None = None,
+                      por_carga: bool = False) -> list[dict[str, Any]]:
     """Las ramas del alimentador que pasan a la SET nueva y el tramo donde se abren (042:RF-6).
 
     ``destino``: barras donde se conectan las cargas que ya no caben en la red existente. Se
@@ -408,6 +409,17 @@ def ramas_a_trasladar(red, cabecera: str, destino: set[str], kw_por_barra: Mappi
         subidas = list(dict.fromkeys(existente(n) for n in nodos))
         return [n for n in subidas if not any(o != n and o in camino(n) for o in subidas)]
 
+    if por_carga:
+        # 118:RF-27 (Chincha, 2026-12-15): la troncal nueva va hasta las barras de las cargas nuevas, cada una desde la
+        # barra existente más cercana aguas arriba, y el alimentador existente se queda con su carga. Por el ancestro
+        # común, el expreso de un alimentador de 42 km se llevaba 12 SED existentes y la carga mayor seguía colgando de
+        # 5 Ω de conductor delgado: no convergía con ningún conductor. Las obras se graban con las cargas nuevas
+        # apartadas, así que cada rama empieza en su barra existente; si una queda dentro de otra, se queda la más
+        # profunda (la de la carga más alejada) y la carga de la de arriba sigue en el existente. Con la de arriba, la
+        # troncal volvía a ser la del ancestro común (el predio colgaba de 884024, dentro de 13676 y de 884005).
+        subidas = list(dict.fromkeys(existente(b) for b in sorted(destino)))
+        hondas = [n for n in subidas if not any(o != n and n in camino(o) for o in subidas)]
+        return sorted((rama(r) for r in hondas), key=lambda r: r['nodo'])
     ramas = [rama(r) for r in raices(partes(cabecera, destino))]
     while len(ramas) < max_ramas:
         mejor = None

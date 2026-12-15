@@ -505,7 +505,10 @@ BORRADOS = {
         'tools/transferencia_pf.py::_en_un_caso',
         # 004:RF-81, RF-84: el ComPfdimport que crea la importación y su carpeta provisional del usuario (solo si queda
         # vacía): los dos los creó esta misma ejecución; los proyectos importados se mueven y nunca se borran (RF-103).
-        'tools/pfd_diagnostico.py::importar'},
+        'tools/pfd_diagnostico.py::importar',
+        # 042:RF-176: la variación «Obra_banco_fuera_» que la misma corrida acaba de crear, si con los bancos fuera de
+        # servicio el alimentador sigue fuera de norma (solo si ``creada``; una que ya existía se queda).
+        'tools/cargas_pf.py::bancos_fuera_por_sobretension'},
     # Objetos con nombre propio del conversor, en el proyecto activado por la orden, que se renuevan sin duplicar.
     'renovado': {
         'src/convertersmartgrid/adaptadores/carpeta_pf.py::eliminar_versiones_anteriores',
@@ -520,13 +523,25 @@ BORRADOS = {
         'tools/obras_pf.py::_borrar_variaciones',
         # 025:RF-79: «Cargas nuevas <año>» por su nombre y su marca, para copiarlo otra vez de «Sin proyecto» (PA297).
         'tools/casos_pf.py::_borrar_caso',
+        # 042:RF-200: el «Con proyecto» de antes y su escenario, solo después de copiar «Cargas nuevas» con todas sus obras
+        # activas; si falta alguna, se queda como «Con proyecto (anterior)».
+        'tools/casos_pf.py::con_copia_de_cargas_nuevas',
         # 022:RF-100 a RF-104, 115:RF-3, RF-4: en la actualización por diferencias, lo que el archivo nuevo ya no trae y los
         # cubículos que pasan de una barra o de una red a otra, en el proyecto de la orden.
         'tools/actualizar_red_pf.py::ejecutar', 'tools/actualizar_red_pf.py::ejecutar.barra_del_proyecto',
         'tools/actualizar_red_pf.py::ejecutar.sin_cubiculos_de_fuera', 'tools/actualizar_red_pf.py::_reasignar',
         'tools/actualizar_red_pf.py::_mover_cubiculo',
         # 022:RF-122: en el diagrama recién copiado por la misma orden, los gráficos de objetos que el proyecto no tiene.
-        'tools/actualizar_red_pf.py::_diagramas_que_faltan'},
+        'tools/actualizar_red_pf.py::_diagramas_que_faltan',
+        # 022:RF-132: el cubículo de más (o huérfano) que una etapa de una variación del conversor (SED_NTP_, Fichas_)
+        # añadió a un elemento que ya tiene todos sus extremos; se borra desde esa etapa y nunca de otra.
+        'tools/cargas_pf.py::cubiculos_sueltos_reparados',
+        # 022:RF-133: los proyectos temporales del conversor que dejó una orden cortada, reconocidos por su nombre
+        # (``es_temporal_del_conversor``) en la carpeta de los proyectos; ninguno del operador.
+        'tools/actualizar_red_pf.py::borrar_temporales_viejos',
+        # 028:RF-65: las variaciones ``Operacion_`` del propio escaneo que solo graban equipos ya corregidos; lo que
+        # graba otro equipo se queda.
+        'tools/escanear_alimentador_pf.py::_retirar_operacion_sin_efecto'},
     # Con su guarda: la de esta spec, o la de la copia de prueba (064).
     # 086:RF-147 a RF-150: las copias de prueba que pide la web, solo de un espacio de aceptación y por su ruta exacta.
     'con_guarda': {'src/convertersmartgrid/adaptadores/pf_arnes.py::borrar_en_su_proyecto', 'tools/restitucion_pf.py::borrar',

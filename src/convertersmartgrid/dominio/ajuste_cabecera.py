@@ -522,13 +522,14 @@ SOLO_RED = 'SOLO_RED'
 def solo_red(alimentador: str, objetivo: Mapping[str, Any]) -> dict[str, Any]:
     """022:RF-114: el informe del alimentador sin ninguna SED ni cliente en la red: su estado y lo que mide su cabecera.
 
-    Queda en servicio con su línea, que es lo que la cabecera tiene conectado; se dice para revisar la fuente.
+    Queda fuera de servicio, como el que no tiene medición (022:RF-114, enmendado el 2026-12-11: «tramos y redes con solo
+    fuente también se dejan sin servicio»); se dice para revisar la fuente.
     """
     kw, kvar = objetivo.get('kw'), objetivo.get('kvar')
     medida = (f'{float(kw):,.1f} kW' + (f' y {float(kvar):,.1f} kVAR' if kvar is not None else '')
               if kw is not None else 'sin medida')
-    texto = (f'{alimentador}: su red no tiene ninguna SED ni cliente; queda en servicio con solo su línea y sin demanda '
-             f'que repartir. Su cabecera mide {medida}: revise en la fuente si le falta red.')
+    texto = (f'{alimentador}: su red no tiene ninguna SED ni cliente, solo su línea: queda fuera de servicio y no se '
+             f'calibra. Su cabecera mide {medida}: revise en la fuente si le falta red.')
     return {'status': SOLO_RED, 'cuadrado': False, 'solo_red': {'objetivo': dict(objetivo), 'texto': texto},
             'aviso': texto}
 
@@ -583,16 +584,23 @@ def diferencia_de_medidores(clave: str, medido_kw: float, flujo_kw: float, perdi
             'perdidas_kw': perdidas_kw, 'tolerancia': desvio * (1.0 + 1e-6) + 1e-9, 'diferencia_medidores': True}
 
 
+#: 101:RF-27: con más pérdidas que esta fracción de la cabecera, las escaladas en cero son de la red, no de las
+#: fijas. Una red de media tensión calibrada pierde del 3 al 10 %; LL203 de Nasca(1), sin su regulador, perdía el 30 %.
+FRACCION_PERDIDAS_DE_LA_RED = 0.15
+
+
 def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: float | None, fijas_kw: float | None,
                         cabecera_kw: float | None, *, umbral_kw: float = ESCALADA_CASI_CERO_KW,
                         factor_anormal: float = FACTOR_ESCALADAS_ANORMAL,
                         fijas_coincidentes: bool = False,
-                        piso: Mapping[str, Any] | None = None) -> dict[str, Any] | None:
+                        piso: Mapping[str, Any] | None = None,
+                        perdidas_kw: float | None = None) -> dict[str, Any] | None:
     """Las escaladas casi en cero de un alimentador y su causa (015:RF-71), o ``None`` si no hay ninguna.
 
     ``escaladas``: el kW de cada escalada con potencia instalada (escrito o consumido en el flujo). Un factor común por
     debajo de ``factor_anormal`` no da la calibración por válida; una escalada bajo ``umbral_kw`` con el factor normal
     (una SED muy pequeña) se avisa sin invalidar. ``piso``: lo que dice :meth:`Reparto.piso` (095:RF-5 a RF-7).
+    ``perdidas_kw``: lo que el flujo pierde entre la cabecera y las cargas (101:RF-27).
     """
     if not escaladas:
         # 039:RF-38: sin escaladas (todas sus SED fijas) no hay factor que juzgar: salía «0 de 0 SED escaladas …
@@ -630,6 +638,8 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
     # levantaba ninguna, y el factor de 0,0484 seguía invalidando. Lo que pide la regla es que ninguna quede casi en
     # cero, la levante el piso o no.
     no_alcanza = bool(piso) and not (piso or {}).get('alcanza', True)
+    red_no_lleva = (perdidas_kw is not None and bool(cabecera_kw)
+                    and perdidas_kw > FRACCION_PERDIDAS_DE_LA_RED * cabecera_kw)               # 101:RF-27
     con_piso = anormal and not poco_cargado and not dedicado and fijas_coincidentes and not bajo and not no_alcanza
     n = len(bajo)
     partes = [f'{clave}: ninguna de {len(escaladas)} SED escaladas queda por debajo de {umbral_kw:g} kW'
@@ -662,6 +672,13 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
         elif con_piso:
             texto += (f": {'con el piso ' if levantadas else ''}ninguna escalada queda casi en cero y la calibración "
                       'vale, pero conviene revisar las fijas y el instante de sus registros.')
+        elif anormal and red_no_lleva:
+            # 101:RF-27: Nasca(1), LL203 (2026-12-11): la copia no traía el regulador del original; su cliente fijo de
+            # 2,3 MW a 82 km dejaba la MT en 0,69 pu y el flujo perdía 1 046 kW de 3 485. El aviso decía «revise las
+            # fijas» y la fija era buena (la misma media en 2025 y 2026): lo que no lleva la carga es la red.
+            texto += (f'; el flujo pierde {perdidas_kw:,.1f} kW ({perdidas_kw / cabecera_kw:.0%} de la cabecera) y no '
+                      'deja nada para las escaladas: la red no lleva su carga medida. Revise lo físico (reguladores de '
+                      'tensión, conductores y tensiones del flujo) frente al proyecto de origen antes que las fijas.')
         elif anormal:
             texto += ' y dejan casi nada para repartir; revise las fijas y el instante de sus registros.'
     invalida = anormal and not poco_cargado and not dedicado and not con_piso
@@ -671,7 +688,8 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
             'factor': factor, 'factor_anormal': anormal, 'invalida': invalida,
             'poco_cargado': poco_cargado, 'dedicado': dedicado, 'fijas_kw': fijas_kw,
             'cabecera_kw': cabecera_kw, 'fraccion_fijas': fraccion, 'levantadas': levantadas,
-            'piso': dict(piso) if piso else None, 'aviso': texto}
+            'piso': dict(piso) if piso else None, 'perdidas_kw': perdidas_kw,
+            'causa': 'RED' if red_no_lleva and invalida else None, 'aviso': texto}
 
 
 def escaladas_casi_cero_del_reparto(reparto: Reparto, objetivo: Objetivo) -> dict[str, Any] | None:
@@ -770,6 +788,8 @@ def plausibilidad_fijas(objetivo: Objetivo, fijas: Mapping[str, Fija], *, p_base
             motivos.append({'codigo': 'SUPERA_SU_GRUPO', 'kva_carga': s, 'kva_grupo': kg,
                             'texto': f'pide {s:,.0f} kVA con {kg:,.0f} kVA en su grupo'
                                      + (f' y {pmed:,.0f} kW de media en su mes' if incoherente else '')})
+        # 039:RF-58 (usuario, Nasca, 2026-12-12): una fija con 0 kW se queda en 0, como en la tabla cruzada: su cliente
+        # está cortado o dejó de operar. SE70086 de LL202 (700090487, 0 kW y 0 kWh en su mes) no se libera ni escala.
         fila['motivos'] = motivos
         filas.append(fila)
     p_fijas = sum(f.kw for f in fijas.values()) + otras_fijas_kw
@@ -1557,9 +1577,15 @@ def cuadrar(
                 b, res.q_estado = _paso_q(actual, m.kvar, objetivo, puntos_q,
                                           actual.factor_q_maximo(fp_minimo_escaladas), tolerancia_q)
                 if res.q_estado in Q_INCOHERENTES:
-                    # 035:RF-29: la Q, la que dé la red con las escaladas a su FP de perfil.
                     res.q_extremo = _extremo_q(actual, m.kvar, res.q_estado)
-                    actual = actual.al_perfil()
+                    if res.q_estado != Q_INCOHERENTE_BAJA:
+                        # 035:RF-29: por encima, la Q que dé la red con las escaladas a su FP de perfil.
+                        actual = actual.al_perfil()
+            if con_q and res.q_estado == Q_INCOHERENTE_BAJA:
+                # 035:RF-33 (usuario, LL202, 2026-12-14: «la Q no debería ser negativa»): por debajo, las escaladas se
+                # quedan en su FP mínimo con cada P, lo más cerca de la medida. Volver al de perfil dejaba -196 kvar
+                # frente a +228 medidos cuando a FP 0,898 la red daba +208.
+                b = actual.con_factores(a, actual.b).factor_q_maximo(fp_minimo_escaladas)
             actual = meta = actual.con_factores(a, b)
             continue
 
@@ -2227,6 +2253,32 @@ def probabilistico_de_fijas(rep: Reparto, *, n: int = N_PROBABILISTICO, semilla:
                           semilla=semilla, fuente=f'fijas ({len(pares)})')
 
 
+#: 041:RF-12: utilizaciones (kW / kVA) que no se toman de las fijas de la empresa por absurdas: menos del 0,5 % o más
+#: del triple de su kVA son datos mal cruzados, no clientes. Con las 584 fijas de 66 alimentadores calibrados hasta el
+#: 14-12, sin recorte la dispersión salía 5,55 (un cliente con kVA de 0,001); con él, 1,21 sobre 492.
+UTILIZACION_FIJA_MIN = 0.005
+UTILIZACION_FIJA_MAX = 3.0
+
+
+def probabilistico_de_empresa(utilizaciones: Iterable[tuple[float, float]], *, n: int = N_PROBABILISTICO,
+                              semilla: int = 0, minimo: int = MINIMO_FIJAS_PROBABILISTICO) -> Probabilistico | None:
+    """La dispersión de la utilización de las fijas medidas de toda la empresa (041:RF-12).
+
+    ``utilizaciones`` son pares ``(kVA, kW)`` de las fijas de los alimentadores ya calibrados del mismo espacio. LL202
+    (2026-12-14) tenía 3 fijas, el 22 % de su cabecera: sin las 5 de la RF-3 ni perfil, el 78 % se repartió con un
+    factor común por kVA. El usuario: «que sea estocástica de acuerdo a su potencia instalada; ninguna SED debe tener
+    valor cero». La medida más cercana es la de las demás fijas de la misma empresa. Sin la pendiente (095:RF-1).
+    """
+    logs = [math.log(kw / k) for k, kw in utilizaciones
+            if k and kw and k > 0 and UTILIZACION_FIJA_MIN < kw / k < UTILIZACION_FIJA_MAX]
+    if len(logs) < max(3, minimo):
+        return None
+    m = sum(logs) / len(logs)
+    dispersion = math.sqrt(sum((y - m) ** 2 for y in logs) / (len(logs) - 1))
+    return Probabilistico(dispersion=dispersion, pendiente=0.0, n=n, semilla=semilla,
+                          fuente=f'fijas de la empresa ({len(logs)})')
+
+
 def probabilistico_del_perfil(datos: Mapping[str, Any] | None, *, n: int | None = None,
                               semilla: int = 0) -> Probabilistico | None:
     """``calibracion.reparto_probabilistico`` del perfil: ``dispersion`` y ``pendiente``, y
@@ -2451,9 +2503,12 @@ def probabilistico_del_plan(plan: Mapping[str, Any], rep: Reparto) -> tuple[Prob
         pend = float(perfil.get('pendiente') or 0.0)
         prob = Probabilistico(dispersion=float(perfil['dispersion']), pendiente=0.0, n=n, semilla=semilla,
                               fuente='perfil de empresa' + (f' (pendiente {pend:g} ignorada)' if pend else ''))
+    if prob is None:                                                  # 041:RF-12
+        prob = probabilistico_de_empresa([tuple(par) for par in cfg.get('empresa') or []], n=n, semilla=semilla)
     if prob is None:
         return None, (f'Reparto probabilístico no previsto: menos de {MINIMO_FIJAS_PROBABILISTICO} fijas con kVA para '
-                      'estimar la dispersión y sin «calibracion.reparto_probabilistico» en el perfil.')
+                      'estimar la dispersión, ni en el alimentador ni en la empresa, y sin '
+                      '«calibracion.reparto_probabilistico» en el perfil.')
     return prob, None
 
 
@@ -2521,6 +2576,68 @@ def procesos_de_la_preparacion(procesos: int, total: int, *, minimo_paralelo: in
     if procesos <= 0:
         procesos = 1 if total < minimo_paralelo else min(PROCESOS_MAX, os.cpu_count() or 1)
     return max(1, min(procesos, total))
+
+
+def _repartos_de_un_alimentador(tarea: Mapping[str, Any]) -> tuple[str, tuple[dict[str, Any], Reparto], int]:
+    """041:RF-12: los repartos de un alimentador en el oráculo, con los demás quietos; corre en su propio proceso.
+
+    Es lo mismo que hace la calibración en serie con el oráculo (083:RF-20): cada muestra se cuadra con todo el proyecto
+    y se lee la carga de sus escaladas y su banda. Devuelve también los flujos que gastó el oráculo de este proceso."""
+    f, oraculo = tarea['alimentador'], tarea['oraculo']
+    antes = int(getattr(oraculo, 'evaluaciones', 0) or 0)
+
+    def cuadrar_muestra(m):
+        r = cuadrar_conjunto({**tarea['repartos'], f: m}, tarea['objetivos'], oraculo, quietas=tarea['quietas'],
+                             tolerancia=tarea['tolerancia'], max_flujos=tarea['max_flujos'])
+        if not r.cuadrado:
+            return None, {}
+        return r.repartos[f], oraculo.lectura(f, r.repartos[f], tarea['banda'])
+
+    hecho = montecarlo(tarea['reparto'], tarea['prob'], cuadrar_muestra)
+    return f, hecho, int(getattr(oraculo, 'evaluaciones', 0) or 0) - antes
+
+
+def montecarlo_en_paralelo(tareas: Sequence[Mapping[str, Any]], *, procesos: int = 0,
+                           cancelado: Callable[[], bool] = lambda: False,
+                           ) -> tuple[dict[str, tuple[dict[str, Any], Reparto]], int, str]:
+    """041:RF-12 (mejora continua): los repartos de varios alimentadores a la vez, uno por proceso, con el oráculo.
+
+    Usuario (2026-12-12, Ica): «sí, hazlo en paralelo». En serie, Ica gastaba unos 2,5 minutos por alimentador con fijas.
+    Cada proceso recibe su copia del oráculo (guarda estado entre el flujo y su lectura, así que no se comparte entre
+    hilos) y cada alimentador muestrea con su semilla y con los demás quietos: el resultado de cada uno es el mismo que
+    en serie, y se devuelve por alimentador. Devuelve los resultados, los flujos del oráculo y un aviso si hubo que
+    hacerlo en serie porque los procesos no arrancaron.
+    """
+    if not tareas:
+        return {}, 0, ''
+    n = procesos_de_la_preparacion(procesos, len(tareas), minimo_paralelo=2)
+    aviso = ''
+    if n > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        try:
+            salida: dict[str, tuple[dict[str, Any], Reparto]] = {}
+            flujos = 0
+            with ProcessPoolExecutor(max_workers=n) as ex:
+                futuros = [ex.submit(_repartos_de_un_alimentador, t) for t in tareas]
+                for fut in futuros:
+                    if cancelado():
+                        for otro in futuros:
+                            otro.cancel()
+                        break
+                    f, hecho, gastados = fut.result()
+                    salida[f], flujos = hecho, flujos + gastados
+            return salida, flujos, ''
+        except Exception as exc:  # noqa: BLE001 - el paralelo acelera, no decide: se hace en serie y se dice
+            aviso = (f'Los repartos probabilísticos no pudieron ir en paralelo ({type(exc).__name__}: {exc}); '
+                     'se hicieron en serie.')
+    salida, flujos = {}, 0
+    for t in tareas:
+        if cancelado():
+            break
+        f, hecho, gastados = _repartos_de_un_alimentador(t)
+        salida[f], flujos = hecho, flujos + gastados
+    return salida, flujos, aviso
 
 
 def preparar_calibracion(planes: Sequence[Mapping[str, Any]], *, procesos: int = 0,

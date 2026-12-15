@@ -885,6 +885,8 @@ def _evaluar_en_valle(monkeypatch, puntos, *, u_valle=1.09, barra='B1', actual_c
     monkeypatch.setattr(g, 'aplicar', aplicar)
     monkeypatch.setattr(g, 'medida_para_criterio', medir)
     monkeypatch.setattr(g, '_Sorteo', Sorteo)
+    # La medida es sustituida y sus barras no son del doble: la comprobación de 081:RF-101 tiene su prueba.
+    monkeypatch.setattr(g, 'con_proyecto_con_sus_cargas', lambda *_a: None)
     if not actual_cumple:
         original = escalera_optima.cumple
         def cumple(sin, con, barras, p):
@@ -1342,6 +1344,57 @@ def test_las_alternativas_se_piden_se_guardan_y_al_aplicar_no_se_vuelve_a_sortea
     assert all(not ev['sorteos'] and 'alternativas' not in ev for _a, ev in aplicar)
 
 
+def test_087_rf108_las_alternativas_del_oraculo_se_confirman_con_la_maxima(tmp_path, monkeypatch):
+    """087:RF-108 — usuario (Chincha, 2026-12-13): «DIgSILENT no debe sortear eso, ya se definió; solo correr flujos con las
+    alternativas que le pasa el oráculo». Con ``con_la_maxima`` el plan de DIgSILENT va sin sorteos (la máxima y el valle);
+    sin ella, con sus sorteos. La escalera lo pide en el proyecto nuevo para cada tanda del oráculo."""
+    import inspect
+
+    def evaluar(nombre):
+        return {'nombre': nombre, 'maxima': True, 'fraccion': 1.0, 'perdidas_kw': 10.0, 'motivos': []}
+
+    services, ws, ctx, planes, _aplicadas, _apartadas = _escalera(tmp_path, monkeypatch, evaluar)
+    monkeypatch.setattr(vl, 'curvas_medidas', lambda *_a, **_k: (_curva_de_servicio(), []))
+    services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, aplicar=False, basta_una=True, por_alternativas=True,
+                            con_la_maxima=True)
+    (_a, ev), = [x for x in planes if '--evaluar' in x[0]]
+    assert ev['sorteos'] == [] and 'valle' in ev and ev['alternativas'] == 3
+    planes.clear()
+    services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, aplicar=False, basta_una=True, por_alternativas=True)
+    (_a, ev), = [x for x in planes if '--evaluar' in x[0]]
+    assert ev['sorteos']
+    fuente = inspect.getsource(services.obras_escalera_por_sistema) if hasattr(services, 'obras_escalera_por_sistema') \
+        else inspect.getsource(services)
+    assert "con_la_maxima=bool(tanda) and FLUJO_NUEVO.get()" in fuente
+
+
+def test_087_rf109_en_el_proyecto_nuevo_digsilent_no_repite_el_diagnostico_del_oraculo(monkeypatch):
+    """087:RF-109 — TM105 de Chincha (2026-12-13): «Con proyecto» no convergía y DIgSILENT probaba 17 cargas, una sola y
+    sin cada una, más de 10 minutos, cuando el oráculo ya había nombrado las que no caben. En el proyecto nuevo se toman
+    las del oráculo sin llamar a DIgSILENT; fuera de él, DIgSILENT las aísla como antes."""
+    from convertersmartgrid.presentacion.web import services
+
+    llamadas = []
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (llamadas.append(a), (0, {'converge': True}, None))[1])
+
+    class Ctx:
+        def log(self, _m):
+            pass
+
+    partida = {'oraculo': {'culpables': ['Carga_X'], 'por_que': {'Carga_X': {'alimentador': 'F2'}}}}
+    datos = {'converge': False, 'variaciones_activas': ['Carga_X', 'Carga_Y']}
+    plan = {'project': 'P', 'anio_casos': 2026, 'apartar_variaciones': []}
+    token = services.FLUJO_NUEVO.set(True)
+    try:
+        rc, leido, diag = services._diagnostico_en_digsilent(None, Ctx(), 'F1', plan, datos, partida, {}, [])
+    finally:
+        services.FLUJO_NUEVO.reset(token)
+    assert not llamadas and rc == 0 and leido is datos
+    assert diag['culpables'] == ['Carga_X'] and partida['culpables'] == {'Carga_X': 'F2'}
+    services._diagnostico_en_digsilent(None, Ctx(), 'F1', plan, datos, {'oraculo': partida['oraculo']}, {}, [])
+    assert llamadas, 'fuera del proyecto nuevo, DIgSILENT aísla las cargas como antes (RF-77)'
+
+
 def test_la_obra_del_deficit_previo_va_aparte_y_sin_sorteos(tmp_path, monkeypatch):
     """042:RF-64, 042:RF-65 — su objetivo son esas barras, se mide con la máxima y se guarda con su etiqueta, sin aplicarse."""
     def evaluar(nombre):
@@ -1448,3 +1501,179 @@ def test_073_rf42_los_bancos_se_comprueban_con_la_demanda_media_sin_ceros():
     assert minimo.media is None
     with pytest.raises(vl.ValleError):
         vl.ajustes_de({'valle': {'punto_de_bancos': 'otro'}})
+
+
+def test_081_rf102_un_fallo_al_entrar_al_escenario_temporal_devuelve_el_del_caso(monkeypatch):
+    """081:RF-102 — Pisco (2026-12-12): un error al leer las cargas dentro de ``__enter__`` dejó «CSG_sorteo_escalera»
+    activo en «Con proyecto»; el escenario del caso vuelve y el temporal se borra también en ese fallo."""
+    from test_obras_pf_guion import _calibrada_con_escenario
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(7))
+    casos = g.casos_del_proyecto(app, None)
+    casos['con'].Activate()
+    feeder_alims = g.Alimentadores(app, app.proyecto, alims)
+    escenario = app.GetActiveScenario()
+    antes_esc = list(app.GetProjectFolder('scen', 1).GetContents('*.IntScenario'))
+
+    def rota(*_a):
+        raise AttributeError('lectura rota')
+
+    monkeypatch.setattr(g, '_cargas_de', rota)
+    with pytest.raises(AttributeError, match='lectura rota'):
+        with g._Sorteo(app, feeder_alims, alims, set()):
+            pass
+    assert app.GetActiveScenario() is escenario
+    assert list(app.GetProjectFolder('scen', 1).GetContents('*.IntScenario')) == antes_esc
+
+
+def test_081_rf101_con_proyecto_sin_las_barras_de_sus_cargas_no_se_mide(monkeypatch):
+    """081:RF-101 — Pisco (2026-12-11): AL209 midió 32 variantes sin sus cargas nuevas. Antes de medir se adelantan las
+    etapas; si aun así falta la barra de una carga nueva, se dice y no se mide nada."""
+    from test_obras_pf_guion import _calibrada_con_escenario
+
+    g = _guion()
+    app, _alims = _calibrada_con_escenario(random.Random(7))
+    casos = g.casos_del_proyecto(app, None)
+    vistos = []
+    monkeypatch.setattr(g, 'etapas_al_dia', lambda a: vistos.append(a.GetActiveStudyCase().loc_name) or ['Carga_X'])
+    casos['con'].Activate()
+    una = next(t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm'))
+    assert g.con_proyecto_con_sus_cargas(app, casos, [una]) is None
+    motivo = g.con_proyecto_con_sus_cargas(app, casos, [una, 'NODE_T_PI_4'])
+    assert motivo and 'NODE_T_PI_4' in motivo and 'no se mide' in motivo and una not in motivo
+    assert vistos == [g.NOMBRES['con']] * 2
+
+
+def test_081_rf101_la_escalera_se_detiene_en_la_variante_que_deja_una_carga_sin_tension(monkeypatch):
+    """081:RF-101 — Pisco (2026-12-11): las barras de PI_4 y PI_11 daban «?» y cada variante salía «no cumple»; la
+    escalera siguió dos horas. La primera variante con una barra de carga nueva fuera del cálculo para la evaluación con
+    error, sin darla por no cumplir ni medir las siguientes."""
+    from test_obras_pf_guion import PERFIL_ESCALERA, _calibrada_con_escenario, _plan
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(13))
+    estado = {'obra': None, 'medidas': 0}
+
+    def aplicar(_app, sub):
+        estado['obra'] = sub['obras'][0]['clase']
+        return {'obras': [{'variacion': None}]}, 0
+
+    def medir(_app, _alims, _feeders, **_k):
+        estado['medidas'] += 1
+        u = {'B1': 0.94 if estado['obra'] is None else 1.0}
+        if estado['obra'] is None:
+            u['NODE_T_PI_4'] = 0.93
+        return {'converge': True, 'u': u, 'carga': {}, 'perdidas_kw': 10.0}
+
+    monkeypatch.setattr(g, 'aplicar', aplicar)
+    monkeypatch.setattr(g, 'medida_para_criterio', medir)
+    monkeypatch.setattr(g, 'con_proyecto_con_sus_cargas', lambda *_a: None)
+    f = alims[0]
+    variantes = [{'nombre': n, 'obras': [{'clase': c, 'alimentador': f, 'casos': ['Con proyecto'], 'tramos': ['L1']}],
+                  'costo_base': k} for n, c, k in (('sección', 'seccion', 10.0), ('terna', 'terna', 50.0),
+                                                     ('regulador', 'regulador', 70.0), ('alimentador', 'alimentador', 90.0))]
+    perfil = {**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=['B1', 'NODE_T_PI_4'], parametros=perfil,
+                 costo_por_kw_perdido=1.0)
+    informe, codigo = g.evaluar(app, plan)
+    assert codigo == 1
+    assert 'NODE_T_PI_4' in informe['error'] and 'se detiene' in informe['error']
+    # 081:RF-104: sin ninguna que las mida, dos se descartan y la tercera seguida ya es la red, y para.
+    assert [x['nombre'] for x in informe['variantes']] == ['sección', 'terna', 'regulador']
+    assert all(x.get('no_aplicada') for x in informe['variantes'][:2])
+    assert informe['variantes'][2]['error'] == informe['error']
+
+
+def test_081_rf104_la_variante_que_deja_cargas_sin_tension_se_descarta_y_la_escalera_sigue(monkeypatch):
+    """081:RF-104 — Pisco (2026-12-12): en la confirmación conjunta, la sección de AL209 hasta SEC_1091_1189533(1) dejó 11
+    barras de carga nueva sin tensión; los bancos del mismo peldaño las medían y el trabajo entero falló. Sin obra tienen
+    tensión: la variante se descarta y la siguiente se mide."""
+    from test_obras_pf_guion import PERFIL_ESCALERA, _calibrada_con_escenario, _plan
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(13))
+    estado = {'obra': None}
+
+    def aplicar(_app, sub):
+        estado['obra'] = sub['obras'][0]['clase']
+        return {'obras': [{'variacion': None}]}, 0
+
+    def medir(_app, _alims, _feeders, **_k):
+        u = {'B1': 0.94 if estado['obra'] is None else 1.0}
+        if estado['obra'] != 'seccion':
+            u['NODE_T_PI_4'] = 0.93 if estado['obra'] is None else 0.99
+        return {'converge': True, 'u': u, 'carga': {}, 'perdidas_kw': 10.0}
+
+    monkeypatch.setattr(g, 'aplicar', aplicar)
+    monkeypatch.setattr(g, 'medida_para_criterio', medir)
+    monkeypatch.setattr(g, 'con_proyecto_con_sus_cargas', lambda *_a: None)
+    f = alims[0]
+    variantes = [{'nombre': n, 'obras': [{'clase': c, 'alimentador': f, 'casos': ['Con proyecto'], 'tramos': ['L1']}],
+                  'costo_base': k} for n, c, k in (('sección', 'seccion', 10.0), ('terna', 'terna', 50.0))]
+    perfil = {**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=['B1', 'NODE_T_PI_4'], parametros=perfil,
+                 costo_por_kw_perdido=1.0)
+    informe, _codigo = g.evaluar(app, plan)
+    assert not informe.get('error')
+    por_nombre = {x['nombre']: x for x in informe['variantes']}
+    assert 'NODE_T_PI_4' in por_nombre['sección']['no_aplicada']
+    assert por_nombre['terna'].get('maxima') is True
+
+
+def test_081_rf104_si_otra_variante_midio_las_barras_se_descartan_todas_las_que_las_pierden(monkeypatch):
+    """081:RF-104 — Pisco (2026-12-12, segunda vez): tras descartar la sección de AL209, «bancos + esa sección» volvió a
+    dejar las barras sin tensión y la escalera paró. Si alguna variante de la evaluación las midió, el problema es de las
+    que las pierden: se descartan todas y la evaluación sigue."""
+    from test_obras_pf_guion import PERFIL_ESCALERA, _calibrada_con_escenario, _plan
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(13))
+    estado = {'obra': None}
+
+    def aplicar(_app, sub):
+        estado['obra'] = sub['obras'][0]['nombre_prueba']
+        return {'obras': [{'variacion': None}]}, 0
+
+    def medir(_app, _alims, _feeders, **_k):
+        u = {'B1': 0.94 if estado['obra'] is None else 0.96}
+        if estado['obra'] not in ('s1', 's2', 's3'):
+            u['NODE_T_PI_4'] = 0.93 if estado['obra'] is None else 0.97
+        return {'converge': True, 'u': u, 'carga': {}, 'perdidas_kw': 10.0}
+
+    monkeypatch.setattr(g, 'aplicar', aplicar)
+    monkeypatch.setattr(g, 'medida_para_criterio', medir)
+    monkeypatch.setattr(g, 'con_proyecto_con_sus_cargas', lambda *_a: None)
+    f = alims[0]
+    variantes = [{'nombre': n, 'obras': [{'clase': 'bancos', 'nombre_prueba': n, 'alimentador': f, 'casos': ['Con proyecto'],
+                                          'tramos': ['L1']}], 'costo_base': k}
+                 for n, k in (('b1', 5.0), ('s1', 10.0), ('s2', 20.0), ('s3', 30.0), ('b2', 40.0))]
+    perfil = {**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
+    plan = _plan(alims, variantes=variantes, sorteos=[], barras_cargas=['B1', 'NODE_T_PI_4'], parametros=perfil,
+                 costo_por_kw_perdido=1.0)
+    informe, _codigo = g.evaluar(app, plan)
+    assert not informe.get('error')
+    por_nombre = {x['nombre']: x for x in informe['variantes']}
+    assert all(por_nombre[n].get('no_aplicada') for n in ('s1', 's2', 's3'))
+
+def test_073_rf43_los_bancos_automaticos_se_desconectan_en_el_valle():
+    """073:RF-43 — en el alimentador marcado, el banco nuevo no se mide en el valle (se desconecta): la variante que la
+    máxima acepta ya no la rechaza el valle. Sin la marca, el valle la sigue rechazando."""
+    ora, p = _red_con_margen(), _p(tension_max_pu=1.04)
+    obras = [_banco(2)]
+    assert ora.en_valle(obras, 1, p, _puntos(0.05), 'F1')['valle'] is False
+    ora.bancos_automaticos = frozenset({'F1'})
+    assert ora.en_valle(obras, 1, p, _puntos(0.05), 'F1')['valle'] is True
+    assert oo.bancos_automaticos_en_valle(ora) == frozenset({'F1'})
+
+
+def test_073_rf44_el_alimentador_sin_valle_no_se_juzga_en_valle(monkeypatch):
+    """073:RF-44 — en el alimentador que el perfil pone en `sin_valle` el valle no se juzga: la fila queda sin comprobar
+    (nunca «no cumple») y el valle no pone techo a los bancos. Sin la marca, el valle la sigue rechazando."""
+    ora, p = _red_con_margen(), _p(tension_max_pu=1.04)
+    obras = [_banco(2)]
+    assert ora.en_valle(obras, 1, p, _puntos(0.05), 'F1')['valle'] is False
+    monkeypatch.setattr('convertersmartgrid.dominio.perfil_empresa.datos_perfil', lambda: {'sin_valle': ['F1']})
+    fila = ora.en_valle(obras, 1, p, _puntos(0.05), 'F1')
+    assert fila['valle'] is None and fila['valle_sin_comprobar'] == oo.MOTIVO_SIN_VALLE
+    assert oo.modulos_en_valle(ora, ['B1'], 300.0, _puntos(0.05), p, alimentador='F1')['comprobado'] is False

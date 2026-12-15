@@ -195,6 +195,9 @@ FEAT_HISTORICOS = {
     # 06-12: el segundo lote del 05-12 pasó la puerta (que mira el commit antes de que exista) con un asunto sin spec y
     # se subió a su rama; su cuerpo cita cada RF por tarjeta.
     'b168d033': 'cuerpo con sus RF: 002:RF-46 a RF-49, 028:RF-52, 051:RF-9, 086:RF-174, 089:RF-131 y otros',
+    # 11-12: el lote de la rama de cargas por año entró con un asunto sin spec; su cuerpo cita los RF de la 021, 028,
+    # 039, 042, 087, 091, 107, 114 y 116.
+    '2e4334ad': 'cuerpo con sus RF: 021, 028, 039, 042, 087, 091, 107, 114, 116 y 117',
 }
 
 

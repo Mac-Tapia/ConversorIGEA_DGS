@@ -74,3 +74,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       fuera de servicio y sin escalones y un interruptor abierto a mano en «Sin proyecto»
       pasaron a «Con proyecto» (3 datos, aviso 014:RF-32); el «Caso base» no cambió y la
       segunda pasada no copió nada.
+- [x] T13. Una carga a cero no es un cambio a mano. (RF-35)
+      Hecho cuando: la prueba que cita 014:RF-35 pasa y PO101 cuadra sin cargas a cero.
+      Hecho el 2026-12-12: PO101 recalibrado (trabajo ca67ef1fa54a) cuadra al −0,005 % con factor de escala 0,30
+      (antes 6,17) y queda en norma en «Sin» y «Con proyecto».

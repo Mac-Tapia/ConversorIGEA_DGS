@@ -128,6 +128,11 @@ class Obj:
         return (self._padre.GetFullName() + '\\' if self._padre else '') + f'{self.loc_name}.{self._clase}'
 
     def CreateObject(self, clase, nombre):
+        # 004:RF-123: como DIgSILENT, un nombre que ya está en la carpeta (de cualquier clase) sale con «(1)». Solo si la
+        # prueba lo pide (`app.nombres_unicos`): otras dejan a propósito dos objetos con el mismo nombre.
+        if (getattr(self._app, 'nombres_unicos', False)
+                and any(getattr(h, 'loc_name', None) == nombre for h in self._hijos)):
+            nombre = f'{nombre}(1)'
         hijo = _CLASES.get(clase, Obj)(self._app, clase, nombre, self)
         self._hijos.append(hijo)
         self._app.creados.append(hijo)

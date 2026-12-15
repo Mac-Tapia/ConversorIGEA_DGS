@@ -760,8 +760,10 @@ def convert_group(
             modelos.append(m)
         combinado, informe_union = combine_models(modelos, name=nombre)
         if estructura is not None:
+            # 022:RF-129: los del TXT que solo traen su fuente (sin tramos ni cargas), una pasada por la entrega.
+            solo_fuente = {feeder_short_name(n) for n, secciones in dataset.feeders.items() if not secciones}
             manifest['estructura'] = _por_set(combinado, estructura, [m.name for m in modelos],
-                                              reconstruir)
+                                              reconstruir, solo_fuente=solo_fuente)
         geography = (build_geography(dataset, combinado, source_crs=source_crs, target_crs=target_crs)
                      if include_geography else None)
         _clear_stage(stage)
@@ -841,7 +843,8 @@ def convert_group(
     return manifest
 
 
-def _por_set(combinado, estructura, alimentadores, reconstruir=None) -> dict[str, Any]:
+def _por_set(combinado, estructura, alimentadores, reconstruir=None, *,
+             solo_fuente: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
     """La red unida por zonal y SET y su informe (spec 022, RF-7 a RF-34, RF-57 a RF-60)."""
     from .combine import estructurar
     from .enlaces import abrir_caminos_cerrados, enlaces, reconstruir_por_medida
@@ -851,10 +854,18 @@ def _por_set(combinado, estructura, alimentadores, reconstruir=None) -> dict[str
 
     asignacion = asignar(estructura, alimentadores)
     avisos = estructurar(combinado, estructura, asignacion)
+    # 022:RF-129 (Chincha, 2026-12-11): PN208 y CHN103 están en la estructura de sus SET, pero el TXT solo trae su
+    # fuente, sin un tramo ni una carga; quedaban mezclados en «faltan» con los de otros sistemas, sin decir por qué.
+    # No se dibujan vacíos (usuario: «nada debe faltar o estar vacío»): se dicen aparte, con su causa.
+    vacios = sorted(f for f in asignacion.faltan if f in solo_fuente)
+    if vacios:
+        avisos.append(f"{', '.join(vacios)}: el archivo solo trae su fuente, sin tramos ni cargas; no se dibujan "
+                      'hasta que la fuente traiga su red.')                    # 022:RF-129
     reconstrucciones = []
     if reconstruir and reconstruir.get('pedidos'):
         reconstrucciones, av = reconstruir_por_medida(
-            combinado, dict(reconstruir['pedidos']), dict(reconstruir.get('medidas_kw') or {}))
+            combinado, dict(reconstruir['pedidos']), dict(reconstruir.get('medidas_kw') or {}),
+            donantes=dict(reconstruir.get('donantes') or {}))                    # 022:RF-141
         avisos += av + [r.texto() for r in reconstrucciones]
     aperturas = abrir_caminos_cerrados(combinado)
     combinado.warnings.extend(avisos + [a.texto() for a in aperturas])
@@ -874,6 +885,7 @@ def _por_set(combinado, estructura, alimentadores, reconstruir=None) -> dict[str
         'zonales': zonales,                                           # RF-25
         'sin_set': list(info.sin_set),                                # RF-19
         'faltan': list(asignacion.faltan),                            # RF-20
+        'solo_fuente': vacios,                                        # RF-129
         'omitidos': asignacion.omitidos,                              # RF-25b
         'enlaces': [{**e, 'alimentadores': list(e['alimentadores']), 'sets': list(e['sets'])}
                     for e in enlaces(combinado)],                     # RF-26, RF-27

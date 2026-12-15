@@ -1,6 +1,6 @@
 # Spec 016 — Troncal por el camino más largo, enlace entre alimentadores y conexión en un tramo
 
-Estado: cumplida (016 T18 nativa verificada 2026-11-07; no aceptación eléctrica global) · implementada (revisión 033 del 2026-10-29) · aprobada (2026-10-14) · Fecha: 2026-10-14 · Origen: petición del usuario, 2026-10-14 (cambiar
+Estado: implementada (2026-12-12, noche: RF-97, el trazo por la ruta de Google Maps, con su código y sus pruebas, T22; falta T23 en DIgSILENT, con la clave) · antes cumplida (016 T18 nativa verificada 2026-11-07; no aceptación eléctrica global) · implementada (revisión 033 del 2026-10-29) · aprobada (2026-10-14) · Fecha: 2026-10-14 · Origen: petición del usuario, 2026-10-14 (cambiar
 la troncal de IN191 a 120 mm² y transferir carga de IN191 a TA295)
 
 ## Contexto y objetivo
@@ -352,6 +352,12 @@ Cable hasta la carga nueva (usuario, 2026-10-16)
   también el tope de iteraciones del lazo externo (``ictrlx``, el de tomas, bancos y controles), anotado como los demás
   ajustes del flujo (RF-93); subir solo el de Newton (``itrlx``) no lo toca. SET nueva de SI112 en Pisco (2026-12-07):
   «Outer loop did not converge. Maximum number of iterations reached» en los seis puntos probados con ``itrlx`` 75.
+- RF-97: SI el perfil de empresa elige Google Maps como enrutador de vías (RF-86), ENTONCES EL SISTEMA trazará la línea
+  nueva (enlace, traslado o alimentador nuevo) por la ruta de Directions entre sus dos extremos, con sus curvas, enviando
+  solo esos extremos (RF-83) y la clave que lee de la variable de entorno que nombra el perfil, nunca guardada en el
+  perfil ni en git; sin clave o sin respuesta usará el enrutador de respaldo del perfil y, sin él, la recta, y lo dirá
+  (RF-85). Usuario (2026-12-12): «el trazo del alimentador nuevo debe ser por las vías, rutas; debes usar el Google Maps
+  para eso».
 
 ## Requisitos no funcionales
 

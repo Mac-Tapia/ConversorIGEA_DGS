@@ -30,7 +30,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 001 Reorganización: una responsabilidad, un sitio | cumplida |  |
   | 002 Arquitectura por capas y módulos enchufables | aprobada | falta T16 (en la web real: una conversión corre mientras una recalibración actualiza demandas en DIgSILENT) y T20 (DIgSILENT: cancelada y relanzada sin repetir); T18 cerrada (05-12, la preparación de la calibración por alimentador en paralelo, RF-47), T19 cerrada (05-12, la cadena de `sistema_web.py` retoma, se cancela y deja su error), T21 cerrada (05-12, el contrato de cada módulo en `dominio/contratos_modulos.py`, con `docs/CONTRATOS_MODULOS.md` generado) y T22 cerrada (05-12, su lista cerrada al integrar el lote 2) |
   | 003 Integración web y retiro de la GUI (rama `feat/integracion-web-retiro-gui`) | retirada |  |
-  | 004 Cargas en un proyecto existente de DIgSILENT | cumplida | T30 aceptada por el usuario (22-11, desde la web); todas sus tareas cerradas |
+  | 004 Cargas en un proyecto existente de DIgSILENT | implementada | falta T47 (DIgSILENT: el carril de cualquier proyecto); T43 a T46 y T48 cerradas (11-12: la tasa en la web, la recalibración en cadena por un rango de tasas, el carril de cualquier proyecto y la capacidad juzgada con la máxima medida, RF-128 a RF-137) |
   | 005 Carpeta de proyectos importados en DIgSILENT | cumplida |  |
   | 006 Ajuste de las demandas a la máxima de cabecera | cumplida | — |
   | 007 Cargas nuevas sobre el alimentador ajustado, una variación por carga | cumplida |  |
@@ -42,13 +42,13 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 013 Mes de análisis y transferencia entre dos alimentadores | cumplida |  |
   | 014 Calibración y cambios del operador en «Sin proyecto», cargas nuevas en «Con proyecto» | cumplida |  |
   | 015 «Caso base» verificado de una vez; «Sin proyecto» solo calibra cargas | cumplida | — |
-  | 016 Troncal por el camino más largo, enlace entre alimentadores y conexión en un tramo | cumplida |  |
+  | 016 Troncal por el camino más largo, enlace entre alimentadores y conexión en un tramo | implementada | falta T23 (DIgSILENT) |
   | 017 Informes de estudio eléctrico y de factibilidad de suministro | cumplida |  |
   | 018 Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo | cumplida |  |
   | 019 Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida |  |
   | 020 SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | — |
-  | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | cumplida | — |
-  | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT); T33 cerrada (09-12, PU202 y PU203 calibrados con su barra en Nasca); T23 cerrada (05-12, Chincha e Ica con un Grid por SET); T28, T31, T32 y T42 cerradas (05-12, con las corridas de Pisco del 03 y 04-12); T37 y T40 cerradas (04-12: PE104 y PN106 en su máxima de la red de hoy; TM103 válido en su ventana) |
+  | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | implementada | falta T35 (DIgSILENT) |
+  | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
   | 025 Calibración por año de medición | implementada | falta T34 (DIgSILENT: «Cargas nuevas» de Pisco y Nasca con sus cargas en la red); T33 cerrada (06-12, RF-89: la etapa de cada carga nueva al día al activarla) |
@@ -65,10 +65,10 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 036 Auditoría de raíz y correcciones del arranque | cumplida |  |
   | 037 Caso «Cargas nuevas» en los estudios de la web | cumplida |  |
   | 038 Pertenencia de las SED y notas en la web | implementada | falta T5 (DIgSILENT: las fijas fuera de su alimentador, en la calibración de Pisco) |
-  | 039 Fijas del máximo del mes o coincidentes con la cabecera | implementada | falta T36 (DIgSILENT: la corrección de cada medidor en el informe, RF-57); T22 cerrada (09-12, las correcciones del registro común aplicadas en la recalibración de Nasca); T34 y T35 cerradas (08-12); T20 cerrada (05-12, en DIgSILENT: Ica con sus fijas a escala 1) |
+  | 039 Fijas del máximo del mes o coincidentes con la cabecera | implementada | falta T40 (DIgSILENT) |
   | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida | T7 cerrada (05-12, en DIgSILENT: Pisco por sistema sin cargas duplicadas); todas sus tareas cerradas |
   | 041 Reparto probabilístico de las SED escaladas | cumplida |  |
-  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | aprobada | T110 a T112 cerradas (09-12, RF-157 a RF-159, su código: la integral entre las alternativas y la priorización del perfil, los problemas técnicos con su mejora y la capacidad de cada SET del F-202); falta T110b, T111b y T112b (la web, el F-300/400 y DIgSILENT en Nasca), T97 (DIgSILENT: Pisco sin obras apiladas, con SI112 y PA217 en norma), T103 (DIgSILENT: los colores), T105 (DIgSILENT: el bloque actualizado sin escalera) y T107 (DIgSILENT: NA205 fuera de norma sigue la escalera desde sus obras); T109 cerrada (09-12, con la retoma de Nasca del 08-12: «solo se verifican (042:RF-155)»); T108 cerrada (08-12); T106 cerrada (07-12, RF-154: con obras y fuera de norma tras el bloque, la escalera sigue desde ellas); T102 y T104 cerradas (07-12, RF-150 a RF-153); T96 cerrada (07-12, RF-141 a RF-143: el expreso y la SET nueva con el origen de la escalera, retirados al empezar y medidos antes de quedar) |
+  | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | aprobada | falta T97 (DIgSILENT), T103 (DIgSILENT), T105 (DIgSILENT), T111b, T121 (DIgSILENT), T122, T126 (DIgSILENT), T130 (DIgSILENT), T134 (DIgSILENT), T139 (DIgSILENT), T141 (DIgSILENT), T147 (DIgSILENT), T155 (DIgSILENT), T160 (DIgSILENT) |
   | 043 Consolidación y gobierno de modelos | aprobada | falta T9 y T13 (la 050 aprende de los episodios de las órdenes); T11 y T12 cerradas (05-12, L4: la traza de cada orden del asistente y su medida en el harness) |
   | 044 Evaluación causal y verificación completa | cumplida |  |
   | 045 Gemelo físico y contratos PINN/GNN | cumplida | T6 cerrada (22-11, en la GPU: el híbrido aprobado en global y en sus familias); todas sus tareas cerradas |
@@ -80,7 +80,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 051 Medición de cabecera en libro ancho: una columna por alimentador | cumplida |  |
   | 052 Optimización de «Con proyecto» con el oráculo y confirmación en DIgSILENT | cumplida |  |
   | 053 El catálogo de fichas crece con cada código nuevo | cumplida |  |
-  | 054 Fases reales en el DGS: tramos y SED monofásicos y bifásicos | cumplida |  |
+  | 054 Fases reales en el DGS: tramos y SED monofásicos y bifásicos | implementada | falta T9 (DIgSILENT) |
   | 055 Estructura de sistemas y SET desde la propia fuente, para cualquier empresa | cumplida |  |
   | 056 Nombres y mensajes según la fuente: cada fuente con sus propias palabras | cumplida |  |
   | 057 El «Caso base» llega convergido: el oráculo corrige antes de importar | cumplida |  |
@@ -99,7 +99,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 070 El asistente opera el conversor de punta a punta | aprobada | falta T11 (DIgSILENT) y T28 (GPU); T31 cerrada (09-12, las líneas del registro de la web sin citas, con su prueba estática); T29 cerrada (05-12, L4: comprobar antes de un efecto y cortar el bucle sin progreso) y T30 (05-12, L7: el «Registro» sin citas); T22 cerrada (24-11: candidato rechazado con su diagnóstico, y el modelo en uso se abre otra vez, T27) |
   | 071 Puertas de los modelos antes de entrenar: PINN en su red, un puntero, sin autoentrenamiento y una guardia de GPU | cumplida |  |
   | 072 PIDE y planeamiento de largo plazo: dos entregables desde un mismo estudio | aprobada | la Norma del PIDE (prepublicada), Anexo, cubierta entera el 08-12 (182 unidades, ninguna parcial; T55 a T59 cerradas, RF-122 a RF-185); falta T9b y T34 (DIgSILENT: el PIDE de la empresa de referencia reproducido contra su cartera aprobada), T37 (Colab) y T51b (DIgSILENT: el N-1, la confiabilidad y las alternativas de seguridad por año en una corrida real); T51 cerrada (09-12, su código) |
-  | 073 El número de bancos lo define la tensión en las ventanas de valle | cumplida |  |
+  | 073 El número de bancos lo define la tensión en las ventanas de valle | implementada | falta T15 (DIgSILENT) |
   | 074 Piloto multiagente en obras (MAPPO-GAT lagrangiano): medir antes de aprender | aprobada | falta T11 y T12 (Colab, la escalera en Pisco) y T8; T13 cerrada (03-12, ajustes de MAPPO tras Colab: minilotes, valor normalizado, multiplicadores con tope, métricas) |
   | 075 Validación cruzada con las órdenes confirmadas, y Ollama no adivina cuando el modelo ve charla | cumplida |  |
   | 076 Preguntas de metodología y criterios por entregable, del flujo, de la arquitectura y de la web | cumplida |  |
@@ -113,7 +113,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 084 Seis reglas del operador pasan de notas a requisitos con prueba | cumplida |  |
   | 085 Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida |  |
   | 086 Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | T9, T36, T34 (T41, opcional: no bloquea); T40 y T32 cerradas (05-12, con la rc8 instalada: importación real y NJA202 aprobado por el usuario); T124 y T125 reabiertas (09-12: su «Hecho cuando» pide la corrida en la web real, que no hay); T128 y T129 cerradas (09-12, e2e f13 a f16 en verde) |
-  | 087 Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | implementada | falta T41 y T46 (DIgSILENT: «Con proyecto» de Ica llega convergido a la escalera, RF-76 a RF-82) y T47 (DIgSILENT: el transformador de la SED como obra de la escalera, RF-83 a RF-87), T48 (DIgSILENT: el oráculo vuelve tras aislar, RF-88) T51 (DIgSILENT: la red de partida corregida en físico y ninguna carga sin dueño, RF-89 a RF-91) y T53 (DIgSILENT: regulador y bancos en su ubicación óptima de la troncal, RF-92 a RF-94); T52 cerrada (09-12, su código); T41 reabierta (09-12: sobre las 466 filas medidas ningún sistema llega al 95 % en «factible»: Pisco 88 %, Nasca 19 %) |
+  | 087 Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | implementada | falta T41 (DIgSILENT), T46 (DIgSILENT), T47 (DIgSILENT), T48 (DIgSILENT), T53 (DIgSILENT), T51 (DIgSILENT), T62 (DIgSILENT), T64 (DIgSILENT), T66 (DIgSILENT), T68 (DIgSILENT), T70 (DIgSILENT), T72 (DIgSILENT), T79 (DIgSILENT) |
   | 088 Q negativa desde el factor de potencia | cumplida |  |
   | 089 Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | falta T18 (iTransformer en la cabecera: código y prueba en CPU hechos, falta la corrida en Colab); T7 y T19 cerradas (05-12, con la corrida de Colab del 29-11) |
   | 090 La arquitectura se cataloga sola: todos los módulos, el asistente y su equipo | cumplida |  |
@@ -124,10 +124,10 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 095 Escaladas proporcionales a su potencia instalada | cumplida |  |
   | 096 Tras suspender el equipo, la web vuelve sola al último trabajo pendiente | cumplida |  |
   | 097 Vectores multilingües para la búsqueda del asistente | cumplida | T5 cerrada (21-11): se queda nomic-embed-text; todas sus tareas cerradas |
-  | 098 La transferencia de carga del operador, en la calibración y en las obras | cumplida | T29 cerrada (10-12, «Con proyecto» de Nasca «done»); todas sus tareas cerradas |
+  | 098 La transferencia de carga del operador, en la calibración y en las obras | implementada | falta T40 (DIgSILENT), T42 (DIgSILENT), T44 (DIgSILENT), T47 (DIgSILENT), T49 (DIgSILENT) |
   | 099 Cargas del libro duplicadas por el nombre del cliente | cumplida |  |
   | 100 Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | T4 cerrada (28-11, la matriz entera aceptada sobre 1ec36ff5); todas sus tareas cerradas |
-  | 101 La calibración cambia sola los transformadores que impiden converger | implementada | falta T12 (DIgSILENT: Pisco recalibrado sin cambiar transformadores ni bancos); T11 cerrada (07-12, RF-21: la recalibración solo escala demandas) |
+  | 101 La calibración cambia sola los transformadores que impiden converger | implementada | falta T12 y T14 (DIgSILENT); T15 y T16 cerradas (11-12, RF-28 y RF-29: nada físico en recalibración ni en proyecto existente, salvo reponer desde el origen lo que no deja converger) |
   | 102 Puerta de calidad: ningún commit ni subida con la suite en rojo | aprobada | falta T12, T13, T14, T15, T16, T17, T20 |
   | 103 DIgSILENT de cualquier versión instalada | cumplida |  |
   | 104 Los libros nuevos de demanda se reconocen solos | cumplida |  |
@@ -144,6 +144,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 115 Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | implementada | falta T7 (DIgSILENT: Pisco actualizado con el catálogo); T4 cerrada (09-12, NA203 importado con el código actual lleva `chr_name` y `dat_src`); T1, T2 y T5 cerradas (05-12) |
   | 116 Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | T5 cerrada (09-12: CF, VADMT, VADBT y VADSED del VAD vigente emparejados con su causa); falta T7b (el corpus real, con permiso para descargar; T7 cerrada el 09-12 con su índice reanudable) y T8 (08-12: la tabla de cumplimiento del PIT y los factores de frenaje de todas las concesionarias hechas; falta el detalle por elemento y la sanción) |
   | 117 Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | implementada | falta T12 y T16 (DIgSILENT: Pisco con los dos motores y la paridad de lo que reciben los agentes); T13 cerrada (09-12: la web sin DIgSILENT, con `CSG_SIN_DIGSILENT=1`, convierte, calibra con el motor abierto y estudia Pisco en el navegador); T3 a T11, T14 y T15 cerradas (09-12: caso abierto por año, flujo, cortocircuito IEC 60909, N-1 y apertura, balance y condensadores, series, PV y alojamiento, fiabilidad, calibración abierta, despacho en paralelo en la web e informes con el motor de cada tabla, y lo que piden los agentes de la 114) |
+  | 118 Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 15-12: la base de obras en SQLite como única vía del oráculo y la búsqueda global (NSGA-II) en sombra, en integración desde `wt_1512_unificado`; faltan T8, T10, T12 a T16, T18 a T21, T23, T24, T28 y T30 a T44 |
 
   Las convenciones de cada empresa (CRS de origen, patrón de SED de medición, escala,
   carpeta de DIgSILENT) van en `config/perfil_empresa.json`, local y fuera de git, que

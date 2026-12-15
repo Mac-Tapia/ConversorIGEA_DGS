@@ -147,8 +147,8 @@ def test_108_rf156_el_codigo_que_el_anexo_2_no_trae_y_la_fijacion_si_se_toma_de_
     (linea,) = r.lineas
     assert linea.item.codigo == 'ND05013' and linea.subtotal == pytest.approx(82_323.32) and r.total is not None
     assert 'art. 9.4' in linea.anotacion and hermano in linea.anotacion and 'art. 12.1' in linea.anotacion
-    from convertersmartgrid.aplicacion.vad.vnr_guia import _fila_de
-    assert _fila_de(linea.item.fila_como or linea.item.codigo, A2) == ('3', 'B1.1')
+    from convertersmartgrid.aplicacion.vad.vnr_guia import fila_del_anexo2
+    assert fila_del_anexo2(linea.item.fila_como or linea.item.codigo, A2) == ('3', 'B1.1')
     sin = calcular_vnr([item], _Tabla({('ND03513', 'X', 'X', 'ST2'): 1.0}), 'ST2', REG)
     assert sin.total is None and sin.huecos[0].motivo == item.origen and not sin.huecos[0].sin_costo_sicodi
     (mt,) = items_de_red([_subterraneo(Tramo('M9', 'NA2XSY', 25, 500.0, True, 'Media', False))], A2, 'MT', 'D')

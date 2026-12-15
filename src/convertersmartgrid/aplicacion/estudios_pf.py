@@ -266,10 +266,11 @@ def violaciones(medida: Mapping[str, Any], limites: Limites) -> list[dict[str, A
         elif u > limites.tension_max_pu:
             out.append({'tipo': 'tension_alta', 'elemento': nombre, 'valor': u,
                         'limite': limites.tension_max_pu})
-    for nombre, _clase, carga in medida.get('elementos') or ():
+    for nombre, clase, carga in medida.get('elementos') or ():
         if carga is not None and carga > limites.cargabilidad_max_pct:
             out.append({'tipo': 'sobrecarga', 'elemento': nombre, 'valor': carga,
-                        'limite': limites.cargabilidad_max_pct})
+                        'limite': limites.cargabilidad_max_pct,
+                        **({'clase': clase} if clase else {})})                 # 091:RF-57
     return sorted(out, key=lambda v: (v['tipo'], v['elemento']))
 
 

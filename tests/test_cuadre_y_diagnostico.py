@@ -72,6 +72,31 @@ def test_091_rf43_con_una_central_en_el_tramo_cuadra_por_zonas():
     assert cuadre_de_la_maxima([_fila('Sin proyecto', 'N1', 1858.2)], sin, ['N1'])[0]['estado'] == 'no cuadra'
 
 
+def test_091_rf50_el_dedicado_valido_se_juzga_con_su_tolerancia_de_medida():
+    """091:RF-50 — Pisco (11-12): PA219, solo fijas, validado por su calibración a −2,3 % (tolerancia de medida más
+    pérdidas, 6,1 %); el flujo del sistema da la cabecera de la calibración y el cuadre dice «cuadra». Si el flujo da otra
+    cabecera que la calibrada, «no cuadra»; sin la marca de dedicado, el 1 % de siempre."""
+    dedicado = {'texto': 'PA219: sus fijas a escala 1 dan 4637.8 kW […] vale.', 'perdidas_kw': 195.66,
+                'tolerancia': 0.0612}
+    objetivos = {'P1': {'kw': 4746.5, 'tolerancia': 0.01, 'dedicado': dedicado, 'cabecera_calibrada_kw': 4637.8}}
+    fila = cuadre_de_la_maxima([_fila('Sin proyecto', 'P1', 4637.9)], objetivos, ['P1'])[0]
+    assert fila['estado'] == 'cuadra' and fila['criterio'] == 'dedicado dentro de su medida'
+    assert fila['tolerancia_pct'] == pytest.approx(6.12) and fila['diferencia_pct'] == pytest.approx(-2.288, abs=1e-3)
+    assert fila['aviso'] == dedicado['texto']
+    # El flujo dentro del 6,1 % de la máxima pero lejos de lo calibrado: algo cambió la demanda.
+    movida = cuadre_de_la_maxima([_fila('Sin proyecto', 'P1', 4500.0)], objetivos, ['P1'])[0]
+    assert movida['estado'] == 'no cuadra'
+    sin = {'P1': {'kw': 4746.5, 'tolerancia': 0.01, 'cabecera_calibrada_kw': 4637.8}}
+    assert cuadre_de_la_maxima([_fila('Sin proyecto', 'P1', 4637.9)], sin, ['P1'])[0]['estado'] == 'no cuadra'
+
+    import contextlib, io
+    sistema_web = cargar_herramienta('sistema_web.py', 'sistema_web_cuadre_rf50')
+    salida = io.StringIO()
+    with contextlib.redirect_stdout(salida):
+        assert sistema_web.imprimir_cuadre_y_diagnostico({'cuadre': [fila], 'diagnostico': []}) == 0
+    assert 'solo fijas' in salida.getvalue() and 'tolerancia de medida 6.1 %' in salida.getvalue()
+
+
 def test_091_rf48_el_alimentador_dedicado_dice_la_diferencia_de_medidores_y_no_se_recalibra():
     """091:RF-48 — Ica (08-12): SM220 tiene un solo cliente fijo de 4 580,9 kW con 4 487,5 kW en su cabecera; con 245,3 kW
     de pérdidas, la calibración deja 4 826,2 kW y lo anota como diferencia de medidores. Si el flujo da esa cabecera, el
@@ -409,3 +434,25 @@ def test_091_rf41_toda_orden_termina_con_el_flujo_salvo_sin_diagnostico(sistema,
     for extra in ([], ['--estudios', 'contingencias'], ['--sin-diagnostico']):
         assert sistema.main(base + extra) == 0
     assert pedidos == [['flujo'], ['flujo', 'contingencias']]
+
+
+def test_091_rf52_el_fuera_de_servicio_no_es_un_flujo_que_no_converge():
+    """091:RF-52 — Pisco (2026-12-12): SI114, sin cargas y fuera de servicio, salía «el flujo no converge» con el flujo
+    convergido; sin convergir sigue diciéndose así."""
+    from convertersmartgrid.aplicacion.resumen_casos import CASOS, ESTUDIO_DEL_CUADRE, cuadre_de_la_maxima
+
+    fila = {'caso': CASOS['sin_proyecto'], 'estudio': ESTUDIO_DEL_CUADRE, 'converge': True, 'cabecera_kw': None}
+    objetivos = {'A1': {'kw': 24.0}, 'A2': {'kw': 30.0}}
+    filas = [{**fila, 'alimentador': 'A1'}, {**fila, 'alimentador': 'A2', 'converge': False}]
+    estados = {c['alimentador']: c['estado'] for c in cuadre_de_la_maxima(filas, objetivos, ['A1', 'A2'])}
+    assert estados == {'A1': 'fuera de servicio', 'A2': 'el flujo no converge'}
+
+
+def test_091_rf51_la_web_pide_el_flujo_y_el_resumen_ejecutivo_con_su_casilla():
+    """091:RF-51 — la casilla «Resumen ejecutivo al final» de la recalibración pide en la misma orden el flujo del sistema
+    y el resumen ejecutivo; su prueba de comportamiento está en ``frontend/test/operadorWeb.test.mjs``."""
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parents[1] / 'frontend' / 'src' / 'features' / 'powerfactory'
+    assert "if (e.resumen) { c.estudios = ['flujo']; c.informe = true; }" in (raiz / 'operadorWeb.ts').read_text(encoding='utf-8')
+    assert 'Resumen ejecutivo al final' in (raiz / 'BotonesOperador.tsx').read_text(encoding='utf-8')

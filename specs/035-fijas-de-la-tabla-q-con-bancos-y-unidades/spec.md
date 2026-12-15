@@ -164,6 +164,10 @@ debe hacer cuadre; esto debe ser dable y robusto»). NA293: con sus escaladas a 
 - RF-32: (orden del usuario del 20-11; aclara RF-2 y RF-4) Con P = 0 en el registro del instante, la fija va con la
   P y la Q de ese registro y el método `REGISTRO_DEL_INSTANTE`, no `ERI/EA`, y el informe dice «fija sin consumo en el
   instante» con la EA del mes como evidencia.
+- RF-33: (usuario, LL202, 2026-12-14: «la Q no debería ser negativa»; cambia RF-29 por debajo) SI la medida queda
+  por debajo aun con las escaladas en su FP mínimo, ENTONCES EL SISTEMA las dejará en ese FP mínimo con cada factor de
+  P, la Q más cercana a la medida, y no volverá al FP de perfil, que con un banco dejaba la Q de cabecera negativa
+  (-196 kvar frente a +228 medidos, cuando en el mínimo la red daba +208). Por encima sigue RF-29.
 
 ## Fuera de alcance
 

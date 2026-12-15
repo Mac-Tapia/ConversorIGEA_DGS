@@ -15,10 +15,10 @@ from __future__ import annotations
 import csv
 import math
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from ..dominio.cargas_plantilla import (
     LoadTemplateError, SUPPORTED_SUFFIXES, normalise_header, parse_number, power_conflict,
@@ -161,6 +161,13 @@ class CargaNueva:
     """099:RF-9: el expediente de la solicitud en el libro; vacío si el libro no lo trae."""
     tipo_solicitud: str = ''
     """099:RF-14: «Incremento de potencia», «Factibilidad…»; vacío si el libro no lo trae (manda la descripción)."""
+    origen_nombre: str = ''
+    """030:RF-29: de dónde sale ``sed``: «SED» (una SED existente, no se renombra), «sigla», «nombre» o «fila»."""
+    grupo_partes: str = ''
+    """030:RF-30: la fila del libro de la que sale la carga (``hoja:fila``); vacío en una de antes. Las partes anuales
+    de una fila comparten su grupo y son dos cargas, nunca duplicadas una de otra (:func:`partes_de_la_misma_fila`)."""
+    parte: int = 0
+    """030:RF-30: el número de la parte (1, 2…), por año de entrada; 0 si la carga entra de una vez."""
 
     def para_pf(self) -> dict[str, Any]:
         datos = asdict(self)
@@ -273,12 +280,16 @@ def leer_demandas(path: Path | str) -> Lectura:
     return lectura
 
 
-def leer_nuevas(path: Path | str, *, source_crs: str = '', fp_por_defecto: float | None = None) -> Lectura:
+def leer_nuevas(path: Path | str, *, source_crs: str = '', fp_por_defecto: float | None = None,
+                por_parte_anual: bool = False) -> Lectura:
     """Cargas nuevas de todas las hojas, con su posición ya en WGS84.
 
     La posición puede venir como ``Lat``/``Lon`` o como ``CoordX``/``CoordY`` en el CRS
     del perfil de empresa (``source_crs``): DIgSILENT compara con el GPS de sus barras,
     así que el guion la recibe siempre en grados.
+
+    Con ``por_parte_anual`` (lo que va a DIgSILENT, 030:RF-29 a RF-31), cada carga fraccionada pasa a una carga por año
+    con su nombre corto (:func:`cargas_por_parte_anual`).
     """
     lectura = Lectura()
     for hoja, (header, body, fila_cabecera) in _hojas(path).items():
@@ -287,7 +298,104 @@ def leer_nuevas(path: Path | str, *, source_crs: str = '', fp_por_defecto: float
                                           fp_por_defecto=fp_por_defecto, registro=lectura.del_libro)
         lectura.filas += filas
         lectura.errores += errores
+    if por_parte_anual:
+        lectura.filas = cargas_por_parte_anual(lectura.filas, lectura.avisos)
+        # 099:RF-13: cada parte también la reclama el libro por su nombre, por si la fila no trae expediente.
+        lectura.del_libro += [{'alimentador': f.alimentador, 'sed': f.sed, 'expediente': f.expediente}
+                              for f in lectura.filas if f.parte]
     return lectura
+
+
+#: 030:RF-29: letras de las iniciales de un cliente, como mucho.
+MAX_INICIALES = 4
+
+
+def iniciales_del_cliente(nombre: str) -> str:
+    """030:RF-29: las iniciales de lo que distingue al cliente en su nombre: sin tildes, sin la potencia, sin las
+    palabras de :data:`PALABRAS_GENERICAS` (razón social, «SU», conectores) y del primer tramo del nombre que las
+    tenga («…, El Paracas – Pisco – Ica» es el lugar, no el cliente). Una palabra escrita junta se parte por sus
+    mayúsculas («PlantaItalicaMinera» es PIM). Sin ninguna, «C» (carga)."""
+    import unicodedata
+
+    plano = unicodedata.normalize('NFKD', nombre or '').encode('ascii', 'ignore').decode()
+    plano = re.sub(r'\d+(?:[.,]\d+)?\s*(?:kw|kva|mw|mva|kv)\b', ' ', plano, flags=re.IGNORECASE)
+    # Las siglas con puntos («S.A.C.») son una palabra, no tres letras sueltas.
+    plano = re.sub(r'\b(?:[A-Za-z]\.){2,}', lambda m: m.group(0).replace('.', ''), plano)
+    for tramo in re.split(r'\s*[,;\-–—(]\s*', plano):
+        palabras = []
+        for p in re.split(r'[^A-Za-z0-9]+', tramo):
+            if not p or p.isdigit() or p.lower() in PALABRAS_GENERICAS or len(p) < 2:
+                continue
+            partes = re.findall(r'[A-Z][a-z0-9]+|[A-Z]+(?![a-z])|[a-z0-9]+', p) if not p.isupper() else [p]
+            palabras += [x for x in partes if x.lower() not in PALABRAS_GENERICAS]
+        if palabras:
+            return ''.join(p[0].upper() for p in palabras)[:MAX_INICIALES]
+    return 'C'
+
+
+def _anio_corto(anio: int) -> str:
+    """030:RF-29: «27» de 2027; un año del PIDE (0 a 99) con dos cifras («04»)."""
+    return f'{int(anio) % 100:02d}'
+
+
+def cargas_por_parte_anual(filas: Sequence[CargaNueva], avisos: list[str] | None = None) -> list[CargaNueva]:
+    """030:RF-29 a RF-31: las cargas del libro como van a DIgSILENT: una por cada año en que entra una parte, con su
+    potencia, y cada una con su nombre corto ``<iniciales>_<alimentador>_<aa>`` y, si la fila tiene varias partes,
+    ``_<n>`` (1, 2… por año de entrada). Usuario (2026-12-10): «las cargas deberán llevar su nombre y los últimos
+    dígitos del año que va conectar; si son varias partes poner 1, 2 así sucesivamente» y «los nombres de cargas
+    deben ser cortos, deben ir sus iniciales, alimentador».
+
+    La sigla del libro (093:RF-1) va en lugar de las iniciales; una fila con su SED (una ampliación de una SED que ya
+    existe, 040:RF-3) se queda como está. Dos clientes distintos con el mismo nombre corto se distinguen con un número
+    tras las iniciales (``SPB2_PA217_27``). Cada parte conserva la descripción, el expediente y el punto de su fila."""
+    avisos = [] if avisos is None else avisos
+    salida: list[CargaNueva] = []
+    usados: dict[str, str] = {}
+
+    def unico(base: str, resto: str, grupo: str) -> str:
+        nombre, n = f'{base}{resto}', 2
+        while usados.get(nombre, grupo) != grupo:
+            nombre, n = f'{base}{n}{resto}', n + 1
+        usados[nombre] = grupo
+        return nombre[:LARGO_NOMBRE_PF]
+
+    for fila in filas:
+        if fila.origen_nombre == 'SED':
+            salida.append(fila)
+            continue
+        alim = re.sub(r'[^A-Za-z0-9]+', '', fila.alimentador).upper()
+        base = (re.sub(r'[^A-Za-z0-9_]+', '_', fila.sed).strip('_') if fila.origen_nombre == 'sigla'
+                else iniciales_del_cliente(fila.descripcion or fila.sed))
+        grupo = fila.grupo_partes or f'{fila.hoja}:{fila.sed}'
+        partes = [(a, kw) for a, kw in sorted(fila.etapas) if kw > 0]
+        if len(partes) <= 1:
+            anio = partes[0][0] if partes else fila.anio_ingreso
+            resto = f'_{alim}' + (f'_{_anio_corto(anio)}' if anio is not None else '')
+            nombre = unico(base, resto, grupo)
+            salida.append(replace(fila, sed=nombre, anio_ingreso=anio if anio is not None else fila.anio_ingreso,
+                                  grupo_partes=grupo, descripcion=fila.descripcion or fila.sed))
+            continue
+        nombres = []
+        for n, (anio, kw) in enumerate(partes, 1):
+            fraccion = kw / fila.kw if fila.kw else 0.0
+            kvar = fila.kvar * fraccion
+            kva = (kva_normalizado(math.hypot(kw, kvar)) if fila.kva_deducido
+                   else fila.kva_instalado * fraccion)
+            nombre = unico(base, f'_{alim}_{_anio_corto(anio)}_{n}', grupo)
+            nombres.append(f'{nombre} ({numero_es(kw, 2)} kW)')
+            salida.append(replace(fila, sed=nombre, kw=kw, kvar=kvar, kva_instalado=float(kva), anio_ingreso=anio,
+                                  etapas=((anio, kw),), grupo_partes=grupo, parte=n,
+                                  descripcion=fila.descripcion or fila.sed))
+        avisos.append(f'{fila.descripcion or fila.sed} ({fila.alimentador}): {len(partes)} partes por año, '
+                      f'{", ".join(nombres)}')                                   # 030:RF-30
+    return salida
+
+
+def partes_de_la_misma_fila(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+    """030:RF-31: dos partes anuales de la misma fila del libro (mismo grupo, otro nombre) son dos cargas: ni el mismo
+    punto (040:RF-1, 099:RF-14) ni el mismo cliente (099:RF-1) las hacen duplicadas, ni una es ampliación de la otra."""
+    ga, gb = str(a.get('grupo_partes') or ''), str(b.get('grupo_partes') or '')
+    return bool(ga) and ga == gb and bool(a.get('parte') or b.get('parte')) and a.get('sed') != b.get('sed')
 
 
 def leer_hoja_nuevas(
@@ -477,9 +585,14 @@ def leer_hoja_nuevas(
             coord_x=x if tiene_xy else None, coord_y=y if tiene_xy else None,       # 004:RF-74
             expediente=expediente,                                                   # 099:RF-9
             tipo_solicitud=texto.get('tipo_solicitud', ''),                          # 099:RF-14
+            origen_nombre=('SED' if texto.get('SED') else 'sigla' if texto.get('sigla')       # 030:RF-29
+                           else 'nombre' if texto.get('nombre') else 'fila'),
+            grupo_partes=f'{hoja}:{fila}',                                           # 030:RF-30
         ))
     if pendientes_xy:
-        gps = a_wgs84([(x, y) for _i, x, y in pendientes_xy], source_crs)
+        # 004:RF-155: sin la vuelta, la fila con la coma corrida llega a la zona de su alimentador, que la corrige o la
+        # rechaza con sus propuestas; descartarla aquí dejaba la carga fuera sin decir qué número estaba mal.
+        gps = a_wgs84([(x, y) for _i, x, y in pendientes_xy], source_crs, exacto=False)
         for (index, _x, _y), punto in zip(pendientes_xy, gps):
             fila = filas[index]
             if punto is None:
@@ -607,6 +720,8 @@ def duplicadas_por_cliente(filas: Sequence[dict], radio_m: float = RADIO_DUPLICA
             for posterior in reversed(grupo[i + 1:]):
                 if posterior['sed'] == fila['sed'] or _ampliacion_de_la_otra(fila, posterior):
                     continue                                                         # 040:RF-16
+                if partes_de_la_misma_fila(fila, posterior):
+                    continue                                                         # 030:RF-31
                 if es_incremento(fila) or es_incremento(posterior):
                     continue                                                         # 099:RF-14: van las dos
                 # 099:RF-14: a ``radio_m`` o menos es la misma carga, aunque cambie el expediente; por el nombre del
@@ -647,22 +762,30 @@ def repetidas_del_libro(filas: Sequence[dict], feeders: Sequence[str] = (),
     return out
 
 
-def a_wgs84(puntos: Sequence[tuple[float, float]], source_crs: str) -> list[tuple[float, float] | None]:
-    """(x, y) en ``source_crs`` → (lat, lon). ``None`` si un punto no se puede pasar."""
+def a_wgs84(puntos: Sequence[tuple[float, float]], source_crs: str, *,
+            exacto: bool = True) -> list[tuple[float, float] | None]:
+    """(x, y) en ``source_crs`` → (lat, lon). ``None`` si un punto no se puede pasar o, con ``exacto``, si no existe en
+    ese CRS (no vuelve a sí mismo)."""
     from .registro_modulos import adaptador  # 002 T7 (a): la geografía por su puerto, no por su módulo
 
     try:
         transformer = adaptador('geografia').make_transformer(source_crs, 'EPSG:4326')
+        vuelta = adaptador('geografia').make_transformer('EPSG:4326', source_crs) if exacto else None
     except ImportError:
         return [None] * len(puntos)
     out: list[tuple[float, float] | None] = []
     for x, y in puntos:
         try:
             lon, lat = transformer.transform(x, y)
+            x2, y2 = vuelta.transform(lon, lat) if vuelta is not None else (x, y)
         except Exception:  # noqa: BLE001 - un punto malo no tumba el libro
             out.append(None)
             continue
         ok = math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
+        # 004:RF-155: el punto que no vuelve a sí mismo no existe en ese CRS. Con la coma corrida, Y = 88 874 930 en
+        # EPSG:32718 salía a 4 km del alimentador (la proyección lo envuelve) y se aceptaba, o «corregía» a otro valor
+        # imposible; la vuelta da 8 891 210, 80 000 km de error. Vale para cualquier CRS proyectado, sin un tope en metros.
+        ok = ok and math.isfinite(x2) and math.isfinite(y2) and abs(x2 - x) + abs(y2 - y) <= 1.0
         out.append((lat, lon) if ok else None)
     return out
 
@@ -675,6 +798,11 @@ FRACCION_LINEA_LARGA = 0.5
 #: diámetro). Un dígito de más o de menos, o X/Y o Lat/Lon al revés, mueven el punto cientos o miles de km (SE0001:
 #: 7 990 km de PA297, de radio 8,7 km); un cliente legítimo a uno o dos km de un alimentador corto no se rechaza.
 MARGEN_ZONA = 1.0
+
+#: 004:RF-153: hasta dónde un punto fuera de la zona de su alimentador es real y se conecta con un tramo nuevo; un dígito
+#: de más o de menos en una coordenada lo mueve mucho más lejos. 004:RF-155 (usuario, 2026-12-13: «debe poner a 5 km de
+#: radio»): el radio de acción de un alimentador es de 5 km, también para la coma corregida; el perfil puede fijar otro.
+ALCANCE_CONEXION_M = 5_000.0
 _RADIO_TIERRA_M = 6_371_000.0
 
 
@@ -987,6 +1115,38 @@ def propuestas_de_ubicacion(fila: dict, zona: ZonaAlimentador, a_gps=None) -> li
     return sorted(out, key=lambda c: (c['distancia_m'], c['texto']))
 
 
+#: 004:RF-155: las escalas de una coordenada con la coma perdida o de más (un número entero sin sus decimales, o un
+#: decimal de más); más allá ya no es un error de escritura sino otro número.
+ESCALAS_DE_LA_COMA = (0.1, 0.01, 0.001, 10.0)
+
+
+def _coma_desplazada(fila: dict, zona: ZonaAlimentador, a_gps=None) -> dict | None:
+    """004:RF-155: la única corrección de la coma de X, de Y o de las dos que deja el punto dentro de la zona de su
+    alimentador; ``None`` si no hay ninguna o hay más de una (entonces la dicen las propuestas, RF-74)."""
+    x, y = fila.get('coord_x'), fila.get('coord_y')
+    if x is None or y is None or a_gps is None:
+        return None
+    x, y = float(x), float(y)
+    candidatos = [(x * e, y) for e in ESCALAS_DE_LA_COMA] + [(x, y * e) for e in ESCALAS_DE_LA_COMA] + \
+                 [(x * e, y * f) for e in ESCALAS_DE_LA_COMA for f in ESCALAS_DE_LA_COMA]
+    # Con RF-153, un punto real a pocos km se conecta con un tramo nuevo: la coma corregida vale igual dentro de ese
+    # alcance. Dos escalas distintas caen a cientos de km una de otra, así que la corrección sigue sin ser ambigua.
+    alcance = zona.radio_m + (zona.tope_m or 0.0) if zona.tope_del_perfil else max(zona.radio_m, ALCANCE_CONEXION_M)
+    dentro = []
+    for (cx, cy), g in zip(candidatos, a_gps(candidatos)):
+        if g is None or distancia_gps_m(zona.centro, g) > alcance + zona.radio_m:
+            continue
+        _nodo, d = zona.cercano(g)
+        if zona.dentro(d) or (not zona.tope_del_perfil and d <= ALCANCE_CONEXION_M):
+            dentro.append((cx, cy, g))
+    if len(dentro) != 1:
+        return None
+    cx, cy, g = dentro[0]
+    partes = ([f'X = {numero_es(cx)}'] if cx != x else []) + ([f'Y = {numero_es(cy)}'] if cy != y else [])
+    return {'antes': _punto_escrito(fila), 'texto': ' e '.join(partes),
+            'cambios_fila': {'coord_x': cx, 'coord_y': cy, 'lat': float(g[0]), 'lon': float(g[1])}}
+
+
 def _punto_escrito(fila: dict) -> str:
     if fila.get('coord_x') is not None and fila.get('coord_y') is not None:
         return f"(X {numero_es(float(fila['coord_x']))}; Y {numero_es(float(fila['coord_y']))})"
@@ -1000,12 +1160,58 @@ def verificar_ubicacion(fila: dict, zona: ZonaAlimentador, a_gps=None) -> dict:
     ``mensaje`` del error, con la mejor propuesta y lo que quedaría."""
     punto = (float(fila['lat']), float(fila['lon']))
     nodo, d = zona.cercano(punto)
+    # 004:RF-155: el punto escrito que no existe en el CRS (la proyección lo envuelve: Y = 88 874 930 caía a 4 km de su
+    # alimentador) no está en ninguna parte: queda fuera, y la coma se corrige o se propone.
+    existe = not (a_gps is not None and fila.get('coord_x') is not None and fila.get('coord_y') is not None
+                  and a_gps([(float(fila['coord_x']), float(fila['coord_y']))])[0] is None)
     out: dict[str, Any] = {
-        'alimentador': zona.alimentador, 'nodo': nodo, 'distancia_m': round(d, 1), 'radio_m': round(zona.radio_m, 1),
-        'tope_m': round(zona.tope_m, 1) if zona.tope_m is not None else None,
-        'tope_del_perfil': zona.tope_del_perfil, 'fuente': zona.fuente, 'fuera': not zona.dentro(d)}
+        'alimentador': zona.alimentador, 'nodo': nodo, 'distancia_m': round(d, 1) if existe else None,
+        'radio_m': round(zona.radio_m, 1), 'tope_m': round(zona.tope_m, 1) if zona.tope_m is not None else None,
+        'tope_del_perfil': zona.tope_del_perfil, 'fuente': zona.fuente, 'fuera': not (existe and zona.dentro(d))}
+    if not existe:
+        corregida = _coma_desplazada(fila, zona, a_gps)
+        if corregida is not None:
+            fila.update(corregida['cambios_fila'])
+            nuevo = verificar_ubicacion(fila, zona, None)
+            nuevo['corregida'] = corregida['texto']
+            nuevo['mensaje'] = (f'{fila["sed"]}: el punto {corregida["antes"]} no existe en el sistema de coordenadas '
+                                f'de la empresa; con la coma en su sitio ({corregida["texto"]}) se toma ese punto. '
+                                + str(nuevo.get('mensaje') or ''))
+            return nuevo
+        propuestas = propuestas_de_ubicacion(fila, zona, a_gps)
+        out['propuestas'] = propuestas[:3]
+        texto = f'{fila["sed"]}: el punto {_punto_escrito(fila)} no existe en el sistema de coordenadas de la empresa'
+        if propuestas:
+            p = propuestas[0]
+            texto += (f'; ¿quiso decir {p["texto"]}? Quedaría a {distancia_es(p["distancia_m"])} del nodo {p["nodo"]}. '
+                      'Corríjalo y vuelva a revisar: no se cambia solo.')
+        else:
+            texto += ': revise las coordenadas.'
+        out['mensaje'] = texto
+        return out
     if not out['fuera']:
         out['mensaje'] = f'{fila["sed"]}: a {distancia_es(d)} del nodo {nodo} de {zona.alimentador}.'
+        return out
+    corregida = _coma_desplazada(fila, zona, a_gps)
+    if corregida is not None:
+        # 004:RF-155 (usuario, 2026-12-13: «debe estar en las coordenadas del radio de acción de su alimentador; corrige
+        # esa coordenada»). CABLES BRANDE S.A.C. (PE106, Chincha) traía Y = 851 269 934, a 2 945 km: la coma de
+        # 8 512 699,34 se perdió al escribirla. Mover la coma no inventa un punto: si una sola potencia de diez lo deja
+        # dentro de la zona de su alimentador, es ese; con varias posibles, solo se propone.
+        fila.update(corregida['cambios_fila'])
+        nuevo = verificar_ubicacion(fila, zona, None)
+        nuevo['corregida'] = corregida['texto']
+        nuevo['mensaje'] = (f'{fila["sed"]}: el punto {corregida["antes"]} quedaba a {distancia_es(d)} de '
+                            f'{zona.alimentador}; con la coma en su sitio ({corregida["texto"]}) se toma ese punto. '
+                            + str(nuevo.get('mensaje') or ''))
+        return nuevo
+    if not zona.tope_del_perfil and d <= ALCANCE_CONEXION_M:
+        # 004:RF-153: un dígito de más o de menos mueve el punto decenas de km o más; uno a pocos km de su alimentador
+        # es un punto real, y la carga entra con todas las demás. Fundo los Brujos (SL201, Ica, 2026-12-12), 4,3 MW a
+        # 4,8 km de un alimentador pequeño, quedaba fuera con la propuesta Y = 48 435 084, que no es ninguna coordenada.
+        out.update(fuera=False, lejos=True, mensaje=(
+            f'{fila["sed"]}: a {distancia_es(d)} del nodo {nodo} de {zona.alimentador}, más lejos que el propio '
+            f'alimentador: se conecta con un tramo nuevo desde ese nodo.'))
         return out
     propuestas = propuestas_de_ubicacion(fila, zona, a_gps)
     out['propuestas'] = propuestas[:3]
@@ -1124,8 +1330,22 @@ def _avisos_de_la_base(base: dict | None) -> list[str]:
                 'proyecto.']
     avisos = []
     for a in base.get('ajustes') or []:
-        if not a.get('cuadrado'):
-            desvio = (a.get('desvio') or {}).get('kw')
+        if a.get('cuadrado'):
+            continue
+        # 007:RF-37: el aviso dice lo que pasó, con el estado y el motivo del informe. Con solo «no cuadró», SI114 de
+        # PI(1) (SOLO_RED: una línea sin SED) y LL203 de NA(1) (cuadró en kW, falló por las escaladas casi en cero) se
+        # leían como un error en la cabecera (11-12).
+        estado, motivo = a.get('status'), (a.get('motivo') or '').strip()
+        if len(motivo) > 300:                                # el de LL203 lista 127 SED: el informe lo trae entero
+            motivo = motivo[:300].rsplit(' ', 1)[0] + '… (vea el informe de la calibración).'
+        desvio = (a.get('desvio') or {}).get('kw')
+        if estado == 'SOLO_RED':
+            avisos.append(f"{a['feeder']} no tiene SED que calibrar (solo red): se usa como está.")
+        elif estado == 'FUERA_DE_SERVICIO':
+            avisos.append(f"{a['feeder']} está sin medición de cabecera válida: se usa con su demanda, sin calibrar.")
+        elif motivo:
+            avisos.append(f"El ajuste de {a['feeder']} no se validó: {motivo} Se usa igual como base.")
+        else:
             error = f' (error en la cabecera {desvio:+.2%})' if isinstance(desvio, (int, float)) else ''
             avisos.append(f"El ajuste de {a['feeder']} no cuadró{error}: se usa igual como base.")
     for x in base.get('excluidos') or []:

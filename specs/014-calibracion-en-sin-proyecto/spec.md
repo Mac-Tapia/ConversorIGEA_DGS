@@ -158,6 +158,9 @@ creó un banco de condensadores en «Sin proyecto» y no estaba en «Con proyect
   ENTONCES EL SISTEMA dejará el de «Con proyecto» (una obra) y avisará de cada uno.
 - RF-34: SI un elemento está en la red de «Sin proyecto» y no en la de «Con proyecto»
   después de RF-31, ENTONCES EL SISTEMA lo listará en un aviso.
+- RF-35: (PO101, 2026-12-11: 51 cargas a 1e-7 kW se conservaron «a mano»; la escala de las demás subió a 6,17)
+  SI una carga en servicio está a cero y la calibración anterior la dejó con demanda, ENTONCES EL SISTEMA no la
+  conservará como cambio a mano (RF-10): la recalibrará y lo dirá en un aviso con cada una.
 
 ## Requisitos que esta spec cambia
 

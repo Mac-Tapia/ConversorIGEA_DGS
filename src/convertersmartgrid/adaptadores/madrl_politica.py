@@ -77,8 +77,37 @@ BETA_VALOR = 0.99999
 COLUMNAS_METRICAS = ('iteracion', 'retorno', 'retorno_escalado', 'en_norma', 'perdida_actor', 'perdida_valor',
                      'entropia', 'kl', 'actualizaciones', *(f'lagrange_{k}' for k in ORDEN_LAGRANGE),
                      'valor_media', 'valor_desviacion')
-#: 114:RF-56: la acción del entorno que corresponde a cada clase de obra de la escalera (042), y dónde va.
-CLASE_DE_OBRA = {'condensador': ('banco', 'barra'), 'terna': ('terna', 'tramo')}
+#: 114:RF-56, RF-148: la acción del entorno ``escalera-v1`` que corresponde a cada clase de obra de la escalera (042),
+#: y los campos con su elemento. La terna y la sección de la escalera nombran su camino en ``tramos`` (``escalera_optima``,
+#: ``madrl_puerta``); hasta el 2026-12-15 aquí solo se leía ``tramo`` y sección y regulador no tenían acción, así que de
+#: las 131 obras de los episodios de los cuatro sistemas solo las de condensador llegaban a la imitación.
+CLASE_DE_OBRA = {'condensador': ('banco', ('barra',)), 'terna': ('terna', ('tramos', 'tramo')),
+                 'seccion': ('seccion', ('tramos', 'tramo')), 'regulador': ('regulador', ('tramo',))}
+
+
+def elementos_de_obra(obra: Mapping[str, Any]) -> tuple[str | None, str | None, list[str]]:
+    """114:RF-148: la acción del entorno de una obra de la escalera, el campo de donde salen sus elementos y esos
+    elementos (la barra del banco, el tramo del regulador, los tramos del camino de la terna o la sección).
+    ``(None, None, [])`` para una clase sin acción en el entorno (transformador, enlace, migración…)."""
+    tipo, campos = CLASE_DE_OBRA.get(str(obra.get('clase')), (None, ()))
+    for campo in campos:
+        valor = obra.get(campo)
+        elementos = [str(v) for v in (valor if isinstance(valor, (list, tuple)) else [valor]) if v]
+        if elementos:
+            return tipo, campo, elementos
+    return tipo, (campos[0] if campos else None), []
+
+
+def obra_casa_con(obra: Sequence[Any], tipo: str, elemento: str, ramas: Sequence[str] | None = ()) -> bool:
+    """114:RF-148: si la obra de una demostración, ``(tipo, elemento)`` o ``(tipo, elemento, tramos)``, es la acción
+    del entorno ``tipo``/``elemento``/``ramas``. La terna y la sección del entorno nombran su camino por el último tramo
+    y la escalera agrupa los suyos por conductor, en otro orden: casan si comparten algún tramo del camino."""
+    if not obra or obra[0] != tipo:
+        return False
+    if obra[1] == elemento:
+        return True
+    propios = set(obra[2]) if len(obra) > 2 else {obra[1]}
+    return bool(propios & ({elemento} | set(ramas or ())))
 
 
 class PoliticaError(ValueError):
@@ -496,14 +525,14 @@ def evaluar_en_todas(plano, politica) -> dict[str, Any]:
 def demostracion_de_episodio(episodio: Mapping[str, Any]) -> tuple[list[tuple[str, str]], list[str]]:
     """Las obras que eligió la escalera en un episodio (114:RF-45), como acciones del entorno: bancos primero.
 
-    Devuelve también las que no tienen acción en el entorno (regulador, sección, SET nueva…): se cuentan, no se imitan.
+    Devuelve también las que no tienen acción en el entorno (transformador, enlace, SET nueva…): se cuentan, no se
+    imitan. 114:RF-148: una terna o sección de varios tramos va como ``(tipo, último tramo, tramos)``.
     """
     obras, fuera = [], []
     for o in ((episodio.get('elegida') or {}).get('obras') or []):
-        tipo, campo = CLASE_DE_OBRA.get(str(o.get('clase')), (None, None))
-        elemento = str(o.get(campo) or '') if campo else ''
-        if tipo and elemento:
-            obras.append((tipo, elemento))
+        tipo, _campo, elementos = elementos_de_obra(o)
+        if tipo and elementos:
+            obras.append((tipo, elementos[-1]) if len(elementos) == 1 else (tipo, elementos[-1], tuple(elementos)))
         else:
             fuera.append(f"{o.get('clase')}:{o.get('barra') or o.get('tramo') or ''}")
     obras.sort(key=lambda x: x[0] != 'banco')                    # la escalera: primero los bancos (074:RF-2)
@@ -561,7 +590,13 @@ def preentrenar_por_imitacion(plano: EntornoPlano, demostraciones: Sequence[Sequ
         plano.reiniciar()
         fin, completa = False, True
         for obra in demo:
-            k = indice.get(tuple(obra))
+            k = indice.get(tuple(obra[:2]))
+            if k is None or not plano.mascara()[k]:
+                # 114:RF-148: la terna o la sección por un tramo de su camino, entre las que la máscara deja.
+                mascara = plano.mascara()
+                k = next((j + 1 for j, (a, i) in enumerate(plano.todas) if mascara[j + 1]
+                          and obra_casa_con(obra, plano.e.acciones[a][i - 1].tipo, plano.e.acciones[a][i - 1].elemento,
+                                            plano.e.acciones[a][i - 1].ramas)), k)
             if fin or k is None or not plano.mascara()[k]:
                 fuera += 1
                 completa = False

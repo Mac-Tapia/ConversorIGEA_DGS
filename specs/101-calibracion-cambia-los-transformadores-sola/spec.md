@@ -1,6 +1,6 @@
 # Spec 101 — La calibración cambia sola los transformadores que impiden converger
 
-Estado: implementada (2026-12-07: RF-21, la recalibración solo escala demandas, T11; falta T12 en DIgSILENT) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-15) · antes cumplida (2026-11-10: T3 en DIgSILENT y RF-14) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09, calibración de CA191 + CHN192
+Estado: implementada (2026-12-11: RF-28 y RF-29, sin cambios físicos y corregir lo que no deja converger; T15 y T16 cerradas; falta T12 y T14 en DIgSILENT) · antes implementada (2026-12-07: RF-21, la recalibración solo escala demandas, T11; falta T12 en DIgSILENT) · antes cumplida (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-15) · antes cumplida (2026-11-10: T3 en DIgSILENT y RF-14) · Fecha: 2026-11-09 · Origen: usuario, 2026-11-09, calibración de CA191 + CHN192
 (`20261109-152654_CSG_TXT_CA191_CHN192`): «no se acepta que no converge, todo tiene que converger, y para eso
 debería hacer los cambios físicos según corresponde».
 
@@ -81,6 +81,48 @@ por la misma ruta.
   no pondrá los de ficha (RF-1 a RF-6, RF-20, 083:RF-31) ni retirará o añadirá bancos (039:RF-44, 021:RF-64), y lo dirá en
   cada informe; lo que no cabe queda en el informe y en el diagnóstico final (091:RF-40). «Partir de los transformadores
   del archivo» (RF-16), que lo pide el operador, sigue valiendo.
+- RF-22: (Pisco(1), 2026-12-11) SI las cargas de un alimentador suman más del doble de lo que mide su cabecera
+  (pérdidas activas negativas), ENTONCES EL SISTEMA no le cambiará ningún transformador y dirá que alimenta carga de otra
+  cabecera, con las dos cifras. (AL108 alimentaba la zona de PO101: 18 092 kW de cargas con 3 536 kW en su cabecera, y
+  dos rondas le cambiaron unos 60 transformadores sin que pudiera cuadrar.)
+- RF-23: (Pisco(1), 2026-12-11) CUANDO se calibre un proyecto de DIgSILENT que no salió de una conversión (018:RF-25),
+  EL SISTEMA lo recalibrará solo en demandas aunque sea su primera calibración: no cambiará ni retirará ningún
+  transformador ni banco, tampoco los que lleven las marcas del conversor (`SED_NTP_`, `BC_CAL_`), y dejará la red del
+  operador como estaba. (Usuario: «recalibrar es solo actualizar las cargas con su máxima, sin modificar la parte física,
+  porque antes ya estaba hecha manualmente». Una primera versión retiraba lo marcado del conversor: en Pisco(1) esa
+  variación y esos bancos vinieron con la copia con el trabajo del operador, y la red dejó de converger.)
+  Enmienda (usuario, 2026-12-11, Pisco: «las fuentes que no tienen medición se desactivan; eso ya está definido»): dejar
+  fuera de servicio la cabecera de un alimentador sin medición válida (022:RF-112) no es un cambio físico sino de
+  operación, en su escenario, y SE HARÁ también en estos proyectos.
+- RF-24: (Pisco(1), 2026-12-11) La huella de una calibración solo en demandas (RF-23) SERÁ distinta de la de una
+  calibración con cambios físicos con la misma medida: la anterior se rehace una sola vez y, desde entonces, el proyecto se
+  retoma donde quedó y salta lo hecho (028:RF-47, RF-51), sin recalibrar todo. (Usuario: «la reanudación de cualquier
+  proyecto existente debe ser en la última que se dejó; nada debe comenzar de cero ni hacer dobles trabajos».)
+- RF-25: (Pisco(1), 2026-12-11) CUANDO el operador lo pida con la lectura del gemelo de antes de una corrida, EL SISTEMA
+  devolverá cada transformador del caso a su tipo y sus unidades leídos (con un tipo del proyecto de los mismos datos,
+  escrito en la etapa de `SED_NTP_`) y creará de nuevo en su barra los bancos leídos que falten, con sus escalones y su
+  potencia; correrá el flujo y dirá qué no pudo restituir. (La primera versión de RF-23 devolvió 100 transformadores al
+  «Caso base» y borró 26 bancos del operador en Pisco(1); DIgSILENT no tenía versiones ni papelera.)
+- RF-26: (Pisco(1), 2026-12-11) SI un flujo de la calibración no converge con todos los factores de escala por debajo de
+  0,01, ENTONCES EL SISTEMA dirá en el informe que el fallo es de la red y no de la demanda, para revisar lo físico antes
+  de las cargas. (El segundo flujo, a ×0,001, tampoco convergía: faltaban 26 bancos del operador.)
+- RF-27: (Nasca(1), 2026-12-11) SI las escaladas quedan casi en cero (015:RF-71) y el flujo pierde más del 15 % de la
+  cabecera entre ella y las cargas, ENTONCES EL SISTEMA dirá que la red no lleva su carga medida, con las pérdidas en kW y
+  en porcentaje, y pedirá revisar lo físico (reguladores, conductores, tensiones) frente al proyecto de origen antes que
+  las fijas. (LL203: la copia no traía el regulador del original; su cliente fijo de 2,3 MW a 82 km dejaba la MT en
+  0,69 pu y el flujo perdía 1 046 kW de 3 485; el aviso pedía revisar una fija que era buena.)
+- RF-28: (auditoría del 2026-12-11, NA(1) y PI(1)) CUANDO se calibre en recalibración o un proyecto existente (RF-21,
+  RF-23), EL SISTEMA tampoco pasará los tramos a su ficha, ni pondrá los bancos existentes a su máxima, ni abrirá la
+  cabecera de un alimentador sin medición (lo dirá y lo dejará con su demanda), ni pondrá en operación los equipos que
+  el escaneo encuentre apagados (028:RF-52: solo los dirá); comparará los tipos de DIgSILENT por su nombre completo y no
+  por el envoltorio de la API; y, si no puede releer la lista de DIgSILENT, tratará el proyecto como existente. (La
+  calibración marcada «sin cambios físicos» reasignó 1 927 tramos en NA(1) y 2 979 en PI(1), y dejó CAB_AL107 abierta.)
+- RF-29: (usuario, 2026-12-11: «sin modificación física, pero si existe algo físico que no deja converger, se debe
+  corregir») CUANDO en un proyecto existente el flujo no converja, o RF-26 o RF-27 digan que el fallo es de la red, EL
+  SISTEMA corregirá lo físico que lo impide, en su propia variación del conversor y solo eso: repondrá desde el proyecto
+  de origen, si lo hay, los reguladores, bancos y transformadores que la copia no trae, y dejará en el informe cada
+  cambio con su antes y su después y el flujo que vuelve a converger. Sin origen ni remedio, lo dirá y no calibrará ese
+  alimentador.
 
 ## Requisitos no funcionales
 

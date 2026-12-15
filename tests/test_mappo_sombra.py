@@ -77,14 +77,14 @@ def test_114_rf56_imita_solo_lo_que_midio_digsilent_y_cuenta_lo_que_no_tiene_acc
 
     episodios = [
         _episodio(obras=[{'clase': 'terna', 'tramo': 'L3'}, {'clase': 'condensador', 'barra': 'B5'},
-                         {'clase': 'regulador', 'tramo': 'L1'}]),
+                         {'clase': 'transformador', 'sed': 'S1'}]),        # 114:RF-148: el regulador ya tiene acción
         _episodio(etiqueta='oraculo', obras=[{'clase': 'condensador', 'barra': 'B2'}]),
         _episodio(resultado='sin_obra'),
         _episodio(tipo='correccion', obras=[{'clase': 'condensador', 'barra': 'B9'}]),
     ]
     demos, avisos = demostraciones_de(episodios)
     assert demos == [[('banco', 'B5'), ('terna', 'L3')]], 'bancos primero, como la escalera'
-    assert any('regulador' in a for a in avisos) and any('sin la medida de DIgSILENT' in a for a in avisos)
+    assert any('transformador' in a for a in avisos) and any('sin la medida de DIgSILENT' in a for a in avisos)
 
 
 def test_114_rf56_tras_imitar_elige_lo_que_eligio_la_escalera():

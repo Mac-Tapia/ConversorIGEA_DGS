@@ -55,3 +55,32 @@
       espacios de Pisco y de los sistemas lleva `sin_cambios_fisicos` ni el aviso «Recalibración: solo se escalan las
       demandas …» que escribe `tools/ajuste_cabecera_pf.py` (101:RF-21), y no hay sonda de transformadores y bancos
       antes y después. No se cierra.
+- [x] T13 PROYECTO-EXISTENTE-SOLO-DEMANDAS (11-12). Un proyecto de DIgSILENT que no salió de una conversión se recalibra
+      solo en demandas, con su huella propia, su restitución desde la lectura del gemelo y el fallo de la red dicho como
+      de la red. (RF-23 a RF-27)
+      Hecho cuando: `pytest -q tests/test_recalibracion_sin_cambios_fisicos.py tests/test_restituir_fisico_pf.py` en
+      verde. Hecho el 2026-12-11: 7 y 6 pasadas; con los ficheros de las pruebas afectadas por `escaladas_casi_cero` y el
+      inventario, 446 pasadas.
+- [ ] T14 [DIgSILENT] Nasca(1) con LL203 validado: el regulador «ReguladorVoltaje22.9KV» y la variación «EBC» del
+      proyecto original repuestos en la copia (el usuario lo eligió el 2026-12-11), LL203 recalibrado solo, los otros
+      12 saltados por su huella, y «Cargas nuevas» con sus 51 cargas convergiendo. (RF-23, RF-27)
+      Hecho cuando: el registro de `tools/sistema_web.py` sobre NA(1) dice 13 válidos y «Cargas nuevas: done» sin
+      `no_convergen`.
+- [x] T15 PROYECTO-EXISTENTE-SIN-FISICO (11-12, auditoría). Fichas, bancos a su máxima, cabeceras abiertas, puesta en
+      operación del escaneo y la duda de la relectura, sin cambios físicos en recalibración y en proyecto existente;
+      tipos comparados por su nombre completo. (RF-28)
+      Hecho cuando: `pytest -q tests/test_proyecto_existente_sin_fisico.py` en verde. Hecho el 2026-12-11: 7 pasadas
+      (y el aviso de la base con su estado, 007:RF-37, y el crecimiento que no se aplica dos veces, 004:RF-127).
+- [x] T16 CORREGIR-LO-QUE-NO-DEJA-CONVERGER (11-12). En un proyecto existente que no converge por su red, reponer desde
+      el proyecto de origen lo físico que falta, en la variación del conversor, con antes y después. (RF-29)
+      Hecho cuando: una prueba con `tests/fake_pf.py` de una copia sin el regulador del original que no converge, que el
+      conversor repone en su variación y converge, en verde con su rojo; y la T14 cerrada con ese camino.
+      Hecho el 2026-12-11 (código): `tools/restituir_fisico_pf.py --origen` (`reponer_desde_origen`), el prefijo
+      «Reposicion_» en el escaneo y en las variaciones del conversor, y la regla `reponer_lo_que_no_deja_converger`;
+      `pytest -q tests/test_reposicion_desde_origen.py tests/test_restituir_fisico_pf.py
+      tests/test_proyecto_existente_sin_fisico.py` 21 passed, con el rojo de la copia sin el regulador. Se corrigió además
+      el rc 0 de la restitución con una etapa grabando (los bancos no creados ya no dan la corrida por completa). Lo que
+      queda en DIgSILENT (LL203 de Nasca(1)) va en la T14.
+- [x] T17 CARGAS-DE-OTRA-CABECERA (11-12). Con las cargas por encima del doble de su cabecera no se cambia ningún
+      transformador y se dice con las dos cifras. (RF-22)
+      Hecho cuando: `pytest -q tests/test_transformadores_automaticos.py` en verde. Hecho el 2026-12-11: en verde.

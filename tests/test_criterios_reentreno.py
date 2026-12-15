@@ -662,3 +662,41 @@ def test_113_rf116_el_ganador_de_colab_deja_su_emision_con_las_maximas():
                                                            'pesos_por_tramo': {'0-1d': 0.0, '1-7d': 1.0}}}},
                            fabrica=Falso)
     assert abs(e['maximas']['cabecera:A1:kW']['valor'] - perfil) < 1e-6
+
+# ------------------------------------------------- RF-177: los agentes, desde su último candidato entrenado
+
+def test_113_rf177_los_episodios_de_los_agentes_se_cuentan_desde_su_ultimo_candidato(monkeypatch, tmp_path):
+    """113:RF-177 — caso real del 14-12: 288 episodios de cuatro sistemas, el corte del ciclo ya en 288 (anotó el
+    dataset sin entrenar) y un único MASAC rechazado hecho con 29. MASAC ve 259 nuevos de los 29; MAPPO-GAT, sin ningún
+    candidato, los 288."""
+    import json
+    from datetime import datetime
+
+    from convertersmartgrid.aplicacion import aprendizaje_continuo as ac
+    from convertersmartgrid.aplicacion.model_registry import RegistroModelo
+    from convertersmartgrid.presentacion.web import services
+
+    assert ac.episodios_desde_el_entrenamiento({'txt/E': 5}, None) == (5, 0)
+    assert ac.episodios_desde_el_entrenamiento({'txt/E': 5, 'mdb/E': 2},
+                                               {'por_fichero': {'txt/E': {'lineas': 3}}}) == (4, 3)
+
+    asistente, agente = tmp_path / 'asistente', tmp_path / 'agente'
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(asistente))
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    monkeypatch.setenv('CSG_AGENTE_DATA', str(agente))
+    (agente / 'episodios' / 'txt').mkdir(parents=True)
+    (agente / 'episodios' / 'txt' / 'E.jsonl').write_text('{}\n' * 288, encoding='utf-8')
+    asistente.mkdir(parents=True, exist_ok=True)
+    (asistente / 'vigilancia.json').write_text(json.dumps({'vinculados': {'agentes': {'txt/E': 288}}}),
+                                              encoding='utf-8')
+    from convertersmartgrid.aplicacion.asistente import almacen
+    RegistroModelo(almacen.ruta('model_registry')).registrar_candidato(
+        'masac_obras', model_manifest={'familia': 'masac_obras'},
+        dataset_manifest={'dataset_vigente': {'lineas': 29, 'por_fichero': {'txt/E': {'lineas': 29}}}},
+        metrics={}, decision={'status': 'RECHAZADO', 'gates': {'approved': False}}, smoke_reload={'ok': False})
+
+    decisiones = {d['familia']: d['criterios']['volumen'] for d in services.recomendaciones_de_reentreno(
+        ahora=datetime.fromisoformat('2026-12-14T17:00:00-05:00'))}
+    assert (decisiones['masac_obras']['nuevos'], decisiones['masac_obras']['al_entrenar']) == (259, 29)
+    assert (decisiones['madrl_obras']['nuevos'], decisiones['madrl_obras']['al_entrenar']) == (288, 0)
+    assert decisiones['madrl_obras']['cumple'] and decisiones['masac_obras']['cumple']

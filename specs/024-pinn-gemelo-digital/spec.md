@@ -1,6 +1,6 @@
 # Spec 024 — PINN como oráculo y gemelo digital de la red calibrada
 
-Estado: cumplida (revisión 033 del 2026-10-29) · aprobada el 2026-10-21, con el cambio del mismo día (RF-39 a RF-53: aprendizaje autónomo, propuestas e implementación propias, diagnóstico y plan por etapas); primera entrega (búfer de episodios, T1 a T9) implementada el 2026-10-22 y probada en DIgSILENT con IN191–TA295; T10, T12 a T14 hechas el 2026-10-22; del 2026-10-24, RF-64 a RF-74 (física mallada, algoritmos genéticos y evolutivos, evaluación del aprendizaje; T15 a T17) y T11 cerrada con la PINN de IN191–TA295 promovida · Fecha: 2026-10-21
+Estado: cumplida (2026-12-13: RF-75 y RF-76, T20 y T21) · antes cumplida (revisión 033 del 2026-10-29) · aprobada el 2026-10-21, con el cambio del mismo día (RF-39 a RF-53: aprendizaje autónomo, propuestas e implementación propias, diagnóstico y plan por etapas); primera entrega (búfer de episodios, T1 a T9) implementada el 2026-10-22 y probada en DIgSILENT con IN191–TA295; T10, T12 a T14 hechas el 2026-10-22; del 2026-10-24, RF-64 a RF-74 (física mallada, algoritmos genéticos y evolutivos, evaluación del aprendizaje; T15 a T17) y T11 cerrada con la PINN de IN191–TA295 promovida · Fecha: 2026-10-21
 
 ## Contexto y objetivo
 
@@ -464,6 +464,12 @@ puerta. Con un flujo por matriz de admitancias se aparta 0,0032 p.u.
   norma o no reconoce la barra, quedará el banco del diagnóstico con el motivo.
 - RF-74: EL SISTEMA dirá, por episodio y por partición, cuánto se apartan de DIgSILENT el modelo
   promovido y la física sola, para comprobar si el oráculo aprendió.
+- RF-75: CUANDO se repongan las obras de la última elección de un alimentador (042:RF-153), EL SISTEMA no capturará
+  otro episodio del gemelo: no es una acción nueva y su episodio ya se capturó al aplicarlas. (Ica, 2026-12-13: la red
+  se releía entera solo para repetirlo; el usuario: «una sola lectura».)
+- RF-76: CUANDO la aplicación de cargas nuevas no cree, cambie ni falle ninguna, no cambie ninguna calibrada y deje
+  activas las mismas variaciones que al empezar, EL SISTEMA no releerá la red para el gemelo: es la ya capturada. (Ica,
+  2026-12-13: retomada la corrida, las 34 cargas ya estaban y la relectura eran 28 MB y otro episodio igual.)
 
 ### Caso dorado IN191–TA295
 

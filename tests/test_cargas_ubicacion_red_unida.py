@@ -428,3 +428,18 @@ def test_rf121_la_variacion_de_la_fila_rechazada_se_elimina(guion):
     assert eliminada['variacion'] == var and eliminada['eliminada'] and 'ubicación' in eliminada['motivo']
     assert not [v for v in app.carpetas['scheme'].GetContents('*.IntScheme') if 'MAL_PUESTA' in v.loc_name]
     assert distancia_gps_m((otra['lat'], otra['lon']), (fila['lat'], fila['lon'])) > 1.0
+
+
+def test_004_rf76_la_carga_fuera_del_libro_dice_por_que_se_retira(guion):
+    """004:RF-76 — Pisco (11-12, libro v3): las cargas de libros anteriores que el nuevo ya no trae se retiraban con el
+    motivo «la carga ya está en None»; el informe dice ahora que ninguna fila del libro la reclama."""
+    from types import SimpleNamespace
+
+    var = SimpleNamespace(loc_name='Carga_CONDOMINIO_N_AL209_20261203_114031')
+    c011 = SimpleNamespace(es_de_carga_nueva=lambda v: v.loc_name.startswith('Carga_'))
+    no_creadas = [{'sed': 'CONDOMINIO_NAUTICO', 'alimentador': 'AL209', 'fuera_del_libro': True,
+                   'motivo': 'ninguna fila del libro en AL209 la reclama (su nombre): se retira del bloque',
+                   'eliminar': [var.loc_name]}]
+    (sobra,) = guion.variaciones_que_sobran(no_creadas, {}, {var.loc_name: var}, c011)
+    assert sobra['variacion'] == var.loc_name and 'None' not in sobra['motivo']
+    assert sobra['motivo'] == no_creadas[0]['motivo']

@@ -2486,8 +2486,10 @@ def inventory_network(net: Any) -> dict[str, int]:
         # entrega de Empresa A por SET se contaban 5 910 barras de menos.
         # DIgSILENT renombra con «(n)» la barra que choca con otro objeto de la SED: en
         # SISTEMA_ICA desde VNR-GIS (2026-10-18), SE42014 y SE42176 se contaban de la red.
+        # La SED de una carga nueva lleva su barra de media como ``<SED>_MT`` (004:RF-123).
         nombre = re.sub(r'\(\d+\)$', '', _name(term))
-        if parent_cls == 'ElmSubstat' and (nombre.endswith('_BT') or nombre == _name(parent)):
+        if parent_cls == 'ElmSubstat' and (nombre.endswith('_BT') or nombre == _name(parent)
+                                           or nombre == f'{_name(parent)}_MT'):
             sed_internal_terms += 1
         else:
             net_term_count += 1

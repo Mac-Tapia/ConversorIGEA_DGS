@@ -70,6 +70,14 @@ cruzadas»; «es 3.1 demanda en bloque»)
   que no converge deja el reparto determinista. Los ajustes del flujo solo se quedan en los casos si algún alimentador
   vale con ellos.
 
+- RF-12: (LL202, 2026-12-14: 3 fijas, el 22 % de la cabecera; el reparto no se hizo y el 78 % fue con un factor común
+  por kVA. Usuario: «que sea estocástica de acuerdo a su potencia instalada; ninguna SED debe tener valor cero; todas
+  deben tener su aporte») SI el alimentador tiene menos fijas que el mínimo de la RF-3 y el perfil no trae
+  `calibracion.reparto_probabilistico`, ENTONCES EL SISTEMA tomará la dispersión de la utilización (kW / kVA) de las
+  fijas medidas de todos los alimentadores ya calibrados del espacio (la última de cada SED), sin las utilizaciones
+  menores del 0,5 % ni mayores del triple de su kVA, y dirá su fuente y cuántas fijas usó. Sin bastantes, lo dice como
+  la RF-3. (Con los informes del 14-12: 492 fijas de 66 alimentadores, dispersión 1,21.)
+
 Decisiones (aprobadas por el usuario el 2026-10-31, «haz las correcciones e implementación
 correcta según ya manifestado»): N = 200 por defecto (`calibracion.reparto_probabilistico.n` lo
 cambia); factor lognormal de media 1, con la media creciente con el kVA (potencia); mínimo de 5

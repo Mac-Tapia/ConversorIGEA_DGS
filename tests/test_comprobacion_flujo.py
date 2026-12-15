@@ -308,6 +308,7 @@ def test_022_rf114_el_alimentador_sin_cargas_no_se_pide_otra_vez():
 
     informe = solo_red('SI114', {'kw': 24.0, 'kvar': -22.2})
     assert informe['status'] == SOLO_RED and not informe['cuadrado']
-    assert '24.0 kW y -22.2 kVAR' in informe['aviso'] and 'en servicio' in informe['aviso']
+    # 022:RF-114 enmendado (11-12): solo con su fuente y su línea, fuera de servicio.
+    assert '24.0 kW y -22.2 kVAR' in informe['aviso'] and 'fuera de servicio' in informe['aviso']
     assert calibracion_valida({k: v for k, v in informe.items() if k != 'aviso'})
     assert not calibracion_valida({**informe, 'error': 'otro'}), 'un error sigue siendo un fallo'

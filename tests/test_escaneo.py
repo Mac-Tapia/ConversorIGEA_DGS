@@ -48,7 +48,7 @@ def test_reglas_barra_de_la_central_y_resumen():
     r = esc.resumen(escaneo)['A']
     assert r == {'generadores': 2, 'generadores_del_operador': 1, 'bancos': 2,
                  'bancos_del_operador': 1, 'bancos_de_calibracion': 1, 'cargas_cambiadas': 0,
-                 'tramos_nuevos': 0, 'tramos_cambiados': 0, 'reguladores': 0}
+                 'tramos_nuevos': 0, 'tramos_nuevos_del_conversor': 0, 'tramos_cambiados': 0, 'reguladores': 0}
 
 
 @pytest.fixture(scope='module')
@@ -734,7 +734,7 @@ def test_028_rf50_los_equipos_del_operador_quedan_en_operacion():
 @pytest.mark.parametrize('barra_kv', [10.0, 13.8, 22.9, 33.0])
 def test_028_rf58_el_banco_del_operador_en_fase_neutro_pasa_a_su_tension_de_linea(barra_kv):
     """028:RF-58 — EBCPA1_1 de PA111 (Pisco, 2026-12-07): 6 kV de sus unidades en estrella en una barra de 10 kV;
-    DIgSILENT lo toma como de línea y entregaba 2,8 veces sus kvar. Cualquier tensión: la de la barra entre √3."""
+    DIgSILENT lo toma como de línea y entregaba 2,8 veces sus kvar. Cualquier tensión: pasa a la de su barra (RF-64)."""
     import math
 
     from convertersmartgrid.aplicacion.escaneo import revisar_operacion
@@ -745,11 +745,40 @@ def test_028_rf58_el_banco_del_operador_en_fase_neutro_pasa_a_su_tension_de_line
     fase = round(barra_kv / math.sqrt(3.0), 1)
     r = revisar_operacion({**base, 'ushnm_kv': fase})
     assert [c[0] for c in r['correcciones']] == ['ushnm']
-    assert r['correcciones'][0][1] == pytest.approx(fase * math.sqrt(3.0), abs=1e-3)
-    assert 'fase-neutro' in r['correcciones'][0][2]
-    # El de línea, o uno algo por encima (10,5 kV en 10 kV), se queda como está; sin dato tampoco se toca.
-    for ushnm in (barra_kv, barra_kv * 1.05, None):
+    assert r['correcciones'][0][1] == pytest.approx(barra_kv, abs=1e-6)
+    assert 'fase-neutro' in r['correcciones'][0][2] and 'de su barra' in r['correcciones'][0][2]
+    # El de la barra, o uno a menos de un 1 % de ella, se queda como está; sin dato tampoco se toca.
+    for ushnm in (barra_kv, barra_kv * 1.005, None):
         assert revisar_operacion({**base, 'ushnm_kv': ushnm}) == {'correcciones': [], 'sin_arreglo': []}
+
+
+@pytest.mark.parametrize('barra_kv', [10.0, 13.8, 22.9, 33.0])
+def test_028_rf64_el_banco_toma_la_tension_nominal_de_su_barra(barra_kv):
+    """028:RF-64 — EBCIN114 de Ica (2026-12-12): el escaneo los dejó a 6·√3 = 10,39 kV en su barra de 10 kV y daban el
+    93 % de sus 450 kvar; el operador los quiere a la tensión de la barra. Cualquier tensión distinta de la de su barra
+    (la de 6·√3 o una de catálogo como 10,5 kV en 10 kV) pasa a la de la barra con sus mismos kvar."""
+    import math
+
+    from convertersmartgrid.aplicacion.escaneo import revisar_operacion
+
+    base = {'clase': 'ElmShnt', 'nombre': 'B1', 'en_servicio': True, 'conectado': True, 'barras_en_servicio': True,
+            'interruptores_cerrados': True, 'pasos_activos': 1, 'pasos_max': 1, 'q_paso_kvar': 450.0,
+            'energizado': True, 'barra_kv': barra_kv}
+    for ushnm in (barra_kv / math.sqrt(3.0) * 1.0392 * math.sqrt(3.0), barra_kv * 1.05, barra_kv * 0.95):  # 6·√3 en 10
+        r = revisar_operacion({**base, 'ushnm_kv': ushnm})
+        assert r['correcciones'] == [('ushnm', round(barra_kv, 4), r['correcciones'][0][2])], (ushnm, r)
+        assert 'no es la de su barra' in r['correcciones'][0][2]
+    assert revisar_operacion({**base, 'ushnm_kv': barra_kv}) == {'correcciones': [], 'sin_arreglo': []}
+
+
+def test_028_rf64_lo_que_graba_la_variacion_operacion_se_vuelve_a_revisar(guion):
+    """028:RF-64 — EBCIN114 de Ica (2026-12-12): grabados por la variación ``Operacion_`` del escaneo, el siguiente los
+    tomaba por del conversor y los saltaba (78 revisados de 80), sin ponerlos a la tensión de su barra."""
+    from types import SimpleNamespace
+
+    banco = SimpleNamespace(loc_name='EBC_X')
+    assert guion._del_operador(banco, 'ElmShnt', {('ElmShnt', 'EBC_X'): 'Operacion_20261212_153855'}, set())
+    assert not guion._del_operador(banco, 'ElmShnt', {('ElmShnt', 'EBC_X'): 'Demandas_IC103'}, set())
 
 
 def test_028_rf59_el_equipo_nuevo_frente_al_base_sin_variacion_es_del_operador(guion):
@@ -776,3 +805,170 @@ def test_042_rf136_vinculantes_son_las_obras_del_operador():
                'Ampliacion PA217 terna', 'Banco Pisco 2', 'Ampliacion PA217 terna']
     assert esc.vinculantes(activas) == ['Ampliacion PA217 terna', 'Banco Pisco 2']
     assert esc.vinculantes(None) == []
+
+
+def test_028_rf62_los_tramos_del_conversor_no_cuentan_como_del_operador():
+    """028:RF-62 — Nasca (2026-12-12): la conexión de la central y los cortes de la variación de fichas son del conversor;
+    sin incremento en el TXT, el resumen no debe decir «tramos nuevos»."""
+    from convertersmartgrid.aplicacion.escaneo import resumen
+    r = resumen({'alimentadores': {'NA205': {'tramos_nuevos': [
+        {'tramo': 'LMT_CT', 'origen': 'conversor'}, {'tramo': 'SEC_1_a', 'origen': 'conversor'},
+        {'tramo': 'LMT_X', 'origen': 'operador'}]}}})['NA205']
+    assert (r['tramos_nuevos'], r['tramos_nuevos_del_conversor']) == (1, 2)
+
+
+def test_028_rf63_en_una_recalibracion_se_corrige_el_dato_y_no_la_decision_del_operador(guion, monkeypatch):
+    """028:RF-63 — Ica (2026-12-12): EBCIN114 con 6 kV en una barra de 10 kV entregaba 2,8 veces sus 450 kvar; en una
+    recalibración el escaneo lo veía y nadie lo corregía. El dato (``ushnm``) se corrige en su variación de «Sin
+    proyecto»; lo que decide el operador (fuera de servicio) solo se dice. El alimentador queda marcado para recalibrar."""
+    import importlib
+    from types import SimpleNamespace
+
+    cargas_pf = importlib.import_module('cargas_pf')
+    creadas = []
+
+    def crear(app, nombre, tipo):
+        creadas.append(nombre)
+        return SimpleNamespace(loc_name=nombre), None
+
+    monkeypatch.setattr(cargas_pf, 'crear_variacion', crear, raising=False)
+    monkeypatch.setattr(cargas_pf, 'flujo_de_carga', lambda app: {'converged': True}, raising=False)
+    banco = SimpleNamespace(loc_name='EBC_1', ushnm=6.0, GetClassName=lambda: 'ElmShnt')
+    apagado = SimpleNamespace(loc_name='EBC_2', outserv=1, GetClassName=lambda: 'ElmShnt')
+    fichas = {'EBC_1': [('ushnm', 10.0, 'EBC_1: tensión fase-neutro; se pone la de su barra.')],
+              'EBC_2': [('outserv', 0, 'EBC_2: estaba fuera de servicio; se pone en servicio.')]}
+    monkeypatch.setattr(guion, '_del_operador', lambda *a, **k: True)
+    monkeypatch.setattr(guion, '_ficha_operativa', lambda o, clase: ({'correcciones': fichas[o.loc_name],
+                                                                      'sin_arreglo': []}, [], []))
+
+    class Alims:
+        elm = {'F1': object()}
+
+        def objetos(self, f, clase):
+            return [banco, apagado] if clase == 'ElmShnt' else []
+
+    # Sin ninguna variación del operador que lo grabe: va a la variación propia del escaneo.
+    app = SimpleNamespace(GetRecordingStage=lambda: None, GetActiveStudyCase=lambda: None,
+                          GetActiveNetworkVariations=lambda: [], GetProjectFolder=lambda n: None)
+    informe = {'alimentadores': {'F1': {'bancos': []}}, 'avisos': []}
+    plan = {'poner_en_operacion': False, 'corregir_datos': True, 'stamp': 'x'}
+    guion._operacion(app, Alims(), ['F1'], {}, set(), plan, informe, es_sin=True)
+    assert banco.ushnm == 10.0 and apagado.outserv == 1, (banco, apagado)
+    assert creadas and informe['operacion']['corregidos'] == ['EBC_1: tensión fase-neutro; se pone la de su barra.']
+    assert any('no se cambia lo que decide el operador' in a for a in informe['avisos']), informe['avisos']
+    assert informe['alimentadores']['F1']['operacion']['correcciones_de_dato']
+
+    from convertersmartgrid.presentacion.web import services
+    assert services.con_datos_corregidos(SimpleNamespace(escaneo={'P': informe}), 'P') == {'F1'}
+    assert services.con_datos_corregidos(SimpleNamespace(escaneo={}), 'P') == set()
+
+
+def test_028_rf65_el_equipo_de_una_etapa_del_operador_se_corrige_en_ella(guion, monkeypatch):
+    """028:RF-65 — Ica (2026-12-12): EBCIN114 los creó el operador en su etapa «EBC», con la fecha del caso; la etapa
+    ``Operacion_`` del escaneo tenía la misma, DIgSILENT aplicaba la del operador encima y tras tres escaneos los bancos
+    seguían en 6 kV. El dato se corrige en la etapa del operador, sin variación nueva, y las ``Operacion_`` que solo
+    grababan esos equipos se retiran; una que graba otro equipo se queda."""
+    import importlib
+    from types import SimpleNamespace
+
+    cargas_pf = importlib.import_module('cargas_pf')
+    creadas = []
+    monkeypatch.setattr(cargas_pf, 'crear_variacion', lambda app, n, t: creadas.append(n) or (None, None), raising=False)
+    monkeypatch.setattr(cargas_pf, 'flujo_de_carga', lambda app: {'converged': True}, raising=False)
+
+    def obj(nombre, clase='ElmShnt', **kw):
+        return SimpleNamespace(loc_name=nombre, GetClassName=lambda: clase, GetFullName=lambda: f'\\{nombre}', **kw)
+
+    banco = obj('EBC_1', ushnm=6.0)
+    estado = {'grabando': None}
+
+    def etapa(nombre, cuando, objetos):
+        e = obj(nombre, 'IntSstage', tAcTime=cuando, GetContents=lambda *a: objetos)
+        e.Activate = lambda *a: estado.update(grabando=e)
+        return e
+
+    class Variacion:
+        def __init__(self, nombre, etapas):
+            self.loc_name, self.etapas, self.borrada = nombre, etapas, False
+
+        def GetContents(self, *a):
+            return self.etapas
+
+        def Deactivate(self):
+            pass
+
+        def Delete(self):
+            self.borrada = True
+
+    del_operador = Variacion('BC_SM', [etapa('EBC', 100, [obj('EBC_1')])])
+    sin_efecto = Variacion('Operacion_20261212_153855', [etapa('Etapa_operacion', 100, [obj('EBC_1')])])
+    ajena = Variacion('Operacion_20261201_000000', [etapa('Etapa_operacion', 90, [obj('EBC_9')])])
+    variaciones = [del_operador, sin_efecto, ajena]
+    carpeta = SimpleNamespace(GetContents=lambda *a: variaciones)
+    app = SimpleNamespace(GetRecordingStage=lambda: estado['grabando'],
+                          GetActiveStudyCase=lambda: SimpleNamespace(iStudyTime=100),
+                          GetActiveNetworkVariations=lambda: variaciones, GetProjectFolder=lambda n: carpeta)
+    monkeypatch.setattr(guion, '_del_operador', lambda *a, **k: True)
+    monkeypatch.setattr(guion, '_ficha_operativa', lambda o, clase: (
+        {'correcciones': [('ushnm', 10.0, 'EBC_1: se pone la de su barra, 10 kV.')], 'sin_arreglo': []}, [], []))
+
+    class Alims:
+        elm = {'F1': object()}
+
+        def objetos(self, f, clase):
+            return [banco] if clase == 'ElmShnt' else []
+
+    informe = {'alimentadores': {'F1': {'bancos': []}}, 'avisos': []}
+    plan = {'poner_en_operacion': False, 'corregir_datos': True, 'stamp': 'x'}
+    guion._operacion(app, Alims(), ['F1'], {}, set(), plan, informe, es_sin=True)
+    op = informe['operacion']
+    assert banco.ushnm == 10.0 and creadas == [], (creadas, op)
+    assert op['etapas_del_operador'] == ['EBC'] and op['variacion'] is None
+    assert op['retiradas'] == ['Operacion_20261212_153855'] and sin_efecto.borrada and not ajena.borrada
+
+
+def test_028_rf65_el_equipo_de_la_red_base_va_a_la_etapa_que_graba_el_operador(guion):
+    """028:RF-65 — EBCIN114 de Ica (2026-12-12) están en la red base: ninguna etapa los graba, y las variaciones propias
+    no se aplicaban en la orden siguiente. Van a la etapa en que el operador graba sus cambios de «Sin proyecto»; si la
+    que graba es del conversor, o posterior a la hora del caso, no."""
+    from types import SimpleNamespace
+
+    banco = SimpleNamespace(loc_name='EBC_1', GetClassName=lambda: 'ElmShnt')
+
+    def app_con(grabando, hora=100):
+        return SimpleNamespace(GetActiveStudyCase=lambda: SimpleNamespace(iStudyTime=hora),
+                               GetActiveNetworkVariations=lambda: [], GetRecordingStage=lambda: grabando)
+
+    def etapa(variacion, cuando=90):
+        return SimpleNamespace(loc_name='EBC', tAcTime=cuando, GetParent=lambda: SimpleNamespace(loc_name=variacion))
+
+    del_operador = etapa('BC_SM')
+    assert guion._etapa_del_operador(app_con(del_operador), banco, 'ElmShnt') is del_operador
+    assert guion._etapa_del_operador(app_con(etapa('Fichas_ICA')), banco, 'ElmShnt') is None
+    assert guion._etapa_del_operador(app_con(etapa('BC_SM', 120)), banco, 'ElmShnt') is None
+    assert guion._etapa_del_operador(app_con(None), banco, 'ElmShnt') is None
+
+
+def test_028_rf65_la_etapa_de_la_correccion_vale_aunque_la_hora_del_caso_se_mueva(guion):
+    """028:RF-65 — Ica (2026-12-12): cada recalibración adelanta 10⁶ s la hora de los casos y una orden cancelada la
+    repone; la etapa ``Operacion_``, fechada un segundo antes de la hora del momento, quedó después de la siguiente y los
+    bancos seguían en 6 kV. La etapa se fecha dos ventanas antes de la hora más temprana de los casos con variaciones
+    (el «Caso base» no cuenta), y una ya anterior no se mueve."""
+    from types import SimpleNamespace
+
+    from cargas_pf import VENTANA_ETAPAS_S
+
+    casos = [SimpleNamespace(loc_name='Caso base', iStudyTime=10), SimpleNamespace(loc_name='Sin proyecto', iStudyTime=5_000_000),
+             SimpleNamespace(loc_name='Con proyecto', iStudyTime=4_000_000)]
+    eventos = []
+    variacion = SimpleNamespace(Deactivate=lambda: eventos.append('off'), Activate=lambda: eventos.append('on'))
+    etapa = SimpleNamespace(tAcTime=4_999_999)
+    carpetas = {'study': SimpleNamespace(GetContents=lambda *a: casos), 'scheme': SimpleNamespace(GetContents=lambda *a: [])}
+    app = SimpleNamespace(GetProjectFolder=lambda n: carpetas[n])
+    guion._antes_de_todos_los_casos(app, variacion, etapa)
+    assert etapa.tAcTime == 4_000_000 - 2 * VENTANA_ETAPAS_S and eventos == ['off', 'on']
+    # Cualquier vuelta de una recalibración (±10⁶ s) la deja antes de la hora de todos los casos.
+    assert all(etapa.tAcTime < c.iStudyTime - VENTANA_ETAPAS_S for c in casos[1:])
+    eventos.clear()
+    guion._antes_de_todos_los_casos(app, variacion, etapa)
+    assert eventos == [], 'una etapa ya anterior se queda donde está'

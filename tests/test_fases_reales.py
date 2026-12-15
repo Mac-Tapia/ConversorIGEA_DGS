@@ -329,3 +329,35 @@ def test_fases_coherentes_desde_la_cabecera():
     coherencia_de_fases(m, 'F', 'H', avisos)
     assert avisos == []
 
+
+
+def _carga_en(tramo: str, codigo: str):
+    from convertersmartgrid.dominio.model import Load
+    return Load(section_id=tramo, device_number=f'D_{tramo}', customer_number='', location='1', node_id=f'N_{tramo}',
+                p_mw=0.01, q_mvar=0.0, pf=0.97, connected_kva=10.0, kwh=0.0, phase=codigo)
+
+
+def _tramo(sid: str, fases: str):
+    from convertersmartgrid.dominio.model import Line
+    return Line(section_id=sid, from_node=f'P_{sid}', to_node=f'N_{sid}', phase=fases, type_key='T',
+                source_type_code='T', length_m=1.0, overhead=True)
+
+
+def test_054_rf13_el_codigo_de_fase_de_la_carga_se_lee_con_su_tramo():
+    """054:RF-13 — un sistema real (TXT, 2026-12-12): las 762 cargas con código 3 colgaban de tramos AB; leídas como C salían monofásicas."""
+    from convertersmartgrid.dominio.model import fases_de_carga_por_su_tramo
+    tramos = {t.section_id: t for t in (_tramo('S1', 'AB'), _tramo('S2', 'ABC'), _tramo('S3', 'C'), _tramo('S4', 'A'))}
+    cargas = [_carga_en('S1', '3'), _carga_en('S2', '3'), _carga_en('S3', '4'), _carga_en('S4', '1')]
+    salida, avisos = fases_de_carga_por_su_tramo('F1', cargas, tramos)
+    # En AB solo cabe AB; en ABC caben las dos y manda lo que leen las demás del alimentador; en C solo cabe C.
+    assert [c.phase for c in salida] == ['AB', 'AB', 'C', '1']
+    assert avisos and 'FASE_DE_CARGA' in avisos[0] and '3 cargas' in avisos[0]
+
+
+def test_054_rf13_sin_ninguna_carga_que_lo_resuelva_se_lee_como_hasta_ahora():
+    from convertersmartgrid.dominio.model import fases_de_carga_por_su_tramo
+    tramos = {'S1': _tramo('S1', 'ABC'), 'S2': _tramo('S2', 'C')}
+    cargas = [_carga_en('S1', '3'), _carga_en('S2', '3')]
+    salida, avisos = fases_de_carga_por_su_tramo('F1', cargas, tramos)
+    # El 3 en un tramo C solo cabe como C (enumeración): no hay voto por la máscara y nada cambia.
+    assert salida == cargas and avisos == []

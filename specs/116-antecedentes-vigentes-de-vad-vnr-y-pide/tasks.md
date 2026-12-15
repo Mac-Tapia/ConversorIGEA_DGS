@@ -150,3 +150,8 @@
       F01 a F15, cuatro modelos y obras de cartera, sin huecos; el primero solo publica con su nombre el F10 (catorce
       huecos nombrados: proyecciones, fichas, evaluación y valorización van en anexos con otro nombre), 47 modelos y
       obras del anexo de inversiones.
+
+- [x] T10. Las carteras de PIDE registradas pasan solas al almacén de los agentes al preparar el paquete. (RF-27)
+      Hecho cuando: `pytest -q tests/test_antecedentes.py -k rf27` en verde con su rojo.
+      Hecho el 2026-12-15: `adaptadores.antecedentes.carteras_al_almacen`, usada por `tools/antecedentes.py --episodios`
+      y por el paquete de Colab con el coordinador.

@@ -679,6 +679,13 @@ llegar sin la familia y la versión de su modelo, o antes del diagnóstico del a
   incumple desde el primer año, ENTONCES no habrá aplazamiento y se dirá.
 - RF-147: CUANDO la escalera del PIT plantee menos de tres alternativas, EL SISTEMA dirá cuántas y de qué origen, y por
   qué no hay más (042:RF-157); no inventará alternativas para llegar a tres.
+- RF-148: CUANDO un episodio de la escalera tenga obras de terna, sección o regulador, EL SISTEMA las llevará a la
+  imitación de MAPPO-GAT y a la memoria de MASAC con la acción del entorno `escalera-v1` que les corresponde: la terna
+  y la sección por los `tramos` de su camino, casando con la acción que comparte alguno, y el regulador por su tramo;
+  una obra de una clase sin acción en el entorno se contará aparte, no como un elemento que falta en la red.
+- RF-149: CUANDO una cartera de PIDE registrada (116:RF-15) traiga obras de una familia con escalón en `escalera-v1`,
+  EL SISTEMA la usará en el reparto del coordinador: también la transferencia (`transferencia`) y el cambio de tensión
+  (`nivel`); una familia sin escalón se contará por su nombre.
 
 ### Aclaración de RF-69 y RF-70: los criterios del N-1 (T43, 2026-12-09)
 

@@ -1,0 +1,241 @@
+# Spec 118 — Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa
+
+Estado: aprobada · Fecha: 2026-12-15 · Origen: órdenes del usuario del 2026-12-15 (Chincha)
+
+## Contexto y objetivo
+
+El usuario, 2026-12-15: «el conversor debe ser super rápido, muy eficaz, muy eficiente»; «robusto, estable, confiable»;
+«adaptable, modular, flexible, optimizador del tiempo de ejecución: si hacemos una empresa total, un análisis de un área
+completa, cómo demoraría si en un par de alimentadores se está demorando»; «con todas las herramientas que tenemos, si
+las sincronizas, las unes, las integras, las coordinas o cooperan, debería ser súper poderoso»; «debe adaptarse de
+acuerdo al diagnóstico a los problemas que surgen en cada caso, lo que le corresponde»; «el motor abierto debería tener
+el mismo poder que DIgSILENT o más»; «si falta algo, ve a la web, GitHub, artículos científicos aplicativos, y su
+solución robusta complementa».
+
+Lo que se midió el 2026-12-15:
+
+- **La escalera es el cuello de botella.** Sube escalón por escalón y alimentador por alimentador, y cuando el oráculo no
+  puede, DIgSILENT mide variantes una a una (unos 10 minutos cada una con su alcance). En Chincha, tres alimentadores
+  llevaron horas.
+- **El oráculo y DIgSILENT no juzgan igual.** De 842 variantes medidas en DIgSILENT en esta máquina, el oráculo acertó
+  545 (65 %): 262 falsos factibles y 35 falsos no factibles. Por versión: 63 % (sin versión), 17 % (09-12.2), 77 %
+  (09-12.5) y 92 % (13-12.2, 12 variantes). En la versión 09-12.5, 39 de sus 64 falsos factibles los rechazó DIgSILENT
+  por sus **sorteos**; la tensión que ve el oráculo es entre +0,006 y +0,03 p.u. más alta que la de DIgSILENT según la
+  clase de obra.
+- **Una carga que no se queda se leía como red existente.** En Chincha, la carga nueva de TM105 (cuya escalera guardada
+  terminó en la SET nueva) seguía activa en «Con proyecto» y el oráculo la contaba como demanda existente: «no converge
+  ni sin las cargas nuevas», y DIgSILENT tuvo que medir variante a variante.
+- **Lo que existe no se usa.** El inventario del 2026-12-15 halló instalados y fuera del flujo: pymoo y la optimización
+  no lineal de la 048 (solo en pruebas comparativas), HiGHS y Pyomo, el lote de power-grid-model, el pronóstico y la
+  tasa de cabecera (no llegan a la calibración del existente, que usa una tasa manual) y lo medido en DIgSILENT (no
+  vuelve al oráculo). Y hay duplicados: tres oráculos, tres redes en pandapower, dos calibraciones, dos optimizadores
+  evolutivos y seis módulos de pronóstico.
+- **La investigación del 2026-12-15** (código abierto 2022–2026 con licencia compatible): power-grid-model (lote y
+  estimación de estado asimétrica), OpenDSS AllocateLoads (reparto por SED con la cabecera), pymoo (NSGA-II/III con
+  reparación), HiGHS y PowerModelsDistribution (cota exacta), Nixtla y MAPIE (pronóstico con cuantiles conformes),
+  `scipy.stats.qmc` (Sobol e hipercubo latino) y el banco de casos límite PFΔ.
+
+El objetivo: el diagnóstico de cada alimentador decide qué obras se buscan; una sola búsqueda elige en bloque las obras
+de todo el sistema con el oráculo como aptitud; DIgSILENT solo confirma la élite; lo que mide vuelve al oráculo; y cada
+etapa tiene su tiempo medido. Vale para cualquier red, sistema o empresa (constitución P13) y para los dos flujos de la
+004 (RF-158): proyecto existente y proyecto nuevo.
+
+## Usuarios / actores
+
+Ingeniero de planeamiento de cualquier distribuidora, desde la web o la consola; el revisor que coteja el oráculo con
+DIgSILENT.
+
+## Historias de usuario
+
+- Como ingeniero, quiero que el análisis de un sistema entero tarde minutos y no horas, para poder hacer una empresa
+  completa.
+- Como ingeniero, quiero que cada alimentador reciba las obras que corresponden a su problema, no todas en el mismo
+  orden.
+- Como revisor, quiero que el oráculo diga lo mismo que DIgSILENT, y saber cuánto coinciden hoy.
+
+## Requisitos (EARS)
+
+### Lo medido corrige al oráculo
+
+- RF-1: EL SISTEMA medirá la concordancia del oráculo con DIgSILENT por versión del oráculo y por motivo de rechazo, con
+  las variantes medidas en la máquina, y la dirá en el registro y en la puerta (082:RF-18).
+- RF-2: EL SISTEMA juzgará los sorteos en el oráculo con el mismo criterio que DIgSILENT: la misma fracción mínima de
+  sorteos que cumplen, la misma demanda de cada sorteo y las mismas barras.
+- RF-3: EL SISTEMA aprenderá de las variantes medidas el sesgo de la tensión mínima del oráculo frente a DIgSILENT por
+  clase de obra, y lo restará antes de juzgar «factible», con un margen que cubra el 95 % de lo medido.
+- RF-4: EL SISTEMA validará esa corrección dejando fuera cada sistema medido (validación por grupos), y solo la usará
+  si la concordancia validada sube frente a la del oráculo sin corregir.
+- RF-5: CUANDO DIgSILENT no confirme la elegida del oráculo, EL SISTEMA guardará su medida como variante medida y la
+  usará en la siguiente elección, sin medir otras variantes una a una.
+
+### Diagnóstico que decide
+
+- RF-6: ANTES de buscar obras, EL SISTEMA diagnosticará cada alimentador con el flujo del oráculo en una de estas
+  clases: no converge; tensión baja con reactivo alto; tensión baja por caída en la troncal; sobrecarga de un tramo;
+  sobrecarga de una SED; sin margen con un vecino holgado; carga nueva lejos de la red; sin problema.
+- RF-7: EL SISTEMA buscará para cada alimentador solo las obras que corresponden a su diagnóstico (bancos para el
+  reactivo; sección o terna en los tramos de mayor caída; terna o sección en el tramo sobrecargado; transformador de la
+  ficha en la SED sobrecargada; transferencia en un punto de maniobra con el vecino holgado; troncal nueva desde su
+  celda y, como último recurso, la SET nueva para la carga lejana).
+- RF-8: CUANDO el diagnóstico sea «no converge», EL SISTEMA aplicará primero la revisión física (087:RF-89) y apartará las
+  cargas nuevas que no se quedan en esa conexión antes de culpar a otra.
+- RF-9: CUANDO la escalera guardada de un alimentador no haya cumplido (va al alimentador nuevo o a la SET nueva), EL
+  SISTEMA apartará sus cargas nuevas de la lectura de «Con proyecto» del oráculo y de la escalera de los demás desde el
+  principio del trabajo.
+
+### Búsqueda global en bloque
+
+- RF-10: EL SISTEMA elegirá en una sola búsqueda las obras de todos los alimentadores del sistema que las necesitan, con
+  un algoritmo genético multiobjetivo (costo anual, pérdidas y tensión) y el oráculo como aptitud.
+- RF-11: EL SISTEMA reparará cada individuo que viole una regla de las obras (una sección y una terna en el mismo tramo,
+  una transferencia fuera de un punto de maniobra) en lugar de descartarlo.
+- RF-12: EL SISTEMA evaluará cada generación en lote, sin reconstruir la red por individuo.
+- RF-13: EL SISTEMA dará la elegida como hoy: alternativas ordenadas, la más barata que cumple hoy y la definitiva al
+  horizonte del PIDE, con su costo (042), para que el operador vea lo mismo.
+- RF-14: DONDE el problema de un alimentador se pueda escribir como programa entero mixto (bancos y transferencias),
+  EL SISTEMA calculará su cota con HiGHS y dirá si la elegida está a más del 5 % de ella.
+- RF-15: MIENTRAS la concordancia validada del oráculo (RF-4) sea menor que el 95 %, EL SISTEMA seguirá con la escalera
+  de hoy y la búsqueda global correrá en sombra, comparando sus elegidas con las de la escalera.
+
+### DIgSILENT solo confirma
+
+- RF-16: EL SISTEMA llevará a DIgSILENT solo la elegida de cada alimentador y una confirmación conjunta del sistema.
+
+### Sorteos y crecimiento
+
+- RF-17: EL SISTEMA sorteará la demanda con una secuencia de baja discrepancia (Sobol) en lugar de sorteos aleatorios
+  simples, con la misma semilla para el mismo trabajo.
+- RF-18: DONDE el proyecto existente se recalibre sin una tasa manual, EL SISTEMA tomará el crecimiento de cada
+  alimentador de la proyección (031) o, sin ella, de la tasa medida desde la cabecera (029), y lo dirá en el registro.
+- RF-19: EL SISTEMA dará con el crecimiento de cada alimentador su banda del 10 % al 90 %, y los sorteos usarán esa
+  banda.
+
+### Tiempo por etapa
+
+- RF-20: EL SISTEMA registrará cuánto tarda cada etapa de «Con proyecto» por alimentador (lectura, oráculo, búsqueda,
+  DIgSILENT) y lo dirá al final del trabajo.
+- RF-21: SI una etapa pasa del presupuesto de tiempo por alimentador del perfil de la empresa, ENTONCES EL SISTEMA lo
+  dirá con la etapa y el alimentador.
+
+### Unificación
+
+- RF-22: EL SISTEMA tendrá un solo punto de entrada por capacidad (oráculo, calibración abierta, pronóstico,
+  optimizador evolutivo), con su contrato en `dominio/contratos_modulos.py` (002:RF-62).
+
+- RF-24: (usuario, 2026-12-15: «este motor lo usan todos los módulos: corto plazo, PIDE, largo plazo, PIT, VAD, VNR»)
+  EL SISTEMA servirá el oráculo corregido (RF-3), el diagnóstico (RF-6), la búsqueda global (RF-10), los sorteos (RF-17),
+  el crecimiento con banda (RF-19) y el tiempo por etapa (RF-20) a «Con proyecto» de corto plazo, al PIDE, al largo plazo,
+  al PIT, al VAD y al VNR por el mismo punto de entrada, sin copias propias en cada módulo.
+- RF-26: (Chincha, 2026-12-15: el expreso de TM105 desde su celda no convergía ni con 120 ni con 240 mm², porque la rama
+  que se lleva tiene unos 8 km de conductor de 0,663 Ω/km hasta el predio de 1,75 MW, y la zona saltaba a la SET nueva)
+  SI el alimentador nuevo de una zona no la deja en norma por tensión o por no converger, ENTONCES EL SISTEMA cambiará al
+  conductor de la troncal nueva los tramos de línea de la rama trasladada que van del nodo del expreso a cada carga nueva
+  de la zona y tienen más resistencia por kilómetro que ese conductor, y medirá otra vez, antes de proponer la SET nueva.
+- RF-27: (usuario, 2026-12-15: «en «Con proyecto» opera el alimentador existente más el nuevo; entonces no entiendo
+  que no converja»; Chincha: el expreso de TM105 llegaba a la entrada de una rama con carga existente y dejaba las cargas
+  nuevas colgando de su conductor viejo; con el motor abierto, la misma troncal de 240 mm² desde la barra hasta las
+  cargas nuevas converge y las deja en 0,945 p.u.) EL SISTEMA llevará la troncal nueva desde una celda de la barra de
+  la SET hasta las barras de media de las cargas nuevas de la zona, abriendo su derivación de la red existente, y el
+  alimentador existente seguirá con su carga de hoy; la rama con carga existente pasa al nuevo solo si así lo pide el
+  diagnóstico del existente.
+- RF-28: SI el alimentador existente ya está fuera de norma en «Sin proyecto», ENTONCES EL SISTEMA lo corregirá con su
+  propia escalera sin las cargas nuevas, y medirá la zona con el existente corregido y la troncal nueva juntos antes de
+  proponer la SET nueva.
+- RF-25: (usuario, 2026-12-15: «esos módulos trabajan en proyectos existentes de DIgSILENT, en su carpeta según el
+  módulo y el tipo de estudio, y sus casos») CUANDO un módulo (corto plazo, PIDE, largo plazo, PIT, VAD o VNR) use el
+  motor sobre un proyecto existente, EL SISTEMA leerá y escribirá en la carpeta de DIgSILENT que corresponde a ese
+  módulo y a ese tipo de estudio, y en los casos de estudio de ese proyecto, con el flujo de proyecto existente (RF-201
+  de la 042: lo hecho por el operador es la base), sin crear copias ni mezclarlo con el flujo de proyecto nuevo.
+- RF-29: (usuario, 2026-12-15: «ambos deben calcular en lo mismo, si equilibrado y desbalanceado») EL SISTEMA
+  calculará el flujo del motor abierto en el modo del ComLdf del proyecto leído: equilibrado si su `iopt_net` es 0 y
+  por fases si es 1; sin ese dato, por fases cuando el grafo trae las letras de sus barras.
+- RF-30: (usuario, 2026-12-15: «el oráculo ya le entrega todo resuelto; DIgSILENT solo valida y corre el flujo») CUANDO
+  una zona vaya al alimentador nuevo, EL SISTEMA medirá en el oráculo cada forma de la troncal con cada conductor,
+  juzgando solo los alimentadores de la zona, y DIgSILENT construirá y confirmará solo las que el oráculo dé por buenas,
+  de la más barata a la más cara.
+- RF-31: EL SISTEMA leerá el largo de cada rama del grafo leído de DIgSILENT (`km`) igual que el de sus líneas nuevas
+  (`largo_km`), para que la sección y la terna se midan en las redes reales.
+- RF-32: SI la troncal nueva sola no deja la zona en norma en el oráculo, ENTONCES EL SISTEMA hallará en el oráculo su
+  refuerzo (sección con el conductor de la troncal donde lleve más corriente, terna donde no y en el camino a la barra
+  más baja, y bancos al final) y DIgSILENT lo construirá con la troncal y solo lo confirmará.
+- RF-33: (usuario, TM105 de Chincha, 2026-12-15: «el existente sigue operando en 10 kV; el que va a cambiar es el
+  nuevo troncal con su propia celda») DONDE la troncal nueva lleve una tensión de destino, EL SISTEMA la sacará de la
+  barra de esa tensión de la SET, o de una barra nueva con su transformador desde la alta si la SET no la tiene, y
+  pasará a esa tensión la rama que alimenta (sus barras, sus tramos, la alta de sus SED y lo que crearon en ella las
+  cargas nuevas), todo en la variación de la troncal, mientras el alimentador existente sigue en la suya.
+- RF-34: (usuario, 2026-12-15: «debe haber una base de datos de todas las obras que puede la escalera, para el
+  conversor y no para un sistema, de donde cada vez que se usa un sistema o alimentador saque esos datos y ponga las
+  obras según el flujo de la escalera») EL SISTEMA guardará un catálogo único de obras del conversor, fuera de git
+  y común a todos los espacios y sistemas de la empresa, con cada obra posible por clase y tensión (bancos por
+  módulo, conductores de sección y terna, reguladores, transformadores de SED y de SET, troncal nueva con su tensión,
+  migración, transferencia y SET nueva), sus datos eléctricos y su costo unitario con la fuente que lo da.
+- RF-35: CUANDO la escalera, el oráculo o la troncal nueva busquen obras para cualquier alimentador o sistema, EL
+  SISTEMA las tomará de ese catálogo, filtradas por la tensión y los datos del alimentador, y en el orden de la
+  escalera (bancos, sección, terna, transferencia, nivel, regulador, troncal nueva y SET nueva al final).
+- RF-36: CUANDO una corrida lea en DIgSILENT o en el libro de costos una obra, un tipo o un costo que el catálogo no
+  tiene, EL SISTEMA lo añadirá al catálogo con su origen (proyecto, biblioteca, libro y fecha), como crecen las
+  fichas (053), sin borrar ni cambiar lo que ya está.
+- RF-37: EL SISTEMA mostrará el catálogo en la web y lo dará como libro Excel, con cada obra, sus datos, su costo,
+  su fuente y en qué sistemas y alimentadores se midió en DIgSILENT y con qué resultado (`variantes_medidas.jsonl`).
+- Aclaración de RF-34 (usuario, 2026-12-15: «puede usar MongoDB si se puede, u otro»): el catálogo es una base SQLite
+  en la carpeta de bases de datos de la raíz de datos; MongoDB pediría un servidor y una dependencia más en cada
+  instalación de cada empresa, y el catálogo lo escribe un solo conversor por equipo.
+- RF-38: (usuario, 2026-12-15: «intégralo en una sola base de datos: todas las obras que ya se aplicaron en los cuatro
+  sistemas») CUANDO la escalera de un alimentador elija una alternativa, EL SISTEMA guardará en el catálogo la obra
+  aplicada con su sistema, alimentador, plan completo, inversión, tensión mínima de media, plazo, resultado y huella
+  de la red, sin cambiar las de otras corridas.
+- RF-39: (usuario, 2026-12-15: «se debe conectar el oráculo para el caso con proyecto para poner las obras») CUANDO el
+  oráculo prepare «Con proyecto» de un alimentador, EL SISTEMA pondrá la obra aplicada que cumplió con la misma huella
+  sin rehacer la escalera, y, si no la hay, probará primero las que cumplieron en otros sistemas con las mismas clases
+  de obra y la misma tensión.
+- RF-40: (usuario, 2026-12-15: «extraer todas las obras que hay en Drive a esa base de datos para que la cartera sea
+  más amplia») EL SISTEMA añadirá al catálogo, como cartera de antecedentes, cada obra de las carteras del PIDE y de
+  los F-305 de los F-300/400 del PIT del corpus regulatorio (sueltos, en zip o en rar), con su clase de obra, costo,
+  año, empresa, proceso y origen, una sola vez por libro aunque esté copiado en varias carpetas.
+- RF-41: (usuario, 2026-12-15: «cada vez que aparezca una obra nueva debe almacenarse en la base de datos, y eso mismo
+  debe servir para entrenar los MADRL») EL SISTEMA exportará del catálogo el conjunto de entrenamiento de los MADRL de
+  obras, un ejemplo por obra, con más peso para lo medido en DIgSILENT que para la cartera, y sin nombres de clientes.
+- RF-42: (usuario, 2026-12-15: «debes separar lo que es PIDE de PIT») EL SISTEMA guardará cada obra de cartera con su
+  entregable y usará solo la del PIDE y las aplicadas por la escalera en el oráculo y el MADRL de distribución, y solo
+  la del PIT en los de transmisión.
+- RF-43: (usuario, 2026-12-15: «hacer todas las combinaciones según el diagnóstico de caso sin cargas y caso con
+  cargas») CUANDO el oráculo prepare «Con proyecto» de un alimentador, EL SISTEMA separará los problemas del
+  diagnóstico en los que ya tenía la red sin cargas y los que provocaron las cargas nuevas, por tipo (tensión baja,
+  sobrecarga de línea, sobrecarga de transformador).
+- RF-44: (usuario, 2026-12-15: «el oráculo debe conectarse a la base de datos, usarla como lo hacía: comenzar con el
+  más barato, combinar») EL SISTEMA dará al oráculo todas las combinaciones de obras del catálogo, a la tensión del
+  alimentador, que juntas corrigen cada tipo de problema de los dos casos, ordenadas de la más barata a la más cara
+  y, a igual costo, primero la que cumplió en otro sistema; la SET nueva solo si ninguna cumple.
+- RF-45: (usuario, 2026-12-15: «la base de datos debe ser organizada y estructurada para que sirva en el entrenamiento
+  del MADRL según lo que necesite el entorno») EL SISTEMA guardará el catálogo en tablas con los campos y unidades del
+  entorno de obras (conductores con kV, r, x e inom; módulo de banco por tensión; costo de cada escalón; cada obra
+  aplicada con su acción del contrato de acciones de los agentes y sus elementos de la red) y exportará de ella, para
+  Colab, los parámetros del entorno, la distribución inicial de las acciones y un ejemplo por obra.
+- RF-46: (usuario, 2026-12-15: «por qué no está en la escalera la migración a 22,9 kV, la transferencia de carga, el
+  traslado de carga, nuevos alimentadores, nuevas troncales, el cambio de sección desde el actual al superior, un
+  conductor más por fase») EL SISTEMA tendrá en el catálogo, cada una con su nombre, la clase que la construye en
+  DIgSILENT, su acción del entorno, lo que corrige y su plazo, todas las obras que pone el conversor: banco, cambio de
+  sección al calibre superior al del tramo, un conductor más por fase, transferencia de carga, traslado de carga,
+  regulador, cambio del transformador de la SED, migración a 22,9 kV, alimentador nuevo, troncal nueva y SET nueva.
+- RF-47: (usuario, 2026-12-15: «el oráculo se debe conectar a la base de datos a través de un solo código; no debe
+  haber varios códigos dispersos: eliminarlos o integrarlos») EL SISTEMA obtendrá los conductores, bancos, reguladores,
+  costos y combinaciones de obras de la escalera, del oráculo, de la troncal nueva, de la evaluación de conexión y de
+  los agentes de obras por una sola función del catálogo, que antes guarda en la base lo que leyó la corrida, y ningún
+  otro código armará esas candidatas por su cuenta.
+
+### Universal
+
+- RF-48: (usuario, 2026-12-15: «usa algoritmos avanzados o genéticos de optimización» y «ahora solo debe trabajar con
+  la base de datos el oráculo») EL SISTEMA buscará las obras de «Con proyecto» con la búsqueda global (NSGA-II con
+  búsqueda local, RF-10 a RF-13) sobre las familias que pide el diagnóstico de los dos casos (RF-43), con candidatas
+  tomadas solo de la base, de la más barata a la más cara, sembrada con la más barata de cada familia y con los
+  precedentes que cumplieron (RF-39), y con la SET nueva solo si ninguna otra combinación cumple.
+- RF-23: EL SISTEMA aplicará todo lo anterior a cualquier red, sistema o empresa, sin nombres de alimentadores,
+  sistemas ni empresas en el código ni en las pruebas.
+
+## Fuera de alcance
+
+- Sustituir DIgSILENT: sigue confirmando la élite (spec 117 lleva la paridad estudio por estudio).
+- Entrenar modelos en la GPU local: todo entrenamiento va a Colab (113).
+- Cambiar los dos flujos de la 004 (RF-158 a RF-163): esta spec los usa.
+- Código de terceros copiado en el repositorio: se usan por sus paquetes, con su licencia.

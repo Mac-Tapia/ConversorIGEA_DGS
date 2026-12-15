@@ -62,17 +62,6 @@
       Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
       Hecho el 2026-12-07: rojo sobre 36f7f003 (sin `cuadre_de_la_maxima` ni `diagnostico_con_proyecto`) y verde
       (registros fuera de git, `rojo_091_101.log` y `verde_091_101.log`, en el scratchpad de la sesión del 07-12).
-- [ ] T13. [DIgSILENT] Pisco: la orden termina con el cuadre de cada alimentador y el diagnóstico de «Con proyecto».
-      (RF-39, RF-40, RF-41)
-      Hecho cuando: el registro de `tools/sistema_web.py` de Pisco lista la máxima, la cabecera de DIgSILENT y la
-      diferencia de cada alimentador, coincide con la sonda de cabeceras, y dice el estado de norma de «Con proyecto».
-      Avance (09-12, con la evidencia existente; no se vuelve a correr): el cuadre por alimentador (máxima, DIgSILENT y
-      diferencia) y el diagnóstico de «Con proyecto» salen en Ica
-      (`datos/registros/puertas/puertas_0612/sistema_ica_0812.log`, `sistema_ica_0912.log`) y en Nasca
-      (`sistema_nasca_0812_cargas_c.log`), pero no en Pisco: su última calibración (07-12,
-      `sistema_pisco_0712_pampa.log`) es anterior al cuadre. Falta Pisco con la sonda de cabeceras.
-      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ninguna corrida de Pisco después del
-      07-12; su último registro de calibración (`sistema_pisco_0712_pampa.log`) no trae el cuadre. No se cierra.
 - [x] T14. El cuadre con la última calibración de cada alimentador y por las zonas de su central. (RF-42, RF-43)
       Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py` en verde con su rojo.
       Hecho el 2026-12-07: rojo sobre 2041b61e (dos fallidas: sin `ultimo_informe_por_alimentador` y sin el cuadre por
@@ -110,3 +99,57 @@
       Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py -k rf49` en verde con su rojo.
       Hecho el 2026-12-10: `violaciones_vigentes` en `aplicacion/estudios_pf.py` y `Web.trabajo` en
       `tools/sistema_web.py`; la rama retomada de `estudios_e_informe` las usa y anota el diagnóstico nuevo.
+
+- [x] T21. El alimentador dedicado válido se juzga en el cuadre con su tolerancia de medida. (RF-50)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py -k rf50` pasa. Hecho el 2026-12-11; en DIgSILENT, la
+      orden siguiente de Pisco.
+
+- [x] T22. «Resumen ejecutivo al final» en la web. (RF-51)
+      Hecho cuando: `npm test` en `frontend/` pasa con `091:RF-36 — «Resumen ejecutivo al final»`. Hecho el 2026-12-12.
+
+- [x] T23. El alimentador fuera de servicio se dice así en el cuadre. (RF-52)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py -k rf52` pasa. Hecho el 2026-12-12.
+
+- [x] T13. [DIgSILENT] Pisco: la orden termina con el cuadre de cada alimentador y el diagnóstico de «Con proyecto».
+      (RF-39, RF-40, RF-41)
+      Hecho cuando: el registro de `tools/sistema_web.py` de Pisco lista la máxima, la cabecera de DIgSILENT y la
+      diferencia de cada alimentador, coincide con la sonda de cabeceras, y dice el estado de norma de «Con proyecto».
+      Avance (09-12, con la evidencia existente; no se vuelve a correr): el cuadre por alimentador (máxima, DIgSILENT y
+      diferencia) y el diagnóstico de «Con proyecto» salen en Ica
+      (`datos/registros/puertas/puertas_0612/sistema_ica_0812.log`, `sistema_ica_0912.log`) y en Nasca
+      (`sistema_nasca_0812_cargas_c.log`), pero no en Pisco: su última calibración (07-12,
+      `sistema_pisco_0712_pampa.log`) es anterior al cuadre. Falta Pisco con la sonda de cabeceras.
+      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ninguna corrida de Pisco después del
+      07-12; su último registro de calibración (`sistema_pisco_0712_pampa.log`) no trae el cuadre. No se cierra.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 325-347 máxima, DIgSILENT y diferencia de
+      cada alimentador, y l. 348-370 el diagnóstico de «Con proyecto»; las cabeceras coinciden con las releídas en
+      DIgSILENT por la auditoría del bloque (`cargas_pf_aplicacion_a6170a1697f6.json`: AL104 3 377,35 kW, AL105 4 630,19
+      kW, PA219 4 632,58 kW).
+
+
+
+- [x] T24. La cadena no arrastra fallidos de otra vez. (RF-53)
+      Hecho cuando: la prueba que cita 091:RF-53 pasa. Hecho el 2026-12-12.
+- [x] T25. El conversor revisa su resultado y no da el sistema por cerrado con algo pendiente; lo fuera de norma
+      vuelve una vez a su escalera. (RF-54, RF-55)
+      Hecho cuando: las pruebas que citan 091:RF-54 y RF-55 pasan. Hecho el 2026-12-12.
+- [x] T26. [DIgSILENT] Pisco por `tools/sistema_web.py` termina con «Cierre:» en su registro. (RF-54, RF-55)
+      Hecho cuando: el registro de la orden de Pisco dice «Cierre:» con su veredicto.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 371-372 «Cierre: AL107, PI101, SI114 fuera de
+      servicio …» y «Cierre: los 19 alimentadores en servicio cuadran y cumplen la norma en «Con proyecto»».
+- [x] T27. El cierre sin los fuera de servicio sin medición, y la sobrecarga de transformadores y la tensión de la
+      propia SET como informativas. (RF-56, RF-57, RF-58)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k "rf56 or rf57 or rf58"` en verde. Hecho el 2026-12-12; el
+      cierre que no cerraba es la cadena `SISTEMA_PISCO.json` del 12-12 a las 09:20 (AL107, PI101, AL209 y PA217).
+- [ ] T28. [DIgSILENT] Pisco cierra con AL107 y PI101 aparte y AL209 y PA217 como informativos. (RF-56, RF-57, RF-58)
+      Hecho cuando: la cadena de Pisco por `tools/sistema_web.py` dice «Cierre:» cerrado, con los fuera de servicio y
+      las informativas dichos aparte.
+- [x] T29. La elección del oráculo hecha en la misma red no se repite al relanzar. (RF-59)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf59` en verde. Hecho el 2026-12-12: la elección
+      queda en `indices/elecciones_oraculo.pkl` del espacio con su huella; sin el parámetro `previas` la prueba falla.
+- [ ] T30. [DIgSILENT] Un sistema relanzado tras cortarse en «Con proyecto» dice en el Registro que reutiliza la
+      elección del oráculo de cada alimentador ya elegido y solo elige los que faltan. (RF-59)
+      Hecho cuando: el registro de esa corrida tiene «la elección del oráculo de la pasada anterior, en la misma red,
+      vale» para los alimentadores elegidos antes del corte.

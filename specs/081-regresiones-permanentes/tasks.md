@@ -135,3 +135,22 @@ de la revisión previa. Resultados y corte exacto: `D:/converter/auditorias/diag
       Guardas en `download.py` (A1), `geography.py` (A2), `catalog.py` (A4), `demanda_medida.py` y `cabecera_ancha.py` (A5),
       `dominio/model.py` (A6), `sqlserver_vnr.py` (A7), `oraculo.py` (A10) y `evaluacion.py` (A11); `motores_flujo.py` no se
       tocó porque lo reescribe la rama de la 115 en curso.
+
+- [x] T36 La escalera no mide sobre una red sin sus cargas: etapas del sistema hasta la hora de sus casos, comprobación
+      de las barras de carga nueva al empezar y tras cada variante, escenario temporal repuesto si falla al entrar y
+      registro conservado del trabajo fallido o cancelado. (RF-100, RF-101, RF-102, RF-103)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py -k rf100`, `pytest -q tests/test_valle.py -k "rf101 or
+      rf102"` y `pytest -q tests/test_trabajos_interrumpidos.py` pasan. En DIgSILENT (Pisco, 2026-12-12): «Con proyecto»
+      estaba en 1792176023 con las etapas de las cargas en 1792176026 a 1793176024; con la hora de «Cargas nuevas»
+      (1793176030) NODE_T_PI_4 vuelve al cálculo y el flujo converge.
+
+
+
+
+
+
+
+- [x] T37. La variante que deja sin tensión cargas que sin obra la tienen se descarta y la escalera sigue; el registro del
+      trabajo «parcial» se conserva. (RF-103, RF-104)
+      Hecho cuando: `pytest -q tests/test_valle.py -k "rf101 or rf104"` y `pytest -q tests/test_trabajos_interrumpidos.py -k
+      rf103` pasan. Hecho el 2026-12-12; en DIgSILENT, la confirmación conjunta de Pisco que falló a las 04:32 por AL209.

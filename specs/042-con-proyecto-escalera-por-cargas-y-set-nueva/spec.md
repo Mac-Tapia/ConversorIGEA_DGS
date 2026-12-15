@@ -1,6 +1,6 @@
 # Spec 042 — «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben
 
-Estado: aprobada (2026-12-08: RF-157 a RF-159, la escalera con alternativas cortas y definitivas; el código de T110 a T112, el 2026-12-09; falta T110b a T112b) · implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
+Estado: aprobada (2026-12-13: RF-179 a RF-192 con su código y sus pruebas, T135 a T146 y T148 a T152; T137, T139 y T141 cerradas en DIgSILENT con el expreso de SM218 de Ica; falta T147 en DIgSILENT) · antes aprobada (2026-12-12, noche: RF-176 a RF-178 con su código y sus pruebas, T129, T131 y T133; falta T130, T132 y T134 en DIgSILENT) · antes aprobada (2026-12-12: RF-172 a RF-175 con su código y sus pruebas, T125, T127 y T128; falta T126 en DIgSILENT) · antes aprobada (2026-12-08: RF-157 a RF-159, la escalera con alternativas cortas y definitivas; el código de T110 a T112, el 2026-12-09; falta T110b a T112b) · implementada (2026-12-07: RF-154, con obras y fuera de norma tras el bloque la escalera sigue desde ellas, T106; falta T107 en DIgSILENT con Nasca; RF-152 y RF-153, actualizar el bloque de cargas sin rehacer las obras, T104; RF-150 y RF-151, cargas nuevas en azul y alimentadores oscuros, T102; RF-141 a RF-143 en código, T96; falta T97 en DIgSILENT con Pisco) · cumplida (2026-12-05: T82 y T87 cerradas con NJA202 y el sistema Pisco; 2026-12-01: RF-126 a RF-133 en código, RF-124 y RF-125; antes cumplida: RF-116 a RF-120 cerrados, T76 y T77 en DIgSILENT con LL202; T70 cerrada en DIgSILENT, el estilo de las obras en un proyecto real; antes, cumplida el 2026-11-08 por orden del usuario, con su aceptación en la spec 100) · Fecha: 2026-10-31 · Origen: petición del usuario, 2026-10-31, tras revisar
 NA293 + NA295 en DIgSILENT («para con proyecto debe usar la optimización, de proponer nuevas obras
 por variaciones por cierta cantidad de cargas nuevas hasta donde se puede hacer las mejoras de
 infraestructura física existente, y si ya no se puede se proponen nuevas para lo que ya no están
@@ -521,6 +521,205 @@ que no aguantaba ningún año del periodo sin probar las secciones mayores ni la
   su demanda calibrada y se dirá. Caso real: NA205 (Nasca, 2026), 131 de 200 sorteos con factor negativo volvían
   generadoras sus cargas y ninguna obra cumplía; con su demanda, 0 negativos. La base del factor es la demanda del
   registro con que se calibró (021:RF-90).
+- RF-161: (Ica, 2026-12-11) SI «Con proyecto» no converge con el bloque nuevo y todos sus alimentadores ya tienen
+  obras, ENTONCES EL SISTEMA no parará: conservará las obras (RF-153) y seguirá la escalera desde ellas, reabriendo la
+  del alimentador cuya carga impide converger (087:RF-91), hasta que converja; solo añade obras, nunca las rehace ni las
+  quita. (Antes decía «revíselo o relance con --rehacer-obras» y el caso quedaba sin converger. Usuario: «nada debe quedar
+  parado ni sin converger; todo debe converger, dar solución».)
+- RF-162: SI la barra de una carga nueva ya estaba sobre la tensión máxima en «Sin proyecto», por la tensión de su
+  fuente, ENTONCES EL SISTEMA no culpará a la variante de esa sobretensión mientras no la suba más de la tolerancia.
+- RF-163: (Pisco, 2026-12-12) CUANDO un alimentador vaya a subir la escalera sin ninguna obra aplicada y su escalera ya
+  haya elegido antes una alternativa con obras, EL SISTEMA repondrá esas obras y la escalera seguirá desde ellas (RF-154):
+  si cumplen, solo se verifican; si no, se buscan otras alternativas sobre lo que existe. SI no se pueden reponer en la
+  red de hoy, ENTONCES lo dirá y la escalera empezará sin ellas. (Usuario: «nada debe comenzar de cero si ya existe; solo
+  se prueba y, si no cumple, se plantean otras alternativas sobre lo que existe».)
+- RF-164: (Pisco, 2026-12-12) CUANDO un banco que puso la escalera no esté en módulos del banco normalizado de la empresa
+  (`calibracion.bancos_kvar_por_tension`), EL SISTEMA solo cambiará su capacidad por la normalizada más cercana, al
+  menos un módulo, sin rehacer ninguna obra ni subir otra vez la escalera; lo mismo al reponer una elección (RF-163). SI el perfil da
+  módulos distintos por tensión y la obra no dice la suya, ENTONCES no lo cambiará. Los bancos del operador no se tocan.
+  (Usuario: «existen bancos normalizados en 10 y 22,9 kV; ambos deben ser de 450 kvar»; AL105 tenía 300 kvar.)
+- RF-165: (Pisco, 2026-12-12, el usuario ante «284,550 al año»: «¿cuál es su unidad y qué representa?») CUANDO el
+  Registro dé el costo de una alternativa de la escalera, EL SISTEMA dirá que es el costo anual equivalente, con la
+  moneda del perfil, de qué se compone (anualidad de la inversión, COyM y pérdidas) y su inversión.
+- RF-166: (Pisco, 2026-12-12; usuario: «DIgSILENT puede validar todo el sistema en una sola ejecución de flujos… y lo
+  hace en segundos») MIENTRAS DIgSILENT evalúa las variantes de una orden, EL SISTEMA leerá una sola vez la red de sus
+  alimentadores y los tipos de sus bibliotecas, y los reutilizará en las demás variantes de esa orden.
+- RF-167: (Pisco, 2026-12-12: la sección de 61 km de CHI201 se creó tres veces; sus flujos de medida tardaban 2,6 s y la
+  orden 159 s) CUANDO una variante cumpla con la máxima, EL SISTEMA medirá su alcance y su primera etapa de sorteos sin
+  volver a crearla. La segunda etapa de sorteos y las variantes que no cumplen seguirán como antes.
+- RF-168: (Pisco, 2026-12-12: la escalera leía la biblioteca 6 veces, unos 44 s cada una, con «0 creados, 7 ya
+  estaban») EL SISTEMA leerá los tipos de las bibliotecas una sola vez por trabajo. Creará los tipos que falten una sola
+  vez por cada tensión, salvo que en esa lectura se haya creado alguno.
+- RF-169: (usuario, 2026-12-12: «DIgSILENT puede validar todo el sistema en una sola ejecución de flujos, no
+  necesariamente por cada alimentador, y lo hace en segundos») CUANDO varios alimentadores del mismo trabajo tengan
+  variantes por medir, EL SISTEMA medirá en una misma orden y en un mismo flujo del sistema una variante de cada uno, y
+  juzgará cada variante con las barras y los tramos de su alimentador. Un alimentador cuya variante no se pueda juzgar
+  así seguirá con su escalera propia. Las tres alternativas por problema y la elección por coste no cambian.
+- RF-170: (Pisco, 2026-12-12: la terna de 15,82 km elegida para PA217 se canceló antes de aplicarse y la siguiente corrida
+- RF-171: (Pisco, 2026-12-12: la barra de 22,9 kV de la SET de AL209 medida a 24,24 kV en su máxima, 1,0585 p.u.;
+  ninguna obra de media la baja, RF-162, y el cierre lo daba fuera de norma) CUANDO la consigna de la red externa de la
+  cabecera de un alimentador pase la tensión máxima del perfil, EL SISTEMA propondrá primero la consigna de cabecera
+  (019:RF-12) dos tolerancias por debajo del máximo, como operación sin inversión (la toma del transformador de la SET), y
+  no dará «ya cumple» mientras esa consigna esté ofrecida y alguna barra quede sobre el máximo; se elige solo si cumple
+  con las demás barras dentro de los límites.
+- RF-172: (Nasca y Pisco, 2026-12-12: LL204 salió con una sola alternativa porque los bancos bastaban; PI103 midió 8
+  variantes que cumplían y quedó con una) CUANDO la escalera de un alimentador termine con menos de tres alternativas
+  confirmadas por DIgSILENT, EL SISTEMA la completará hasta tres con las que el oráculo da por buenas y tienen costo,
+  marcadas como medidas por el oráculo; la elegida sigue siendo la confirmada. La pasada que aplica la elegida no
+  reescribe las alternativas, y el escalón del nivel no se poda por costo mientras no haya una definitiva integral.
+- RF-173: (Nasca, 2026-12-12: las obras de LL203, NA203 y NA205 existían apagadas en «Con proyecto») CUANDO se
+  verifique «Con proyecto», EL SISTEMA volverá a activar las obras de sus alimentadores que existen en el proyecto y no
+  están activas, y lo dirá; no las rehará ni las duplicará.
+- RF-174: CUANDO haya que saber de qué alimentador es una obra, EL SISTEMA lo leerá de su nombre completo: la obra de un
+  equipo lleva su nombre al final (``Obra_transformador_NA203_SE50324`` es de NA203, y no de NA20 ni de NA2031).
+- RF-175: (usuario, 2026-12-12: «las cargabilidades de los trafos o SED no deberían ser juzgatorias, solo
+  informativas»; PU203 de Nasca, 1,063 p.u. desde su cabecera a 1,061 y un transformador al 233 %) CUANDO se
+  decida qué alimentadores siguen fuera de norma tras el bloque, EL SISTEMA no contará la sobrecarga de los
+  transformadores de las SED, que se dice aparte, ni la tensión alta que no pasa la de su cabecera más la
+  tolerancia (091:RF-58).
+- RF-176: (Pisco, 2026-12-12: CHI201 a 1,063 p.u. con su cabecera a 1,027 subía su escalera en cada corrida sin bajarla;
+  el usuario: «si hay sobretensión en barra, solo desactiva el banco, corre el flujo y ve si cumple; ahí se cierra sin
+  rehacer nada») CUANDO lo único que deje fuera de norma a un alimentador tras el bloque sea la tensión alta de una barra
+  de media (ninguna bajo el mínimo y ningún tramo sobre su límite), EL SISTEMA dejará fuera de servicio sus bancos de
+  condensadores en una variación de «Con proyecto» (`Obra_banco_fuera_<alimentador>`), correrá el flujo y, si cumple
+  la norma, lo dejará así y lo dirá, sin subir su escalera; si no cumple, los bancos vuelven a servicio y la variación
+  recién creada se quita.
+- RF-177: (Ica, 2026-12-12: el paso de IN112 a 22,9 kV por una celda en la barra de 22,9 kV de su SET dejó en norma a
+  todas sus cargas y se descartó porque sus barras de cabecera quedaban a 1,051-1,057 p.u., la tensión a la que ya trabaja
+  esa barra con IN215 e IN216; el usuario: «no es apta esa respuesta») MIENTRAS una variante deje una barra de media sobre
+  la tensión máxima sin pasar, más la tolerancia, de la tensión de la barra de la SET de donde sale el alimentador con la
+  variante puesta, y esa barra de la SET ya esté sobre la máxima, EL SISTEMA no culpará a la variante de esa sobretensión:
+  es la de su fuente y se informa aparte (RF-162). Vale para cualquier obra, también la que cambia el alimentador de barra,
+  y también al juzgar los años del horizonte (RF-74).
+- RF-178: (Ica, 2026-12-12: IC107 salía con un elevador dedicado de 10/22,9 kV de 20 MVA colgado de la barra de 10 kV de
+  SEICA, que no tiene barra de 22,9 kV, y seguía cargando su transformador de 10 kV; el usuario: «para migrar a 22,9 kV
+  se debe considerar si la SET tiene barra de 22,9 kV; si no, proponer un trafo de 60/22,9 kV») CUANDO el cambio de nivel
+  de un alimentador no encuentre en su SET una barra de la tensión de destino y se conozca el primer nodo de su salida,
+  EL SISTEMA propondrá un transformador nuevo de la tensión de alta de la SET (`planificacion.transformador_set.kv_alta`;
+  sin ella, 60 kV supuesto y avisado) a la de destino, del menor MVA normalizado de la SET nueva que lleve la corriente de
+  salida con el margen de RF-70 bajo la cargabilidad máxima, con su barra de destino y la celda de la salida en ella;
+  costeado por MVA (sin costo propio, el del elevador, por confirmar) y de largo plazo. En DIgSILENT, la alta es la barra
+  de esa tensión de la SET si el modelo la tiene; si la SET está modelada desde su media, se crea con una red externa de
+  los datos de la de cabecera, y se avisa. Sustituye el cambio «con su fuente» de RF-52 y el elevador de RF-61 y RF-62;
+  sin el primer nodo, sigue la escalera hasta la SET nueva (RF-53).
+- RF-195: (usuario, Chincha, 2026-12-13: «elige obras para los alimentadores que faltan, sin repetir ni rehacer»)
+  MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (RF-192), CUANDO la huella de la escalera de un
+  alimentador no coincida con la guardada, EL SISTEMA reutilizará su resultado «cumple» guardado si trae las mismas
+  cargas propias (cuántas y sus kW) y sus obras siguen siendo solo las de su escalera. (Al recrear una carga de PE104
+  cambió la huella de todos y CA101, CA105, CA206, PE102 y PE103, ya resueltos, volvían al oráculo y a DIgSILENT.)
+- RF-196: (usuario, Chincha, 2026-12-13: «las troncales nuevas con celda deben ser de 120 y 240 mm²») CUANDO la
+  escalera pruebe una troncal nueva desde su celda, EL SISTEMA la probará con cada conductor aéreo normalizado del perfil
+  (`escalera.secciones_normalizadas`) desde 120 mm², de menor a mayor, y se quedará con el primero que deja la zona en
+  norma; sin secciones en el perfil, con el tipo de la troncal. (El expreso tomaba el tipo que más longitud suma en la
+  troncal vieja, que puede ser de 70 mm².)
+- RF-197: (usuario, Chincha, 2026-12-13, CA101 hacia su cliente grande: «el oráculo debe probar con cambio de sección
+  del cable hasta cierto tramo y luego con otra sección hasta otro tramo») CUANDO la escalera pruebe el cambio de sección
+  en el camino de una carga nueva, EL SISTEMA probará también la sección escalonada: una sección mayor desde la cabecera
+  hasta un tramo y otra menor desde allí hasta la carga, con el corte en un tercio y en dos tercios del camino por su km
+  (`CORTES_ESCALONADA`).
+- RF-198: (usuario, Chincha, 2026-12-13: «120 mm² hasta cierto tramo y luego otra sección menor, y si no cumple se debe
+  plantear con banco con ubicación óptima») DONDE el perfil local ponga un alimentador en `seccion_antes_que_bancos`,
+  EL SISTEMA elegirá la variante más barata sin bancos que cumpla; los bancos, en su mejor barra, solo si ninguna sin
+  ellos llega a la norma. Sin la clave, la regla general (bancos, sección, terna) no cambia.
+- RF-199: CUANDO la escalera salte la troncal nueva desde su celda por las zonas parecidas que no cumplieron (RF-190),
+  EL SISTEMA contará solo las medidas con un conductor de la misma sección o mayor; lo que falló con 120 mm² no saltará
+  la prueba con 240 mm².
+- RF-200: CUANDO la ronda del conjunto encuentre un alimentador con obras propias aplicadas cuya escalera guardada
+  terminó en la SET nueva, EL SISTEMA repetirá su escalera desde sus obras (una terna o una troncal nueva en otra
+  troncal) antes del alimentador nuevo o la SET nueva; en ningún sistema irá a la SET nueva si una terna o troncal lo resuelve.
+- RF-201: EL SISTEMA tomará lo que el operador decide como dado, sin validarlo ni rehacerlo: sus cambios a mano van en
+  «Sin proyecto» (la red real, base de todos los casos) y las cargas nuevas que aparta (otro punto de diseño) se
+  desactivan en los dos casos. Lo que «Con proyecto» tiene de más frente a «Sin proyecto» son las cargas y obras del
+  propio conversor: no se leen como cambios del operador ni cambian la huella de la escalera. Recalibrar un proyecto
+  existente (actualizar sus demandas) y seguir con su «Con proyecto» siguen su propio camino, sin pasos que no estén en
+  él: lo ya hecho (obras aplicadas, escaleras que terminaron) se respeta sin confirmarlo ni rehacerlo, y solo se trabaja
+  lo que falta para cerrar. Un proyecto nuevo desde cero y uno existente que se actualiza o se retoma son caminos
+  distintos: lo de uno no se mezcla en el otro. Usuario (Chincha,
+  2026-12-15): «todos los cambios hechos en caso sin proyecto son cambios manuales que el conversor no debe validar ni
+  rehacer»; leer «Con proyecto» frente a «Sin proyecto» tomó 28 cambios de la terna de CA101 por manuales y reabrió su
+  escalera.
+- RF-202: CUANDO el alimentador tenga barras de media bajo el límite, EL SISTEMA probará la sección y la terna en
+  toda su troncal además de los caminos de sus cargas nuevas. CA101 (Chincha, 2026-12-14): la barra de media del
+  cliente fijo al final de la troncal quedaba en 0,893 p.u. y la escalera solo cambiaba la línea de las cargas nuevas.
+- RF-203: CUANDO la confirmación conjunta lea «Con proyecto», EL SISTEMA reactivará antes las obras que el espacio da
+  por aplicadas y están apagadas, sin rehacerlas ni medirlas, y lo dirá; nunca reactivará una sustituida. Chincha
+  (2026-12-15): las de CA101 estaban apagadas, la conjunta no midió y la ronda rehízo su escalera (11 variantes, hora
+  y media) para acabar en otra obra.
+- RF-204: CUANDO haya cargas nuevas que impiden converger y siguen sin resolver (van a la troncal nueva desde su celda
+  o a la SET nueva), EL SISTEMA hará la confirmación conjunta sin ellas y lo dirá; la ronda no reabrirá a los
+  alimentadores que ya cumplían por una carga ajena. Chincha (2026-12-15): la de TM105, 1,75 MW al final de 14 km de
+  AA 50 y 70 mm², dejaba la conjunta sin converger y CA101, ya confirmado, volvía a su escalera.
+- RF-179: ANTES de que el oráculo elija las obras, EL SISTEMA mirará qué alimentadores ya tienen su escalera guardada con
+  las mismas cargas (RF-156) y no los incluirá en la elección; sus cargas siguen activas en la red que lee el oráculo.
+  Ica (2026-12-13): SM218 tuvo 5 minutos de oráculo (314 s) y luego «su escalera ya terminó con estas mismas cargas: no
+  se repite».
+- RF-180: CUANDO el alimentador expreso (RF-22) no traiga su tipo de línea, EL SISTEMA le pondrá el que más longitud
+  suma en la troncal del alimentador, no el de su primer tramo. Ica (2026-12-13): el expreso de SM218 tomaba la salida
+  de la celda (31 m de cable de 70 mm²) para una línea de unos 15 km; la troncal es de 120 mm² en casi toda su longitud.
+- RF-181: CUANDO el alimentador expreso medido en DIgSILENT no cumpla solo por tramos sobrecargados, EL SISTEMA
+  reforzará esos tramos con el conductor del expreso y lo medirá otra vez antes de retirarlo y pasar a la SET nueva;
+  con una tensión fuera de norma, no. Ica (2026-12-13): el expreso de SM218 (17,5 km) solo fallaba por dos tramos de
+  cobre de 10 mm² (128 m) junto a la SET, al 153 %, y la zona iba a una SET nueva.
+- RF-182: DESPUÉS de construir el alimentador expreso y ANTES de medirlo, EL SISTEMA comprobará en DIgSILENT que
+  la línea une la barra de la SET y el nodo de corte, que el interruptor de su celda está cerrado, que su conductor
+  tiene la tensión de la barra y tres fases, y que el alimentador nuevo lleva todas las barras de media de la rama y
+  ninguna de fuera; con un fallo, no se mide y se dice cuál. Usuario (Ica, 2026-12-13): la troncal nueva desde la celda
+  tiene que estar bien modelada, conectada a las SED y tramos de su rama, sin fallos físicos.
+- RF-183: EN la comprobación de RF-182, EL SISTEMA verificará que el tramo de entrada de la rama trasladada quedó
+  abierto y que ningún otro tramo cerrado une la rama con el resto del alimentador viejo; con una doble conexión, el
+  expreso no se mide y se dice por qué tramos. Usuario (Ica, 2026-12-13): la SED que pasa a la troncal nueva no puede
+  seguir conectada por la que se traslada.
+- RF-184: EN la huella de la escalera de un alimentador (RF-156), EL SISTEMA contará «desde sus obras» solo si el
+  alimentador tiene obras propias aplicadas en «Con proyecto», sin el expreso ni la SET nueva, que se retiran antes de
+  medir. Ica (2026-12-13): la retoma arrancó con «desde sus obras» por el expreso que dejó una corrida cancelada y la
+  escalera de SM218, ya guardada, se repitió entera en DIgSILENT.
+- RF-185: CUANDO la confirmación conjunta no cumpla y un alimentador afectado tenga su escalera guardada con la misma
+  huella y terminada sin ninguna obra que cumpla (a la SET nueva), EL SISTEMA no lo llevará a las rondas: pasa al
+  alimentador nuevo o a la SET nueva. Ica (2026-12-13): cada ronda de SM218 pedía al oráculo su elección (3 min) para
+  reutilizar las mismas medidas y llegar a lo mismo.
+- RF-186: CUANDO una zona vaya al alimentador expreso, EL SISTEMA probará primero una sola troncal por alimentador: la
+  rama desde el ancestro común de sus cargas nuevas, con todas las SED y tramos que cuelgan de él, que pasan al
+  alimentador nuevo y se liberan del viejo; solo si esa no deja la zona en norma probará las ramas partidas (RF-6). Usuario
+  (Ica, 2026-12-13): SM218 es muy largo y la solución es partirlo con una troncal nueva desde una celda de la misma barra,
+  que se lleve las SED de su recorrido y libere la mayor carga; el expreso salía en tres líneas de 15 km, una por carga
+  nueva, hasta 2 o 3 barras sin ninguna SED.
+- RF-187: ANTES de medir el expreso, EL SISTEMA recorrerá el modelo desde su llegada por lo que conduce (en servicio,
+  acopladores cerrados, sin interruptor abierto en sus cubículos), sin cruzar la barra de la SET, y no lo medirá si falta
+  una barra de la rama, si alcanza una barra del alimentador viejo fuera de la rama o la cabecera de otro alimentador;
+  las SED y cargas que da son las que se trasladan. Ica (2026-12-13): la comprobación pedía las barras al alimentador
+  recién creado, que vuelve vacío, y comparaba la rama consigo misma: no podía fallar.
+- RF-188: AL medir el expreso de una zona, EL SISTEMA medirá también los alimentadores nuevos que creó y las barras de las
+  cargas nuevas de la zona, estén en el alimentador que estén; una barra de carga nueva sin tensión no cumple, y un
+  alimentador nuevo que no esté en «Con proyecto» es un error. Ica (2026-12-13): el expreso de SM218 se dio por bueno
+  midiendo solo SM218, cuando las cargas nuevas y sus líneas de 15 km ya eran de los alimentadores nuevos.
+- RF-189: CUANDO el expreso no se pueda construir (la comprobación de RF-187 lo rechace y se deshaga), EL SISTEMA no lo
+  medirá: retira lo que haya quedado y pasa a la opción siguiente con su motivo. Ica (2026-12-13): la troncal de SM218
+  rechazada se «midió» sin ella, con la misma tensión que sin obra.
+- RF-190: (usuario, 2026-12-13: «los arreglos que se hacen en un sistema, para todos») EL SISTEMA guardará, por máquina y
+  sin nombres, cada expreso medido en DIgSILENT (su forma, troncal única o ramas partidas, los kW de las cargas nuevas de
+  su zona y si la dejó en norma), de cualquier sistema o empresa; CUANDO la troncal única no haya cumplido en zonas
+  parecidas (entre la mitad y el doble de kW) de al menos dos alimentadores y en ninguna haya cumplido, la zona irá
+  directamente a las ramas partidas y lo dirá. Lo que no se pudo plantear ni construir no cuenta. Ica: la troncal única
+  de SM218 (4,8 MW) se construyó, verificó y midió para no cumplir; las ramas partidas sí.
+- RF-191: (usuario, 2026-12-13: «la baja tensión es solo informativa; genera errores y faltas que dicen que no
+  cumple») CUANDO la barra de una carga nueva sea de baja tensión (una ampliación colgada de la barra de baja de su SED),
+  EL SISTEMA la juzgará en toda medida con la tensión de la barra de media de esa SED, y ninguna barra de baja entrará en
+  el criterio. Solo la escalera la pasaba a la de media; la medida del expreso, la del año de problemas y la
+  confirmación la dejaban sin tensión, y «queda a ? p.u.» la daba por no cumple.
+- RF-192: (usuario, 2026-12-13: «no modifiques el flujo del existente o actualización; crea un nuevo flujo para este
+  nuevo proyecto, pero no los mezcles: cada uno debe tener su propio camino») CUANDO la orden de un sistema convierta e
+  importe su proyecto desde cero, o retome uno cuya conversión anterior, del mismo proyecto, ya fue así, EL SISTEMA
+  anotará su conversión con origen «nuevo» y su «Con proyecto» irá por el camino del proyecto nuevo: DIgSILENT valida
+  solo las alternativas buenas del oráculo (087:RF-105), el alimentador se cierra con una confirmada y las demás del
+  oráculo (098:RF-65) y la troncal única sin éxito en zonas parecidas se salta (RF-190). El proyecto existente, la
+  actualización por diferencias, la recalibración y el proyecto propio de DIgSILENT (018:RF-25) seguirán su camino de
+  siempre, sin cambios (RF-190 apunta igual lo que mide); el camino se fija solo mientras dura ese «Con proyecto», aunque
+  falle, y no pasa al siguiente sistema de la cola (022:RF-137).
+- RF-193: (Chincha, 2026-12-13) CUANDO se retome «Con proyecto», EL SISTEMA dará por hecha la escalera guardada de un
+  alimentador cuyo resultado «cumple» se guardó con la huella sin obras si las únicas obras que tiene son las que puso
+  esa escalera hasta guardarlo; una obra de otro origen o puesta después repite la escalera. (Al aplicar su obra,
+  «desde sus obras» pasaba a contar, RF-184, y la retoma habría repetido CA101, CA105, PE102 y PE103.)
+- RF-194: (usuario, Chincha 2026-12-13: «que cada cosa se haga en el caso que le corresponde, no mezcles nada de nada»; «DIgSILENT solo prueba obras, nada más») MIENTRAS el proyecto vaya por su propio camino (RF-192), EL SISTEMA armará «Con cargas» como copia de «Sin proyecto» calibrado, con todas las cargas del bloque una sola vez, verificadas y sin duplicados, y «Con proyecto» como copia de «Con cargas»; en «Con proyecto» no repondrá cargas, no las verificará ni buscará la que no converge sola: solo pondrá y probará obras. El existente, la actualización y la recalibración siguen como hasta ahora.
 - Amplía la escalera de la 025 (RF-44 a RF-77): allí una obra para todas las cargas; aquí carga a
   carga y, cuando ya no cabe, la SET nueva. Reutiliza sus variantes, sorteos y costos.
 - Usa la tasa de crecimiento de la 029 y las cargas nuevas sin duplicados de la 040.

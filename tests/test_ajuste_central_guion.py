@@ -328,3 +328,102 @@ def test_021_rf89_central_tras_su_transformador_las_zonas_se_miden_en_la_barra_d
     assert guion.barra_de_las_zonas(ct, 'LMT_CT') is b22
     m = guion.leer_zonas(N(converge=True, kw=550.0, kvar=100.0, motivo=''), ct, 'LMT_CT')
     assert m.abajo_kw == pytest.approx(9100.0) and m.arriba_kw == pytest.approx(1050.0)
+
+
+def test_021_rf91_las_zonas_de_la_central_crecen_con_la_tasa():
+    """021:RF-91 — con tasa, el objetivo de cada zona de la central crece como el del alimentador; la generación no."""
+    import inspect
+    from convertersmartgrid.presentacion.web import services
+    fuente = inspect.getsource(services)
+    i = fuente.index('# 021:RF-91')
+    bloque = fuente[i - 400:i + 900]
+    assert "objetivo = replace(objetivo, kw=objetivo.kw * (1.0 + crecimiento)" in bloque
+    for k in ("'arriba_kw'", "'arriba_kvar'", "'abajo_kw'", "'abajo_kvar'", "'demanda_kw'"):
+        assert k in bloque
+    assert 'generacion_kw' not in bloque.split('# 021:RF-91')[1].split('alimentador = objetivo')[0]
+
+
+def test_021_rf92_la_central_apagada_se_pone_en_servicio_y_no_se_duplica(guion):
+    """021:RF-92 — usuario (2026-12-12): «toda central debe estar en servicio en todos los casos, sin excepción». El
+    generador del operador fuera de servicio se encuentra igual (no se crea otro encima) y queda en servicio."""
+    app = _app()
+    app.GetActiveProject = lambda: app.proyecto if app.proyecto is not None else app.activo
+    _alta, baja, gen = _central_tras_transformador(app)
+    gen.outserv = 1
+    r = guion.central_en_sin_proyecto(app, baja, 'F1', 9655.1, -618.5)
+    assert r['del_operador'] and r['generador'] == 'CT_X' and not r['creado']
+    assert gen.outserv == 0
+    # El de los casos con proyecto: el mismo helper lo pone en servicio.
+    gen.outserv = 1
+    assert guion.generador_de_la_central(app, 'CT_X') is gen and gen.outserv == 0
+    # Y el gestor de contexto de las centrales sigue siéndolo (015:RF-37).
+    import contextlib
+    assert isinstance(guion._centrales_apagadas(app), contextlib.AbstractContextManager)
+
+
+def test_021_rf93_con_la_central_del_operador_se_apartan_las_del_conversor(guion):
+    """021:RF-93 — Nasca (2026-12-12): «Con proyecto» tenía activas ``Central_NA205`` y ``Central_NA205_2`` del conversor
+    junto al generador del operador (tres inyecciones). Se desactivan las del conversor; otras variaciones no."""
+    from types import SimpleNamespace as N
+
+    class V(N):
+        def Deactivate(self):
+            self.activa = False
+
+    vs = [V(loc_name=n, activa=True) for n in ('Central_NA205', 'Central_NA205_2', 'Central_NA2051', 'Obra_terna_NA205')]
+    app = N(GetActiveNetworkVariations=lambda: [v for v in vs if v.activa])
+    assert guion.apartar_centrales_del_conversor(app, 'NA205', {'del_operador': True}) == ['Central_NA205',
+                                                                                             'Central_NA205_2']
+    assert [v.loc_name for v in vs if v.activa] == ['Central_NA2051', 'Obra_terna_NA205']
+    assert guion.apartar_centrales_del_conversor(app, 'NA205', {'del_operador': False}) == []
+
+
+def test_021_rf94_las_centrales_viejas_no_vuelven_y_las_obras_si(guion):
+    """021:RF-94 — Nasca (2026-12-12): la lista de centrales borraba la de 025:RF-88 y las 10 obras de «Con proyecto» no volvían; y las
+    centrales del conversor, apartadas con ellas, volvían a inyectar con la del operador."""
+    import re
+    from pathlib import Path
+    g = guion
+
+    class V:
+        def __init__(self, n):
+            self.loc_name = n
+    apartadas = [V('Obra_terna_NA205'), V('Central_NA205'), V('Central_NA205_2'), V('Carga_X_NA205_1')]
+    no_vuelven = {v.loc_name for v in apartadas if g.es_central_del_conversor(v.loc_name, 'NA205')}
+    assert no_vuelven == {'Central_NA205', 'Central_NA205_2'}
+    assert [v.loc_name for v in g.para_devolver(apartadas, no_vuelven)] == ['Obra_terna_NA205', 'Carga_X_NA205_1']
+    assert not g.es_central_del_conversor('Central_NA2051', 'NA205')
+    fuente = Path(g.__file__).read_text(encoding='utf-8')
+    assert not re.search(r'(?<![_a-z])apartadas = apartar_centrales_del_conversor', fuente)
+    assert 'apartadas = para_devolver(apartadas, no_vuelven)' in fuente
+
+
+def test_021_t35_la_central_se_relee_en_cada_caso(guion):
+    """021:RF-92, RF-93 (T35) — Nasca (2026-12-12): tras recalibrar NA205, cada caso se relee: el generador del operador
+    en servicio y ninguna ``Central_NA205*`` del conversor activa, y el registro lo dice."""
+    from pathlib import Path
+    from types import SimpleNamespace as N
+
+    estado = {'activo': None}
+    por_caso = {'Sin proyecto': (0, []), 'Cargas nuevas': (0, ['Obra_terna_NA205']),
+                'Con proyecto': (1, ['Central_NA205_2', 'Obra_terna_NA205'])}
+
+    class Caso(N):
+        def Activate(self):
+            estado['activo'] = self.loc_name
+
+    casos = {rol: Caso(loc_name=rol) for rol in por_caso}
+    app = N(GetActiveNetworkVariations=lambda: [N(loc_name=n) for n in por_caso[estado['activo']][1]],
+            GetCalcRelevantObjects=lambda patron: ([N(loc_name='CT_NASCA_205', outserv=por_caso[estado['activo']][0])]
+                                                   if patron.endswith('ElmGenstat') else []))
+    rel = guion.relectura_de_la_central(app, 'NA205', {'generador': 'CT_NASCA_205', 'del_operador': True}, casos)
+    assert rel['Sin proyecto']['generador_en_servicio'] and not rel['Sin proyecto']['centrales_del_conversor_activas']
+    assert rel['Con proyecto'] == {'caso': 'Con proyecto', 'generador': 'CT_NASCA_205', 'generador_en_servicio': False,
+                                   'centrales_del_conversor_activas': ['Central_NA205_2']}
+    aviso = guion.aviso_de_la_relectura('NA205', rel)
+    assert '«Con proyecto» sin el generador en servicio con Central_NA205_2 activas' in aviso
+    assert '«Cargas nuevas»' not in aviso
+    bien = {r: dict(v, generador_en_servicio=True, centrales_del_conversor_activas=[]) for r, v in rel.items()}
+    assert guion.aviso_de_la_relectura('NA205', bien) == (
+        'NA205: central CT_NASCA_205 releída en servicio y sola en «Sin proyecto», «Cargas nuevas», «Con proyecto».')
+    assert 'informes[f][\'central_relectura\'] = relectura' in Path(guion.__file__).read_text(encoding='utf-8')

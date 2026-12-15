@@ -84,7 +84,7 @@ def test_sin_barra_trifasica_la_sed_nueva_se_crea_con_las_fases_de_la_barra(guio
     for v in app.carpetas['scheme'].GetContents('*.IntScheme'):
         v.Activate()
     from convertersmartgrid.adaptadores.dgs import PHTECH_POR_FASES
-    for nombre in ('N1', 'N1_BT', 'NODE_N1'):
+    for nombre in ('N1_MT', 'N1_BT', 'NODE_N1'):   # 004:RF-123
         assert _objeto(app, 'ElmTerm', nombre).phtech == PHTECH_POR_FASES[fases], nombre
     assert _objeto(app, 'ElmCoup', 'SW_N1').nphase == fases
     tr = _objeto(app, 'ElmTr2', 'TR_N1').typ_id
@@ -131,3 +131,26 @@ def test_bancos_de_la_calibracion_sin_barras_trifasicas(ajuste, k):
     assert any(f"en {fases} {'fase' if fases == 1 else 'fases'}" in a and 'por fase' in a
                for a in informe['avisos']), informe['avisos']
     assert not any('no se ponen (054:RF-10)' in a for a in informe['avisos'])
+
+
+@pytest.mark.parametrize('k', range(3))
+def test_004_rf123_la_carga_nueva_conserva_su_nombre_con_nombres_unicos(guion, k):
+    """004:RF-123 — DIgSILENT renombra con «(1)» un objeto cuyo nombre ya está en la carpeta, sea de la clase que sea
+    (Pisco(1), 2026-12-10: las 22 cargas del bloque quedaron «FE_SI213_27(1)»). La barra de media va como «<SED>_MT»
+    y la carga lleva el nombre de la carga nueva, sin sufijo."""
+    rnd, alims, n, _ = _sorteo(k + 10)
+    app = _app(alimentadores=alims, n=n)
+    app.nombres_unicos = True                       # el doble se comporta como DIgSILENT
+    f = rnd.choice(alims)
+    barra = _objeto(app, 'ElmTerm', f'{f}_B{rnd.randint(1, n)}')
+    nombre = f'FE_{f}_27'
+    fila = _nueva(nombre, alimentador=f, barra=barra.loc_name, lat=barra.GPSlat + 0.001, lon=barra.GPSlon,
+                  kva_instalado=100.0, kw=80.0, kvar=30.0)
+    informe, rc = guion.ejecutar(app, _plan(list(alims), nuevas=[fila]), simular=False)
+    assert rc == 0 and informe['no_creadas'] == [], (SEMILLA, informe['no_creadas'])
+    for v in app.carpetas['scheme'].GetContents('*.IntScheme'):
+        v.Activate()
+    cargas = [o.loc_name for o in app.proyecto.GetContents('*.ElmLod', 1) if o.loc_name.startswith(nombre)]
+    assert cargas == [nombre], (SEMILLA, cargas)
+    sub = _objeto(app, 'ElmSubstat', nombre)
+    assert sorted(h.loc_name for h in sub.GetContents('*.ElmTerm')) == [f'{nombre}_BT', f'{nombre}_MT'], SEMILLA

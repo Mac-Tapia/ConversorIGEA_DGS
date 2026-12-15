@@ -185,3 +185,17 @@ def test_los_transformadores_de_la_primera_pasada_quedan_en_el_informe_que_vale(
     nada = {'avisos': []}
     guion.trasladar_transformadores_de_la_primera({'avisos': []}, nada)
     assert 'transformadores_implementados' not in nada
+
+
+def test_101_rf22_con_carga_de_otra_cabecera_no_se_cambian_transformadores():
+    """101:RF-22 — Pisco(1): AL108 con 18 092 kW de cargas y 3 536 kW de cabecera alimentaba la zona de PO101; sus SED
+    sobre el 100 % no se cambian y se dice por qué. Unas pérdidas negativas pequeñas siguen su camino."""
+    ajena = {**_informe('AL108', fijas=[_fija('SE30164')]),
+             'fallos': [{'sed': None, 'error': 'validación nativa: PERDIDAS_ACTIVAS_NEGATIVAS',
+                         'detalle': {'tipo': 'PERDIDAS_ACTIVAS_NEGATIVAS', 'cabecera_kw': 3535.8,
+                                     'cargas_kw': 18092.1}}]}
+    poco = {**_informe('PA108', fijas=[_fija('SE30001')]),
+            'fallos': [{'detalle': {'tipo': 'PERDIDAS_ACTIVAS_NEGATIVAS', 'cabecera_kw': 1000.0, 'cargas_kw': 1003.0}}]}
+    cambios, sin = services.cambios_automaticos([ajena, poco], {})
+    assert list(cambios) == ['PA108'], cambios
+    assert len(sin) == 1 and sin[0].startswith('AL108: ') and '18,092 kW' in sin[0] and '3,536 kW' in sin[0], sin

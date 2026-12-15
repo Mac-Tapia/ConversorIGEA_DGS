@@ -4413,3 +4413,58 @@ def _partir_set(codigo: str, nombre: str) -> tuple[str, str]:
     if not nombre and len(partes) > 2 and partes[0].upper() == 'SET':
         return ' '.join(partes[:2]), ' '.join(partes[2:])
     return codigo, nombre
+
+
+def _numero_positivo(x: Any) -> float:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return 0.0
+    return v if v > 0 else 0.0
+
+
+def otro_nis_de_la_fija(cero: Mapping[str, Any], todos: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """039:RF-59: el mismo cliente (por su nombre) con otro NIS que sí consume en el mes, con su SED y su alimentador.
+
+    Usuario (Nasca, 2026-12-12): «si las fijas tienen 0 así deben quedar […] o puede que tenga otro NIS: debe validar los
+    valores cero de las fijas, o cambio de alimentador o SED». La fija en 0 se queda en 0 en su SED; si su cliente consume
+    con otro NIS, ese consumo ya está donde está el otro NIS, y se dice."""
+    nombre = normalizar(cero.get('nombre'))
+    codigo = str(cero.get('codigo') or '').strip()
+    if not nombre:
+        return []
+    out = []
+    for t in todos:
+        otro = str(t.get('codigo') or '').strip()
+        if otro and otro != codigo and normalizar(t.get('nombre')) == nombre:
+            pot, ea = _numero_positivo(t.get('pot')), _numero_positivo(t.get('ea'))
+            if pot or ea:
+                out.append({'codigo': otro, 'sed': str(t.get('sed') or ''), 'alimentador': str(t.get('radial') or ''),
+                            'pot_kw': pot, 'ea_kwh': ea})
+    return sorted(out, key=lambda o: o['codigo'])
+
+
+def texto_de_la_fija_en_cero(cero: Mapping[str, Any], otros: list[Mapping[str, Any]]) -> str:
+    """039:RF-59: lo que se dice de una fija en 0, con lo hallado por :func:`otro_nis_de_la_fija`."""
+    cab = (f"fija {cero.get('codigo')} ({cero.get('nombre') or 'sin nombre'}) en 0 kW en su SED {cero.get('sed') or '?'}"
+           ': queda en 0')
+    if not otros:
+        return cab + '; ningún otro NIS suyo consume en el mes: cortado o fuera de operación.'
+    donde = '; '.join(f"NIS {o['codigo']} en la SED {o['sed'] or '?'} del alimentador {o['alimentador'] or '?'} "
+                      f"({o['pot_kw']:,.1f} kW, {o['ea_kwh']:,.0f} kWh en el mes)" for o in otros)
+    return cab + f'; su cliente consume con otro NIS: {donde}.'
+
+
+def maximo_siguiente(codigo: str, meses: Iterable[tuple[str, Iterable[Mapping[str, Any]]]]) -> dict[str, Any] | None:
+    """039:RF-60: la fila del primer mes posterior en que el NIS de una fija en 0 vuelve a consumir (su POT > 0).
+
+    Usuario (Nasca, 2026-12-12): «si después del registro de valor cero ha consumido, puede que en ese momento se hubiera
+    cortado, pero en meses posteriores sigue consumiendo: entonces debemos considerar el máximo siguiente». ``meses`` va
+    en orden, del mes siguiente al de la máxima en adelante. ``None``: no volvió a consumir y la fija queda en 0."""
+    codigo = str(codigo or '').strip()
+    for mes, filas in meses:
+        for f in filas:
+            if str(f.get('codigo') or '').strip() == codigo and _numero_positivo(f.get('pot')):
+                return {**dict(f), 'mes': mes}
+    return None
+

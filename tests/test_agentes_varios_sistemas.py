@@ -113,6 +113,17 @@ def test_114_rf133_el_reparto_de_las_carteras_es_por_tipo_de_obra_y_pesado():
     assert cuenta == {'demostraciones': 2, 'familias_sin_accion': {'nueva_set': 1}}
 
 
+def test_114_rf149_transferencia_y_cambio_de_tension_de_las_carteras_ensenan_su_escalon():
+    """114:RF-149 — las familias de las carteras de PIDE con escalón en ``escalera-v1`` enseñan todas: la transferencia
+    a ``transferencia`` y el cambio de tensión a ``nivel``. Hasta el 2026-12-15 solo cinco familias tenían escalón y
+    las transferencias y cambios de tensión de los PIDE de otras empresas se descartaban."""
+    from convertersmartgrid.adaptadores.madrl_pide import prior_de_tipos
+    reparto, cuenta = prior_de_tipos([{'familias': ['transferencia'], 'peso': 1.0},
+                                      {'familias': ['cambio_tension', 'nueva_sed'], 'peso': 1.0}])
+    assert reparto == pytest.approx({'nivel': 0.5, 'transferencia': 0.5})
+    assert cuenta == {'demostraciones': 2, 'familias_sin_accion': {'nueva_sed': 1}}
+
+
 # ------------------------------------------------------------------ MAPPO-GAT con todo el paquete
 def _grafo_mappo(prefijo: str, n: int = 7, p_mw: float = 0.35) -> dict:
     nodos = {f'{prefijo}{i}': {'kv': 10.0, 'p_mw': p_mw, 'q_mvar': p_mw * 0.85} for i in range(1, n)}

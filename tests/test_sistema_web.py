@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
+import os
 from pathlib import Path
+import random
 
 import pytest
 from apoyo import cargar_herramienta
 from openpyxl import Workbook
+
+SEMILLA = int(os.environ.get('CSG_SCALE_SEED', random.randrange(1 << 30)))
 
 
 @pytest.fixture(scope='module')
@@ -31,6 +36,9 @@ class WebFalsa:
         if ruta == '/demanda/sistema':
             return {'sistema': {'grupo': 'SISTEMA_PISCO', 'alimentadores': ['PI192', 'PI191'],
                                 'medidores': {'PI192': ['L-PI192'], 'PI191': []}}}
+        if ruta == '/powerfactory/projects':                             # 018:RF-25: todos con su conversión
+            return {'projects': getattr(self, 'proyectos_pf', None) or [
+                {'name': n, 'binding': {'project': n}} for n in ('P_EXISTENTE', 'P_OTRO', 'P_VINCULADO', 'P_PISCO')]}
         if ruta == '/demanda/centrales':                                 # 022:RF-88
             return {'centrales': [
                 {'medidor': 'CT_X', 'kv': 22.9, 'set': 'SET 71', 'tramo': 'PI192'},
@@ -45,7 +53,8 @@ class WebFalsa:
         if ruta == '/powerfactory/flow':
             self.proyecto = 'P_PISCO'
         if ruta == '/demanda/ajuste/plan':
-            assert kw['json']['medidores'] == ['L-PI192']
+            # 022:RF-112: el medidor sin dato también va al plan, que deja su alimentador fuera de servicio.
+            assert kw['json']['medidores'][0] == 'L-PI192' and set(kw['json']['medidores']) <= {'L-PI192', 'L-PI141'}
             return {'token': 't', 'avisos': ['PI191 sin medidor']}
         return {'id': ruta, 'title': ruta}
 
@@ -636,9 +645,17 @@ def test_con_proyecto_espera_el_que_corre_o_lo_lanza(herramienta, capsys, tmp_pa
     assert 'F3: ninguna variante cumple' in salida and (tmp_path / 'r.json').is_file()
     vacia = Web([])
     herramienta._RESUMEN[:] = []
+    herramienta.FLUJO_NUEVO = False   # 042:RF-192: un proyecto existente no lleva la marca del flujo nuevo
     assert herramienta.con_proyecto(vacia, 'P', ['F1'], tipo_cambio=3.495) == 0
     assert vacia.lanzados == [('/pf/obras/con-proyecto', {'project': 'P', 'feeders': ['F1'], 'escalera_primero': True,
                                                           'tipo_cambio': 3.495})]
+    nuevo = Web([])
+    herramienta.FLUJO_NUEVO = True    # el proyecto que el conversor creó en esta orden, sí
+    try:
+        assert herramienta.con_proyecto(nuevo, 'P', ['F1']) == 0
+    finally:
+        herramienta.FLUJO_NUEVO = False
+    assert nuevo.lanzados[0][1].get('flujo_nuevo') is True
 
 
 def test_con_proyecto_no_adopta_un_trabajo_terminado_y_pasa_el_capex(herramienta):
@@ -678,9 +695,11 @@ def test_083_rf31_el_plan_pide_los_transformadores_en_la_misma_pasada(herramient
     assert enviados and enviados[0]['transformadores_automaticos'] is True
 
 
-def test_aplica_las_cargas_nuevas_del_libro_antes_de_con_proyecto(herramienta, tmp_path, capsys):
+def test_aplica_las_cargas_nuevas_del_libro_antes_de_con_proyecto(herramienta, tmp_path, capsys, monkeypatch):
     """007:RF-40, 042:RF-31 — con `--cargas-nuevas`, el plan con el libro sobre el último ajuste del proyecto y solo sus
     alimentadores, aplicado por la web como el paso 3. Pisco de prueba (2026-11-07): «Con proyecto» no tenía cargas."""
+    # 042:RF-194: el camino del proyecto existente; otras pruebas del módulo dejan la marca del nuevo puesta.
+    monkeypatch.setattr(herramienta, 'FLUJO_NUEVO', False)
     libro = tmp_path / 'nuevas.xlsx'
     libro.write_bytes(b'xlsx')
     llamadas = []
@@ -725,10 +744,11 @@ def test_con_proyecto_sin_proyecto_sigue_tras_calibrar(herramienta, monkeypatch,
     monkeypatch.setattr(herramienta, 'Web', Web)
     monkeypatch.setattr(herramienta, 'libros_de_la_demanda', lambda d, dados: ({}, []))
     monkeypatch.setattr(herramienta, 'correr', lambda *a, **k: hechos.append('calibra') or 0)
-    monkeypatch.setattr(herramienta, 'aplicar_cargas_nuevas', lambda web, p, f, libro: hechos.append(('cargas', p, f)) or 0)
+    monkeypatch.setattr(herramienta, 'aplicar_cargas_nuevas', lambda web, p, f, libro, **_k: hechos.append(('cargas', p, f)) or 0)
     monkeypatch.setattr(herramienta, 'con_proyecto', lambda web, p, f, **k: hechos.append(('con', p, f, k['rehacer_obras'])) or 0)
     base = ['--espacio', 'E', '--red', 'CA191', 'CHN192', '--grupo', 'CA191_CHN192', '--demanda-dir', str(tmp_path), '--sin-diagnostico',
             '--con-proyecto', 'CA191', 'CHN192', '--rehacer-obras']
+    (tmp_path / 'n.xlsx').write_bytes(b'')                                    # 004:RF-142: el libro existe
     assert herramienta.main(base + ['--cargas-nuevas', str(tmp_path / 'n.xlsx')]) == 0
     assert hechos == ['calibra', ('cargas', 'P_CAL', ['CA191', 'CHN192']), ('con', 'P_CAL', ['CA191', 'CHN192'], True)]
     hechos.clear()
@@ -946,10 +966,11 @@ def test_086_rf126_el_sistema_con_la_maxima_propia_de_cada_alimentador(herramien
     assert (propia['por_barra'], propia['sistema_60kv'], propia['coincidente']) == (False, False, False)
 
 
-def test_022_rf96_la_red_insuficiente_se_reconstruye_sola_una_vez(herramienta):
+def test_022_rf96_la_red_insuficiente_se_reconstruye_sola_una_vez(herramienta, monkeypatch):
     """022:RF-96 — el plan dice que la red de un alimentador no puede dar su medida: la cadena lo reconstruye por medida
     sin que se pida (RF-57 a RF-59), una sola vez, y calibra de nuevo el sistema. En Chincha (2026-12-01) TM106 medía
     3 420 kW con 11 kW de red y el operador tenía que pedirlo con --reconstruir."""
+    monkeypatch.setattr(herramienta, 'CADENA', herramienta.Cadena())   # 022:RF-142: la reconstrucción se anota
     pedidos = []
 
     class Web(WebFalsa):
@@ -972,6 +993,66 @@ def test_022_rf96_la_red_insuficiente_se_reconstruye_sola_una_vez(herramienta):
     assert reconstrucciones[0]['reconstruir'] == {'PI192': 1000.0}
     rutas = [r for _m, r in web.llamadas]
     assert rutas.count('/demanda/ajuste/t/aplicar') == 1, 'calibra una vez, tras reconstruir'
+
+
+def test_022_rf138_reconstruccion_y_topes_en_la_misma_vuelta(herramienta, monkeypatch):
+    """022:RF-138 — en Chincha (2026-12-13) el plan pidió reconstruir TM103 y TM106 (su red está en TM104) y PE104 y
+    PN106 no cabían en su red sin vecino que la lleve: eran tres vueltas de toda la calibración. Ahora la reconstrucción
+    lleva ya los topes de los que no tienen vecino y no hay una tercera vuelta.
+
+    022:RF-141, RF-142: la reconversión lleva el vecino que dio el plan y queda anotada en la cadena; la orden siguiente
+    del mismo sistema reconvierte con lo ya reconstruido y no lo pide otra vez."""
+    monkeypatch.setattr(herramienta, 'CADENA', herramienta.Cadena())
+    buscados, planes, conversiones = [], [], []
+
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/cabecera/buscar':
+                buscados.append(dict(kw['json'].get('topes') or {}))
+            if ruta == '/convert/sistema':
+                conversiones.append(kw['json'])
+            r = super().post(ruta, **kw)
+            if ruta == '/demanda/ajuste/plan':
+                planes.append(ruta)
+                if len(planes) == 1:
+                    r['red_insuficiente'] = [
+                        {'alimentador': 'PI192', 'medidor': 'M-PI192', 'medido_kw': 1000.0, 'capacidad_kw': 11.0,
+                         'donantes': ['PI191']},
+                        {'alimentador': 'PI193', 'medidor': 'M-PI193', 'medido_kw': 5900.0, 'capacidad_kw': 3561.0,
+                         'donantes': []}]
+            return r
+
+    herramienta.correr(Web(informes=[VALIDO]), 'Pisco', demanda_dir=Path('libros'), periodo='2026-07',
+                       reconvertir=False, transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                       maxima='propia')
+    assert len(planes) == 2, f'dos vueltas, no tres: {planes}'
+    # 022:RF-139: la reconversión usa la máxima del primer plan; se busca otra vez solo para calibrar la red nueva.
+    assert buscados == [{}, {'M-PI193': 3561.0}], buscados
+    [conv] = [c for c in conversiones if c.get('reconstruir')]
+    assert conv['donantes'] == {'PI192': ['PI191']}, conv                                      # 022:RF-141
+    hechos = herramienta.reconstruidos_de_la_cadena()
+    assert set(hechos) == {'PI192'} and hechos['PI192']['donantes'] == ['PI191']             # 022:RF-142
+    # Otra orden del mismo sistema: el plan pide reconstruir PI195 (con PI194); la reconversión lleva también PI192.
+    planes.clear()
+    conversiones.clear()
+
+    class Otra(Web):
+        def post(self, ruta, **kw):
+            r = super().post(ruta, **kw)
+            if ruta == '/demanda/ajuste/plan' and len(planes) == 1:
+                r['red_insuficiente'] = [
+                    {'alimentador': 'PI192', 'medidor': 'M-PI192', 'medido_kw': 1000.0, 'capacidad_kw': 11.0,
+                     'donantes': ['PI191']},
+                    {'alimentador': 'PI195', 'medidor': 'M-PI195', 'medido_kw': 800.0, 'capacidad_kw': 20.0,
+                     'donantes': ['PI194']}]
+            return r
+
+    herramienta.correr(Otra(informes=[VALIDO]), 'Pisco', demanda_dir=Path('libros'), periodo='2026-07',
+                       reconvertir=False, transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                       maxima='propia')
+    [conv] = [c for c in conversiones if c.get('reconstruir')]
+    assert set(conv['reconstruir']) == {'PI192', 'PI195'}, conv
+    assert conv['donantes'] == {'PI192': ['PI191'], 'PI195': ['PI194']}, conv
 
 
 def test_086_rf142_la_conversion_fallida_dice_su_causa(herramienta, capsys):
@@ -1196,6 +1277,32 @@ def test_022_rf112_el_guion_abre_la_cabecera_en_el_escenario(monkeypatch):
     assert rc == 0 and informe['status'] == 'FUERA_DE_SERVICIO' and informe['fuera_de_servicio']['AL107']['causa'] == 'a'
 
 
+def test_022_rf114_el_alimentador_solo_con_fuente_queda_fuera_de_servicio(monkeypatch):
+    """022:RF-114 (enmendado el 2026-12-11) — Pisco, SI114: 127 m de línea, ninguna SED ni cliente y 25 kW en su
+    cabecera; quedaba «en servicio con solo su línea». Ahora se abre su cabecera como la de un sin medición, junto a lo
+    ya abierto, y su informe dice fuera de servicio."""
+    from apoyo import cargar_herramienta
+
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_rf114', tools_en_path=True)
+    pedidos = []
+
+    def abrir(app, planes):
+        pedidos.append(planes[0]['fuera_de_servicio'])
+        return {'fuera_de_servicio': {'SI114': {'causa': 'solo línea', 'hecho': 'cabecera abierta'}},
+                'avisos': ['Fuera de servicio: SI114.'], 'en_servicio': {}}
+
+    monkeypatch.setattr(guion, '_abrir_en_sin_proyecto', abrir)
+    vacio = {'feeder': 'SI114', 'status': guion.SOLO_RED, 'solo_red': {'texto': 'solo línea'}}
+    otro = {'feeder': 'PA108', 'status': 'OK'}
+    previos = {'fuera_de_servicio': {'AL107': {'causa': 'sin kW', 'hecho': 'cabecera abierta'}}, 'avisos': ['AL107.'],
+               'en_servicio': {}}
+    abiertos = guion._fuera_los_vacios(None, [{'project': 'P'}], [(vacio, 0), (otro, 0)], previos)
+    assert pedidos == [{'SI114': 'solo línea'}]
+    assert vacio['status'] == 'FUERA_DE_SERVICIO' and otro['status'] == 'OK'
+    assert set(abiertos['fuera_de_servicio']) == {'AL107', 'SI114'} and abiertos['avisos'] == ['AL107.', 'Fuera de servicio: SI114.']
+    assert guion._fuera_los_vacios(None, [{'project': 'P'}], [(otro, 0)], previos) is previos
+
+
 def test_022_rf113_sin_potencia_propia_se_calibran_con_su_barra_repartida_por_kva():
     """022:RF-113 — Nasca, 2026-12-04: las hojas PU2 y PU3 solo traen tensión; B-PU2T1, su barra de 22,9 kV, mide
     730,5 kW y son sus dos únicos alimentadores. Toman la barra, repartida por sus kVA; con uno que sí mide, nada."""
@@ -1362,6 +1469,33 @@ def test_022_rf112_el_elegido_sin_medida_valida_va_al_plan_y_nunca_una_lista_vac
     assert web.medidores == ['L-PI192']
 
 
+def test_022_rf112_el_sin_medicion_va_al_plan_aunque_la_huella_no_lo_elija(herramienta):
+    """022:RF-112 — Pisco, 2026-12-11, recalibración: la huella eligió los alimentadores por recalibrar y PI101, sin un
+    kW en 2026, no estaba entre ellos; no llegaba al plan y seguía en servicio sin calibrar. AL107, con 0 kW, igual."""
+    class Web(WebFalsa):
+        def post(self, ruta, **kw):
+            if ruta == '/demanda/ajuste/plan':
+                self.medidores = kw['json']['medidores']
+                return {'token': 't', 'avisos': []}
+            return super().post(ruta, **kw)
+
+        def esperar(self, trabajo):
+            r = super().esperar(trabajo)
+            if trabajo['id'] == '/demanda/cabecera/buscar':
+                r['result']['resultados'] = [
+                    {'medidor': 'L-PI192', 'alimentador': 'PI192', 'kw': 900.0},
+                    {'medidor': 'L-PI101', 'alimentador': 'PI101', 'error': 'ningún registro con kW numérico en 2026'},
+                    {'medidor': 'L-AL124', 'alimentador': 'AL107', 'kw': 0.0},
+                    {'medidor': 'L-PI141', 'alimentador': 'PI141', 'kw': 500.0}]
+            return r
+
+    web = Web(informes=[VALIDO])
+    herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-07', reconvertir=False,
+                       transformadores=False, tension_pu=None, bancos=True, libros=LIBROS, solo=['PI192'])
+    assert web.medidores == ['L-PI192', 'L-PI101', 'L-AL124'], 'PI141, con medida y sin elegir, no se recalibra'
+    assert herramienta.sin_medicion_valida({'kw': None}) and not herramienta.sin_medicion_valida({'kw': 3.0})
+
+
 def test_050_rf54_no_espera_al_ciclo_de_aprendizaje(herramienta, monkeypatch):
     """050:RF-54 — con su carril ocupado, ``sistema_web`` espera a los trabajos del conversor, nunca a un ciclo de
     aprendizaje, que va en su propio carril."""
@@ -1422,3 +1556,511 @@ def test_083_rf38_sin_oraculo_lo_dice(herramienta, capsys):
     """083:RF-38 — un informe sin veredicto del oráculo lo dice, para que no pase por uno que cuadró."""
     herramienta._resumen({'result': {'informes': [{**VALIDO, 'feeder': 'NA101'}]}})
     assert 'oráculo: el informe no trae su veredicto' in capsys.readouterr().out
+
+
+def test_018_rf25_la_copia_sin_conversion_se_calibra_tal_cual(herramienta, capsys):
+    """018:RF-25 — Pisco(1) (10-12), copia hecha en DIgSILENT del sistema vinculado: no se para por 022:RF-115, no se
+    actualiza su red ni se verifica su «Caso base» contra un DGS, y se calibra con sus alimentadores de DIgSILENT."""
+    sistemas = []
+
+    class Web(WebFalsa):
+        def get(self, ruta, **kw):
+            if ruta == '/demanda/sistema':
+                sistemas.append(kw['params'])
+            return super().get(ruta, **kw)
+
+    web = Web(proyecto='P_VINCULADO', informes=[VALIDO])
+    web.proyectos_pf = [{'name': 'P_VINCULADO', 'binding': {'project': 'P_VINCULADO'}},
+                        {'name': 'P_VINCULADO(1)', 'binding': None}]
+    rc = herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                            transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                            proyecto_existente='P_VINCULADO(1)')
+    assert rc == 0, capsys.readouterr().out
+    rutas = [r for _m, r in web.llamadas]
+    assert '/powerfactory/actualizar-red' not in rutas and '/powerfactory/caso-base' not in rutas, rutas
+    assert '/convert/sistema' not in rutas and '/powerfactory/flow' not in rutas, 'nunca convierte ni importa'
+    assert any(r.endswith('/aplicar') for r in rutas), 'se calibra'
+    assert sistemas and sistemas[0] == {'project': 'P_VINCULADO(1)', 'todos': True}, sistemas
+    assert 'sin conversión vinculada; se calibra con lo que trae DIgSILENT' in capsys.readouterr().out   # 018:RF-25
+    # Si la lista guardada no la trae, se lee DIgSILENT otra vez antes de decidir.
+    otra = Web(proyecto='P_VINCULADO', informes=[VALIDO])
+    otra.proyectos_pf = [{'name': 'P_VINCULADO', 'binding': {'project': 'P_VINCULADO'}}]
+    assert herramienta.sin_conversion(otra, 'NO_ESTA') is False
+    assert ('POST', '/powerfactory/projects') in otra.llamadas
+
+
+def test_015_rf79_la_recalibracion_no_toca_la_red_ni_se_limita(herramienta, capsys, monkeypatch):
+    """015:RF-79 — una recalibración del proyecto vinculado no se queda en los alimentadores que cambiaron (Pisco,
+    2026-12-11: 7 de 19 con la tasa del 5 %). La red solo se pone al día con una fuente más reciente (022:RF-136): con la
+    misma, ``actualizar_red_del_proyecto`` responde «al día» y no se toca nada."""
+    monkeypatch.setattr(herramienta, 'RECALIBRACION', True)
+    pedidos = []
+    monkeypatch.setattr(herramienta, 'actualizar_red_del_proyecto',
+                        lambda web, p: pedidos.append(p) or {'al_dia': True, 'tocados': {}})
+    web = WebFalsa(proyecto='P_PISCO', informes=[VALIDO])
+    herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                       transformadores=False, tension_pu=None, bancos=True, libros=LIBROS)
+    salida = capsys.readouterr().out
+    assert pedidos == ['P_PISCO'], 'la recalibración mira si la fuente es más reciente (022:RF-136)'
+    assert 'Se recalibran solo los que cambian' not in salida and 'solo demandas' in salida, salida   # 015:RF-79
+    assert 'Se recalibran por la red actualizada' not in salida, salida
+    # Nasca (11-12): tampoco verifica el «Caso base» contra el DGS, que faltaba y hacía fallar la orden.
+    assert '/powerfactory/caso-base' not in [r for _m, r in web.llamadas], web.llamadas
+    assert '«Caso base»: no se verifica en una recalibración' in salida
+
+
+def test_015_rf79_la_recalibracion_no_se_limita_a_los_sin_calibracion_valida(herramienta, capsys, monkeypatch):
+    """015:RF-79 — la recalibración tampoco se queda en los que no tienen una calibración válida (022:RF-111). Pisco
+    (2026-12-11, trabajo 302c4f15dba5): con la tasa del 5 % solo entraron AL105, PA110, PA219, SI112 y SI114; los otros
+    15, válidos al 0 %, «conservan su última calibración». La huella (028:RF-47) es la que salta los ya al día."""
+    monkeypatch.setattr(herramienta, 'RECALIBRACION', True)
+    pedidos = []
+    monkeypatch.setattr(herramienta, 'sin_calibracion_valida', lambda p, a: pedidos.append(p) or {'PI192': 'sin validar'})
+    web = WebFalsa(proyecto='P_PISCO', informes=[VALIDO])
+    herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                       transformadores=False, tension_pu=None, bancos=True, libros=LIBROS)
+    salida = capsys.readouterr().out
+    assert pedidos == [] and 'se calibran también' not in salida, salida
+
+
+def test_004_rf136_sin_fuente_en_el_espacio_no_carga_ni_reconvierte(herramienta, capsys):
+    """004:RF-136 — un proyecto de DIgSILENT sin conversión, en un espacio sin TXT, MDB ni VNR-GIS: la cadena no pide
+    ``/load`` ni convierte; llega a la máxima y calibra con lo que trae DIgSILENT."""
+
+    class Web(WebFalsa):
+        def get(self, ruta, **kw):
+            r = super().get(ruta, **kw)
+            if ruta == '':
+                r = {**r, 'loaded': False}
+            return r
+
+    web = Web(proyecto='P_VINCULADO', informes=[VALIDO])
+    web.proyectos_pf = [{'name': 'P_VINCULADO', 'binding': {'project': 'P_VINCULADO'}},
+                        {'name': 'DE_OTRO_CONVERSOR', 'binding': None}]
+    rc = herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-01', reconvertir=False,
+                            transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                            proyecto_existente='DE_OTRO_CONVERSOR')
+    rutas = [r for _m, r in web.llamadas]
+    assert rc == 0, capsys.readouterr().out
+    assert '/load' not in rutas and '/convert/sistema' not in rutas, rutas
+    assert '/demanda/cabecera/buscar' in rutas and any(r.endswith('/aplicar') for r in rutas), rutas
+
+
+def test_018_rf25_los_alimentadores_de_la_copia_salen_de_digsilent(monkeypatch):
+    """018:RF-25 — sin conversión ni vínculo, los alimentadores son los que la web leyó en DIgSILENT."""
+    from types import SimpleNamespace as NS
+
+    from convertersmartgrid.adaptadores import powerfactory_binding as pb
+    from convertersmartgrid.presentacion.web import services
+
+    ws = NS(pf_projects={}, groups={}, pf_inventory={'projects': [
+        {'name': 'SISTEMA_PI(1)', 'feeders': ['PI101', 'SI213']}, {'name': 'UNO(1)', 'feeders': ['NA101']}]})
+    monkeypatch.setattr(pb, 'alimentadores_vinculados', lambda ws, p: [])
+    monkeypatch.setattr(services, 'medidores_por_alimentador', lambda ws, a: {x: ['L-' + x] for x in a})
+    s = services.sistema_del_proyecto(ws, 'SISTEMA_PI(1)', todos=True)
+    assert s['alimentadores'] == ['PI101', 'SI213'] and s['tipo'] == 'unida' and s['de_digsilent'], s
+    assert services.sistema_del_proyecto(ws, 'UNO(1)', todos=True)['grupo'] == 'NA101'
+    assert services.sistema_del_proyecto(ws, 'NINGUNO', todos=True) is None, 'lo que DIgSILENT no tiene no se inventa'
+
+
+def test_004_rf124_solo_cargas_aplica_el_bloque_y_termina(herramienta, monkeypatch, tmp_path):
+    """004:RF-124, 030:RF-29 — con ``--solo-cargas`` se aplica el bloque, por partes si se pide, en los alimentadores
+    calibrados, y no se pasa a «Con proyecto»."""
+    pedidos = []
+    monkeypatch.setattr(herramienta, 'aplicar_cargas_nuevas',
+                        lambda web, proyecto, feeders, libro, por_parte=False: pedidos.append(
+                            (proyecto, feeders, por_parte)) or 0)
+    monkeypatch.setattr(herramienta, 'con_proyecto_tras_bloque', lambda *a, **k: pytest.fail('sin «Con proyecto»'))
+    monkeypatch.setattr(herramienta, 'SIN_VALIDAR', ['PI191'])
+    args = herramienta.argparse.Namespace(zonal='Pisco', red=None, grupo=None, set_electrica=None,
+                                          proyecto='P_PISCO(1)', cargas_nuevas=tmp_path / 'libro.xlsx',
+                                          una_carga_por_parte=True)
+    assert herramienta.solo_cargas(WebFalsa(), args, 1) == 1
+    assert pedidos == [('P_PISCO(1)', ['PI192'], True)], 'el sin validar no recibe el bloque'
+    assert herramienta.solo_cargas(WebFalsa(), args, 2) == 2 and len(pedidos) == 1, 'sin calibrar no se aplica'
+    with pytest.raises(SystemExit):
+        herramienta.main(['--espacio', 'x', '--zonal', 'Pisco', '--demanda-dir', str(tmp_path), '--solo-cargas'])
+
+
+def test_101_rf23_la_orden_no_pide_transformadores_sin_cambios_fisicos(herramienta):
+    """101:RF-21, RF-23 — los informes sin cambios físicos no piden transformadores nuevos a la web."""
+    sobre = [{'sed': 'S1', 'transformadores': [{'kva': 50}], 'propuesta': {'kva': 160}}]
+    estado = {'result': {'informes': [{'feeder': 'F1', 'sin_cambios_fisicos': True, 'fijas_sobre_su_transformador': sobre},
+                                      {'feeder': 'F2', 'fijas_sobre_su_transformador': sobre}]}}
+    assert herramienta._transformadores_pedidos(estado) == {'F2': ['S1']}
+
+
+def test_004_rf127_la_tasa_va_en_el_plan_de_la_calibracion(herramienta):
+    """004:RF-127 — ``--crecimiento`` va en el plan de la calibración, no después en la copia."""
+    web = WebFalsa(informes=[VALIDO])
+    enviados = []
+    post = web.post
+
+    def con_json(ruta, **kw):
+        if ruta == '/demanda/ajuste/plan':
+            enviados.append(kw['json'])
+        return post(ruta, **kw)
+
+    web.post = con_json
+    assert herramienta.correr(web, 'Pisco', demanda_dir=Path('libros'), periodo='2026-07', reconvertir=False,
+                              transformadores=False, tension_pu=None, bancos=True, libros=LIBROS,
+                              crecimiento=0.07) == 0
+    assert enviados and enviados[0]['crecimiento'] == 0.07
+    web = WebFalsa(informes=[VALIDO])
+    enviados.clear()
+    post = web.post
+    web.post = con_json
+    assert _correr(herramienta, web) == 0 and 'crecimiento' not in enviados[0]
+
+
+def test_004_rf139_rf140_la_cadena_no_sigue_a_las_obras_si_la_auditoria_no_cuadra(herramienta):
+    """004:RF-139, 004:RF-140 — lo que no cuadra en DIgSILENT detiene la cadena antes de las obras, con su alimentador; la
+    tasa de la calibración se juzga con la de la orden."""
+    assert herramienta.problemas_de_la_auditoria(None, 0.05) == []
+    bien = {'alimentadores': {'F1': {'problemas': [], 'crecimiento_plan': 0.05}}, 'cuadra': True}
+    assert herramienta.problemas_de_la_auditoria(bien, 0.05) == []
+    otra_tasa = herramienta.problemas_de_la_auditoria(bien, 0.07)
+    assert len(otra_tasa) == 1 and otra_tasa[0].startswith('F1:') and '7 %' in otra_tasa[0]
+    mal = {'alimentadores': {'F2': {'problemas': ['«Con proyecto»: X_1: no está en DIgSILENT']}},
+           'errores': ['«Cargas nuevas» no converge']}
+    assert herramienta.problemas_de_la_auditoria(mal, None) == ['«Cargas nuevas» no converge',
+                                                               'F2: «Con proyecto»: X_1: no está en DIgSILENT']
+    assert herramienta.problemas_de_la_auditoria({'error': 'falló'}, None) == ['falló']
+
+
+def test_004_rf154_cargas_nuevas_sin_flujo_no_frenan_con_proyecto(herramienta):
+    """004:RF-154 — Chincha (2026-12-13): con las cargas del libro «Con proyecto» no convergía (una de TM105 sola lo
+    impedía); la auditoría lo daba como error general y la orden no llegaba a «Con proyecto». Ahora va aparte: no es un
+    problema de la auditoría, y solo «Sin proyecto» sin flujo sigue siéndolo."""
+    sin_flujo = {'alimentadores': {'F1': {'problemas': []}},
+                 'sin_flujo': ['«Con proyecto» no converge (código 1): no se juzga ninguna carga sin flujo']}
+    assert herramienta.problemas_de_la_auditoria(sin_flujo, None) == []
+    fuente = (Path(herramienta.__file__).parent / 'auditar_bloque_pf.py').read_text(encoding='utf-8')
+    assert "'sin_flujo' if rol in ('cargas', 'con') else 'errores'" in fuente
+
+
+def test_004_rf156_la_retoma_no_aplica_otra_vez_el_bloque_ya_aplicado(herramienta, tmp_path):
+    """004:RF-156 — Chincha (2026-12-13): la retoma de las 19:30 volvió a aplicar las 18 cargas, ninguna nueva, y a
+    verificar el bloque entero, unos 20 minutos. Con el mismo proyecto, libro, calibración y alimentadores, no se repite y
+    lo verificado entonces vale; con otro libro, otra calibración, otro proyecto o un alimentador más, se aplica. Ni la web
+    se llama."""
+    libro = tmp_path / 'libro.xlsx'
+    libro.write_bytes(b'cargas del libro')
+    huella = herramienta._huella_del_libro(libro)
+    previo = {'estado': 'hecho', 'proyecto': 'P', 'huella_libro': huella, 'ajuste': 'A1', 'pedidos': ['F1', 'F2'],
+              'cargas': 18, 'verificado': {'F1': True}, 'excluidos': ['F2']}
+    assert herramienta.bloque_ya_aplicado(previo, 'P', ['f1'], huella, 'A1')
+    for otro in ({'proyecto': 'Q'}, {'huella_libro': 'x'}, {'ajuste': 'A2'}, {'estado': 'en_curso'}, {'huella_libro': None}):
+        assert not herramienta.bloque_ya_aplicado({**previo, **otro}, 'P', ['F1'], huella, 'A1'), otro
+    assert not herramienta.bloque_ya_aplicado(previo, 'P', ['F1', 'F3'], huella, 'A1')
+    libro.write_bytes(b'cargas del libro, editado')
+    assert herramienta._huella_del_libro(libro) != huella
+
+    cadena = herramienta.Cadena(tmp_path / 'c.json')
+    cadena.anotar('cargas_nuevas', 'hecho', **{k: v for k, v in previo.items() if k != 'estado'})
+    libro.write_bytes(b'cargas del libro')
+
+    class Web:
+        def get(self, ruta, params=None):
+            assert ruta == '/demanda/ajuste/ultimo'
+            return {'ajuste': {'id': 'A1'}}
+
+        def post(self, *_a, **_k):
+            raise AssertionError('el bloque ya aplicado no se pide otra vez a la web')
+
+    antes = herramienta.CADENA
+    herramienta.CADENA = cadena
+    try:
+        assert herramienta.aplicar_cargas_nuevas(Web(), 'P', ['F1'], libro) == 0
+    finally:
+        herramienta.CADENA = antes
+    assert herramienta.BLOQUE['verificado'] == {'F1': True} and herramienta.BLOQUE['excluidos'] == {'F2'}
+
+
+def test_004_rf157_en_el_proyecto_nuevo_la_cadena_de_antes_tambien_salta_el_bloque(herramienta, tmp_path, monkeypatch):
+    """004:RF-157 — Chincha (2026-12-13): la cadena escrita antes de RF-156 no tenía la huella del libro y dos retomas
+    seguidas repitieron el paso entero. En el proyecto nuevo, con el mismo libro y sus alimentadores, se salta y la cadena
+    queda con su huella; con otro libro, otro alimentador o fuera del proyecto nuevo, se aplica."""
+    libro = tmp_path / 'libro.xlsx'
+    libro.write_bytes(b'cargas del libro')
+    huella = herramienta._huella_del_libro(libro)
+    previo = {'estado': 'hecho', 'libro': str(libro), 'cargas': 18, 'alimentadores': ['F1', 'F2']}
+    monkeypatch.setattr(herramienta, 'FLUJO_NUEVO', True)
+    assert herramienta.bloque_ya_aplicado(previo, 'P', ['f1', 'F2'], huella, 'A1', libro)
+    assert not herramienta.bloque_ya_aplicado(previo, 'P', ['F1', 'F3'], huella, 'A1', libro)
+    assert not herramienta.bloque_ya_aplicado(previo, 'P', ['F1'], huella, 'A1', tmp_path / 'otro.xlsx')
+    assert not herramienta.bloque_ya_aplicado({**previo, 'cargas': 0}, 'P', ['F1'], huella, 'A1', libro)
+    # Un paso interrumpido (cancelado o con fallos) se aplica otra vez: su carga puede faltar (Natucultura, PE104).
+    assert not herramienta.bloque_ya_aplicado({**previo, 'estado': 'en_curso'}, 'P', ['F1'], huella, 'A1', libro)
+    monkeypatch.setattr(herramienta, 'FLUJO_NUEVO', False)
+    assert not herramienta.bloque_ya_aplicado(previo, 'P', ['F1'], huella, 'A1', libro)
+
+    monkeypatch.setattr(herramienta, 'FLUJO_NUEVO', True)
+    cadena = herramienta.Cadena(tmp_path / 'c.json')
+    cadena.anotar('cargas_nuevas', 'hecho', **{k: v for k, v in previo.items() if k != 'estado'})
+
+    class Web:
+        def get(self, ruta, params=None):
+            return {'ajuste': {'id': 'A1'}}
+
+        def post(self, *_a, **_k):
+            raise AssertionError('el bloque ya aplicado no se pide otra vez a la web')
+
+    monkeypatch.setattr(herramienta, 'CADENA', cadena)
+    assert herramienta.aplicar_cargas_nuevas(Web(), 'P', ['F1'], libro) == 0
+    paso = cadena.paso('cargas_nuevas')
+    assert paso['estado'] == 'hecho' and paso['huella_libro'] == huella and paso['proyecto'] == 'P'
+
+
+def test_004_rf141_la_recalibracion_sin_tasa_retoma_la_de_la_ultima_orden(herramienta, tmp_path):
+    """004:RF-141 — Pisco (12-12): sin retomar la tasa, una recalibración sin ``--crecimiento`` calibraba al 0 % lo que
+    estaba al 5 %. La orden con tasa la guarda; la siguiente sin ella la retoma; la que trae la suya o un barrido de
+    tasas no se toca, y fuera de una recalibración tampoco."""
+    import argparse
+
+    tasa = random.Random(SEMILLA).choice([0.0346, 0.05, 0.07])
+
+    def _args(**kw):
+        return argparse.Namespace(**{'recalibracion': True, 'crecimiento': None, 'crecimiento_hasta': None, **kw})
+
+    assert herramienta.tasa_por_defecto(_args(crecimiento=tasa), herramienta.Cadena(tmp_path / 'c.json')) is None
+    args = _args()
+    aviso = herramienta.tasa_por_defecto(args, herramienta.Cadena(tmp_path / 'c.json'))
+    assert args.crecimiento == tasa and f'{100 * tasa:g} %' in aviso, SEMILLA
+    for args in (_args(recalibracion=False), _args(crecimiento_hasta=0.1)):
+        assert herramienta.tasa_por_defecto(args, herramienta.Cadena(tmp_path / 'c.json')) is None
+        assert args.crecimiento is None
+    args = _args()
+    assert herramienta.tasa_por_defecto(args, herramienta.Cadena(tmp_path / 'vacia.json')) is None
+    assert args.crecimiento is None
+
+
+def test_004_rf138_la_recalibracion_sin_libro_retoma_la_cadena_de_la_ultima_orden(herramienta, tmp_path):
+    """004:RF-138 — Pisco (11-12): la recalibración desde la web sin libro ni «Con proyecto» recalibraba solo «Sin
+    proyecto» y la cadena quedaba a medias. Con el libro y los pedidos de la última orden guardados en la cadena, los
+    retoma; sin pedidos, solo las cargas; con el libro borrado, o si la orden ya trae lo suyo, no toca nada."""
+    import argparse
+
+    libro = tmp_path / 'bloque.xlsx'
+    libro.write_bytes(b'x')
+    cadena = herramienta.Cadena(tmp_path / 'cadena.json')
+    cadena.anotar('cargas_nuevas', 'hecho', libro=str(libro), alimentadores=['PA217', 'PI102'])
+    cadena.anotar('pedidos_con_proyecto', 'hecho', alimentadores=['AL104', 'PA217', 'PI102'])
+
+    def _args(**kw):
+        return argparse.Namespace(**{'recalibracion': True, 'cargas_nuevas': None, 'con_proyecto': None,
+                                     'solo_cargas': False, **kw})
+
+    args = _args()
+    aviso = herramienta.cadena_completa_por_defecto(args, herramienta.Cadena(tmp_path / 'cadena.json'))
+    assert args.cargas_nuevas == libro and args.con_proyecto == ['AL104', 'PA217', 'PI102'] and not args.solo_cargas
+    assert 'bloque.xlsx' in aviso and 'AL104, PA217, PI102' in aviso
+
+    # Sin pedidos de «Con proyecto»: los del libro.
+    solo_libro = herramienta.Cadena(tmp_path / 'otra.json')
+    solo_libro.anotar('cargas_nuevas', 'hecho', libro=str(libro), alimentadores=['PA217'])
+    args = _args()
+    herramienta.cadena_completa_por_defecto(args, solo_libro)
+    assert args.con_proyecto == ['PA217']
+
+    # La orden trae lo suyo o el libro ya no existe: no se completa nada. Un proyecto nuevo sí sigue la cadena con el
+    # libro del espacio (004:RF-149, Chincha 2026-12-12).
+    for args in (_args(con_proyecto=['PO101']), _args(cargas_nuevas=libro)):
+        antes = vars(args).copy()
+        assert herramienta.cadena_completa_por_defecto(args, herramienta.Cadena(tmp_path / 'cadena.json')) is None
+        assert vars(args) == antes
+    libro.unlink()
+    args = _args()
+    assert herramienta.cadena_completa_por_defecto(args, herramienta.Cadena(tmp_path / 'cadena.json')) is None
+    assert args.cargas_nuevas is None and args.con_proyecto is None
+
+
+def test_004_rf142_un_libro_de_cargas_nuevas_que_no_existe_para_al_empezar(herramienta, tmp_path, capsys):
+    # Pisco (2026-12-12): la orden traía un libro antiguo; la cadena calibró minutos y cayó al llegar a las cargas.
+    with pytest.raises(SystemExit) as salida:
+        herramienta.main(['--espacio', 'E', '--zonal', 'Z', '--demanda-dir', str(tmp_path),
+                          '--cargas-nuevas', str(tmp_path / 'no_existe.xlsx'), '--solo-cargas'])
+    assert salida.value.code == 2
+    assert 'el libro de cargas nuevas no existe' in capsys.readouterr().err
+
+
+def test_004_rf146_lo_que_no_cuadra_frena_solo_a_su_alimentador(herramienta, monkeypatch):
+    """004:RF-146 — Pisco (2026-12-12): PA219 y PO101 no cuadraban y frenaban las obras de los otros 20."""
+    monkeypatch.setitem(herramienta.BLOQUE, 'excluidos', {'PA219', 'PO101'})
+    assert herramienta.sin_los_de_auditoria_fallida(['AL104', 'PA219', 'PA217', 'PO101']) == ['AL104', 'PA217']
+
+
+def test_091_rf53_la_cadena_no_arrastra_los_fallidos_de_otra_vez(herramienta, tmp_path):
+    """091:RF-53 — PO101 (2026-12-12): sus estudios convergieron y la cadena seguía con «flujo en Con proyecto: no
+    converge» de una corrida anterior. Al anotar el paso otra vez, el error y los fallidos viejos no quedan."""
+    cadena = herramienta.Cadena(tmp_path / 'c.json')
+    cadena.anotar('estudios', 'con_fallos', token='a', fallidos=['flujo en Con proyecto: no converge'])
+    cadena.anotar('estudios', 'hecho', token='b', huella='h')
+    paso = cadena.paso('estudios')
+    assert paso['estado'] == 'hecho' and 'fallidos' not in paso and paso['token'] == 'b'
+
+
+def test_091_rf54_rf55_el_conversor_revisa_su_resultado_antes_de_cerrar(herramienta, tmp_path, monkeypatch):
+    """091:RF-54, 091:RF-55 — Pisco (2026-12-12): terminó «parcial» con AL106 fuera de norma sin obra y PO101 sin cuadrar, y
+    nadie lo dijo. El fuera de norma vuelve una vez a su escalera desde sus obras; lo que siga sin cumplir se lista y la
+    orden no termina bien. Si cumple tras la vuelta, el sistema queda cerrado."""
+    import argparse
+    herramienta.CADENA = herramienta.Cadena(tmp_path / 'c.json')
+    herramienta.CADENA.anotar('estudios', 'hecho', cuadre=[
+        {'alimentador': 'PO101', 'estado': 'no cuadra'}, {'alimentador': 'AL106', 'estado': 'cuadra'}], diagnostico=[
+        {'alimentador': 'AL106', 'estado': 'fuera de norma',
+         'violaciones': [{'tipo': 'sobrecarga', 'elemento': 'SEC_1'}]},
+        {'alimentador': 'PO101', 'estado': 'en norma', 'violaciones': []},
+        {'alimentador': 'PA109', 'estado': 'en norma', 'violaciones': []}])
+    assert herramienta.pendientes_del_cierre(herramienta.CADENA.paso('estudios'), ['AL106', 'PO101', 'PA109']) == {
+        'PO101': 'no cuadra con su máxima', 'AL106': 'fuera de norma (sobrecarga en SEC_1)'}
+    llamadas = []
+    monkeypatch.setattr(herramienta, 'con_proyecto', lambda web, p, fs, **k: llamadas.append((fs, k['desde_sus_obras'])) or 0)
+
+    def estudios(web, p, fs, est, informe=False):
+        herramienta.CADENA.anotar('estudios', 'hecho', cuadre=[], diagnostico=[
+            {'alimentador': 'AL106', 'estado': 'en norma', 'violaciones': []}])
+        return 0
+
+    monkeypatch.setattr(herramienta, 'estudios_e_informe', estudios)
+    args = argparse.Namespace(con_proyecto=['AL106', 'PO101', 'PA109'], estudios=['flujo'], informe=True)
+    assert herramienta.cierre_del_sistema(object(), args, 'P', 0) == 0
+    assert llamadas == [(['AL106'], True)]
+    assert herramienta.CADENA.paso('cierre')['estado'] == 'cerrado'
+    # Sin arreglo tras la vuelta: no cerrado, con su motivo, y sin una segunda vuelta.
+    herramienta.CADENA.anotar('estudios', 'hecho', cuadre=[{'alimentador': 'PO101', 'estado': 'no cuadra'}],
+                              diagnostico=[])
+    assert herramienta.cierre_del_sistema(object(), args, 'P', 0) == 1
+    assert herramienta.CADENA.paso('cierre')['pendientes'] == {'PO101': 'no cuadra con su máxima'}
+    assert len(llamadas) == 1
+
+
+def test_091_rf56_el_fuera_de_servicio_sin_medicion_no_cuenta_en_el_cierre(herramienta, tmp_path, monkeypatch):
+    """091:RF-56 — Pisco (2026-12-12): AL107 y PI101, fuera de servicio por no tener medición de cabecera válida
+    (022:RF-112), salían en el cierre como «sin flujo de “Con proyecto”» y el sistema no cerraba. No cuentan: se dicen
+    aparte y el cierre se juzga con los que están en servicio."""
+    import argparse
+    herramienta.CADENA = herramienta.Cadena(tmp_path / 'c.json')
+    monkeypatch.setattr(herramienta, 'FUERA_DE_SERVICIO', {'AL107': 'L-AL124: la máxima no tiene un kW positivo'})
+    herramienta.CADENA.anotar('estudios', 'hecho', cuadre=[{'alimentador': 'AL106', 'estado': 'cuadra'}], diagnostico=[
+        {'alimentador': 'AL107', 'estado': 'sin flujo de «Con proyecto»', 'violaciones': []},
+        {'alimentador': 'AL106', 'estado': 'en norma', 'violaciones': []}])
+    assert herramienta.pendientes_del_cierre(herramienta.CADENA.paso('estudios'), ['AL106', 'AL107']) == {}
+    args = argparse.Namespace(con_proyecto=['AL106', 'AL107'], estudios=['flujo'], informe=True)
+    assert herramienta.cierre_del_sistema(object(), args, 'P', 0) == 0
+    cierre = herramienta.CADENA.paso('cierre')
+    assert cierre['estado'] == 'cerrado' and cierre['fuera_de_servicio'] == ['AL107'] and cierre['alimentadores'] == 1
+
+
+def test_091_rf57_la_sobrecarga_de_un_transformador_de_sed_es_informativa():
+    """091:RF-57 — usuario (2026-12-12): la cargabilidad de los transformadores de las SED solo informa. PA217 (Pisco),
+    TR_SE30642 al 102,5 %: el alimentador queda «en norma» con la sobrecarga en ``informativas``; la de un tramo sigue
+    decidiendo."""
+    from convertersmartgrid.aplicacion import estudios_pf as ep
+    from convertersmartgrid.aplicacion.resumen_casos import CASOS, ESTUDIO_DEL_CUADRE, diagnostico_con_proyecto
+    lim = ep.LIMITES_POR_DEFECTO
+    med = {'converge': True, 'barras': [], 'barras_mt': [],
+           'elementos': [('TR_SE1', 'ElmTr2', 102.5), ('SEC_1', 'ElmLne', 101.0)]}
+    vs = ep.violaciones(med, lim)
+    assert {v['elemento']: v.get('clase') for v in vs} == {'TR_SE1': 'ElmTr2', 'SEC_1': 'ElmLne'}
+    base = {'caso': CASOS['con_proyecto'], 'estudio': ESTUDIO_DEL_CUADRE}
+    res = [{**base, 'alimentador': 'A', 'converge': True}, {**base, 'alimentador': 'B', 'converge': True}]
+    por = {v['elemento']: v for v in vs}
+    viol = [{**base, 'alimentador': 'A', **por['SEC_1']}, {**base, 'alimentador': 'B', **por['TR_SE1']}]
+    d = {x['alimentador']: x for x in diagnostico_con_proyecto(res, viol, ['A', 'B'])}
+    assert d['A']['estado'] == 'fuera de norma' and d['B']['estado'] == 'en norma'
+    assert d['B']['informativas'][0]['elemento'] == 'TR_SE1'
+
+
+def test_091_rf58_la_tension_alta_de_la_propia_set_es_informativa():
+    """091:RF-58 — AL209 (Pisco): la SET medía 1,0585 p.u. en el instante de su máxima; lo que no pasa esa tensión (más
+    0,005) se informa. Lo que la pasa (bancos del alimentador) sigue contando."""
+    from convertersmartgrid.aplicacion.resumen_casos import es_informativa
+    v = {'tipo': 'tension_alta', 'valor': 1.0571, 'limite': 1.05}
+    assert es_informativa(v, 1.0585)
+    assert not es_informativa({**v, 'valor': 1.0700}, 1.0585)
+    assert not es_informativa(v, 1.0400)        # la fuente en norma: la tensión alta es del alimentador
+    assert not es_informativa(v, None)
+
+
+def test_028_rf61_la_calibracion_de_antes_de_las_reglas_no_esta_al_dia():
+    """028:RF-61 — Nasca (2026-12-12): con la misma huella, la fija liberada por un motivo que ya no libera (039:RF-58) o la cabecera de una central
+    sin la tasa en sus zonas (021:RF-91) no están al día; lo demás sí."""
+    from convertersmartgrid.presentacion.web.services import calibracion_vigente
+    assert calibracion_vigente({'fijas': [{'p_kw': 148.9}], 'cabecera': {'kw': 976.0}}, 976.1, False)
+    assert calibracion_vigente({'fijas': [{'p_kw': 148.9}, {'p_kw': 0.0}]}, 976.1, False)    # la fija en 0 vale
+    vieja = [{'sed': 'SE70086', 'liberar': True, 'motivos': [{'codigo': 'SIN_CONSUMO'}]}]
+    assert not calibracion_vigente({'fijas': []}, 976.1, False, liberadas=vieja)
+    vigente = [{'sed': 'S1', 'liberar': True, 'motivos': [{'codigo': 'SUPERA_LA_CABECERA'}]}]
+    assert calibracion_vigente({'fijas': []}, 976.1, False, liberadas=vigente)
+    assert not calibracion_vigente({'fijas': [], 'cabecera': {'kw': 10861.4}}, 11315.7, True)
+    assert calibracion_vigente({'fijas': [], 'cabecera': {'kw': 11320.0}}, 11315.7, True)
+    assert calibracion_vigente({'fijas': [], 'cabecera': {'kw': 10861.4}}, 11315.7, False)
+
+
+def test_022_rf135_la_recalibracion_pone_al_dia_la_red_y_recalibra_solo_por_sus_sed(herramienta):
+    """022:RF-135, RF-136 — usuario (2026-12-12): la recalibración pone al día la red solo con una fuente más reciente
+    (``actualizar_red_del_proyecto`` responde «al día» si no), y por la red recalibra solo los que movieron SED que
+    cuentan; el plan del ajuste lleva esa lista para que la huella no los salte."""
+    import inspect
+
+    fuente = inspect.getsource(herramienta.correr)
+    rama = fuente[fuente.index('if existia and RECALIBRACION:'):fuente.index('elif existia and not propio_de_digsilent:')]
+    assert 'actualizar_red_del_proyecto(web, proyecto)' in rama
+    assert "POR_LA_RED[:] = recalibrar_por_la_red(cambios.get('tocados') or {})" in rama
+    assert "'recalibrar_por_la_red': list(POR_LA_RED)" in inspect.getsource(herramienta)
+
+
+def test_091_rf58_la_ultima_calibracion_lleva_la_tension_de_su_fuente():
+    """091:RF-58 — Pisco (2026-12-12): la última calibración por alimentador no traía ``tension_fuente`` y el diagnóstico
+    juzgaba la tensión alta de AL209 (1,0577 p.u., su SET a 1,0585) como suya; volvía a su escalera."""
+    from convertersmartgrid.presentacion.web.services import CLAVES_DEL_CUADRE
+
+    assert 'tension_fuente' in CLAVES_DEL_CUADRE
+
+
+def test_004_rf149_sin_libro_propio_usa_el_libro_cargado_en_el_espacio(herramienta, tmp_path):
+    """004:RF-149 — Ica (2026-12-12): la cadena del sistema no tenía libro y la recalibración pasó a los estudios sin
+    aplicar el bloque, aunque el espacio lo había aplicado a Nasca esa mañana. El libro cargado en la web vale para
+    cualquier sistema: se toma el más reciente que exista, y «Con proyecto» va con todos los del sistema."""
+    import argparse
+
+    viejo, nuevo = tmp_path / 'viejo.xlsx', tmp_path / 'nuevo.xlsx'
+    viejo.write_bytes(b'x')
+    nuevo.write_bytes(b'x')
+    herramienta.Cadena(tmp_path / 'SISTEMA_A.json').anotar('cargas_nuevas', 'hecho', libro=str(viejo))
+    otra = herramienta.Cadena(tmp_path / 'SISTEMA_B.json')
+    otra.anotar('cargas_nuevas', 'hecho', libro=str(nuevo))
+    otra.datos['pasos']['cargas_nuevas']['fecha'] = '2999-01-01T00:00:00'
+    otra.ruta.write_text(__import__('json').dumps(otra.datos), encoding='utf-8')
+    herramienta.Cadena(tmp_path / 'SISTEMA_C.json').anotar('cargas_nuevas', 'hecho', libro=str(tmp_path / 'no.xlsx'))
+    propia = herramienta.Cadena(tmp_path / 'SISTEMA_ICA.json')
+    propia.anotar('calibracion', 'hecho')
+    args = argparse.Namespace(recalibracion=True, cargas_nuevas=None, con_proyecto=None, solo_cargas=False)
+    aviso = herramienta.cadena_completa_por_defecto(args, propia)
+    assert args.cargas_nuevas == nuevo and args.con_proyecto_del_sistema and not args.con_proyecto
+    assert 'nuevo.xlsx' in aviso and 'todos los alimentadores del sistema' in aviso
+
+    # Chincha (2026-12-12): un proyecto nuevo, «desde cero con todo el flujo», también toma el libro del espacio.
+    args = argparse.Namespace(recalibracion=False, cargas_nuevas=None, con_proyecto=None, solo_cargas=False)
+    aviso = herramienta.cadena_completa_por_defecto(args, herramienta.Cadena(tmp_path / 'SISTEMA_CHINCHA.json'))
+    assert args.cargas_nuevas == nuevo and args.con_proyecto_del_sistema and 'nuevo.xlsx' in aviso
+    dado = argparse.Namespace(recalibracion=False, cargas_nuevas=viejo, con_proyecto=None, solo_cargas=False)
+    assert herramienta.cadena_completa_por_defecto(dado, propia) is None and dado.cargas_nuevas == viejo
+
+    vacia = tmp_path / 'vacia'
+    vacia.mkdir()
+    args = argparse.Namespace(recalibracion=True, cargas_nuevas=None, con_proyecto=None, solo_cargas=False)
+    assert herramienta.cadena_completa_por_defecto(args, herramienta.Cadena(vacia / 'SISTEMA_X.json')) is None
+    assert args.cargas_nuevas is None
+
+
+def test_018_rf26_la_relectura_de_proyectos_no_se_repite_si_ya_ve_el_proyecto(herramienta):
+    """018:RF-26 — Ica (2026-12-13), usuario: «una sola lectura». La lista guardada de la web ya trae el proyecto: no se
+    vuelve a leer DIgSILENT (5 minutos por vuelta); sin él, sí."""
+    web = WebFalsa()
+    web.proyectos_pf = [{'name': 'P_PISCO', 'binding': {'project': 'P_PISCO'}}]
+    assert herramienta._ya_visto(web, 'P_PISCO')
+    assert not herramienta._ya_visto(web, 'P_NUEVO')
+    assert not herramienta._ya_visto(web, None)
+    assert ('POST', '/powerfactory/projects') not in web.llamadas

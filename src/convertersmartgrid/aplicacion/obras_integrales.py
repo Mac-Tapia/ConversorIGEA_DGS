@@ -15,7 +15,7 @@ Puro: no habla con DIgSILENT. Los vecinos los lee ``obras_pf.py --vecinos`` y la
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from .escalera_optima import Parametros, Variante, conductores_aptos, nodo_a_dos_tercios
@@ -137,10 +137,11 @@ def nodo_de_traslado(camino: Sequence[Mapping[str, Any]], troncal: set[str], bar
     rama = [t for t in camino if str(t.get('nombre')) not in troncal]
     if not rama:
         return nodo_de_rama(camino, troncal, barra)
+    cabecera = str(camino[0].get('desde') or '')      # 098:RF-63: desde ella pasaría el alimentador entero
     for t in rama:
-        if t.get('maniobra_previa') and t.get('desde'):
+        if t.get('maniobra_previa') and t.get('desde') and str(t['desde']) != cabecera:
             return str(t['desde'])
-        if t.get('maniobra'):
+        if t.get('maniobra') and str(t.get('hasta') or barra) != cabecera:
             return str(t.get('hasta') or barra)
     return None
 
@@ -153,36 +154,71 @@ def nodos_de_traspaso(camino: Sequence[Mapping[str, Any]], troncal: set[str], ba
     tenía, para avisarlo."""
     traslado = nodo_de_traslado(camino, troncal, barra_carga)
     puntos = _desde_el_nodo(camino, troncal, p.tension_min_pu)
+    # 098:RF-63: la cabecera no es un punto de traspaso: desde ella se pasa el alimentador entero, no un tramo. IC107 (Ica,
+    # 2026-12-12) salía con un «traslado de la rama» desde su nodo de salida a IC106 e IC105 por un enlace de 0,01 km, los
+    # vecinos de su misma barra; el usuario: «no necesariamente todo el alimentador migra: pasa un tramo a un alimentador
+    # de 22,9 kV cercano».
+    cabecera = str(camino[0].get('desde') or '') if camino else ''
+    if cabecera:
+        puntos = [(b, m) for b, m in puntos if b != cabecera]
+        traslado = None if traslado == cabecera else traslado
     con = [b for b, m in puntos if m is not None and b != traslado]
     rama = any(str(t.get('nombre')) not in troncal for t in camino)
-    return {'transferencia': con, 'traslado': traslado,
-            'sin_maniobra': {'transferencia': bool(puntos) and not [b for b, m in puntos if m is not None],
-                             'traslado': rama and traslado is None}}
+    sin_maniobra = {'transferencia': bool(puntos) and not [b for b, m in puntos if m is not None],
+                    'traslado': rama and traslado is None}
+    # 098:RF-68 (usuario, Chincha 2026-12-13): «si no hay interruptores, debe cerrarlo en el punto de enlace e implementar
+    # un seccionador en la troncal donde se abre». CA101, PE104 y PE106 quedaban sin transferencia porque ninguna barra de
+    # su troncal tenía maniobra; ahora se propone desde ellas con un seccionador nuevo en el tramo que se abre.
+    nuevo: list[str] = []
+    if sin_maniobra['transferencia']:
+        con = [b for b, _m in puntos if b != traslado]
+        nuevo += con
+    if sin_maniobra['traslado']:
+        rama_nodo = nodo_de_rama(camino, troncal, barra_carga)
+        if rama_nodo and rama_nodo != cabecera:
+            traslado = rama_nodo
+            nuevo.append(rama_nodo)
+    return {'transferencia': con, 'traslado': traslado, 'sin_maniobra': sin_maniobra, 'seccionador_nuevo': nuevo}
 
 
 def variantes(alimentador: str, kv: float, camino: Sequence[Mapping[str, Any]], troncal: set[str], barra_carga: str,
-              vecinos: Mapping[str, Sequence[Mapping[str, Any]]], tipos, p: Parametros) -> tuple[list[Variante], list[str]]:
+              vecinos: Mapping[str, Sequence[Mapping[str, Any]]], tipos, p: Parametros,
+              max_vecinos: int | None = MAX_VECINOS, indicados: Iterable[str] = ()) -> tuple[list[Variante], list[str]]:
     """087:RF-31 a RF-33: con cada vecino útil, la transferencia y después el traslado, en el orden de :data:`ORDEN`.
 
-    ``vecinos``: por nodo, los que da ``obras_pf.py --vecinos``.
+    ``vecinos``: por nodo, los que da ``obras_pf.py --vecinos``. ``max_vecinos``: los que se prueban como mucho; ``None``,
+    todos los que conservan margen (087:RF-112: el oráculo los mide todos en segundos).
     """
     avisos: list[str] = []
     nodos = nodos_de_traspaso(camino, troncal, barra_carga, p)
+    nuevo = set(nodos.get('seccionador_nuevo') or ())
     for clase, falta in nodos['sin_maniobra'].items():
         if falta:
             avisos.append(f'{alimentador}: ninguna barra de su {"troncal" if clase == "transferencia" else "rama"} desde '
-                          f'la que hacer la {clase} tiene un interruptor o seccionador que abrir: no se propone.')
+                          f'la que hacer la {clase} tiene un interruptor o seccionador que abrir: se propone con un '
+                          'seccionador nuevo en el tramo que se abre.')  # 098:RF-68
     corriente = {str(t.get('hasta')): t.get('corriente_a') for t in camino}
     out: list[Variante] = []
     # 087:RF-52: por cada vecino con margen, la transferencia desde la barra de la troncal más cercana a él. CHI291 (Pisco,
     # 2026-11-04): con un único nodo fijo, la de 189 m a SC215 dejaba de proponerse en cuanto cambiaba la tensión leída.
     por_vecino: dict[str, tuple[str, dict[str, Any]]] = {}
+    # 098:RF-70 (usuario, Chincha 2026-12-14): el vecino que el operador indica para la transferencia («CA101 con CHN102,
+    # en el punto donde se aproximan») se propone aunque no conserve margen: el oráculo y DIgSILENT dicen si sirve. CHN102
+    # lleva un tramo al 120 % y el filtro de margen lo dejaba fuera sin medirlo.
+    indicados = {str(x) for x in indicados or ()}
     for nodo in nodos['transferencia']:
-        for v in vecinos_con_margen(vecinos.get(nodo) or (), p, n=len(vecinos.get(nodo) or ())):
+        filas = vecinos.get(nodo) or ()
+        utiles = vecinos_con_margen(filas, p, n=len(filas)) + [dict(v) for v in filas if str(v.get('alimentador')) in indicados
+                                                               and v.get('distancia_m') is not None]
+        for v in utiles:
             actual = por_vecino.get(v['alimentador'])
             if actual is None or float(v['distancia_m']) < float(actual[1]['distancia_m']):
                 por_vecino[v['alimentador']] = (nodo, v)
-    elegidos = sorted(por_vecino.values(), key=lambda x: float(x[1]['distancia_m']))[:MAX_VECINOS]
+    # 087:RF-112 (usuario, Chincha 2026-12-14): CA101 tenía a CHN101 a 3,6 km con margen y su transferencia nunca se midió:
+    # con el tope de dos, solo entraban los dos más cercanos (CA105 y PE104). Con el oráculo se miden todos.
+    elegidos = sorted(por_vecino.values(), key=lambda x: float(x[1]['distancia_m']))
+    elegidos = elegidos if max_vecinos is None else elegidos[:max(0, int(max_vecinos))]
+    elegidos += [x for x in por_vecino.values() if str(x[1]['alimentador']) in indicados and x not in elegidos]   # 098:RF-70
     pedidos = [('transferencia', nodo, [v]) for nodo, v in elegidos]
     if nodos['traslado']:
         pedidos.append(('traslado', nodos['traslado'], vecinos_con_margen(vecinos.get(nodos['traslado']) or (), p)))
@@ -204,14 +240,15 @@ def variantes(alimentador: str, kv: float, camino: Sequence[Mapping[str, Any]], 
             km = float(v['distancia_m']) / 1000.0 * FACTOR_RUTA
             otra = not math.isclose(kv_v, float(kv), rel_tol=1e-3)
             texto = 'transferencia' if clase == 'transferencia' else 'traslado de la rama'
+            secc = nodo in nuevo                                                          # 098:RF-68
             out.append(Variante(
                 f"{texto} desde {nodo} a {v['alimentador']}" + (f' ({kv_v:g} kV)' if otra else '')
-                + f' con enlace de {km:.2f} km',
+                + f' con enlace de {km:.2f} km' + (' y seccionador nuevo' if secc else ''),
                 (clase,),
                 [{'clase': 'enlace', 'alimentador': v['alimentador'], 'cede': alimentador, 'casos': [CON_PROYECTO],
                   'destino': nodo, 'tipo': tipo},
                  {'clase': 'migracion', 'alimentador': alimentador, 'casos': [CON_PROYECTO], 'nodo': nodo,
-                  'kv_destino': kv_v}],
+                  'kv_destino': kv_v, **({'seccionador_nuevo': True} if secc else {})}],
                 {clase: km}))
     return out, avisos
 
@@ -243,6 +280,20 @@ def variantes_por_enlace(alimentador: str, enlaces: Sequence[Mapping[str, Any]],
             avisos.append(f"{alimentador}: {vecino} tiene poco margen de tensión o de carga para recibir por "
                           f"{e.get('enlace')}: se mide igual, con los dos alimentadores.")
         puntos = [x for x in (e.get('puntos') or []) if (x.get('maniobra') or {}).get('nombre')]
+        nuevo = False
+        if not puntos and len(e.get('tramos') or []) > 1:
+            # 098:RF-69 (usuario, Chincha 2026-12-13): «esas transferencias ya existen; se deben ver en los puntos de enlace
+            # que no tienen interruptores». Sin maniobra en el camino hasta el enlace existente, se abre un tramo de ese
+            # camino con un seccionador nuevo (098:RF-68): unos pocos, repartidos desde el enlace hacia la cabecera (nunca
+            # el primero, que pasaría el alimentador entero); el oráculo elige cuál.
+            tramos_e = list(e['tramos'])[1:]
+            n = len(tramos_e)
+            elegidos = sorted({min(n - 1, int(n * q)) for q in (0.25, 0.5, 0.75, 1.0)}, reverse=True)
+            puntos = [{'rama': tramos_e[i]['rama'], 'barra': tramos_e[i].get('barra'),
+                       'maniobra': {'nombre': f"SECC_{tramos_e[i]['rama']}", 'clase': 'StaSwitch'}} for i in elegidos]
+            nuevo = True
+            avisos.append(f"{alimentador}: ninguna maniobra en el camino hasta el enlace {e.get('enlace')} con {vecino}: "
+                          f'se transfiere por él con un seccionador nuevo en {len(puntos)} tramos posibles.')  # 098:RF-69
         if not puntos:
             avisos.append(f"{alimentador}: ninguna maniobra en el camino hasta el enlace {e.get('enlace')} con {vecino}: "
                           'no se transfiere por él.')
@@ -258,14 +309,15 @@ def variantes_por_enlace(alimentador: str, enlaces: Sequence[Mapping[str, Any]],
             out.append(Variante(
                 (f"otro corte de la transferencia: devolver a {vecino} por {e.get('enlace')} abriendo {m['nombre']}"
                  if e.get('devuelve_zona') else f"transferencia a {vecino} por {e.get('enlace')} abriendo {m['nombre']}")
-                + (f" en {x.get('rama')}" if x.get('rama') and x.get('rama') != m['nombre'] else ''),
+                + (f" en {x.get('rama')}" if x.get('rama') and x.get('rama') != m['nombre'] else '')
+                + (' (seccionador nuevo)' if nuevo else ''),
                 ('transferencia',),
                 [{'clase': 'maniobra', 'alimentador': alimentador, 'vecino': vecino, 'casos': [CON_PROYECTO],
                   'tramo': str(x.get('rama') or m['nombre']), 'barra': str(x.get('barra') or ''),
                   'maniobra': str(m['nombre']), 'maniobra_clase': str(m.get('clase') or 'StaSwitch'),
                   'maniobra_ruta': str(m.get('ruta') or ''), 'enlace': str(e.get('enlace')),
                   'enlace_clase': str(e.get('clase') or 'ElmCoup'), 'enlace_ruta': str(e.get('ruta') or ''),
-                  'enlace_cerrado': bool(e.get('cerrado'))}],
+                  'enlace_cerrado': bool(e.get('cerrado')), **({'seccionador_nuevo': True} if nuevo else {})}],
                 {}))
     return out, avisos
 

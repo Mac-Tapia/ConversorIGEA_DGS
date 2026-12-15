@@ -13,6 +13,7 @@ import { PerfilTension } from './PerfilTension';
 import { AvisosAntesDeLanzar, VeredictoOraculo } from './BotonesOperador';
 import { curvasEnMemoria } from './tablaMaxima';
 import { AvisosPlegables } from '../../shared/AvisosPlegables';
+import { tasaDeCrecimiento } from './operadorWeb';
 
 const pct = (x: number | null | undefined) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fmtNum(x * 100, 2)} %`);
 
@@ -52,6 +53,8 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
   const { ws, run, startJob, active, jobs } = useApp();
   const [elegido, setElegido] = useState<Record<string, string>>({});
   const [tolerancia, setTolerancia] = useState('1');
+  // 004:RF-128: la tasa de crecimiento de la máxima de cabecera, en %; vacía, sin crecimiento.
+  const [crecimiento, setCrecimiento] = useState('');
   // 021:RF-61, RF-79, RF-80: por alimentador; sin tocar, la medida; lo que escriba el operador manda y vacío deja la
   // fuente como está.
   const [tensionEscrita, setTensionEscrita] = useState<Record<string, string>>({});
@@ -99,6 +102,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
   }, [ws.id, maxima?.id, conCurvas, firmaCentrales, medidores.join('|')]);
   const tol = Number(tolerancia.replace(',', '.')) / 100;
   const tolValida = Number.isFinite(tol) && tol >= 0.001 && tol <= 0.1;
+  const tasa = tasaDeCrecimiento(crecimiento);
   // 021:RF-79: la medida de la fila del medidor elegido como cabecera de cada alimentador.
   const medidaDe = (i: number) => {
     const g = grupos[i];
@@ -129,6 +133,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
       : sinElegir.length ? `Elija el medidor de la cabecera de ${sinElegir.join(', ')}.`
         : !project ? 'Elija el proyecto de DIgSILENT en el paso 1.'
           : !tolValida ? 'La tolerancia va de 0,1 % a 10 %.'
+          : tasa === undefined ? 'La tasa de crecimiento va de 0 % a 100 %.'
             : !uValida ? 'La tensión en la fuente va de 0,90 a 1,10 pu.' : '';
 
   const lanzar = async (simular: boolean) => {
@@ -138,6 +143,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
       // Spec 021: la central de cada alimentador que la tiene; el guion calibra por zonas.
       centrales, tensiones_fuente: tensionesFuente, completar_bancos: completarBancos, transformadores_del_archivo: delArchivo, criterio_fijas: criterioFijas,
       criterio_por_alimentador: criterioPorAlimentador, ...(aSuMaxima ? { a_su_maxima: aSuMaxima } : {}),
+      ...(tasa ? { crecimiento: tasa } : {}),
     }));
     if (!p) return;
     setPlan(p);
@@ -218,6 +224,10 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
         <label className="field">
           <span>Tolerancia (%)</span>
           <input value={tolerancia} inputMode="decimal" size={5} onChange={(e) => setTolerancia(e.target.value)} />
+        </label>
+        <label className="field" title="La máxima de cada cabecera × (1 + tasa); las fijas no crecen">
+          <span>Crecimiento (%)</span>
+          <input value={crecimiento} inputMode="decimal" size={5} placeholder="0" onChange={(e) => setCrecimiento(e.target.value)} />
         </label>
         {/* 021:RF-79 a RF-82: una por alimentador, con la medida por defecto y de dónde sale. */}
         {fuentes.map((f) => (

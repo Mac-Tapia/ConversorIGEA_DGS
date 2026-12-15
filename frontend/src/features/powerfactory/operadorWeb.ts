@@ -88,18 +88,35 @@ export interface EstadoCadena {
   rehacer: boolean;
   integral: boolean;
   soloConjunto: boolean;
+  /** 004:RF-128: la tasa en %, como la escribe el operador; vacía, sin crecimiento. */
+  crecimiento: string;
+  /** 004:RF-129: hasta qué tasa (%) se recalibra en cadena y con qué paso (%); vacías, una sola pasada. */
+  crecimientoHasta: string;
+  crecimientoPaso: string;
+  /** 091:RF-36, 017:RF-155: al final, el flujo del sistema y el resumen ejecutivo de las obras por alimentador. */
+  resumen: boolean;
 }
 
 export const CADENA_VACIA: EstadoCadena = {
   recalibrarTodo: false, maxima: 'propia', delArchivo: false, trasladarDe: '', conProyecto: [],
   cargasNuevas: '', tipoCambio: '', capex: '', rehacer: false, integral: false,
-  soloConjunto: false,
+  soloConjunto: false, crecimiento: '', crecimientoHasta: '', crecimientoPaso: '', resumen: false,
 };
 
 /** 086:RF-158: por qué no se puede lanzar con lo marcado, o '' si vale. El servidor vuelve a comprobarlo (rama feat/l6-cadena-sistema-web). */
 export function faltaEnCadena(e: EstadoCadena): string {
   const tc = Number(e.tipoCambio.replace(',', '.'));
   if (e.tipoCambio.trim() && !(Number.isFinite(tc) && tc > 0)) return 'El tipo de cambio es un número mayor que 0.';
+  if (tasaDeCrecimiento(e.crecimiento) === undefined) return 'La tasa de crecimiento va de 0 % a 100 %.';
+  // 004:RF-129: «hasta» desde la de partida, y el paso, mayor que 0; el servidor lo vuelve a comprobar (422).
+  const hasta = tasaDeCrecimiento(e.crecimientoHasta);
+  if (hasta === undefined) return 'La tasa «hasta» va de 0 % a 100 %.';
+  if (e.crecimientoHasta.trim() && hasta < (tasaDeCrecimiento(e.crecimiento) ?? 0)) {
+    return 'La tasa «hasta» debe ser mayor o igual que la de partida.';
+  }
+  const paso = tasaDeCrecimiento(e.crecimientoPaso);
+  if (e.crecimientoPaso.trim() && !(paso && paso > 0)) return 'El paso de la tasa es mayor que 0 % y hasta 100 %.';
+  if (e.crecimientoPaso.trim() && !e.crecimientoHasta.trim()) return 'El paso de la tasa va con la tasa «hasta».';
   return '';
 }
 
@@ -110,9 +127,20 @@ export function cuerpoCadena(e: EstadoCadena): OpcionesCadena {
   if (e.maxima === 'comun') c.maxima = 'comun';
   if (e.delArchivo) c.transformadores_del_archivo = true;
   if (e.trasladarDe.trim()) c.trasladar_desde = e.trasladarDe.trim();
+  const tasa = tasaDeCrecimiento(e.crecimiento);
+  if (tasa) c.crecimiento = tasa;
+  if (e.crecimientoHasta.trim()) {
+    c.crecimiento_hasta = tasaDeCrecimiento(e.crecimientoHasta);
+    const paso = tasaDeCrecimiento(e.crecimientoPaso);
+    if (e.crecimientoPaso.trim() && paso) c.crecimiento_paso = paso;
+  }
+  // 004:RF-133: el libro de cargas nuevas también sin «Con proyecto»: se calibra y se pone en su caso, sin obras.
+  if (e.cargasNuevas.trim()) c.cargas_nuevas = e.cargasNuevas.trim();
+  // 091:RF-36: Pisco (2026-12-12): el resumen de las obras por alimentador, con su inicio y su fin, cierra el sistema en la
+  // misma orden; sin la casilla había que lanzarlo aparte por la consola.
+  if (e.resumen) { c.estudios = ['flujo']; c.informe = true; }
   if (e.conProyecto.length) {
     c.con_proyecto = [...e.conProyecto];
-    if (e.cargasNuevas.trim()) c.cargas_nuevas = e.cargasNuevas.trim();
     if (e.capex.trim()) c.capex = e.capex.trim();
     const tc = Number(e.tipoCambio.replace(',', '.'));
     if (e.tipoCambio.trim() && Number.isFinite(tc) && tc > 0) c.tipo_cambio = tc;
@@ -121,6 +149,13 @@ export function cuerpoCadena(e: EstadoCadena): OpcionesCadena {
     if (e.soloConjunto) c.solo_conjunto = true;
   }
   return c;
+}
+
+/** 004:RF-128: el % escrito como fracción (5 → 0,05); vacío, 0; fuera de 0–100 o no numérico, ``undefined``. */
+export function tasaDeCrecimiento(pct: string): number | undefined {
+  if (!pct.trim()) return 0;
+  const v = Number(pct.replace(',', '.').replace('%', '').trim());
+  return Number.isFinite(v) && v >= 0 && v <= 100 ? v / 100 : undefined;
 }
 
 /** Cuántas opciones marcó, para el rótulo de «Más opciones» sin abrirlo. */

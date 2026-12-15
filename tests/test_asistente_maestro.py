@@ -435,7 +435,7 @@ def test_tareas_carga_sola_entra_por_el_formulario_real(api, monkeypatch):
     con_calibracion(monkeypatch)
     llamadas = []
 
-    def plan_real(ws, project, feeders, upd, cre, una, eco, ajuste, minima_m=None):
+    def plan_real(ws, project, feeders, upd, cre, una, eco, ajuste, minima_m=None, **_k):
         llamadas.append((project, feeders, una, ajuste['id']))
         ws.cargas_planes['tk'] = {'project': project, 'feeders': feeders}
         return {'token': 'tk'}

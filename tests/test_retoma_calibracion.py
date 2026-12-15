@@ -47,7 +47,7 @@ def _informe(kw=1000.0, factor=0.37, **extra):
 def test_028_rf51_lo_interrumpido_se_retoma_con_la_misma_medida(monkeypatch):
     """028:RF-51 — la calibración que no terminó guarda el factor de su último flujo bueno con la firma de su medida; la
     siguiente con la misma medida lo recibe en su plan, con otra medida no, y la que vale lo borra."""
-    monkeypatch.setattr(services, 'firma_de_calibracion', lambda ws, m, kw, kvar, fecha, criterio: f'{m}|{kw}|{fecha}')
+    monkeypatch.setattr(services, 'firma_de_calibracion', lambda ws, m, kw, kvar, fecha, criterio, *_a, **_k: f'{m}|{kw}|{fecha}')
     ws = _Ws()
     ws.lock = _Lock()
     services._guardar_retoma(ws, 'P_ICA', 'IC103', _informe(cancelado=True), None)

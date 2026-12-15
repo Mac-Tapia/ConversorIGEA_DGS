@@ -863,6 +863,33 @@ def test_la_barra_de_destino_es_la_de_la_misma_set_por_posicion():
     assert guion.barra_de_destino(App(), cabecera, 33.0) is None
 
 
+def test_042_rf178_transformador_nuevo_de_la_set_sin_barra_de_destino(monkeypatch):
+    """042:RF-178 — la SET sin barra de 22,9 kV: barra de alta con su red externa (la SET está modelada desde su media),
+    transformador nuevo de alta/22,9 kV con su barra de media, y lo de aguas abajo pasa por una celda en ella."""
+    monkeypatch.setattr(guion, 'datos_perfil', lambda: {'planificacion': {'transformador_set': {
+        'uk_pct_hasta_mva': [[6.3, 7.0], [25, 8.0]], 'toma_paso_pct': 1.25, 'tomas': 8}}})
+    app, alims = _calibrada(random.Random(83), n_min=2, cargas_min=3)
+    cabecera = _barra(app, 'F1_B0')
+    xnet = cabecera.GetParent().CreateObject('ElmXnet', 'Red_SET')
+    xnet.usetp, xnet.bustp = 1.02, 'SL'
+    cub = cabecera.CreateObject('StaCubic', 'Cub_Red_SET')
+    cub.obj_id, cub.obj_bus = xnet, 0
+    obra = {**_migracion('F1', 'F1_B1'), 'transformador_set_mva': 10.0, 'kv_alta': 60.0}
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[obra]))
+    assert codigo == 0, [f['error'] for f in informe['obras']]
+    (fila,) = informe['obras']
+    ts = fila['transformador_set']
+    assert (ts['mva'], ts['kv_alta'], ts['kv_media']) == (10.0, 60.0, 22.9) and ts['red_externa_nueva']
+    assert any('modelada desde su media' in a for a in fila['avisos'])
+    _activas(app, CON)
+    assert _uknom(app, 'F1_B1') == 22.9 and _uknom(app, 'F1_B0') == 10.0
+    tipo = next(t for t in app.proyecto.GetContents('*.TypTr2', 1) if t.loc_name.startswith('TR_SET_'))
+    assert (tipo.strn, tipo.utrn_h, tipo.utrn_l, tipo.uktr) == (10.0, 60.0, 22.9, 8.0)
+    tr = next(t for t in app.proyecto.GetContents('*.ElmTr2', 1) if t.loc_name == ts['transformador'])
+    assert tr.usetp == 1.02 and _uknom(app, ts['barra_alta']) == 60.0 and _uknom(app, ts['barra_media']) == 22.9
+    assert not [t for t in app.proyecto.GetContents('*.TypTr2', 1) if t.loc_name.startswith('TR_ELEVADOR_')]
+
+
 def test_elevador_dedicado_en_la_salida_compartida():
     """042:RF-61 — la barra sigue a 10 kV; lo de aguas abajo pasa a 22,9 kV por un transformador solo para esta salida."""
     app, alims = _calibrada(random.Random(82), n_min=2, cargas_min=3)

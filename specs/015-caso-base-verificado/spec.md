@@ -311,6 +311,22 @@ Compensación propia de los clientes fijos (cambio del 2026-10-15)
   lo dirá en el informe de la calibración: falta carga en la red convertida o el medidor incluye otra red; no parará.
   (PN106: 2 410 kW de media con 3 725 kVA, el 65 %; sus vecinos, del 25 al 33 %.)
 
+- RF-78: (Pisco(1), Nasca(1) e Ica(1), 2026-12-10) SI el proyecto ya tiene «Sin proyecto», ENTONCES EL SISTEMA lo
+  usará tal cual para «Con proyecto» y las cargas nuevas sin exigir el «Caso base» verificado (RF-17), que solo
+  protege la creación de «Sin proyecto» desde él. Así el conversor se adecua a cualquier proyecto de DIgSILENT, no
+  solo a los convertidos desde un TXT: una copia hecha a mano, ya calibrada y sin conversión con que comparar su
+  GPS, sigue el flujo. (Usuario: «no necesariamente debe ser proyecto de TXT… el conversor debe adecuarse sin
+  discriminación».)
+- RF-79: (Pisco, 2026-12-11) CUANDO se recalibre un proyecto que ya existe en DIgSILENT (`--proyecto`, «Escanear y
+  recalibrar»), EL SISTEMA no verificará su «Caso base» contra el DGS de la última conversión del espacio, lo calibrará con
+  la red que tiene en DIgSILENT (solo demandas, 101:RF-21), no le llevará la red del archivo por diferencias ni limitará
+  la recalibración a los alimentadores que cambiaron (la huella de 028:RF-47 dice cuáles ya están al día) y lo dirá en
+  un aviso. (El de Pisco, importado del TXT de
+  agosto, quedaba sin calibrar por «gps_barras» frente al DGS de octubre. Usuario: «sin necesidad de exigir procedencia o
+  igual a los archivos de entrada TXT, MDB y VNR-GIS».) También la cadena de `tools/sistema_web.py` con la marca de
+  recalibración: Nasca (2026-12-11) pedía la verificación, que fallaba sin los DGS del espacio («Faltan: CO101.dgs…»), y
+  Pisco la hacía en cada orden con un «sin verificar» falso.
+
 ## Requisitos que esta spec cambia
 
 | Requisito | Antes | Ahora |

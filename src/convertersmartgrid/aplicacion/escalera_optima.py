@@ -53,6 +53,7 @@ ESCALERA = ('bancos', 'nivel', 'seccion', 'terna', 'regulador')
 ESCALONES = ('bancos', 'seccion', 'terna', 'transferencia', 'nivel', 'regulador')
 #: Los nombres de escalón que van en uno de :data:`ESCALONES`.
 ESCALON_DE = {'traslado': 'transferencia', 'sed_nivel': 'nivel', 'celda_nivel': 'nivel', 'elevador_nivel': 'nivel',
+              'trafo_set_nivel': 'nivel',                                                  # 042:RF-178
               # 087:RF-83, RF-85: el cambio del transformador de una SED sobrecargada compite por costo con los bancos, en el
               # primer escalón: es la corrección física más barata de una SED que impide converger, no una obra de línea.
               # No es un escalón propio para no cambiar las acciones de los agentes de obras (114:RF-98, ``ESCALONES``).
@@ -60,7 +61,8 @@ ESCALON_DE = {'traslado': 'transferencia', 'sed_nivel': 'nivel', 'celda_nivel': 
 #: 098:RF-50: las obras de largo plazo, el proyecto de inversión integral y definitivo del PIDE; todas las demás son de
 #: corto plazo, de implementación inmediata. Usuario (2026-11-11, propuesta A): corto plazo, bancos, sección, terna,
 #: transferencia o traslado de carga y regulador; largo plazo, la migración a 22,9 kV, el alimentador nuevo y la SET nueva.
-OBRAS_DE_LARGO_PLAZO = frozenset({'nivel', 'sed_nivel', 'celda_nivel', 'elevador_nivel', 'expreso', 'set_nueva'})
+OBRAS_DE_LARGO_PLAZO = frozenset({'nivel', 'sed_nivel', 'celda_nivel', 'elevador_nivel', 'trafo_set_nivel', 'expreso',
+                                  'set_nueva'})
 
 
 def plazo_de(escalones, largo: frozenset | None = None) -> str:
@@ -102,7 +104,7 @@ FACTOR_TERNA_SIN_CAPEX = 1.5
 #: Alternativa del PIDE de cada escalón, para su costo en el libro CAPEX (RF-53).
 ALTERNATIVA = {'bancos': 'bancos', 'regulador': 'reguladores', 'terna': 'nueva_terna',
                'seccion': 'cambio_seccion', 'nivel': 'cambio_tension', 'sed_nivel': 'cambio_tension_sed',
-               'celda_nivel': 'celda', 'elevador_nivel': 'elevador',
+               'celda_nivel': 'celda', 'elevador_nivel': 'elevador', 'trafo_set_nivel': 'transformador_set',   # 042:RF-178
                # 087:RF-32, RF-33: el enlace de una transferencia o un traslado es red de media nueva, por km.
                'transferencia': 'nuevo_alimentador', 'traslado': 'nuevo_alimentador',
                # 087:RF-85: el transformador de SED de la ficha NTP 370.400 (101), por MVA instalado.
@@ -116,8 +118,6 @@ COSTOS_NIVEL_DE_REFERENCIA = {'cambio_tension': 40000.0, 'cambio_tension_sed': 9
 FUENTE_DE_REFERENCIA = {
     'celda': 'Osinergmin, Resolución 058-2026-OS/CD, celda GIS 22,9 kV (USD 58 699,52), la más parecida; por confirmar',
 }
-#: 042:RF-61: potencias normalizadas del elevador dedicado, en MVA; por encima de la última, RF-62.
-MVA_ELEVADOR = (1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 20.0)
 #: Alternativas que se cuentan por unidad, no por km.
 POR_UNIDAD = ('bancos', 'reguladores', 'cambio_tension_sed', 'celda')
 #: Módulos de banco que se prueban sin valle medido ni ``escalera.modulos_max`` (073:RF-24). Es la
@@ -224,6 +224,9 @@ class Parametros:
     #: 042:RF-157: ``escalera.priorizacion`` del perfil, el peso de cada criterio (:data:`CRITERIOS_PRIORIZACION`) con
     #: que se ordenan las alternativas; vacío, por costo, como antes.
     priorizacion: Mapping[str, float] = field(default_factory=dict)
+    #: 042:RF-178: `planificacion.transformador_set.kv_alta`, la tensión de alta del transformador nuevo de una SET sin
+    #: barra de destino; sin ella se propone de 60 kV y se dice, por confirmar.
+    kv_alta_set: float | None = None
 
     @property
     def consigna_regulador_pu(self) -> float:
@@ -323,6 +326,7 @@ def parametros(perfil: Mapping[str, Any], tipo_cambio: float | None = None) -> P
         linea_larga_km=float(esc.get('linea_larga_km') or 10.0),
         regulador_min_km=float(15.0 if esc.get('regulador_min_km') is None else esc['regulador_min_km']),
         migrar_desde_kv=migrar_desde, migrar_a_kv=migrar_a,
+        kv_alta_set=_opcional((plan.get('transformador_set') or {}).get('kv_alta')),                  # 042:RF-178
         # 086:RF-177: sin ninguno de los dos márgenes no se supone 1,0; la obra que lo use pide la clave.
         margen_sin_tasa_perfil=(margen_sin_tasa(plan.get('factor_seguridad_set_sin_tasa'), plan.get('factor_seguridad_set'))
                                 if plan.get('factor_seguridad_set_sin_tasa') is not None
@@ -431,7 +435,7 @@ def _en(precio, tipo_cambio: float) -> float | None:
 
 
 #: 087:RF-85: alternativas que se cuentan por MVA instalado.
-POR_MVA = ('elevador', 'cambio_transformador')
+POR_MVA = ('elevador', 'cambio_transformador', 'transformador_set')
 
 
 def _unidad_de(alternativa: str) -> str:
@@ -536,6 +540,11 @@ def costos_de_alternativas(capex: Mapping[str, Mapping[str, Any]], p: Parametros
     if not (out.get('cambio_transformador') or {}).get('costo_unitario') and (out.get('elevador') or {}).get('costo_unitario'):
         out['cambio_transformador'] = {**out['elevador'], 'unidad': 'MVA',
                                        'origen': 'deducido del MVA del elevador, por confirmar'}
+    # 042:RF-178: el transformador nuevo de la SET, por MVA instalado como el elevador, si el libro, el SICODI y el perfil
+    # no lo traen; por confirmar.
+    if not (out.get('transformador_set') or {}).get('costo_unitario') and (out.get('elevador') or {}).get('costo_unitario'):
+        out['transformador_set'] = {**out['elevador'], 'unidad': 'MVA',
+                                    'origen': 'deducido del MVA del elevador, por confirmar'}
     return out
 
 
@@ -1160,6 +1169,73 @@ def _escalon_seccion(alim, kv, troncal, cargas, tipos, avisos, factor: float = 1
                                   'tramos': [t['nombre'] for t in cambian], 'tipo': ref,
                                   'nodos': _nodos(cambian)}],
                                 {'seccion': _km(cambian)}))
+        out += _secciones_escalonadas(alim, tramos, aptos)
+    return out
+
+
+#: 042:RF-197: dónde se corta el camino entre la sección mayor (desde la cabecera) y la menor (hasta la carga), por su km.
+CORTES_ESCALONADA = (1 / 3, 2 / 3)
+
+
+def _secciones_escalonadas(alim: str, tramos: Sequence[Mapping[str, Any]],
+                           aptos: Sequence[Mapping[str, Any]]) -> list[Variante]:
+    """042:RF-197: en un camino, una sección mayor desde la cabecera hasta un tramo y otra menor desde allí hasta la carga.
+
+    Usuario (Chincha, 2026-12-13, CA101 y su cliente Cliente A 100-001): «el oráculo debe probar con cambio de sección
+    del cable hasta cierto tramo y luego con otra sección hasta otro tramo; después ver si es necesario poner bancos o
+    solo con cambio de sección se corrige la caída de tensión en la barra de media del cliente». La escalera solo probaba
+    una sección para todo el camino. Cada conductor cambia solo los tramos trifásicos más delgados que él (063:RF-30,
+    042:RF-140) y tiene que llevar su corriente; los bancos con estas secciones salen de las combinaciones de siempre."""
+    if len(tramos) < 3 or len(aptos) < 2:
+        return []
+
+    def cortes_desde(inicio: int) -> list[int]:
+        # Los cortes se miden en lo que la mayor cambia, desde el primer tramo más delgado que ella: CA101 llega en
+        # 120 mm² hasta cerca de su cliente grande y cambia de sección después; medidos desde la cabecera, los cortes caían en
+        # la parte que ya es de 120 y la mayor no cambiaba nada.
+        parte = tramos[inicio:]
+        total = _km(parte)
+        if total <= 0:
+            return []
+        out = set()
+        for f in CORTES_ESCALONADA:
+            acumulado = 0.0
+            for i, t in enumerate(parte):
+                acumulado += _km([t])
+                if acumulado >= f * total - 1e-9:
+                    if 0 < inicio + i + 1 < len(tramos):
+                        out.add(inicio + i + 1)
+                    break
+        return sorted(out)
+
+    def cambian(parte, tipo):
+        nueva_a = float(tipo['datos']['sline']) * 1000
+        return [t for t in parte if trifasico(t)
+                and (t.get('inom_a') is None or float(t['inom_a']) < nueva_a * (1 - 1e-9))]
+
+    def lleva(parte, tipo):
+        nueva_a = float(tipo['datos']['sline']) * 1000
+        return not any(float(t.get('corriente_a') or 0) > nueva_a for t in parte)
+
+    out = []
+    for i, mayor in enumerate(aptos):
+        for menor in aptos[:i]:
+            if float(menor['datos']['sline']) >= float(mayor['datos']['sline']):
+                continue
+            mayor_a = float(mayor['datos']['sline']) * 1000
+            inicio = next((j for j, t in enumerate(tramos) if trifasico(t) and t.get('inom_a') is not None
+                           and float(t['inom_a']) < mayor_a * (1 - 1e-9)), 0)
+            for k in cortes_desde(inicio):
+                a, b = cambian(tramos[:k], mayor), cambian(tramos[k:], menor)
+                if not a or not b or not lleva(a, mayor) or not lleva(b, menor):
+                    continue
+                obras = [{'clase': 'seccion', 'alimentador': alim, 'casos': [CON_PROYECTO],
+                          'tramos': [t['nombre'] for t in parte], 'tipo': _ref_de(tipo), 'nodos': _nodos(parte)}
+                         for parte, tipo in ((a, mayor), (b, menor))]
+                out.append(Variante(f"sección {mayor['nombre']} en {len(a)} tramos hasta {tramos[k - 1]['nombre']} "
+                                    f"({_km(a):.2f} km) + {menor['nombre']} en {len(b)} tramos hasta "
+                                    f"{tramos[-1]['nombre']} ({_km(b):.2f} km)",
+                                    ('seccion',), obras, {'seccion': _km(a) + _km(b)}))
     return out
 
 
@@ -1263,10 +1339,13 @@ def por_costo(variantes: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]
                                                                        float(iv[1].get('costo_base') or 0.0), iv[0]))]
 
 
-def mva_del_elevador(kv: float, corriente_a: float, p: Parametros) -> float | None:
-    """042:RF-61: el menor normalizado con la corriente de salida bajo el límite; ``None`` si no hay ninguno (RF-62)."""
+def mva_transformador_set(kv: float, corriente_a: float, p: Parametros) -> float:
+    """042:RF-178: el menor transformador de potencia normalizado (``set_nueva.MVA_NORMALIZADOS``) que lleva la corriente
+    de salida con el margen de lo que se dimensiona sin la tasa y bajo el límite de cargabilidad; el mayor si ninguno."""
+    from .set_nueva import MVA_NORMALIZADOS
+
     necesarios = p.factor_sin_tasa * math.sqrt(3) * kv * corriente_a / 1000.0 / max(p.cargabilidad_max_pct / 100.0, 0.01)
-    return next((m for m in MVA_ELEVADOR if m >= necesarios), None)
+    return next((m for m in MVA_NORMALIZADOS if m >= necesarios), MVA_NORMALIZADOS[-1])
 
 
 def _escalon_nivel(alim: str, kv: float, datos: Mapping[str, Any] | None, p: Parametros, avisos: list[str],
@@ -1284,17 +1363,24 @@ def _escalon_nivel(alim: str, kv: float, datos: Mapping[str, Any] | None, p: Par
         obra = {**comunes, 'clase': 'migracion', 'nodo': datos['nodo'], 'salida': datos['salida']}
         return [Variante(f"paso a {p.migrar_a_kv:g} kV por celda nueva en {datos['salida']} ({km:.2f} km, {seds:.0f} SED)",
                          ('nivel',), [obra], {'nivel': km, 'sed_nivel': seds, 'celda_nivel': 1.0})]
-    if not datos.get('compartida'):
-        return [Variante(f'cambio a {p.migrar_a_kv:g} kV con su fuente ({km:.2f} km, {seds:.0f} SED)', ('nivel',),
-                         [{**comunes, 'clase': 'tension'}], {'nivel': km, 'sed_nivel': seds})]
-    mva = mva_del_elevador(kv, corriente_a, p)
-    if mva is not None and datos.get('nodo'):                                   # 042:RF-61
-        obra = {**comunes, 'clase': 'migracion', 'nodo': datos['nodo'], 'elevador_mva': mva}
-        return [Variante(f'paso a {p.migrar_a_kv:g} kV con elevador dedicado de {mva:g} MVA ({km:.2f} km, {seds:.0f} SED)',
-                         ('nivel',), [obra], {'nivel': km, 'sed_nivel': seds, 'elevador_nivel': mva})]
-    motivo = ('no se conoce el primer nodo de su salida' if mva is not None
-              else f'el elevador pasaría de {MVA_ELEVADOR[-1]:g} MVA con {corriente_a:.0f} A de salida')
-    avisos.append(f'{alim}: su SET no tiene barra de {p.migrar_a_kv:g} kV y comparte cabecera; {motivo}: '
+    # 042:RF-178: la SET sin barra de destino recibe un transformador nuevo de su alta a la tensión de destino, con su
+    # barra y la celda de la salida. Usuario (2026-12-12): «para migrar a 22,9 kV se debe considerar si la SET tiene barra
+    # de 22,9 kV; si no, proponer un trafo de 60/22,9 kV». IC107 (Ica) salía con un elevador de 10/22,9 kV colgado de la
+    # barra de 10 kV, que seguía cargando el transformador de 10 kV de la SET; el cambio «con su fuente» suponía cambiar
+    # ese transformador sin decirlo.
+    if datos.get('nodo'):
+        from .set_nueva import KV_ALTA_SUPUESTA
+
+        mva = mva_transformador_set(kv, corriente_a, p)
+        alta = float(p.kv_alta_set or KV_ALTA_SUPUESTA)
+        if not p.kv_alta_set:
+            avisos.append(f'{alim}: el perfil no da la tensión de alta de las SET (planificacion.transformador_set.'
+                          f'kv_alta): el transformador nuevo se propone de {alta:g}/{p.migrar_a_kv:g} kV, por confirmar.')
+        obra = {**comunes, 'clase': 'migracion', 'nodo': datos['nodo'], 'transformador_set_mva': mva, 'kv_alta': alta}
+        return [Variante(f'paso a {p.migrar_a_kv:g} kV con transformador nuevo de {alta:g}/{p.migrar_a_kv:g} kV de '
+                         f'{mva:g} MVA en su SET ({km:.2f} km, {seds:.0f} SED)',
+                         ('nivel',), [obra], {'nivel': km, 'sed_nivel': seds, 'trafo_set_nivel': mva, 'celda_nivel': 1.0})]
+    avisos.append(f'{alim}: su SET no tiene barra de {p.migrar_a_kv:g} kV y no se conoce el primer nodo de su salida: '
                   'sigue la escalera hasta la SET nueva.')
     return []
 
@@ -1315,20 +1401,23 @@ def obras_transformador(alim: str, seds_sobrecargadas: Sequence[Mapping[str, Any
     obras = []
     for x in seds_sobrecargadas or ():
         prop, trs = x.get('propuesta') or {}, list(x.get('transformadores') or ())
-        if not prop.get('kva') or len(trs) != 1:
+        if not prop.get('kva') or not trs or (len(trs) != 1 and int(prop.get('por_unidad') or 0) != len(trs)):
             if avisos is not None:
                 avisos.append(f"{alim}: la SED {x.get('sed')} pasa del umbral ({float(x.get('carga_pct') or 0):.0f} %) y "
                               f"no tiene cambio de transformador: {prop.get('motivo') or 'sin propuesta'}.")
             continue
-        tr = trs[0]
-        obras.append({'clase': 'transformador', 'alimentador': alim, 'casos': [CON_PROYECTO], 'sed': str(x['sed']),
-                      'transformador': str(tr['transformador']), 'tipo_actual': tr.get('tipo'),
-                      'kva_antes': tr.get('kva'), 'unidades_antes': tr.get('unidades'),
-                      'kva': float(prop['kva']), 'unidades': int(prop.get('unidades') or 1),
-                      'po_w': prop.get('po_w'), 'pc_w': prop.get('pc_w'), 'io_pct': prop.get('io_pct'),
-                      'uk_pct': prop.get('uk_pct'), 'norma': prop.get('norma'), 'codigo': prop.get('codigo'),
-                      'tipo_nuevo': prop.get('tipo_nuevo'), 'kva_carga': x.get('kva_carga'),
-                      'carga_pct_prevista': prop.get('carga_pct_prevista')})
+        # 087:RF-96: iguales en paralelo, cada uno con la ficha de su parte de la carga.
+        for tr in trs:
+            obras.append({'clase': 'transformador', 'alimentador': alim, 'casos': [CON_PROYECTO], 'sed': str(x['sed']),
+                          'transformador': str(tr['transformador']), 'tipo_actual': tr.get('tipo'),
+                          'kva_antes': tr.get('kva'), 'unidades_antes': tr.get('unidades'),
+                          'kva': float(prop['kva']), 'unidades': int(prop.get('unidades') or 1),
+                          'po_w': prop.get('po_w'), 'pc_w': prop.get('pc_w'), 'io_pct': prop.get('io_pct'),
+                          'uk_pct': prop.get('uk_pct'), 'norma': prop.get('norma'), 'codigo': prop.get('codigo'),
+                          'tipo_nuevo': prop.get('tipo_nuevo'),
+                          'kva_carga': (round(float(x['kva_carga']) / len(trs), 1) if x.get('kva_carga') is not None
+                                        else None),
+                          'carga_pct_prevista': prop.get('carga_pct_prevista')})
     return obras
 
 
@@ -1348,13 +1437,30 @@ def _con_transformadores(v: Variante, obras: Sequence[Mapping[str, Any]]) -> Var
                     v.obras + [dict(o) for o in obras], cantidades, v.solo_evidencia, v.perfil, v.caminos)
 
 
+def variante_de_consigna(alimentador: str, fuente_pu: float | None, p: Parametros, avisos: list[str]) -> Variante | None:
+    """042:RF-171: la consigna de cabecera (019:RF-12) cuando la fuente ya pasa la tensión máxima del perfil.
+
+    AL209 de Pisco (2026-12-12): la barra de 22,9 kV de la SET medida a 24,24 kV en su máxima (1,0585 p.u.); ninguna obra
+    de media baja esa tensión (RF-162) y el cierre la daba fuera de norma. Es operación (la toma del transformador de la
+    SET), sin inversión: va antes de todos los escalones y se elige solo si cumple, con las demás barras dentro.
+    """
+    if fuente_pu is None or float(fuente_pu) <= p.tension_max_pu:
+        return None
+    objetivo = round(p.tension_max_pu - 2 * p.tolerancia_pu, 3)
+    avisos.append(f'{alimentador}: su fuente está a {float(fuente_pu):.4f} p.u., sobre el máximo de {p.tension_max_pu:g} p.u.: '
+                  f'se prueba la consigna de cabecera a {objetivo:g} p.u. (la toma de la SET, sin inversión).')
+    obra = {'clase': 'consigna', 'alimentador': alimentador, 'casos': [CON_PROYECTO], 'consigna_pu': objetivo}
+    return Variante(f'consigna de cabecera a {objetivo:g} p.u. (toma de la SET)', ('consigna',), [obra], {})
+
+
 def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
               cargas: Sequence[Mapping[str, Any]], tipos: Sequence[Mapping[str, Any]], p: Parametros, *,
               banco_kvar: float | None, fuera_desde: int | None = None, modulos_valle: int | None = None,
               evidencia: bool = True, sobrecargados: Sequence[Mapping[str, Any]] | None = None,
               nivel: Mapping[str, Any] | None = None,
               seds_sobrecargadas: Sequence[Mapping[str, Any]] | None = None,
-              reguladores: Sequence[Variante] | None = None) -> tuple[list[Variante], list[str]]:
+              reguladores: Sequence[Variante] | None = None,
+              fuente_pu: float | None = None) -> tuple[list[Variante], list[str]]:
     """Las variantes de un alimentador en el orden de RF-44, con sus combinaciones (RF-49).
 
     ``reguladores`` (087:RF-92): los que el oráculo ubicó en el tramo óptimo de la troncal; sustituyen a los tres sitios
@@ -1492,6 +1598,9 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
                              for v in todas]
         avisos.append(f"{alimentador}: {cuenta(len(trafos), 'SED pasa', 'SED pasan')} del umbral de su transformador con "
                       'las cargas nuevas; cada variante cambia su transformador por el de su ficha.')
+    consigna = variante_de_consigna(alimentador, fuente_pu, p, avisos)                   # 042:RF-171
+    if consigna is not None:
+        todas = [consigna] + todas
     if p.conductor_terna:
         # 042:RF-102: «solo una terna debe ser 240 mm²»: una sección y una terna en el mismo tramo darían dos
         # circuitos del conductor de la sección; los dos circuitos son los del conductor de la terna (RF-98).
@@ -1504,11 +1613,16 @@ def variantes(alimentador: str, kv: float, troncal: Sequence[Mapping[str, Any]],
 
 # --------------------------------------------------------------------------- criterio
 def cumple(sin: Mapping[str, Any], con: Mapping[str, Any], barras_cargas: Sequence[str],
-           p: Parametros) -> tuple[bool, list[str]]:
+           p: Parametros, absoluto: bool = False) -> tuple[bool, list[str]]:
     """Si un flujo con la variante cumple (RF-50): converge, cada carga nueva con su tensión
     y nada peor que en «Sin proyecto» con la misma demanda.
 
     ``sin`` y ``con``: ``converge``, ``u`` (barra → p.u.) y ``carga`` (elemento → %).
+
+    ``absoluto`` (098:RF-60): el alimentador sin cargas nuevas que sube su escalera por lo que ya viola se juzga con la
+    norma, no contra «Sin proyecto»: sin cargas nuevas las dos son la misma red y todo lo que viola «ya estaba». Pisco
+    (2026-12-12): AL106, con SEC_1091_308162 al 106 %, salía «ya cumple» de su escalera y el cierre lo daba fuera de
+    norma. La sobretensión que ya trae la barra de la SET sigue aparte (042:RF-162): ninguna obra de media la corrige.
     """
     if not con.get('converge'):
         return False, ['no converge']
@@ -1521,16 +1635,35 @@ def cumple(sin: Mapping[str, Any], con: Mapping[str, Any], barras_cargas: Sequen
             motivos.append(f"{cuenta(len(nuevas), 'barra de media queda aislada', 'barras de media quedan aisladas')}, sin servicio: {', '.join(nuevas[:5])}")
     lo, hi = p.tension_min_pu, p.tension_max_pu
     u_con, u_sin = con.get('u') or {}, sin.get('u') or {}
+    # 042:RF-177: la sobretensión que no pasa de la barra de la SET de donde sale el alimentador con la obra es de esa
+    # barra, no de la obra (ninguna obra de media baja la toma de la SET; se informa aparte, RF-162). Ica (2026-12-12):
+    # IN112 a 22,9 kV por una celda en B_SET44_22_9kV, que trabaja a 1,0566 p.u.: sus barras de cabecera, a 1,051-1,057,
+    # descartaban la obra que dejaba en norma a todas sus cargas.
+    fuente = max((float(x) for x in (con.get('fuentes') or {}).values() if x), default=None)
+
+    def de_la_fuente(u: float) -> bool:
+        return fuente is not None and fuente > hi and hi < u <= fuente + p.tolerancia_pu
+
     for b in barras_cargas:
         u = u_con.get(b)
+        s = u_sin.get(b)
+        if u is not None and de_la_fuente(u):
+            continue
+        if u is not None and s is not None and s > hi and hi < u <= s + p.tolerancia_pu:
+            # 042:RF-162: la sobretensión ya estaba sin la carga, por la fuente; la obra no la sube. AL209 de Pisco
+            # (2026-12-12): su salida a 1,058 p.u. desde la barra de 22,9 kV de la SET; toda obra que quitaba caída
+            # llevaba sus cargas de cabecera hacia 1,058 y ninguna podía cumplir. Es la toma de la SET, no la obra.
+            continue
         if u is None or not lo <= u <= hi:
             motivos.append(f'la carga nueva en {b} queda a {u if u is not None else "?"} p.u.')
     for b, u in u_con.items():
         s = u_sin.get(b)
-        if s is None or b in barras_cargas:
+        if s is None or b in barras_cargas or de_la_fuente(u):
             continue
         if lo <= s <= hi and not lo <= u <= hi:
             motivos.append(f'{b} sale de los límites: {s:.3f} → {u:.3f} p.u.')
+        elif absoluto and s < lo and u < lo:
+            motivos.append(f'{b} sigue bajo el límite: {s:.3f} → {u:.3f} p.u.')            # 098:RF-60
         elif s < lo and u < s - p.tolerancia_pu:
             motivos.append(f'{b} baja más: {s:.3f} → {u:.3f} p.u.')
         elif s > hi and u > s + p.tolerancia_pu:
@@ -1539,7 +1672,9 @@ def cumple(sin: Mapping[str, Any], con: Mapping[str, Any], barras_cargas: Sequen
     c_sin = sin.get('carga') or {}
     for e, c in (con.get('carga') or {}).items():
         s = c_sin.get(e)
-        if s is None or s <= lim:
+        if absoluto and s is not None and s > lim and c > lim:
+            motivos.append(f'{e} sigue sobre su límite: {s:.0f} → {c:.0f} %')            # 098:RF-60
+        elif s is None or s <= lim:
             if c > lim:
                 motivos.append(f'{e} pasa al {c:.0f} %')
         elif c > s + p.tolerancia_carga_pct:
@@ -1782,8 +1917,12 @@ def definitiva(con: Mapping[str, Any], p: Parametros, largo_plazo: bool = False)
     if not con.get('converge'):
         return False, ['no converge']
     limite = (p.cargabilidad_largo_plazo_pct or p.cargabilidad_max_pct) if largo_plazo else p.cargabilidad_max_pct
+    # 042:RF-177: tampoco a 20 años es de la obra la sobretensión de la barra de la SET de donde sale. Ica (2026-12-12):
+    # el paso de IN112 a 22,9 kV cumplía hoy y «aguantaba 0 años» por barras a 1,050 p.u. bajo B_SET44_22_9kV (1,0566).
+    fuente = max((float(x) for x in (con.get('fuentes') or {}).values() if x), default=None)
+    techo = fuente + p.tolerancia_pu if fuente is not None and fuente > p.tension_max_pu else p.tension_max_pu
     motivos = [f'{b} a {u:.3f} p.u.' for b, u in sorted((con.get('u') or {}).items(), key=lambda x: x[1] or 0.0)
-               if u is not None and u > 0.05 and not p.tension_min_pu <= u <= p.tension_max_pu]
+               if u is not None and u > 0.05 and not p.tension_min_pu <= u <= techo]
     motivos += [f'{e} al {c:.0f} %' for e, c in (con.get('carga') or {}).items() if c > limite]
     return not motivos, motivos[:3]
 
@@ -1838,6 +1977,16 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
                 escogidas.append(integral_barata)
             else:
                 escogidas[cabe] = integral_barata
+    # 042:RF-199: si alguna transferencia o traslado de carga cumple, una de ellas va también entre las alternativas, sola,
+    # aunque cueste más que las de la escalera. Usuario (Chincha, 2026-12-13, CA101): «también hacer como otra alternativa
+    # solo con la transferencia» a CHN101 por el nodo de enlace de la troncal a su cliente grande. Se añade sin quitar
+    # ninguna de las otras.
+    def _de_transferencia(t):
+        return escalon(t.get('escalones') or ()) == ESCALON_TRANSFERENCIA
+    if not any(_de_transferencia(t) for t in escogidas):
+        transferencia = next((t for t in orden if _de_transferencia(t)), None)
+        if transferencia is not None:
+            escogidas.append(transferencia)
     if largo_nombre and not any(t['nombre'] == largo_nombre for t in escogidas):          # 098:RF-37
         escogidas += [t for t in tabla if t.get('nombre') == largo_nombre]
     escogidas.sort(key=lambda t: (costo_comparable(t), t['nombre']))
@@ -1861,7 +2010,9 @@ def alternativas(tabla: Sequence[Mapping[str, Any]], elegida: str | None, p: Par
              'mas_corto': (t.get('horizonte') or {}).get('mas_corto'),
              'motivos_horizonte': (t.get('horizonte') or {}).get('motivos') or [],
              # 042:RF-72: solo donde se dimensionó con él.
-             'factor': p.factor_sin_tasa if 'regulador' in (t.get('escalones') or ()) or 'elevador' in t['nombre'] else None,
+             # 042:RF-178: y el transformador nuevo de la SET, dimensionado con el mismo margen que el elevador.
+             'factor': (p.factor_sin_tasa if 'regulador' in (t.get('escalones') or ())
+                        or any(x in t['nombre'] for x in ('elevador', 'transformador nuevo')) else None),
              # 098:RF-37: corto plazo, la que se aplica; largo plazo, la definitiva que se plantea, y cuándo hace falta.
              'plazo': plazo(t), 'regla': REGLA_DE_PLAZOS,
              'hace_falta_en_anio': (largo or {}).get('hace_falta_en_anio') if t['nombre'] == largo_nombre else None,

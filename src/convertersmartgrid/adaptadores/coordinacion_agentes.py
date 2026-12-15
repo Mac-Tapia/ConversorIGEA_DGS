@@ -1071,10 +1071,6 @@ class Director:
 
 
 # ------------------------------------------------------------------ los episodios de obras para Colab (113:RF-89)
-#: La clase de obra que imita la política y el campo con su elemento (madrl_politica.CLASE_DE_OBRA).
-_CAMPO_DE_OBRA = {'condensador': 'barra', 'terna': 'tramo'}
-
-
 def _corto(identidad: str) -> str:
     """El ``loc_name`` de una identidad de DIgSILENT (``Clase:ruta\\Nombre.Clase``)."""
     return identidad.rsplit('\\', 1)[-1].rsplit(':', 1)[-1].rsplit('.', 1)[0]
@@ -1111,6 +1107,8 @@ def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Ma
     distribuidora, el cliente y una obra cuyo elemento no está en la red. El 2026-12-05 el paquete de MAPPO-GAT no
     llevaba ningún episodio y la 114 T27 no se podía lanzar en Colab.
     """
+    from .madrl_politica import elementos_de_obra
+
     identidad_de = identidades_en_grafo(grafo)
     salida, cuenta = [], {'episodios': 0, 'obras': 0, 'obras_fuera': 0, 'otros': 0}
     for ep in episodios:
@@ -1125,13 +1123,17 @@ def episodios_obras_para_colab(episodios: Iterable[Mapping[str, Any]], grafo: Ma
             continue
         obras = []
         for o in ((ep.get('elegida') or {}).get('obras') or []):
-            campo = _CAMPO_DE_OBRA.get(str(o.get('clase')))
-            elemento = str(o.get(campo) or '') if campo else ''
-            identidad = identidad_de(elemento)
-            if identidad is None:
+            # 114:RF-148: el mismo mapa que la imitación (terna y sección por sus ``tramos``, regulador por su tramo).
+            tipo, campo, elementos = elementos_de_obra(o)
+            if tipo is None:
+                cuenta['obras_sin_accion'] = cuenta.get('obras_sin_accion', 0) + 1
+                continue
+            identidades = [identidad_de(e) for e in elementos]
+            if not identidades or None in identidades:
                 cuenta['obras_fuera'] += 1
                 continue
-            obras.append({'clase': str(o.get('clase')), campo: identidad})
+            obras.append({'clase': str(o.get('clase')),
+                          campo: identidades if campo == 'tramos' else identidades[0]})
         if not obras:
             cuenta['otros'] += 1
             continue

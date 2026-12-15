@@ -151,3 +151,54 @@
       Los diez sin cargas nuevas se leyeron en una corrida (RF-58); NA205 queda en norma con su obra; los trece
       cuadran su máxima en «Sin proyecto» dentro del 1 %. Registro en
       `D:/converter/evidencia_0912_dig_lote2/sistema_nasca_rf90.log` (fuera de git).
+- [x] T33. El sin cargas nuevas con un tramo sobrecargado sube su escalera. (RF-59)
+      Hecho cuando: la prueba que cita 098:RF-59 pasa. Hecho el 2026-12-12.
+- [x] T34. [DIgSILENT] En Pisco, AL106, PA108 y PI103 quedan en norma o con su motivo por la web. (RF-59)
+      Hecho cuando: el diagnóstico de «Con proyecto» de Pisco los da en norma o dice por qué no.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 351 «AL106: en norma», l. 356 «PA108: en
+      norma» y l. 365 «PI103: en norma».
+- [x] T35. El sin cargas nuevas se juzga con la norma y entra a su escalera aunque solo traiga tramos sobrecargados. (RF-60)
+      Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_con_proyecto_sin_cargas.py -k rf60` pasa. Hecho el
+      2026-12-12.
+- [x] T36. [DIgSILENT] En Pisco, AL106 sube su escalera y queda en norma, o dice por qué no, por la web. (RF-60)
+      Hecho cuando: el diagnóstico de «Con proyecto» de Pisco da AL106 en norma o su motivo, y el cierre lo dice.
+      Cerrada el 2026-12-12 con Pisco, cadena de las 11:34 del 12-12 (`20261201-204727_CSG_TXT_SISTEMA_PISCO`, corrida
+      20261212T113443-0d46808dadd8, registro `pisco_1212_cierre2.log`): l. 351 «AL106: en norma» y el cierre de l. 372.
+- [x] T37. La vuelta del cierre juzga la escalera con la norma. (RF-61)
+      Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf61` pasa. Hecho el 2026-12-12.
+- [x] T38. La transferencia del operador que no converge en el oráculo la juzga DIgSILENT. (RF-62)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf62` pasa. Hecho el 2026-12-12.
+- [x] T39. Ni transferencia ni traslado desde la cabecera del alimentador. (RF-63)
+      Hecho cuando: `pytest -q tests/test_obras_integrales.py -k rf63` pasa. Hecho el 2026-12-12.
+- [ ] T40. [DIgSILENT] IN111 de Ica: su transferencia a TA121 por el enlace medida en DIgSILENT. (RF-62)
+      Hecho cuando: el Registro de «Con proyecto» de Ica da la transferencia de IN111 a TA121 medida en DIgSILENT.
+- [x] T41. La escalera se cierra con tres alternativas medidas que cumplen. (RF-64)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf64` pasa. Hecho el 2026-12-13.
+- [ ] T42. [DIgSILENT] Un alimentador de cualquier sistema cuya escalera se cierra con tres alternativas medidas. (RF-64)
+      Hecho cuando: el Registro de «Con proyecto» dice «la escalera se cierra sin medir los escalones siguientes» y el
+      alimentador cumple con la elegida.
+- [x] T43. En el proyecto nuevo (042:RF-192), con una alternativa confirmada en DIgSILENT y las demás buenas en el oráculo, el alimentador se cierra; el existente, como antes. (RF-65)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k "rf65 or rf64 or rf51"` pasa. Hecho el 2026-12-13: en verde.
+- [ ] T44. [DIgSILENT] Un alimentador de un proyecto convertido desde cero se cierra con una alternativa confirmada y las demás del oráculo. (RF-65)
+      Hecho cuando: el Registro de su «Con proyecto» dice «DIgSILENT confirmó 1 alternativa … y el oráculo da las demás…
+      el alimentador se cierra y sigue el siguiente», y el alimentador cumple con la elegida.
+- [x] T45 TRASPASOS-QUE-NO-GANAN (13-12). `services._traspasos_que_pueden_ganar`: con una obra confirmada, las
+      transferencias y traslados cuyo costo sin pérdidas ya pasa de ella no van a DIgSILENT. (RF-66)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf66` pasa. Hecho el 2026-12-13.
+- [x] T46 LA-ELEGIDA-CIERRA (13-12). `services._confirmadas_para_cerrar`: la obra elegida con la máxima medida cuenta
+      para el cierre del camino nuevo. (RF-67)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf67` pasa. Hecho el 2026-12-13.
+- [ ] T47 [DIgSILENT] En un sistema convertido desde cero, un alimentador con una obra elegida con la máxima se cierra
+      sin medir en DIgSILENT obras más caras. (RF-66, RF-67)
+      Hecho cuando: el registro de la corrida dice «el alimentador se cierra y sigue el siguiente» tras la obra elegida.
+- [x] T48. Transferencias sin maniobra con un seccionador nuevo, también por el enlace que ya existe, y el vecino que
+      indica el operador aunque no tenga margen. (RF-68, RF-69, RF-70)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k "rf68 or rf69"` y `pytest -q
+      tests/test_obras_integrales.py -k rf70` pasan. Hecho el 2026-12-15: en verde (`obras_integrales.nodos_de_traspaso`,
+      `variantes`, `variantes_por_enlace`, `services.transferencia_indicada`, `tools/obras_pf.py` con el seccionador
+      nuevo).
+- [ ] T49. [DIgSILENT] Chincha por la web: CA101 con su transferencia a CHN102 medida, y una transferencia sin maniobra
+      con su seccionador nuevo creado y abierto. (RF-68, RF-69, RF-70)
+      Hecho cuando: el registro del «Con proyecto» de Chincha dice la transferencia de CA101 a CHN102 medida y una obra
+      con «seccionador nuevo» aplicada en DIgSILENT.

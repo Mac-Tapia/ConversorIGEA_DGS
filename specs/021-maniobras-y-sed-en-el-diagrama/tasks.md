@@ -319,3 +319,36 @@ Añadido el 2026-10-17 (calibrar NA293 y NA295 con su central en julio y a la ve
       (`ws.curvas_cabecera`) y `demanda_central` y `demanda_curva_central` la pasan a `demanda_con_central(...,
       de_cabecera=)`. Con los registros reales de NA205: el 14-10-2026 a las 05:00, cabecera 10 799,6 kW y central
       −19,7 kW (parada). Pruebas: `tests/test_demanda_medida.py -k rf90` y `tests/test_demanda_medida_web.py -k central`.
+- [x] T32. Las zonas de la central crecen con la tasa. (RF-91)
+      Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k rf91` en verde.
+      Hecho el 2026-12-12: `services.py` hace crecer `arriba_kw`, `arriba_kvar`, `abajo_kw`, `abajo_kvar` y `demanda_kw`
+      de la máxima con central con la tasa; la evidencia del fallo, `zonas` del informe de NA205 en la corrida
+      20261212T051318 de Nasca.
+
+
+
+
+
+
+
+
+
+
+
+
+
+- [x] T33. [DIgSILENT] Recalibrar NA205 con la tasa y ver sus zonas con el 5 %. (RF-91)
+      Hecho cuando: el informe de NA205 trae `arriba_objetivo_kw + abajo_objetivo_kw` igual a su máxima con la tasa y
+      sus zonas cuadran.
+      Cerrada el 2026-12-12 con Nasca, NA205, trabajo ea3b5e6b9705
+      (`datos/registros/trabajos`): «NA205: OK, 2 flujos, validación VALIDO/VALIDO»;
+      `ajuste_cabecera_aplicacion_3ef286cdef0b_2.json` (corrida 20261212T094021-d8b7121d8a39) con las zonas arriba y
+      abajo ajustadas al objetivo de la máxima × 1,05 y `cuadrado: true`.
+- [x] T34. La central siempre en servicio, sin duplicarla; las del conversor apartadas con la del operador, y sin volver
+      al reactivar las obras. (RF-92, RF-93, RF-94)
+      Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k "rf92 or rf93 or rf94"` en verde. Hecho el
+      2026-12-12: `tools/ajuste_cabecera_pf.py` (`generador_de_la_central`, `apartar_centrales_del_conversor`).
+- [ ] T35. [DIgSILENT] NA205 recalibrado con una sola central activa en cada caso y su generador en servicio. (RF-92,
+      RF-93, RF-94)
+      Hecho cuando: la relectura de NA205 tras recalibrar da el generador del operador en servicio y ninguna
+      ``Central_NA205*`` del conversor activa en «Sin proyecto», «Cargas nuevas» ni «Con proyecto».

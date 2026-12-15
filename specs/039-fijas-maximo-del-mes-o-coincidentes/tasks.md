@@ -172,12 +172,40 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T35. La regla del perfil por prefijo de alimentador (por defecto factor 1), aplicada antes de la máxima y visible en la web. (RF-57)
       Hecho cuando: `pytest -q tests/test_correcciones_en_toda_lectura.py -k rf57` en verde.
       Hecho el 2026-12-08: `correcciones_por_alimentador` en el perfil de la empresa de referencia (prefijo LL, factor 0,1 y valor absoluto); el código no nombra empresas ni alimentadores.
-- [ ] T36. [DIgSILENT] Recalibrar un sistema con la regla del perfil y ver en el informe la corrección de cada medidor de los alimentadores con regla. (RF-56, RF-57)
+- [x] T36. [DIgSILENT] Recalibrar un sistema con la regla del perfil y ver en el informe la corrección de cada medidor de los alimentadores con regla. (RF-56, RF-57)
       Hecho cuando: el `objetivo` de cada informe de calibración trae `correccion` y su kW es el corregido.
       Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguno de los 29 informes de calibración del
       07 al 09-12 (`ajuste_cabecera_aplicacion_*.json` de las corridas 20261207T113247, 20261208T015139 y
       20261209T065149) ni de los 1140 planes recientes trae `correccion` en su `objetivo`. Falta recalibrar un sistema
       con la regla del perfil.
-      Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún `ajuste_cabecera_aplicacion*.json`
-      de los espacios de Pisco y de los sistemas trae `correccion` en su `objetivo`; las recalibraciones de Ica del 08
-      y 09-12 saltaron lo ya calibrado por la huella. No se cierra.
+      Cerrada el 2026-12-12 con la recalibración de Nasca (corrida 20261212T051318, `ajuste_cabecera_aplicacion_deadbc7c513e_*.json`):
+      LL101, LL202, LL203 y LL204 traen `correccion` («factor 0,1 y valor absoluto de P, Q y S», 28 704 registros) en su
+      `objetivo`, con el kW corregido (1 983,8; 976,1; 3 418,3 y 571,5 kW con la tasa del 5 %), y cuadran en P y Q.
+- [x] T41. [DIgSILENT] Recalibrar LL202 y ver sus escaladas con consumo y la cortada en 0. (RF-61, RF-62)
+      Hecho cuando: la recalibración de LL202 en DIgSILENT deja todas las escaladas con consumo y su informe es VALIDO.
+      Hecho el 2026-12-14 en DIgSILENT: LL202 con 80 escaladas que consumen, desvío -0,01 %, VALIDO (ajuste_cabecera_aplicacion_ed7c194f822f.json); SE70086 quedó en
+      0 kW por cortada, como pide RF-62 (orden del usuario del 14-12).
+- [x] T42. La fija sin consumo ni registro se reparte por su kVA como escalada, salvo la cortada, que queda en cero con
+      su aviso. (RF-61, RF-62)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k cortada` en verde. Hecho el 2026-12-14: verde; en LL202
+      SE70086 (cortada según la nota de facturación) quedó en 0 kW y las 80 escaladas consumen (ajuste_cabecera_aplicacion_ed7c194f822f.json).
+
+
+- [x] T37. La fija en 0 se queda en 0 y se audita en 0. (RF-58)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py tests/test_auditoria_bloque.py -k rf58` en verde. Hecho el
+      2026-12-12: el motivo `SIN_CONSUMO` ya no libera; la versión que liberaba (de la mañana) se retiró.
+- [x] T38. [DIgSILENT] Recalibrar LL202 y ver SE70086 en 0 como fija, y su auditoría en 0. (RF-58)
+      Hecho cuando: el informe de calibración de LL202 trae SE70086 entre las fijas con 0 kW y la auditoría del bloque
+      no la da por fallo.
+      Cerrada el 2026-12-12 con Nasca, LL202, trabajo aa7c26c4a9ac
+      (`datos/registros/trabajos`): «fija 700090487 … en 0 kW en su SED SE70086: queda en
+      0»; la validación final da SE70086 como fija con `correcta: true` y la auditoría del bloque
+      (`cargas_pf_aplicacion_50f4839b01ee.json`) deja LL202 sin problemas.
+- [x] T39. La fija en 0 se valida contra otro NIS del cliente y, si vuelve a consumir, va con su máximo siguiente.
+      (RF-59, RF-60)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k "rf59 or rf60"` en verde. Hecho el 2026-12-12:
+      `otro_nis_de_la_fija`, `texto_de_la_fija_en_cero`, `maximo_siguiente` y `maximo_siguiente_del_anio` en
+      `aplicacion/demanda_medida.py`.
+- [ ] T40. [DIgSILENT] En una recalibración real, cada fija en 0 dice su otro NIS o su máximo siguiente. (RF-59, RF-60)
+      Hecho cuando: el registro de la recalibración de un sistema dice, por cada fija en 0, el NIS hallado o «no
+      consume», y las que vuelven a consumir quedan con su máximo siguiente y su mes.

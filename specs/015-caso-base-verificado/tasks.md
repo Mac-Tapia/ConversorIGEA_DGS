@@ -281,3 +281,10 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T34 CARGA-DE-MAS (27-11). La cabecera que lleva de media más del 60 % de sus SED, dicha. (RF-77)
       Hecho cuando: `tests/test_ajuste_cabecera_guion.py` (015:RF-77) en verde con su rojo por aserción. Hecho el
       2026-11-27 (evidencia en el commit que lo integra).
+- [x] T35 SIN-PROYECTO-YA-HECHO (10-12). Con «Sin proyecto» ya en el proyecto no se exige el «Caso base» verificado.
+      (RF-78)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py` en verde. Hecho el 2026-12-11: en verde, y las copias
+      Pisco(1) y Nasca(1) calibradas sin pedirlo.
+- [x] T36 EXISTENTE-SIN-VERIFICAR-CONTRA-DGS (11-12). La recalibración de un proyecto existente no se para por su
+      «Caso base» frente al DGS del espacio. (RF-79)
+      Hecho cuando: `pytest -q tests/test_existente_sin_verificar_dgs.py` pasa. Hecho el 2026-12-11.

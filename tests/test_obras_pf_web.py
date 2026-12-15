@@ -167,3 +167,19 @@ def test_escalera_sin_tipo_de_cambio_no_empieza(client, monkeypatch):
     estado = _trabajo(client, client.post(f'/api/workspaces/{wid}/pf/obras/escalera',
                                           json={'project': 'P', 'feeders': ['A1']}))
     assert estado['status'] == 'failed' and 'tipo de cambio' not in estado['error'] and not tocado
+
+def test_042_rf171_sin_ya_cumple_con_la_consigna_ofrecida(monkeypatch):
+    """042:RF-171 — el guion no da «ya cumple» con barras sobre el máximo si el plan ofrece la consigna de cabecera."""
+    import importlib.util
+    from pathlib import Path
+    ruta = Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py'
+    monkeypatch.syspath_prepend(str(ruta.parent))     # el guion importa sus vecinos de tools/, también corrida sola
+    spec = importlib.util.spec_from_file_location('obras_pf_rf171', ruta)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    con = {'variantes': [{'obras': [{'clase': 'bancos'}]}, {'obras': [{'clase': 'consigna', 'consigna_pu': 1.04}]}]}
+    assert m.consigna_ofrecida(con) is True
+    assert m.consigna_ofrecida({'variantes': [{'obras': [{'clase': 'bancos'}]}]}) is False
+    assert m.consigna_ofrecida({}) is False
+    fuente = ruta.read_text(encoding='utf-8')
+    assert "'fuente_pu': max(consignas) if consignas else None" in fuente and 'not sobre_max and cumple(' in fuente

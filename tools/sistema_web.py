@@ -49,6 +49,7 @@ Códigos de salida: 0 calibrado y válido, 1 calibrado con fallos, 2 no se pudo 
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -143,7 +144,10 @@ class Cadena:
         self.anotar(nombre, 'en_curso')
 
     def anotar(self, nombre: str, estado: str, **campos) -> None:
-        paso = {k: v for k, v in self.paso(nombre).items() if k != 'error'}
+        # 091:RF-53: el error y los fallidos son de la vez en que se anotaron. PO101 (2026-12-12 06:34): sus estudios
+        # convergieron en «Sin» y «Con proyecto» y la cadena seguía diciendo «flujo en Con proyecto: no converge», de
+        # una corrida del 11-12 a las 20:47. Solo los trae quien los anota ahora.
+        paso = {k: v for k, v in self.paso(nombre).items() if k not in ('error', 'fallidos')}
         self.datos['pasos'][nombre] = {**paso, **campos, 'estado': estado, 'fecha': time.strftime('%Y-%m-%dT%H:%M:%S')}
         self.guardar()
 
@@ -333,8 +337,102 @@ def _terminado(estado: dict) -> bool:
 
 #: 039:RF-41: los alimentadores que no valieron en la última calibración, para seguir a «Con proyecto» sin ellos.
 SIN_VALIDAR: list[str] = []
+#: 015:RF-79: la orden es una recalibración del proyecto ya importado (``--recalibracion``, la da la web).
+RECALIBRACION = False
+#: 004:RF-150: con ``--solo-recalibrar``, solo las demandas del proyecto existente: ni la red por diferencias ni la cadena.
+SOLO_RECALIBRAR = False
+#: 042:RF-192: si el proyecto de esta orden es nuevo (convertido desde cero por el conversor): su propio camino.
+FLUJO_NUEVO = False
+#: 022:RF-135: los alimentadores que la actualización de la red de esta orden obliga a recalibrar.
+POR_LA_RED: list[str] = []
 #: 022:RF-112: los alimentadores sin medición de cabecera válida que quedaron fuera de servicio, con su causa.
 FUERA_DE_SERVICIO: dict[str, str] = {}
+#: 039:RF-55: alimentador → cliente fijo cuya máxima del mes (en el mes de la máxima del alimentador) fija el instante de
+#: la cabecera; los demás clientes, en ese mismo instante (``--instante-de-cliente``).
+INSTANTE_DE_CLIENTE: dict[str, str] = {}
+
+
+def fila_del_cliente(cruzados, alimentador: str, cliente: str) -> dict | None:
+    """039:RF-55: la fila del cliente fijo ``cliente`` (por cualquier texto de su fila, sin mayúsculas ni espacios
+    dobles) entre los cruzados de ``alimentador``; ``None`` si no está o si son varios (no se elige uno al azar)."""
+    def norma(x) -> str:
+        return ' '.join(str(x or '').upper().split())
+    buscado, alim = norma(cliente), norma(alimentador)
+    suyas = [f for f in cruzados or [] if norma(f.get('alimentador_maxima') or f.get('radial')) in ('', alim)
+             or alim in norma(f.get('radial'))]
+    halladas = [f for f in suyas if any(buscado in norma(v) for k, v in f.items() if isinstance(v, str)
+                                        and not k.startswith(('fecha', 'instante', 'criterio')))]
+    return halladas[0] if len(halladas) == 1 else None
+
+
+def instante_del_cliente(web: 'Web', res: dict, periodo: str | None, alimentador: str, cliente: str) -> str | None:
+    """039:RF-55: la fecha y hora de la máxima del mes del cliente ``cliente``, en el mes de la máxima de ``alimentador``.
+
+    Usuario (Chincha, 2026-12-13): «CA101 recalibra la cabecera con la máxima del mes del cliente su cliente grande, y los demás
+    clientes en esa misma fecha, coincidentes». Se cruza solo ese alimentador con el criterio «máximo del mes»: la fecha
+    de su registro es la de su máxima del mes."""
+    maximas = {str(x['alimentador']): {k: x.get(k) for k in ('fecha', 'kw', 'kvar', 'fp')}
+               for x in res.get('resultados', [])
+               if not x.get('error') and x.get('fecha') and str(x.get('alimentador') or '').upper() == alimentador.upper()}
+    if not maximas:
+        print(f'  {alimentador}: sin su máxima de cabecera, no se sabe el mes del cliente {cliente}.', flush=True)
+        return None
+    mes_cabecera = str(next(iter(maximas.values()))['fecha'])[:7]
+    # 039:RF-56 (Chincha, 2026-12-14): con un año entero, el instante es el de la máxima del AÑO del cliente, no la de
+    # su mes en el mes de la cabecera. Casa Blanca 381-372 (CA101) tiene su máxima de 1582,3 kW el 16-03 05:15; la de
+    # abril venía como «día 16 05:15» (su hoja de abril es la copia de la de marzo) y se calibró el 16-04 05:15, donde
+    # tenía 1425,6 kW. Se cruza cada mes del año y gana el de mayor potencia; a igualdad, el primero (el original).
+    meses = ([f'{periodo}-{m:02d}' for m in range(1, 13)] if periodo and len(str(periodo)) == 4 else [mes_cabecera])
+    fila, mes = None, mes_cabecera
+    for m in meses:
+        en_mes = {a: {**d, 'fecha': f'{m}-15 00:00:00' if m != mes_cabecera else d['fecha']} for a, d in maximas.items()}
+        try:
+            cruce = web.post('/demanda/clientes/cruzar', json={
+                'alimentadores': list(en_mes), 'periodo': periodo, 'criterio': 'maximo_mes', 'maximas': en_mes},
+                timeout=PLAZO_SINCRONO_S)
+        except Exception as exc:                                            # un mes sin libro no para la búsqueda
+            print(f'  {alimentador}: {m} sin cruce de clientes ({exc}).', flush=True)
+            continue
+        f = fila_del_cliente((cruce or {}).get('cruzados'), alimentador, cliente)
+        if f is None or not f.get('fecha_registro'):
+            continue
+        if fila is None or float(f.get('p_registro_kw') or 0) > float(fila.get('p_registro_kw') or 0):
+            fila, mes = f, m
+    if fila is None:
+        print(f'  {alimentador}: el cliente {cliente!r} no está (o no es uno solo) entre sus fijas, o no tiene registro.',
+              flush=True)
+        return None
+    # El libro de clientes da la máxima del mes como «día 16 05:15»: el mes es el del libro en que se halló.
+    instante = fecha_iso(fila['fecha_registro'], mes=mes)
+    if instante is None:
+        print(f"  {alimentador}: la fecha {fila['fecha_registro']!r} del cliente {cliente!r} no se entiende.", flush=True)
+        return None
+    print(f"  {alimentador}: máxima del mes de {fila.get('nombre') or cliente}: {fila.get('p_registro_kw')} kW el "
+          f"{instante}; la cabecera y las demás fijas, en ese instante.", flush=True)
+    return instante
+
+
+def fecha_iso(texto, mes: str | None = None) -> str | None:
+    """039:RF-55: la fecha del registro de un cliente (``16/04/2026 11:45`` en el libro) como la pide la API (ISO).
+
+    La máxima del mes viene como ``día 16 05:15`` (CA101, Cliente A 100-001, 2026-12-13): con ``mes`` (``AAAA-MM``, el
+    del libro del mes de la máxima del alimentador) se completa."""
+    import re
+    from datetime import datetime
+    t = str(texto or '').strip()
+    m = re.fullmatch(r'(?i)d[ií]a\s+(\d{1,2})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?', t)
+    if m and mes and re.fullmatch(r'\d{4}-\d{2}', mes):
+        try:
+            return datetime(int(mes[:4]), int(mes[5:7]), int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                            int(m.group(4) or 0)).isoformat(sep=' ')
+        except ValueError:
+            return None
+    for formato in ('%d/%m/%Y %H:%M', '%d/%m/%Y %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S'):
+        try:
+            return datetime.strptime(t, formato).isoformat(sep=' ')
+        except ValueError:
+            continue
+    return None
 #: 022:RF-114: los alimentadores sin ninguna carga en la red, en servicio con su línea, con lo que dice su informe.
 SOLO_RED: dict[str, str] = {}
 
@@ -491,6 +589,10 @@ def _transformadores_pedidos(estado: dict) -> dict[str, list[str]]:
     """Por alimentador, las SED fijas sobre su transformador con ficha propuesta (020) en un resultado de la calibración."""
     pedidos = {}
     for inf in (estado.get('result') or {}).get('informes', []):
+        if inf.get('sin_cambios_fisicos'):
+            # 101:RF-21, RF-23: en una recalibración y en un proyecto que el conversor no creó, ningún transformador
+            # nuevo; lo que no cabe queda en el informe. Pisco(1) (11-12): la orden los pedía tras la calibración.
+            continue
         seds = [x['sed'] for x in inf.get('fijas_sobre_su_transformador') or []
                 if (x.get('propuesta') or {}).get('kva') and len(x.get('transformadores') or []) == 1]
         if seds:
@@ -620,6 +722,17 @@ def nombre_del_grupo(zonal: str | None, *, red: list[str] | None = None, grupo: 
     return f'SISTEMA_{zonal.upper()}'
 
 
+def sin_medicion_valida(fila: dict) -> bool:
+    """022:RF-112: la fila de la máxima sin medición válida: con error (PI101, «ningún registro con kW numérico en
+    2026») o sin un kW positivo (AL107, 0 kW). Va al plan, que la deja fuera de servicio."""
+    if fila.get('error'):
+        return True
+    try:
+        return not float(fila.get('kw')) > 0
+    except (TypeError, ValueError):
+        return True
+
+
 def sin_calibracion_valida(proyecto: str, alimentadores: list[str]) -> dict[str, str]:
     """022:RF-111: los ``alimentadores`` del proyecto sin una calibración aplicada que valga, con su motivo.
 
@@ -655,6 +768,47 @@ def sin_calibracion_valida(proyecto: str, alimentadores: list[str]) -> dict[str,
     return faltan
 
 
+def reconstruidos_de_la_cadena() -> dict[str, dict]:
+    """022:RF-142: las reconstrucciones por medida ya hechas en el proyecto de este sistema, ``{alimentador: {'kw',
+    'donantes'}}``, anotadas en su paso de conversión."""
+    return {str(a): dict(v) for a, v in (CADENA.paso('conversion').get('reconstruidos') or {}).items()
+            if isinstance(v, dict)}
+
+
+def _reconstruir_e_importar(web: Web, zonal: str | None, res: dict, reconstruir,
+                            donantes: dict[str, list[str]] | None = None) -> bool:
+    """022:RF-57 a RF-61, RF-139, RF-141, RF-142: reconvierte uniendo cada uno de ``reconstruir`` a la red del vecino que
+    dio el plan (``donantes``), con las medidas de la máxima ``res`` ya buscada, junto con las reconstrucciones ya hechas
+    en este sistema, e importa el proyecto nuevo; ``False`` si algo no terminó (ya dicho)."""
+    medidas = medidas_de(res)
+    # 022:RF-142 (Chincha, 2026-12-13): la reconversión parte de la fuente; sin las reconstrucciones de antes (TM103 y
+    # TM106, de otra orden), la de TM105 los habría devuelto a su red de la fuente, donde su medida no cabe.
+    previos = reconstruidos_de_la_cadena()
+    pedidos = {**{a: float(v.get('kw') or 0.0) for a, v in previos.items()},
+               **{a: medida_de(a, medidas, res.get('barras', [])) for a in reconstruir}}
+    de_quien = {**{a: list(v.get('donantes') or []) for a, v in previos.items()},
+                **{a: list(d) for a, d in (donantes or {}).items() if d}}
+    print(f'Reconstruir por medida: {pedidos}'
+          + (f"; con la red de {', '.join(a + ' en ' + ' o '.join(d) for a, d in sorted(de_quien.items()))}"
+             if de_quien else ''), flush=True)
+    estado = web.esperar(web.post('/convert/sistema', json={
+        'zonales': [zonal], 'reconstruir': pedidos, 'medidas_kw': medidas, 'donantes': de_quien}))
+    resultado = estado.get('result') or {}
+    if estado['status'] != 'done' or resultado.get('status') != 'ok':
+        _error(f"{resultado.get('error') or estado.get('error')}")
+        return False
+    for r in ((resultado.get('estructura') or {}).get('reconstrucciones') or []):
+        print(f"  {r['texto']}", flush=True)
+    estado = web.esperar(web.post('/powerfactory/flow', json={'feeders': [resultado['group']]}))
+    print(f"DIgSILENT: {estado['status']} {(estado.get('result') or {}).get('lines')}", flush=True)
+    if not _terminado(estado):
+        return False
+    # 022:RF-142: lo reconstruido queda en la cadena del sistema para la reconversión de cualquier orden siguiente.
+    CADENA.anotar('conversion', CADENA.paso('conversion').get('estado') or 'hecho',
+                  reconstruidos={a: {'kw': kw, 'donantes': de_quien.get(a, [])} for a, kw in sorted(pedidos.items())})
+    return True
+
+
 def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | None,
            reconvertir: bool, transformadores: bool, tension_pu: float | None,
            bancos: bool, solo: list[str] | None = None, trasladar: Path | None = None,
@@ -665,7 +819,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
            maximo_mes: list[str] | None = None,
            a_su_maxima: list[str] | None = None, proyecto_existente: str | None = None,
            del_archivo: bool = False, correcciones: list[tuple[str, float]] | None = None,
-           maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset(),
+           maxima: str = 'comun', reconstruidos: frozenset[str] = frozenset(), crecimiento: float | None = None,
            recalibrar_todo: bool = False, topes: dict[str, float] | None = None) -> int:
     red = list(dict.fromkeys(a.strip().upper() for a in red or [] if a.strip()))
     CADENA.empezar('conversion')                                              # 002:RF-50
@@ -699,7 +853,11 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                     and not _es_aprendizaje(t)]:
         print(f"Esperando «{trabajo['title']}»…", flush=True)
         web.esperar(trabajo)
-    if not web.get('').get('loaded'):
+    # 004:RF-136: un proyecto de DIgSILENT sin conversión (de otro conversor o hecho a mano) no necesita la fuente del
+    # espacio: no se convierte, no se importa ni se actualiza su red. Sin esto, un espacio sin TXT, MDB ni VNR-GIS paraba
+    # aquí con el error de «Cargar» y la recalibración de ese proyecto nunca empezaba.
+    sin_fuente = bool(proyecto_existente) and not reconvertir and sin_conversion(web, proyecto_existente)
+    if not web.get('').get('loaded') and not sin_fuente:
         print('Cargando la fuente…', flush=True)
         if not _terminado(web.esperar(web.post('/load'))):
             return 2
@@ -714,7 +872,13 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # otro Chincha con --proyecto y este tomó por diferencias la red de la fuente (SET nueva, SED movidas, sin vuelta
     # atrás) cuando solo se pedía recalibrar. Sin vínculo (LL202, 101:RF-17) se sigue como siempre.
     vinculado = (web.get('').get('pf_projects') or {}).get(grupo)
-    if proyecto_existente and vinculado and vinculado != proyecto_existente:
+    # 018:RF-25: un proyecto que no salió de una conversión (la copia que hizo el operador en DIgSILENT) no es «otro
+    # proyecto del mismo sistema»: no tiene red de la fuente que tomar, así que se calibra tal cual, sin actualizarla.
+    propio_de_digsilent = sin_fuente                                          # 018:RF-25, ya mirado arriba
+    if propio_de_digsilent:
+        print(f'{proyecto_existente}: sin conversión vinculada; se calibra con lo que trae DIgSILENT, sin actualizar '
+              'su red ni verificar su «Caso base» contra un DGS.', flush=True)   # 018:RF-25
+    if proyecto_existente and vinculado and vinculado != proyecto_existente and not propio_de_digsilent:
         _error(f'{grupo} está vinculado a {vinculado} en este espacio y {proyecto_existente} es otro proyecto del '
               'mismo sistema: no se actualiza ni se recalibra. Vincule el que corresponde o importe uno nuevo con '
               '--reconvertir.', flush=True)
@@ -733,12 +897,59 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             return 2
         if proyecto is None:
             return 2
+        # 022:RF-142: la conversión desde la fuente no trae ninguna reconstrucción; el plan las pedirá otra vez.
+        CADENA.anotar('conversion', 'en_curso', proyecto=proyecto, reconstruidos={})
     print(f'Proyecto: {proyecto}', flush=True)
     # 002:RF-48: un proyecto ya importado no se convierte de nuevo; se dice en el registro.
-    CADENA.anotar('conversion', 'hecho', proyecto=proyecto,
-                  nota='ya importado: se actualiza por diferencias' if existia else 'convertido e importado')
-    por_actualizacion = existia and solo is None                       # 022:RF-111: sin --alimentadores
-    if existia:
+    # 042:RF-192 (usuario, 2026-12-13): el proyecto nuevo tiene su propio camino y no se mezcla con el de un proyecto
+    # existente o una actualización. Nace «nuevo» cuando esta orden lo convierte e importa, y lo sigue siendo al
+    # retomarlo (la conversión de antes, del mismo proyecto, ya lo dijo).
+    global FLUJO_NUEVO
+    antes = CADENA.paso('conversion')
+    nace_nuevo = not existia and not propio_de_digsilent
+    sigue_nuevo = (antes.get('proyecto') == proyecto and not propio_de_digsilent and not RECALIBRACION
+                   and (antes.get('origen') == 'nuevo' or antes.get('nota') == 'convertido e importado'))
+    # 042:RF-192 (Chincha, 2026-12-13): la reconstrucción por medida de esta misma orden importa otro proyecto del mismo
+    # sistema (de …120443 a …124733); sigue siendo el proyecto nuevo de esta orden, no uno existente que se actualiza.
+    en_esta_orden = FLUJO_NUEVO and not propio_de_digsilent and not RECALIBRACION
+    FLUJO_NUEVO = bool(nace_nuevo or sigue_nuevo or en_esta_orden)
+    CADENA.anotar('conversion', 'hecho', proyecto=proyecto, origen='nuevo' if FLUJO_NUEVO else 'existente',
+                  nota=('proyecto existente en DIgSILENT: solo demandas, la red no se toca' if propio_de_digsilent
+                        else 'recalibración: solo demandas, la red no se toca' if existia and RECALIBRACION
+                        else 'ya importado: se actualiza por diferencias' if existia else 'convertido e importado'))
+    # 022:RF-111: sin --alimentadores. 015:RF-79: una recalibración no se limita a los que no tienen calibración válida;
+    # Pisco (2026-12-11) con el 5 %: 15 de 22, válidos al 0 %, se quedaron sin la tasa. La huella salta los ya al día.
+    por_actualizacion = existia and solo is None and not propio_de_digsilent and not RECALIBRACION
+    if existia and RECALIBRACION and SOLO_RECALIBRAR:
+        # 004:RF-150 (LL202, 2026-12-14): la red del proyecto existente no se toca, ni por diferencias.
+        print('  Solo recalibrar: la red del proyecto no se toca; solo demandas.', flush=True)
+    elif existia and RECALIBRACION:
+        # 015:RF-79 (Pisco, 2026-12-11): la recalibración solo actualiza demandas (101:RF-21) y no se limita a «los que
+        # cambian» de la última actualización; la red del archivo solo entra si es más reciente (022:RF-136). Con la tasa del 5 %
+        # se quedaba en los 7 pendientes del 07-12 y los otros 12 conservaban su calibración sin tasa. Se pide para
+        # todos; la huella de la calibración (028:RF-47) salta los que ya están al día con la misma medida y tasa.
+        # Usuario (2026-12-12, Ica): «¿por qué recalibra si ya se hizo?». El texto decía «se recalibran todos» aunque la
+        # huella los saltaba a todos; ahora dice primero que lo ya calibrado no se repite.
+        print('  Recalibración: solo demandas, y solo de los que no están ya calibrados con la misma medida y criterio; '
+              'los demás no se repiten.', flush=True)                                # 015:RF-79
+        # 022:RF-133 a RF-136 (usuario, 2026-12-12): con una fuente más reciente que la del proyecto, la red se pone al
+        # día por diferencias en su propia variación, activa en los tres casos, sin tocar lo que ya existe; con la
+        # misma fuente o una anterior no se hace nada. Se recalibran por la red solo los que movieron SED que cuentan.
+        cambios = actualizar_red_del_proyecto(web, proyecto)
+        if cambios is None:
+            return 2
+        if not cambios.get('al_dia'):
+            from convertersmartgrid.aplicacion.actualizacion_red import recalibrar_por_la_red
+
+            POR_LA_RED[:] = recalibrar_por_la_red(cambios.get('tocados') or {})
+            sin_recalibrar = sorted(set(cambios.get('tocados') or {}) - set(POR_LA_RED))
+            if POR_LA_RED:
+                print(f"  Se recalibran por la red actualizada (SED nuevas, quitadas o cambiadas): {', '.join(POR_LA_RED)}",
+                      flush=True)                                                # 022:RF-135
+            if sin_recalibrar:
+                print(f"  Cambian sin mover su demanda (tramos, maniobras, trazado o pocas SED): {', '.join(sin_recalibrar)}"
+                      ': se verifican sin recalibrar', flush=True)               # 022:RF-135
+    elif existia and not propio_de_digsilent:
         # 022:RF-100 a RF-104: el proyecto ya importado toma por diferencias el archivo que se acaba de convertir, sin
         # reconvertir; solo se recalibran los alimentadores que cambian, y los demás se quedan como están.
         cambios = actualizar_red_del_proyecto(web, proyecto)
@@ -751,7 +962,12 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # 086:RF-13: aquí pasan importar, retomar y la vuelta de ``--reconstruir``: al retomar no se verificaba
     # y la calibración decía «no está verificado» o dejaba fuera a sus alimentadores. Lo que se va a
     # reconstruir no: se verifica lo nuevo en su vuelta.
-    if not reconstruir and _caso_base_verificado(web, proyecto, grupo):
+    if existia and RECALIBRACION:
+        # 015:RF-79 (Nasca, 2026-12-11): la recalibración no verifica el «Caso base» contra el DGS del espacio. En Pisco
+        # cada orden lo pedía, tardaba y decía «sin verificar» en falso; en Nasca, sin los DGS en el espacio, el trabajo
+        # fallaba («Faltan: CO101.dgs…») y la cadena lo anotaba como error de la conversión.
+        print('  «Caso base»: no se verifica en una recalibración; se calibra con la red que tiene DIgSILENT.', flush=True)
+    elif not reconstruir and not propio_de_digsilent and _caso_base_verificado(web, proyecto, grupo):
         if proyecto_existente:                                                 # 101:RF-17: nunca se reimporta
             _error(f'el proyecto {proyecto} no está en DIgSILENT: con --proyecto no se convierte ni se importa '
                   'de nuevo.', flush=True)
@@ -773,6 +989,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         if proyecto is None or proyecto == anterior:
             _error(f'la importación de {grupo} no dejó un proyecto nuevo en DIgSILENT.')
             return 2
+        CADENA.anotar('conversion', 'en_curso', proyecto=proyecto, reconstruidos={})   # 022:RF-142
         print(f'Proyecto: {proyecto}', flush=True)
         if _caso_base_verificado(web, proyecto, grupo):
             _error(f'el proyecto recién importado {proyecto} no se encuentra en DIgSILENT.')
@@ -799,18 +1016,25 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         web.put('/demanda/cabecera/correccion', json={
             'medidor': medidor, 'factor': factor, 'absoluto': True, 'desde': desde,
             'motivo': 'registrado por sistema_web.py (--corregir-cabecera)'})
+        # adimensional: el factor que multiplica la hoja del medidor
         print(f'  corrección de {medidor}: ×{factor:g} y valor absoluto' + (f' desde {desde}' if desde else ''),
               flush=True)
     if 'clientes' in libros:
         if not _terminado(web.esperar(web.post('/demanda/clientes/indexar'))):
             return 2
-    sistema = web.get('/demanda/sistema', params={'project': proyecto, 'todos': bool(red)})['sistema']
+    # 018:RF-25: los alimentadores de la copia, tal como los leyó la web en DIgSILENT.
+    sistema = web.get('/demanda/sistema', params={'project': proyecto,
+                                                  'todos': bool(red) or propio_de_digsilent})['sistema']
     if sistema is None:
         _error(f'no se encontraron los alimentadores del proyecto {proyecto}.')
         return 2
     if red and set(red) != {a.upper() for a in sistema['alimentadores']}:
         _error(f'los alimentadores de {proyecto} no coinciden con --red.')
         return 2
+    if INSTANTE_DE_CLIENTE and solo is None:
+        # 039:RF-55: el alimentador con el instante de su cliente se recalibra aunque su calibración siga «válida»; CA101
+        # (2026-12-13) se saltaba con «todos tienen una calibración válida» y la orden pasaba a «Con proyecto» sin él.
+        solo = sorted(INSTANTE_DE_CLIENTE)
     if por_actualizacion and not recalibrar_todo:
         # 022:RF-111 (Pisco, 2026-12-03): además de los que cambian, los que no tienen una calibración válida, en ningún
         # espacio. El 03-12 se recalibraron solo los 7 que cambiaban, y PA110 (sin validar el 01-12) y AL107, SI114,
@@ -930,6 +1154,24 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     if not _terminado(maxima):
         return 2
     res = maxima.get('result') or {}
+    if INSTANTE_DE_CLIENTE:
+        # 039:RF-55: los alimentadores con el instante de la máxima del mes de un cliente: una búsqueda solo para ellos en
+        # ese instante, y la calibración solo de ellos (los demás quedan como están).
+        con_instante = {a.upper(): c for a, c in INSTANTE_DE_CLIENTE.items()}
+        if len(con_instante) > 1:
+            _error('--instante-de-cliente: un alimentador por orden (cada uno con su propia búsqueda y su plan).')
+            return 2
+        for a, cliente in sorted(con_instante.items()):
+            instante = instante_del_cliente(web, res, periodo, a, cliente)
+            if instante is None:
+                return 2
+            suyos = [p for p in pares if str(p['alimentador']).upper() == a]
+            maxima = web.esperar(web.post('/demanda/cabecera/buscar', json={
+                'medidores': suyos, 'periodo': periodo, 'instante': instante, 'project': proyecto}))
+            if not _terminado(maxima):
+                return 2
+            res = maxima.get('result') or {}
+        elegidos = set(con_instante)
     for b in sorted(res.get('barras', []),
                     key=lambda x: (x.get('set', ''), not x.get('alta'), -float(x.get('kv') or 0))):
         trafos = b.get('transformadores') or {}
@@ -951,8 +1193,11 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # lista vacía, la tomaba por «todos» y paraba en los tres medidores de la central de NA205.
     medidores = [x['medidor'] for x in res.get('resultados', [])
                  if x.get('medidor') and not str(x.get('alimentador') or '').lower().startswith('central ')
-                 and (not x.get('error') or (elegidos and str(x.get('alimentador') or '').upper() in elegidos))
-                 and (not elegidos or str(x.get('alimentador') or '').upper() in elegidos)]        # 028:RF-41
+                 # 022:RF-112 (Pisco, 2026-12-11): también sin elegir a mano; PI101, sin un kW en 2026, no llegaba al plan, quedaba
+                 # «sin medidor» y en servicio.
+                 # 022:RF-112 (Pisco, 2026-12-11, recalibración): el sin medición válida va al plan aunque la huella no
+                 # lo elija, para quedar fuera de servicio; si no, PI101 seguía en servicio sin calibrar.
+                 and (not elegidos or str(x.get('alimentador') or '').upper() in elegidos or sin_medicion_valida(x))]  # 028:RF-41
     if elegidos and not medidores:
         print(f"Ninguno de {', '.join(sorted(elegidos))} tiene medidor en la máxima: no hay nada que calibrar.",
               flush=True)
@@ -960,20 +1205,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     if reconstruir:
         # 022:RF-57 a RF-61: con las medidas de esta máxima, se reconvierte uniendo cada uno a
         # la red de su vecino, se importa de nuevo y se calibra el proyecto nuevo.
-        medidas = medidas_de(res)
-        pedidos = {a: medida_de(a, medidas, res.get('barras', [])) for a in reconstruir}
-        print(f'Reconstruir por medida: {pedidos}', flush=True)
-        estado = web.esperar(web.post('/convert/sistema', json={
-            'zonales': [zonal], 'reconstruir': pedidos, 'medidas_kw': medidas}))
-        resultado = estado.get('result') or {}
-        if estado['status'] != 'done' or resultado.get('status') != 'ok':
-            _error(f"{resultado.get('error') or estado.get('error')}")
-            return 2
-        for r in ((resultado.get('estructura') or {}).get('reconstrucciones') or []):
-            print(f"  {r['texto']}", flush=True)
-        estado = web.esperar(web.post('/powerfactory/flow', json={'feeders': [resultado['group']]}))
-        print(f"DIgSILENT: {estado['status']} {(estado.get('result') or {}).get('lines')}", flush=True)
-        if not _terminado(estado):
+        if not _reconstruir_e_importar(web, zonal, res, reconstruir):
             return 2
         return correr(web, zonal, demanda_dir=demanda_dir, periodo=periodo, reconvertir=False,
                       transformadores=transformadores, tension_pu=tension_pu, bancos=bancos,
@@ -996,7 +1228,9 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             **({'maximas': maximas} if maximas else {})}, timeout=PLAZO_SINCRONO_S)              # 086:RF-139
     # El vínculo exige que la última relectura de DIgSILENT vea el proyecto (spec 018): tras
     # importar, Chincha (2026-10-18) dio PROJECT_BINDING_PROJECT_MISMATCH sin ella.
-    if not _terminado(web.esperar(web.post('/powerfactory/projects'))):
+    # 018:RF-26 (usuario, 2026-12-13: «una sola lectura»): si la última relectura guardada ya lo ve, no se relee.
+    # Ica la repetía en cada vuelta con la calibración al día: 5 minutos de DIgSILENT para la misma lista.
+    if not _ya_visto(web, proyecto) and not _terminado(web.esperar(web.post('/powerfactory/projects'))):
         return 2
     plan = web.post('/demanda/ajuste/plan', json={
         'project': proyecto, 'job_id': maxima['id'], 'medidores': medidores,
@@ -1006,7 +1240,10 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         'centrales': del_perfil, 'criterio_fijas': criterio_fijas,             # 039:RF-1
         'criterio_por_alimentador': por_alimentador, **con_a_su_maxima,        # 039:RF-8, RF-16
         'transformadores_del_archivo': del_archivo,                             # 101:RF-16
-        'recalibrar_todo': recalibrar_todo},                                    # 028:RF-47
+        'recalibrar_todo': recalibrar_todo,                                     # 028:RF-47
+        **({'recalibrar_por_la_red': list(POR_LA_RED)} if POR_LA_RED else {}),  # 022:RF-135
+        **({'proyecto_existente': True} if proyecto_existente or RECALIBRACION else {}),   # 015:RF-79
+        **({'crecimiento': crecimiento} if crecimiento else {})},               # 004:RF-127
         timeout=PLAZO_SINCRONO_S)                                              # 086:RF-139
     for aviso in plan.get('avisos', []):
         if 'por su banco propio' not in aviso:  # las fijas compensadas por su banco, una por cliente: no se repiten
@@ -1019,14 +1256,36 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # 022:RF-96: el que mide más de lo que su red puede dar se reconstruye por medida sin que se pida, una vez: en
     # Chincha (2026-12-01) TM106 medía 3 420 kW con 11 kW de red en la fuente y su red estaba en TM104.
     # Solo con un donante de su misma SET: en Nasca (2026-12-01) LL203 medía 30 MW por su medidor, no por otra red.
+    # 022:RF-142: también los reconstruidos por otra orden de este sistema (en su cadena) cuentan como ya hechos.
+    hechos = {r.upper() for r in reconstruidos} | {r.upper() for r in reconstruidos_de_la_cadena()}
     auto = sorted({str(x['alimentador']) for x in plan.get('red_insuficiente') or []
                    if x.get('alimentador') and x.get('donantes')
-                   and str(x['alimentador']).upper() not in {r.upper() for r in reconstruidos}})
-    if auto and zonal and not red and not set_electrica:
+                   and str(x['alimentador']).upper() not in hechos})
+    donantes_del_plan = {str(x['alimentador']): [str(d) for d in x.get('donantes') or []]
+                         for x in plan.get('red_insuficiente') or [] if str(x.get('alimentador')) in auto}
+    # 004:RF-136: la reconstrucción por medida reconvierte e importa; un proyecto sin conversión no tiene fuente que
+    # reconvertir (su «zonal» solo rotula la cadena).
+    if auto and zonal and not red and not set_electrica and not propio_de_digsilent:
         print(f"Reconstrucción por medida, sin pedirla: {', '.join(auto)}", flush=True)
+        # 022:RF-138 (Chincha, 2026-12-13): los que no caben en su red y no tienen vecino que la lleve (PE104, PN106)
+        # toman su tope en la misma vuelta que la reconstrucción de los otros (TM103, TM106). Antes eran dos vueltas
+        # más de toda la calibración (libros, máxima, clientes y plan: unos 20 min cada una) para el mismo resultado.
+        sin_vecino = {str(x['medidor']): float(x['capacidad_kw']) for x in plan.get('red_insuficiente') or []
+                      if not x.get('donantes') and x.get('medidor') and x.get('capacidad_kw')
+                      and str(x['medidor']) not in (topes or {})}
+        if sin_vecino and not comun:
+            print('Máxima propia en la ventana más reciente en que le basta lo que su red da a su placa, en la misma '
+                  'vuelta: ' + ', '.join(f'{m} ({kw:,.0f} kW)' for m, kw in sorted(sin_vecino.items())), flush=True)
+            topes = {**(topes or {}), **sin_vecino}
+        # 022:RF-139 (Chincha, 2026-12-13): se reconvierte con las medidas de esta misma máxima, que ya tiene las de
+        # todos; antes la vuelta siguiente buscaba otra vez la máxima de los 28 solo para reconvertir (12:33 a 12:43) y
+        # después, ya importada la red nueva, otra vez para calibrarla.
+        if not _reconstruir_e_importar(web, zonal, res, sorted(set(reconstruidos) | set(auto)),
+                                       donantes=donantes_del_plan):
+            return 2
         return correr(web, zonal, demanda_dir=demanda_dir, periodo=periodo, reconvertir=False,
                       transformadores=transformadores, tension_pu=tension_pu, bancos=bancos, solo=solo,
-                      reconstruir=sorted(set(reconstruidos) | set(auto)), libros=libros, criterio_fijas=criterio_fijas,
+                      reconstruir=None, libros=libros, criterio_fijas=criterio_fijas,
                       maximo_mes=maximo_mes, a_su_maxima=a_su_maxima,
                       proyecto_existente=proyecto_existente, del_archivo=del_archivo, correcciones=correcciones,
                       maxima='propia' if not comun else 'comun', reconstruidos=reconstruidos | frozenset(auto),
@@ -1037,8 +1296,8 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # carga cíclica, PE104 quedaba en 4 956 kW el 21 de julio, aún con la red de antes; con su placa, 2 391 kW en
     # septiembre, la de su red de hoy.
     # 022:RF-118: también el que ya se reconstruyó con la red de su vecino y sigue sin caber (TM103 con la de TM104).
-    ya = {r.upper() for r in reconstruidos}
-    nuevos = {str(x['medidor']): float(x['capacidad_kw']) for x in plan.get('red_insuficiente') or []
+    ya = hechos                                                                # 022:RF-118, RF-142
+    nuevos ={str(x['medidor']): float(x['capacidad_kw']) for x in plan.get('red_insuficiente') or []
               if (not x.get('donantes') or str(x.get('alimentador') or '').upper() in ya)
               and x.get('medidor') and x.get('capacidad_kw') and str(x['medidor']) not in (topes or {})}
     if nuevos and not comun:
@@ -1049,7 +1308,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
                       set_electrica=set_electrica, libros=libros, criterio_fijas=criterio_fijas,
                       maximo_mes=maximo_mes, a_su_maxima=a_su_maxima, proyecto_existente=proyecto_existente,
                       del_archivo=del_archivo, maxima='propia', reconstruidos=reconstruidos,
-                      recalibrar_todo=recalibrar_todo, topes={**(topes or {}), **nuevos})
+                      recalibrar_todo=recalibrar_todo, topes={**(topes or {}), **nuevos}, crecimiento=crecimiento)
     token = plan.get('token')
     if not token:
         # 022:RF-117: ninguno que calibrar y nada que repetir (ya con su tope o sin red que lo dé).
@@ -1092,21 +1351,141 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     return rc
 
 
-def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Path) -> int:
+def cadena_completa_por_defecto(args: argparse.Namespace, cadena: Cadena) -> str | None:
+    """004:RF-138: una recalibración sin libro ni «Con proyecto» dados retoma los de la última orden del mismo proyecto,
+    para seguir la cadena entera: cargas nuevas activas otra vez y verificadas (sin duplicar, 004:RF-76), «Con proyecto»
+    recalibrado y diagnosticado frente a la norma, y obras solo donde no cumple (042:RF-153 a RF-155). Devuelve el aviso,
+    o ``None`` si no completa nada (no es recalibración, ya trae lo suyo o la cadena no guarda un libro que exista).
+
+    Usuario (Pisco, 2026-12-11): «una vez terminado el recalibrado en DIgSILENT se activan las cargas, luego se verifica y
+    recalibra el caso con proyecto si existe… se diagnostica qué alimentadores están dentro de la normativa». La web
+    recalibraba solo «Sin proyecto» si el operador no volvía a dar el libro y la lista, y la cadena quedaba a medias."""
+    if args.cargas_nuevas or args.con_proyecto or args.solo_cargas:
+        return None
+    if getattr(args, 'solo_recalibrar', False):
+        # 004:RF-150 (usuario, LL202, 2026-12-14: «no debe haber ninguna cadena; lánzalo, la recalibración en el proyecto
+        # existente»): solo las demandas del proyecto existente, sin cargas nuevas ni «Con proyecto».
+        return None
+    paso = cadena.paso('cargas_nuevas')
+    if not getattr(args, 'recalibracion', False):
+        # 004:RF-149: un proyecto nuevo sigue también la cadena entera con el libro cargado en el espacio. Usuario
+        # (Chincha, 2026-12-12): «desde cero con todo el flujo del conversor»; sin esto, la conversión se quedaba en
+        # la calibración aunque el espacio ya tuviera el libro de cargas en bloque.
+        del_espacio = libro_del_espacio(cadena)
+        if del_espacio is None:
+            return None
+        args.cargas_nuevas = del_espacio
+        args.con_proyecto_del_sistema = True
+        return (f'Cadena completa con el libro de cargas nuevas cargado en el espacio: {del_espacio.name}; «Con '
+                'proyecto» de todos los alimentadores del sistema con medición.')
+    libro = str(paso.get('libro') or '').strip()
+    if paso.get('estado') != 'hecho' or not libro or not Path(libro).is_file():
+        # 004:RF-149: el libro se carga una vez en la web y vale para cualquier sistema o alimentador del espacio.
+        del_espacio = libro_del_espacio(cadena)
+        if del_espacio is None:
+            return None
+        args.cargas_nuevas = del_espacio
+        args.con_proyecto_del_sistema = True
+        return (f'Cadena completa con el libro de cargas nuevas cargado en el espacio: {del_espacio.name}; «Con '
+                'proyecto» de todos los alimentadores del sistema con medición.')
+    args.cargas_nuevas = Path(libro)
+    pedidos = [str(f) for f in (cadena.paso('pedidos_con_proyecto').get('alimentadores') or paso.get('alimentadores') or [])]
+    if pedidos:
+        args.con_proyecto = pedidos
+    else:
+        args.solo_cargas = True                                                  # 004:RF-133, como la web
+    return (f"Cadena completa con lo de la última orden: libro {Path(libro).name}"
+            + (f"; «Con proyecto» de {', '.join(pedidos)}" if pedidos else '; solo las cargas (sin obras)') + '.')
+
+
+def libro_del_espacio(cadena: Cadena) -> Path | None:
+    """004:RF-149: el último libro de cargas nuevas que el espacio aplicó a cualquiera de sus proyectos, si existe.
+
+    Usuario (Ica, 2026-12-12): «el libro no se guarda para el sistema: se carga en la web y eso sirve para cualquier
+    sistema o alimentador». La cadena de SISTEMA_ICA no tenía libro (sus cargas eran de una orden anterior) y la
+    recalibración pasó a los estudios sin aplicar el bloque, mientras el mismo espacio lo había aplicado a Nasca esa
+    mañana. Se busca en las cadenas de los proyectos del espacio, la más reciente primero."""
+    if cadena.ruta is None or not cadena.ruta.parent.is_dir():
+        return None
+    candidatos = []
+    for ruta in cadena.ruta.parent.glob('*.json'):
+        paso = Cadena(ruta).paso('cargas_nuevas')
+        libro = str(paso.get('libro') or '').strip()
+        if paso.get('estado') == 'hecho' and libro and Path(libro).is_file():
+            candidatos.append((str(paso.get('fecha') or ''), libro))
+    return Path(max(candidatos)[1]) if candidatos else None
+
+
+def proyecto_nuevo_en_las_cadenas(cadena: Cadena, proyecto: str) -> bool:
+    """042:RF-200: si alguna cadena del espacio anotó que su conversión hizo ``proyecto`` desde cero (RF-192).
+
+    La conversión se anota en la cadena del sistema (``SISTEMA_CHINCHA.json``) y una orden «--proyecto» usa la del
+    proyecto: sin buscar en las demás, Chincha (2026-12-14) iba por el camino del proyecto existente."""
+    if cadena.ruta is None or not cadena.ruta.parent.is_dir():
+        return False
+    for ruta in sorted(cadena.ruta.parent.glob('*.json')):
+        paso = Cadena(ruta).paso('conversion')
+        if paso.get('proyecto') == proyecto and paso.get('origen') == 'nuevo':
+            return True
+    return False
+
+
+def tasa_por_defecto(args: argparse.Namespace, cadena: Cadena) -> str | None:
+    """004:RF-141: la tasa de crecimiento de una orden queda en la cadena del proyecto, y una recalibración que no la da
+    retoma la de la última orden; devuelve el aviso, o ``None`` si no retoma nada.
+
+    Pisco (2026-12-12): la cadena retomaba el libro y los alimentadores (RF-138) pero no la tasa; una recalibración sin
+    ``--crecimiento`` habría calibrado al 0 % lo que estaba al 5 % y deshecho la calibración. Usuario: «5 % para todos
+    los sistemas»."""
+    if getattr(args, 'crecimiento', None) is not None:
+        cadena.anotar('tasa', 'hecho', crecimiento=float(args.crecimiento))
+        TASA_PEDIDA['valor'] = float(args.crecimiento)
+        return None
+    if not getattr(args, 'recalibracion', False) or getattr(args, 'crecimiento_hasta', None) is not None:
+        return None
+    tasa = cadena.paso('tasa').get('crecimiento')
+    if tasa is None:
+        return None
+    args.crecimiento = TASA_PEDIDA['valor'] = float(tasa)
+    return f'Tasa de crecimiento de la última orden: {100 * float(tasa):g} % sobre la medición.'
+
+
+def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Path, *, por_parte: bool = False) -> int:
     """El paso 3 de la web con el libro de cargas nuevas, solo en esos alimentadores (007:RF-40, 042:RF-31).
 
     Pisco de prueba (2026-11-07): «Con proyecto» respondió «Ningún alimentador marcado tiene cargas nuevas aplicadas»
     porque el proyecto recién calibrado aún no las tenía. La base es el último ajuste guardado del proyecto, como en la web.
     """
-    CADENA.empezar('cargas_nuevas')                                           # 002:RF-50
     ajuste = (web.get('/demanda/ajuste/ultimo', params={'project': proyecto}) or {}).get('ajuste') or {}
+    huella_libro = _huella_del_libro(libro)
+    previo = CADENA.paso('cargas_nuevas')
+    if bloque_ya_aplicado(previo, proyecto, feeders, huella_libro, ajuste.get('id'), libro):
+        # 004:RF-156 (usuario, Chincha 2026-12-13): «las cargas ya están, correctas en el caso con cargas; en "Con
+        # proyecto" solo se ponen las obras». La retoma de las 19:30 volvió a aplicar las 18 cargas (ninguna nueva) y a
+        # verificar el bloque entero: unos 20 minutos. Con el mismo libro, la misma calibración y el mismo proyecto, lo
+        # verificado entonces vale y se pasa a «Con proyecto».
+        BLOQUE['verificado'] = previo.get('verificado')
+        BLOQUE['excluidos'] = set(previo.get('excluidos') or ())
+        if not previo.get('huella_libro'):
+            # 004:RF-157: la cadena de antes queda con su huella; la próxima retoma la reconoce por RF-156.
+            CADENA.anotar('cargas_nuevas', 'hecho', proyecto=proyecto, huella_libro=huella_libro, ajuste=ajuste.get('id'),
+                          pedidos=list(feeders))
+        print(f'{proyecto}: las cargas nuevas ya están aplicadas y verificadas con este libro y esta calibración '
+              f"({previo.get('cargas', 0)} cargas, {previo.get('fecha')}): no se aplican otra vez; sigue «Con proyecto».",
+              flush=True)
+        return 0
+    CADENA.empezar('cargas_nuevas')                                           # 002:RF-50
     if not ajuste.get('id'):
         print(f'{proyecto}: sin ajuste guardado: calibre antes de aplicar cargas nuevas.', flush=True)
         CADENA.error('sin ajuste guardado: calibre antes de aplicar cargas nuevas')
         return 1
+    datos = {'project': proyecto, 'feeders': list(feeders), 'ajuste_job_id': ajuste['id']}
+    if por_parte:                                       # 030:RF-29: una carga por cada parte del libro, como en la web
+        datos['por_parte_anual'] = 'true'
+    if FLUJO_NUEVO:                                     # 042:RF-194: «Con proyecto» solo recibe obras
+        datos['flujo_nuevo'] = 'true'
     with Path(libro).open('rb') as fh:
-        plan = web.post('/lote/plan', data={'project': proyecto, 'feeders': list(feeders), 'ajuste_job_id': ajuste['id']},
-                        files={'create_file': (Path(libro).name, fh)})
+        plan = web.post('/lote/plan', data=datos, files={'create_file': (Path(libro).name, fh)})
     for aviso in plan.get('avisos') or []:
         print(f'  aviso: {aviso}', flush=True)
     for error in plan.get('row_errors') or []:
@@ -1125,14 +1504,99 @@ def aplicar_cargas_nuevas(web: Web, proyecto: str, feeders: list[str], libro: Pa
     if estado['status'] != 'done':
         CADENA.error(str(estado.get('error') or estado['status']))
         return 1
-    CADENA.anotar('cargas_nuevas', 'hecho', trabajo=estado.get('id'), cargas=len(suyas))
+    # 004:RF-138: el libro y los alimentadores quedan en la cadena del proyecto para que la recalibración siguiente haga
+    # la cadena completa sin pedirlos otra vez (:func:`cadena_completa_por_defecto`).
     # 042:RF-152: lo que el guion midió en «Con proyecto» tras el bloque; ``con_proyecto_tras_bloque`` decide con ello.
     BLOQUE['verificado'] = ((estado.get('result') or {}).get('informe') or {}).get('con_proyecto_verificado')
+    # 004:RF-156: con lo que hace falta para que la retoma no lo repita (proyecto, libro, calibración y lo verificado).
+    anotado = {'trabajo': estado.get('id'), 'cargas': len(suyas), 'libro': str(Path(libro).resolve()),
+               'alimentadores': sorted(marcados), 'proyecto': proyecto, 'pedidos': sorted(marcados),
+               'huella_libro': huella_libro, 'ajuste': ajuste.get('id'), 'verificado': BLOQUE['verificado']}
+    CADENA.anotar('cargas_nuevas', 'hecho', **anotado)
+    # 004:RF-139, RF-140: el libro y la tasa, de verdad en DIgSILENT por alimentador, antes de cualquier obra.
+    problemas = problemas_de_la_auditoria(((estado.get('result') or {}).get('informe') or {}).get('auditoria_bloque'),
+                                          TASA_PEDIDA['valor'])
+    for problema in problemas:
+        print(f'ERROR {problema}', flush=True)
+    auditoria = ((estado.get('result') or {}).get('informe') or {}).get('auditoria_bloque') or {}
+    for aviso in auditoria.get('sin_flujo') or []:
+        # 004:RF-154: no frena nada; la escalera de «Con proyecto» empieza por la carga que impide converger (087:RF-72).
+        print(f'  aviso: {aviso}; lo resuelve la escalera de «Con proyecto»', flush=True)
+    malos = sorted(f for f, d in (auditoria.get('alimentadores') or {}).items() if d.get('problemas'))
+    malos += sorted({p.split(':', 1)[0] for p in problemas if ':' in p} & set(marcados) - set(malos))
+    generales = auditoria.get('error') or auditoria.get('errores')
+    BLOQUE['excluidos'] = set() if generales else set(malos)
+    if problemas and (generales or not set(marcados) - set(malos)):
+        CADENA.error(f'la auditoría del libro y la tasa no cuadra en DIgSILENT: {problemas[0]}'
+                     + (f' (y {len(problemas) - 1} más)' if len(problemas) > 1 else ''))
+        return 1
+    if malos:
+        # 004:RF-146: lo que no cuadra frena las obras de su alimentador, no las del sistema. Pisco (2026-12-12): la
+        # cabecera de PA219 y PO101, ya «por revisar», paró «Con proyecto» de los otros diecisiete.
+        print(f"Auditoría: {', '.join(malos)} no cuadran y quedan fuera de las obras hasta revisarlos; los demás "
+              'siguen.', flush=True)
+        CADENA.anotar('cargas_nuevas', 'hecho', **anotado, excluidos=sorted(malos))       # 004:RF-156
     return 0
 
 
+def _huella_del_libro(libro: Path | str) -> str:
+    """004:RF-156: el libro por su contenido: otro libro, o el mismo editado, se aplica otra vez."""
+    import hashlib
+
+    return hashlib.sha256(Path(libro).read_bytes()).hexdigest()[:16]
+
+
+def bloque_ya_aplicado(previo: dict, proyecto: str, feeders: list[str], huella_libro: str, ajuste: str | None,
+                       libro: Path | str | None = None) -> bool:
+    """004:RF-156: el bloque ya se aplicó y verificó en este proyecto con este mismo libro, esta misma calibración y,
+    como mínimo, estos alimentadores; la retoma no lo repite. Sin la huella o la calibración de entonces (cadenas de
+    antes de este cambio), se aplica, como siempre."""
+    if (FLUJO_NUEVO and previo.get('estado') == 'hecho' and not previo.get('huella_libro') and previo.get('libro')
+            and int(previo.get('cargas') or 0)):
+        # 004:RF-157 (usuario, Chincha 2026-12-13: «retoma donde se quedó, sin rehacer nada»): en el proyecto nuevo, la
+        # cadena de antes de RF-156 ya dice qué libro aplicó en este proyecto y en qué alimentadores; con eso basta. Dos
+        # retomas seguidas repitieron el paso entero (copia del caso, 18 cargas reutilizadas y un guion colgado 180 s).
+        alims = {str(f).strip().upper() for f in previo.get('alimentadores') or ()}
+        return (previo.get('proyecto', proyecto) == proyecto and libro is not None
+                and Path(str(previo['libro'])).resolve() == Path(str(libro)).resolve()
+                and {str(f).strip().upper() for f in feeders} <= alims)
+    if previo.get('estado') != 'hecho' or not ajuste or not previo.get('huella_libro'):
+        return False
+    pedidos = {str(f).strip().upper() for f in previo.get('pedidos') or ()}
+    return (previo.get('proyecto') == proyecto and previo.get('huella_libro') == huella_libro
+            and previo.get('ajuste') == ajuste and {str(f).strip().upper() for f in feeders} <= pedidos)
+
+
+def sin_los_de_auditoria_fallida(alimentadores) -> list[str]:
+    """004:RF-146: los alimentadores pedidos sin los que la auditoría del bloque dejó fuera."""
+    fuera = BLOQUE.get('excluidos') or set()
+    return [f for f in alimentadores or [] if f not in fuera]
+
+
+def problemas_de_la_auditoria(auditoria: dict | None, tasa: float | None) -> list[str]:
+    """004:RF-139, RF-140: lo que no cuadra en la auditoría del bloque, alimentador por alimentador, con la tasa de la
+    orden; sin auditoría (una web anterior) no hay nada que juzgar. Pisco (2026-12-11): «Con proyecto» sin las cargas de
+    AL209 y dos horas de escalera encima."""
+    if not auditoria:
+        return []
+    if auditoria.get('error'):
+        return [str(auditoria['error'])]
+    out = [str(e) for e in auditoria.get('errores') or []]
+    for f, d in sorted((auditoria.get('alimentadores') or {}).items()):
+        out += [f'{f}: {p}' for p in d.get('problemas') or []]
+        plan = d.get('crecimiento_plan')
+        if tasa is not None and plan is not None and abs(float(plan) - float(tasa)) > 1e-9:
+            out.append(f'{f}: su calibración lleva una tasa del {100 * float(plan):g} % y la orden pide el '
+                       f'{100 * float(tasa):g} %')
+    return out
+
+
+#: 004:RF-141: la tasa de la orden (dada o retomada de la cadena), con la que se juzga la auditoría del bloque.
+TASA_PEDIDA: dict = {'valor': None}
+
+
 #: 042:RF-152: la verificación de «Con proyecto» de la última aplicación del bloque en esta corrida.
-BLOQUE: dict = {'verificado': None}
+BLOQUE: dict = {'verificado': None, 'excluidos': set()}
 
 
 def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verificado: dict | None, *,
@@ -1147,6 +1611,12 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
     o con ``--rehacer-obras``, que lo pide el operador, el flujo de siempre para todos."""
     if not verificado or rehacer_obras:
         return con_proyecto(web, proyecto, feeders, **({'rehacer_obras': True} if rehacer_obras else {}), **kw)
+    if verificado.get('obras_reactivadas'):
+        print(f"«{verificado.get('caso') or 'Con proyecto'}»: obras que existían apagadas, activas otra vez (no se "
+              f"rehacen): {', '.join(verificado['obras_reactivadas'])}", flush=True)                # 042:RF-173
+    for f, bancos in (verificado.get('bancos_fuera') or {}).items():
+        print(f"  {f}: sobretensión resuelta con {', '.join(bancos)} fuera de servicio en «Con proyecto»; cumple la norma "
+              'y no sube la escalera', flush=True)                                      # 042:RF-176
     con_obras = {f: o for f, o in (verificado.get('con_obras') or {}).items() if f in feeders}
     desde_cero = [f for f in feeders if f not in con_obras]
     # 042:RF-155: el que no tiene obras y con el bloque converge dentro de la norma no sube la escalera: solo se verifica.
@@ -1198,11 +1668,14 @@ def con_proyecto_tras_bloque(web: Web, proyecto: str, feeders: list[str], verifi
                   f'de {", ".join(desde_cero)}; si una carga de ellos impide converger, su escalera se reabre para ella '
                   'desde sus obras', flush=True)
         else:
+            # 042:RF-161 (usuario, 2026-12-11): «nada debe quedar parado ni sin converger; todo debe converger, dar
+            # solución». Antes paraba con «revíselo o relance con --rehacer-obras» (Ica, IN112: el bloque no convergía y
+            # ahí quedaba). Las obras hechas se conservan (042:RF-153); la escalera sigue desde ellas, como con la norma
+            # (RF-154), y reabre la del alimentador cuya carga impide converger (087:RF-91): solo añade, nunca rehace.
             mensajes = '; '.join(map(str, verificado.get('mensajes') or [])) or 'sin mensajes de DIgSILENT'
-            print(f'«{caso}» no converge con el bloque nuevo: {mensajes}. Las obras no se cambian: revíselo o '
-                  'relance con --rehacer-obras.', flush=True)
-            CADENA.error(f'«{caso}» no converge con el bloque nuevo: {mensajes}'[:1500])
-            rc = 1
+            print(f'«{caso}» no converge con el bloque nuevo ({mensajes}): las obras de {", ".join(con_obras)} se '
+                  'conservan y la escalera sigue desde ellas hasta que converja', flush=True)  # 042:RF-161
+            return con_proyecto(web, proyecto, list(con_obras), desde_sus_obras=True, **kw)
     if desde_cero:
         print(f'Desde cero, por la escalera: {", ".join(desde_cero)}', flush=True)
         rc = con_proyecto(web, proyecto, desde_cero, **kw)
@@ -1236,7 +1709,9 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
             # 042:RF-154: sus obras se quedan; la escalera sigue desde ellas.
             **({'desde_sus_obras': True} if desde_sus_obras else {}),
             # 087:RF-73: solo la confirmación conjunta, con las obras aprobadas activas y sin evaluar escaleras.
-            **({'solo_conjunto': True} if solo_conjunto else {})})
+            **({'solo_conjunto': True} if solo_conjunto else {}),
+            # 042:RF-192: el camino del proyecto nuevo; el existente y la actualización siguen el suyo.
+            **({'flujo_nuevo': True} if FLUJO_NUEVO else {})})
     else:
         print(f"«Con proyecto» de {proyecto}: se espera el trabajo {trabajo['id']} ya lanzado", flush=True)
     if trabajo.get('started_at'):
@@ -1247,14 +1722,16 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
           flush=True)
     por_cargas = resultado.get('escalera_por_cargas') or {}
     # El resultado anida la escalera en ``escalera_por_cargas``: sin esto, una corrida buena no listaba ninguna obra.
-    filas = ((por_cargas.get('escalera') or resultado.get('escalera') or {}).get('alimentadores')
-             or resultado.get('alimentadores') or [])
+    escalera = por_cargas.get('escalera') or resultado.get('escalera') or {}
+    filas = escalera.get('alimentadores') or resultado.get('alimentadores') or []
+    # 042:RF-165: el costo con su moneda; «284,550 al año» no decía si eran soles o dólares (Pisco, 2026-12-12).
+    moneda = escalera.get('moneda') or resultado.get('moneda') or '(en la moneda del perfil)'
     for f in filas:
         e = f.get('elegida')
         print(f"  {f.get('alimentador')}: " + ('ya cumple' if f.get('ya_cumple') else
               f"obra {e.get('nombre') if isinstance(e, dict) else e}" if e else 'ninguna variante cumple'), flush=True)
         for a in f.get('alternativas') or []:                                  # 042:RF-58
-            print(f"    alternativa {a['numero']}: {a['nombre']}: {a['costo_anual']:,.0f} al año"
+            print(f"    alternativa {a['numero']}: {a['nombre']}: {a['costo_anual']:,.0f} {moneda} al año"
                   + (f", definitiva: {a['definitiva']}, aguanta {a.get('aguanta_anios')} años" if a.get('definitiva') is not None else '')
                   + (', se aplica' if a['elegida'] else ''), flush=True)
     for f, datos in (por_cargas.get('por_alimentador') or {}).items():          # 042:RF-65
@@ -1329,7 +1806,10 @@ def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado:
     alims = list(feeders) or sorted(objetivos)
     filas = resultado.get('resultados') or []
     hecho = {'cuadre': cuadre_de_la_maxima(filas, objetivos, alims),
-             'diagnostico': diagnostico_con_proyecto(filas, resultado.get('violaciones') or [], alims)}
+             # 091:RF-58: la tensión de la fuente de cada uno, la medida en el instante de su máxima (su calibración).
+             'diagnostico': diagnostico_con_proyecto(filas, resultado.get('violaciones') or [], alims, fuentes_pu={
+                 f: float(i['tension_fuente']['pu']) for f, i in informes.items()
+                 if isinstance((i.get('tension_fuente') or {}).get('pu'), (int, float))})}
     return imprimir_cuadre_y_diagnostico(hecho), hecho
 
 
@@ -1355,6 +1835,10 @@ def imprimir_cuadre_y_diagnostico(hecho: dict) -> int:
                       f"{c['cabecera_calibrada_kw']:,.1f} kW ({c['medidores_pct']:+.2f} %); DIgSILENT "
                       f"{c['cabecera_kw']:,.1f} kW ({c['diferencia_pct']:+.2f} % de la calibración, tolerancia "
                       f"{c['tolerancia_pct']:.1f} %): ")
+        elif c.get('criterio') == 'dedicado dentro de su medida':              # 091:RF-50
+            cifras = (f"máxima {c['maxima_kw']:,.1f} kW, solo fijas: DIgSILENT {c['cabecera_kw']:,.1f} kW "
+                      f"({c['diferencia_pct']:+.2f} %, tolerancia de medida {c['tolerancia_pct']:.1f} % con sus "
+                      "pérdidas): ")
         print(f"  {c['alimentador']}: {cifras}{c['estado']}", flush=True)
         if c.get('estado') == 'diferencia de medidores':
             print('    revise el medidor del cliente o el de la cabecera: la calibración no cambia las fijas.', flush=True)
@@ -1504,6 +1988,40 @@ def trasladar_operador(web: Web, proyecto: str, ruta: Path) -> int:
     return 0
 
 
+def _ya_visto(web: Web, proyecto: str | None) -> bool:
+    """018:RF-26: ``True`` si la última relectura de DIgSILENT que guarda la web ya trae el proyecto: no hace falta otra."""
+    if not proyecto:
+        return False
+    lista = web.get('/powerfactory/projects') or {}
+    return any(proyecto in {str(p.get('name') or ''), str(p.get('path') or '')} for p in lista.get('projects') or [])
+
+
+def sin_conversion(web: Web, proyecto: str) -> bool:
+    """018:RF-25: ``True`` si el proyecto está en DIgSILENT y no salió de ninguna conversión de la web (no tiene vínculo).
+
+    Pisco(1), Nasca(1) e Ica(1) (10-12), copias hechas en DIgSILENT de los sistemas convertidos: el guion las trataba
+    como el proyecto del grupo, 022:RF-115 las paraba por no ser el vinculado y la actualización de la red y la
+    verificación del «Caso base» pedían un vínculo que no tienen. Se calibran con lo que trae DIgSILENT (015:RF-70).
+    La lista guardada de la web se lee primero; si no trae el proyecto, se lee DIgSILENT otra vez.
+    """
+    def buscar() -> dict | None:
+        lista = web.get('/powerfactory/projects') or {}
+        return next((p for p in lista.get('projects') or []
+                     if proyecto in {str(p.get('name') or ''), str(p.get('path') or '')}), None)
+
+    entrada = buscar()
+    if entrada is None:
+        if not _terminado(web.esperar(web.post('/powerfactory/projects'))):
+            # 101:RF-23: sin poder releer DIgSILENT no se sabe de quién es el proyecto; en la duda, se trata como
+            # existente (solo demandas). Devolver False lo mandaba a la actualización de la red por diferencias, que
+            # cambia lo físico de una copia del operador.
+            print('  aviso: no se pudo releer la lista de DIgSILENT: el proyecto se trata como existente (solo '
+                  'demandas, sin actualizar la red).', flush=True)
+            return True
+        entrada = buscar()
+    return entrada is not None and not entrada.get('binding')
+
+
 def actualizar_red_del_proyecto(web: Web, proyecto: str) -> dict | None:
     """022:RF-100 a RF-104: el proyecto ya importado toma por diferencias la red de la conversión activa del espacio.
 
@@ -1566,6 +2084,59 @@ def otro_guion_del_espacio(espacio: str, *, procesos=None, propios=None) -> int 
     return None
 
 
+def recalibrar_en_cadena(correr_con, tasas: list[float | None]) -> int:
+    """004:RF-129: recalibra con cada tasa en orden; se para en la primera con un alimentador sin validar.
+
+    Cada pasada es la recalibración de siempre (solo demandas, 101:RF-21), así que la huella (028:RF-47) cambia con la
+    tasa y no se repite nada de la misma tasa. Si una tasa no valida, «Sin proyecto» se vuelve a calibrar con la
+    última que validó: ningún proyecto queda con una calibración que no cumple. Devuelve el ``rc`` de la que queda.
+    """
+    tabla: list[tuple[float | None, int, list[str]]] = []
+    valida: float | None | bool = False
+    rc = 0
+    for tasa in tasas:
+        print(f"== Recalibración en cadena: tasa {100 * (tasa or 0):g} % ==", flush=True)
+        rc = correr_con(tasa)
+        tabla.append((tasa, rc, list(SIN_VALIDAR)))
+        if rc == 0 and not SIN_VALIDAR:
+            valida = tasa
+            continue
+        break
+    print('Tasas en cadena:', flush=True)                                     # 004:RF-129
+    for tasa, rc_t, sin in tabla:
+        estado = 'valida' if rc_t == 0 and not sin else (f"sin validar: {', '.join(sin)}" if sin else f'rc {rc_t}')
+        print(f'  {100 * (tasa or 0):g} %: {estado}', flush=True)
+    if valida is False:
+        print('Ninguna tasa del rango valida: «Sin proyecto» queda con la primera; revise sus alimentadores.', flush=True)
+        return rc
+    print(f'La tasa más alta que valida: {100 * (valida or 0):g} %.', flush=True)
+    if tabla[-1][0] != valida:
+        print(f'«Sin proyecto» vuelve a la última que validó, {100 * (valida or 0):g} %.', flush=True)
+        return correr_con(valida)
+    return 0
+
+
+def tasas_en_cadena(desde: float | None, hasta: float | None, paso: float | None) -> list[float | None]:
+    """004:RF-129: las tasas de la recalibración en cadena, de ``desde`` a ``hasta`` con ``paso``, ambas incluidas.
+
+    Usuario (2026-12-11): «tiene que haber la opción de correr en cadena hasta un rango de porcentaje la
+    recalibración». Sin ``hasta``, una sola pasada con ``desde`` (o sin tasa). Se redondea a 6 decimales: 0,1 + 0,2
+    daba 0,30000000000000004 y la huella de la calibración (028:RF-47) veía otra tasa.
+    """
+    if hasta is None:
+        return [desde]
+    inicio = desde or 0.0
+    if not paso or paso <= 0:
+        raise ValueError('--crecimiento-paso debe ser mayor que 0')
+    if hasta < inicio:
+        raise ValueError('--crecimiento-hasta debe ser mayor o igual que --crecimiento')
+    n = int((hasta - inicio) / paso + 1e-9)      # hacia abajo: nunca pasa de ``hasta``; ella se añade al final
+    tasas = [round(inicio + i * paso, 6) for i in range(n + 1)]
+    if tasas[-1] < round(hasta, 6) - 1e-9:
+        tasas.append(round(hasta, 6))
+    return tasas
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Convierte, importa y calibra un sistema eléctrico '
                                             'entero por la web (spec 022 y 025)')
@@ -1575,6 +2146,9 @@ def main(argv=None) -> int:
     destino.add_argument('--red', nargs='+', metavar='COD',
                          help='Uno o varios alimentadores, unidos si son varios (028:RF-25)')
     p.add_argument('--grupo', help='Con --red, el nombre del proyecto unido en la web')
+    p.add_argument('--y-despues', nargs='+', metavar='ZONAL',
+                   help='Con --zonal, estos sistemas después, en serie y retomando lo hecho (Zonal o Zonal:reconvertir); la '
+                        'cola se para en el primero que no cierra (022:RF-137)')
     p.add_argument('--set', dest='set_electrica', metavar='SET',
                    help='Con --zonal, solo esta SET, calibrada con la máxima de su barra (070:RF-21, RF-60)')
     p.add_argument('--demanda-dir', type=Path, required=True,
@@ -1607,6 +2181,9 @@ def main(argv=None) -> int:
     p.add_argument('--a-su-maxima', nargs='*', metavar='CLIENTE', default=None,
                    help='Estos clientes fijos van con la P y la Q de su máxima del mes; sin la opción, los '
                         'marcados en la tabla cruzada de la web, y vacía, ninguno (039:RF-12, RF-16)')
+    p.add_argument('--instante-de-cliente', nargs=2, metavar=('COD', 'CLIENTE'),
+                   help='Recalibra solo este alimentador en el instante de la máxima del mes de este cliente fijo (en '
+                        'el mes de su máxima de cabecera), con las demás fijas coincidentes en ese instante (039:RF-55)')
     p.add_argument('--alimentadores', nargs='+', metavar='COD',
                    help='Calibrar solo estos; los demás del sistema, con la demanda del archivo')
     p.add_argument('--resumen-json', type=Path, help='Dónde dejar la lista de lo que no quedó calibrado (081:RF-21)')
@@ -1628,6 +2205,25 @@ def main(argv=None) -> int:
     p.add_argument('--capex', help='Con --con-proyecto, el libro CAPEX: costea las obras y elige la SET nueva (042:RF-7)')
     p.add_argument('--cargas-nuevas', type=Path,
                    help='Con --con-proyecto, el libro de cargas nuevas: se aplican antes en esos alimentadores (042:RF-31)')
+    p.add_argument('--solo-cargas', action='store_true',
+                   help='Con --cargas-nuevas: calibra «Sin proyecto», aplica el bloque en todos sus alimentadores y '
+                        'termina, sin «Con proyecto» (004:RF-124)')
+    p.add_argument('--crecimiento', type=float, metavar='TASA',
+                   help='La tasa de crecimiento sobre la medición: la máxima de cada cabecera × (1 + TASA) antes de '
+                        'calibrar, p. ej. 0.05; las fijas, constantes, y las cargas del bloque con su potencia (004:RF-127)')
+    p.add_argument('--solo-recalibrar', action='store_true',
+                   help='Con --recalibracion, solo las demandas del proyecto existente: sin completar la cadena con las '
+                        'cargas nuevas ni «Con proyecto» (004:RF-150)')
+    p.add_argument('--recalibracion', action='store_true',
+                   help='Recalibración del proyecto ya importado: solo demandas, sin verificar su «Caso base» contra '
+                        'el DGS del espacio (015:RF-79); la pone la web en «Escanear y recalibrar»')
+    p.add_argument('--crecimiento-hasta', type=float, metavar='TASA',
+                   help='Recalibración en cadena: de --crecimiento (o 0) hasta esta tasa, con --crecimiento-paso; se '
+                        'para en la primera que no valida y deja «Sin proyecto» con la última que validó (004:RF-129)')
+    p.add_argument('--crecimiento-paso', type=float, metavar='PASO', default=0.01,
+                   help='El paso de la cadena de tasas, p. ej. 0.01 (004:RF-129)')
+    p.add_argument('--una-carga-por-parte', action='store_true',
+                   help='Con --cargas-nuevas: cada parte de una fila del libro, su propia carga (030:RF-29)')
     p.add_argument('--trasladar-operador', type=Path, metavar='ESCANEO_JSON',
                    help='Antes de calibrar, lleva a «Sin proyecto» los bancos y tramos que el operador cambió en otro '
                         'proyecto de la misma red: el escaneo de ese proyecto (028:RF-49)')
@@ -1648,6 +2244,16 @@ def main(argv=None) -> int:
     p.add_argument('--registro-cadena', type=Path,
                    help='Dónde dejar el registro de la cadena: estado, huella y error de cada paso (002:RF-50)')
     args = p.parse_args(argv)
+    global RECALIBRACION
+    RECALIBRACION = bool(args.recalibracion)                                   # 015:RF-79
+    global SOLO_RECALIBRAR
+    SOLO_RECALIBRAR = bool(getattr(args, 'solo_recalibrar', False))            # 004:RF-150
+    if args.solo_cargas and (not args.cargas_nuevas or args.con_proyecto):          # 004:RF-124
+        p.error('--solo-cargas va con --cargas-nuevas y sin --con-proyecto.')
+    if args.cargas_nuevas and not Path(args.cargas_nuevas).is_file():              # 004:RF-142
+        # Pisco (2026-12-12 03:10): la orden traía un libro antiguo que ya no existía; la cadena leyó la medición y
+        # calibró durante minutos y cayó con un FileNotFoundError al llegar a las cargas nuevas. Se dice al empezar.
+        p.error(f'el libro de cargas nuevas no existe: {args.cargas_nuevas}. Indique el libro vigente del bloque.')
     _RESUMEN[:] = [args.resumen_json] if args.resumen_json else []
     try:
         sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
@@ -1660,10 +2266,98 @@ def main(argv=None) -> int:
               'importan el mismo alimentador y cada importación borra el proyecto que el otro tiene en cola. '
               'Espere a que termine o cancélelo, y vuelva a lanzar esta orden.')
         return 1
+    if args.y_despues and not args.zonal:
+        p.error('--y-despues va con --zonal.')
+    try:
+        cola = [(args.zonal, set())] + [sistema_de_la_cola(z) for z in args.y_despues or []]
+    except ValueError as exc:
+        p.error(str(exc))
+    if len(cola) == 1:
+        return _un_sistema(args)
+    base = copy.deepcopy(args)
+    codigos: dict[str, int] = {}
+    for i, (zonal, opciones) in enumerate(cola):
+        if i:
+            args = siguiente_de_la_cola(base, zonal, opciones)
+            reiniciar_estado_del_sistema()
+        try:
+            rc = _un_sistema(args)
+        except Exception as exc:                                    # noqa: BLE001 - un sistema no tumba a los demás
+            print(f'Cola de sistemas: {zonal} cayó: {type(exc).__name__}: {exc}', flush=True)
+            rc = 1
+        codigos[zonal] = rc
+        resto = [z for z, _o in cola[i + 1:]]
+        # 022:RF-137 (usuario, 13-12): cada sistema es un estudio independiente; la cola es solo para no lanzarlos a mano.
+        # Ica sin cerrar paraba Chincha, que no depende de nada de Ica. Solo la cancelación del operador (código 4) para
+        # la cola, porque pidió parar.
+        if rc == CANCELADO and resto:
+            print(f"Cola de sistemas: {zonal} se canceló; no se lanzan {', '.join(resto)}.", flush=True)
+            break
+        print(f'Cola de sistemas: {zonal} terminó con el código {rc}'
+              + (f'; sigue {resto[0]}, independiente de este.' if resto else '.'), flush=True)
+    print('Cola de sistemas: ' + ', '.join(f'{z} {c}' for z, c in codigos.items()), flush=True)
+    return next((c for c in codigos.values() if c), 0)
+
+
+#: 022:RF-137: lo que cada sistema de la cola puede pedir aparte (``Chincha:reconvertir``); lo demás se hereda.
+OPCIONES_DE_LA_COLA = ('reconvertir', 'recalibracion')
+
+
+def sistema_de_la_cola(texto: str) -> tuple[str, set[str]]:
+    """022:RF-137: ``Zonal[:opción,opción]`` → el zonal y sus opciones propias."""
+    zonal, _, resto = str(texto).partition(':')
+    opciones = {o.strip().lower() for o in resto.split(',') if o.strip()}
+    raras = sorted(opciones - set(OPCIONES_DE_LA_COLA))
+    if not zonal.strip() or raras:
+        raise ValueError(f"sistema de la cola no válido: {texto!r}; use Zonal o Zonal:{','.join(OPCIONES_DE_LA_COLA)}")
+    return zonal.strip(), opciones
+
+
+def siguiente_de_la_cola(base: argparse.Namespace, zonal: str, opciones: set[str]) -> argparse.Namespace:
+    """022:RF-137: la orden del siguiente sistema: las mismas opciones generales (periodo, demanda, tasa, máxima…), sin lo
+    que es de un sistema (su proyecto, sus alimentadores, su SET, su registro) y con reconvertir y recalibración solo si
+    los pide. Ica se recalibraba sobre su proyecto importado; Chincha va desde cero: heredarlo la habría roto."""
+    a = copy.deepcopy(base)
+    a.zonal = zonal
+    a.proyecto = a.con_proyecto = a.alimentadores = a.set_electrica = a.registro_cadena = None
+    a.reconvertir = 'reconvertir' in opciones
+    a.recalibracion = 'recalibracion' in opciones
+    a.y_despues = None
+    return a
+
+
+def reiniciar_estado_del_sistema() -> None:
+    """022:RF-137: lo que un sistema deja apuntado en el módulo no pasa al siguiente de la cola."""
+    for d in (SIN_VALIDAR, POR_LA_RED, FUERA_DE_SERVICIO, SOLO_RED):
+        d.clear()
+    TASA_PEDIDA['valor'] = None
+    global FLUJO_NUEVO
+    FLUJO_NUEVO = False
+    BLOQUE.update(verificado=None, excluidos=set())
+
+
+def _un_sistema(args: argparse.Namespace) -> int:
+    """Un sistema de la orden: su cadena, su calibración y sus obras, sus estudios y su cierre (spec 022 y 025)."""
+    global RECALIBRACION
+    RECALIBRACION = bool(args.recalibracion)                                   # 015:RF-79
+    global SOLO_RECALIBRAR
+    SOLO_RECALIBRAR = bool(getattr(args, 'solo_recalibrar', False))            # 004:RF-150
+    INSTANTE_DE_CLIENTE.clear()
+    if getattr(args, 'instante_de_cliente', None):
+        INSTANTE_DE_CLIENTE[args.instante_de_cliente[0]] = args.instante_de_cliente[1]     # 039:RF-55
     grupo = nombre_del_grupo(args.zonal, red=args.red, grupo=args.grupo, set_electrica=args.set_electrica)
     global CADENA
     CADENA = Cadena(args.registro_cadena or ruta_de_la_cadena(args.espacio, args.proyecto or grupo))   # 002:RF-50
     web = Web(args.url, args.espacio, cancelar=args.cancel_file)                                     # 002:RF-49
+    aviso = cadena_completa_por_defecto(args, CADENA)                                                # 004:RF-138
+    if aviso:
+        print(aviso, flush=True)
+    aviso = tasa_por_defecto(args, CADENA)                                                           # 004:RF-141
+    if aviso:
+        print(aviso, flush=True)
+    if args.con_proyecto:
+        # 004:RF-138: aparte del paso «con_proyecto», para no borrar su estado ni su error.
+        CADENA.anotar('pedidos_con_proyecto', 'hecho', alimentadores=[str(f).strip().upper() for f in args.con_proyecto])
     try:
         rc = _calibrar_y_obras(args, web)
         # 091:RF-41: toda orden termina con el flujo del sistema, para el cuadre de la máxima y el diagnóstico de «Con
@@ -1680,6 +2374,7 @@ def main(argv=None) -> int:
                 return 2
             rc = estudios_e_informe(web, proyecto, list(args.con_proyecto or args.alimentadores or []),
                                     args.estudios, informe=args.informe) or rc
+            rc = cierre_del_sistema(web, args, proyecto, rc)                     # 091:RF-54, RF-55
         return rc
     except Cancelado as exc:
         # 002:RF-49: lo hecho se queda; la orden siguiente lo retoma por su huella (002:RF-48).
@@ -1690,6 +2385,98 @@ def main(argv=None) -> int:
     except (RuntimeError, TimeoutError, DemandaError, requests.RequestException) as exc:
         _error(f'{exc}')
         return 2
+
+
+def pendientes_del_cierre(paso_estudios: dict, feeders: list[str]) -> dict[str, str]:
+    """091:RF-54: lo que impide cerrar el sistema, por alimentador pedido, según el último cuadre y diagnóstico.
+
+    Usuario (2026-12-12): «el conversor debió ver esos errores y fallos y lo que falta, no tú». Pisco terminó «parcial»
+    con AL106, PA108 y PI103 fuera de norma sin obra, PO101 sin cuadrar y AL107 y PI101 sin flujo de «Con proyecto», y
+    nadie lo dijo como lo que es: el sistema no está cerrado."""
+    # 022:RF-112, 091:RF-56 (Pisco, 2026-12-12): el que quedó fuera de servicio por no tener medición de cabecera válida
+    # (AL107, L-AL124 en 0 kW todo 2026; PI101, L-PI141 vacía) no tiene «Con proyecto» que cerrar: el cierre lo contaba
+    # como pendiente «sin flujo» aunque la propia corrida lo había dejado fuera de servicio. Usuario: «los que no tienen
+    # medición están fuera de servicio, cuántas veces voy a decirlo».
+    fuera = {str(f).strip().upper() for f in FUERA_DE_SERVICIO}
+    pedidos = {str(f).strip().upper() for f in feeders} - fuera
+    out: dict[str, str] = {}
+    for c in paso_estudios.get('cuadre') or []:
+        f = str(c.get('alimentador') or '').upper()
+        if f not in fuera and (not pedidos or f in pedidos) and c.get('estado') == 'no cuadra':
+            out[f] = 'no cuadra con su máxima'
+    for d in paso_estudios.get('diagnostico') or []:
+        f = str(d.get('alimentador') or '').upper()
+        estado = str(d.get('estado') or '')
+        if f not in fuera and (not pedidos or f in pedidos) and estado != 'en norma' and f not in out:
+            detalle = '; '.join(f"{v.get('tipo')} en {v.get('elemento')}" for v in (d.get('violaciones') or [])[:3])
+            out[f] = estado + (f' ({detalle})' if detalle else '')
+    return out
+
+
+def cierre_del_sistema(web: Web, args: argparse.Namespace, proyecto: str, rc: int) -> int:
+    """091:RF-54, RF-55: el conversor revisa su propio resultado antes de dar el sistema por cerrado.
+
+    Lo que queda fuera de norma o sin flujo de «Con proyecto» vuelve una vez a su escalera, desde sus obras (042:RF-154),
+    y se estudia otra vez; lo que siga sin cumplir se dice alimentador por alimentador y la orden no termina bien. Una
+    sola vuelta por orden: la escalera ya descarta lo que no corrige (081:RF-104), y repetirla sin cambiar nada sería un
+    bucle."""
+    feeders = list(args.con_proyecto or [])
+    if not feeders:
+        return rc
+    pendientes = pendientes_del_cierre(CADENA.paso('estudios'), feeders)
+    # Sin flujo de «Con proyecto» (fuera de servicio o sin red en ese caso) no lo arregla una escalera: se dice y ya.
+    a_obras = sorted(f for f, m in pendientes.items()
+                     if m != 'no cuadra con su máxima' and not m.startswith('sin flujo'))
+    if a_obras and not getattr(args, '_cierre_reintentado', False):
+        args._cierre_reintentado = True
+        print(f"Cierre: {', '.join(a_obras)} no cumplen en «Con proyecto»: vuelven a su escalera desde sus obras.",
+              flush=True)
+        con_proyecto(web, proyecto, a_obras, tipo_cambio=getattr(args, 'tipo_cambio', None),
+                     capex=getattr(args, 'capex', None), desde_sus_obras=True)
+        rc = estudios_e_informe(web, proyecto, feeders, args.estudios, informe=args.informe) or rc
+        pendientes = pendientes_del_cierre(CADENA.paso('estudios'), feeders)
+    fuera = sorted(f for f in feeders if f.upper() in {str(x).upper() for x in FUERA_DE_SERVICIO})
+    if fuera:
+        print(f"Cierre: {', '.join(fuera)} fuera de servicio por no tener medición de cabecera válida; no cuentan.", flush=True)
+    if pendientes:
+        print(f"Cierre: el sistema NO está cerrado ({len(pendientes)} de {len(feeders) - len(fuera)} alimentadores):",
+              flush=True)
+        for f, motivo in sorted(pendientes.items()):
+            print(f'  {f}: {motivo}', flush=True)
+        CADENA.anotar('cierre', 'no_cerrado', pendientes=pendientes)
+        return rc or 1
+    print(f'Cierre: los {len(feeders) - len(fuera)} alimentadores en servicio cuadran y cumplen la norma en «Con proyecto».',
+          flush=True)
+    CADENA.anotar('cierre', 'cerrado', alimentadores=len(feeders) - len(fuera), fuera_de_servicio=fuera)
+    return rc
+
+
+def _por_parte(args: argparse.Namespace) -> dict:
+    """030:RF-29: la opción solo cuando se pide, para que el paso 3 siga como siempre sin ella."""
+    return {'por_parte': True} if getattr(args, 'una_carga_por_parte', False) else {}
+
+
+def solo_cargas(web: Web, args: argparse.Namespace, rc: int) -> int:
+    """004:RF-124: «Sin proyecto» calibrado y el bloque de cargas nuevas en todos sus alimentadores; nada más.
+
+    Usuario (2026-12-10): «solo hazlo hasta caso con cargas en los 4 sistemas». Los que la calibración deja sin validar
+    (039:RF-41) no impiden el bloque de los demás; los fuera de servicio (022:RF-112) no lo reciben.
+    """
+    if rc not in (0, 1):
+        return rc
+    grupo = nombre_del_grupo(args.zonal, red=args.red, grupo=args.grupo, set_electrica=args.set_electrica)
+    proyecto = args.proyecto or (web.get('').get('pf_projects') or {}).get(grupo)
+    if not proyecto:
+        _error(f'no hay proyecto de DIgSILENT de {grupo} para las cargas nuevas')
+        return 2
+    sistema = web.get('/demanda/sistema', params={'project': proyecto, 'todos': True})['sistema'] or {}
+    feeders = [f for f in sistema.get('alimentadores') or [] if f not in FUERA_DE_SERVICIO and f not in SIN_VALIDAR]
+    if not feeders:
+        _error(f'{proyecto}: ningún alimentador calibrado al que conectar las cargas nuevas')
+        return 2
+    if aplicar_cargas_nuevas(web, proyecto, feeders, args.cargas_nuevas, **_por_parte(args)):
+        return 1
+    return rc
 
 
 def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
@@ -1718,12 +2505,21 @@ def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
         print('Sin una calibración válida, se calibran antes de «Con proyecto»: '
               + ', '.join(f'{a} ({m})' for a, m in sorted(pendientes.items())), flush=True)
     if args.con_proyecto and args.proyecto and not pendientes and not args.recalibrar_todo and not args.alimentadores:
+        # 042:RF-200 (Chincha, 2026-12-14): este atajo no pasa por la conversión, que es donde se decide el camino del
+        # proyecto nuevo (RF-192); sin esto todas las órdenes «--proyecto … --con-proyecto» de Chincha fueron por el del
+        # existente: reponían y verificaban las cargas en «Con proyecto». Lo dice la conversión anotada en su cadena.
+        global FLUJO_NUEVO  # noqa: PLW0603 - el camino del proyecto lo leen los pasos de la orden
+        FLUJO_NUEVO = FLUJO_NUEVO or proyecto_nuevo_en_las_cadenas(CADENA, args.proyecto)
+        if FLUJO_NUEVO:
+            print(f'{args.proyecto}: proyecto nuevo del conversor: «Con proyecto» es copia de «Cargas nuevas» con sus '
+                  'obras.', flush=True)
         try:
-            if args.cargas_nuevas and aplicar_cargas_nuevas(web, args.proyecto, args.con_proyecto, args.cargas_nuevas):
+            if args.cargas_nuevas and aplicar_cargas_nuevas(web, args.proyecto, args.con_proyecto, args.cargas_nuevas,
+                                                            **_por_parte(args)):
                 return 1
             # 042:RF-153: tras el bloque, solo se verifica lo que ya tiene obras; lo demás, por la escalera.
             return con_proyecto_tras_bloque(
-                web, args.proyecto, args.con_proyecto, BLOQUE['verificado'] if args.cargas_nuevas else None,
+                web, args.proyecto, sin_los_de_auditoria_fallida(args.con_proyecto), BLOQUE['verificado'] if args.cargas_nuevas else None,
                 tipo_cambio=args.tipo_cambio, capex=args.capex, rehacer_obras=args.rehacer_obras,
                 obra_integral=args.obra_integral, solo_conjunto=args.solo_conjunto)
         except (RuntimeError, TimeoutError, requests.RequestException) as exc:
@@ -1740,16 +2536,34 @@ def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
         libros, avisos = libros_de_la_demanda(demanda_dir, dados)
         for aviso in avisos:
             print(f'  aviso: {aviso}', flush=True)
-        rc = correr(web, args.zonal, demanda_dir=demanda_dir,
-                    periodo=args.periodo, reconvertir=args.reconvertir,
-                    transformadores=args.transformadores, tension_pu=args.tension_pu,
-                    bancos=not args.sin_bancos, solo=args.alimentadores, trasladar=args.trasladar_operador,
-                    reconstruir=args.reconstruir, libros=libros,
-                    red=args.red, grupo=args.grupo, criterio_fijas=args.criterio_fijas,
-                    maximo_mes=args.maximo_mes, a_su_maxima=args.a_su_maxima,
-                    set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
-                    del_archivo=args.transformadores_del_archivo, recalibrar_todo=args.recalibrar_todo,
-                    correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima)
+        def _correr(tasa):
+            return correr(web, args.zonal, demanda_dir=demanda_dir,
+                          periodo=args.periodo, reconvertir=args.reconvertir,
+                          transformadores=args.transformadores, tension_pu=args.tension_pu,
+                          bancos=not args.sin_bancos, solo=args.alimentadores, trasladar=args.trasladar_operador,
+                          reconstruir=args.reconstruir, libros=libros,
+                          red=args.red, grupo=args.grupo, criterio_fijas=args.criterio_fijas,
+                          maximo_mes=args.maximo_mes, a_su_maxima=args.a_su_maxima,
+                          set_electrica=args.set_electrica, proyecto_existente=args.proyecto,
+                          del_archivo=args.transformadores_del_archivo, recalibrar_todo=args.recalibrar_todo,
+                          correcciones=[(m, float(f)) for m, f in args.corregir_cabecera], maxima=args.maxima,
+                          crecimiento=tasa)
+        tasas = tasas_en_cadena(args.crecimiento, args.crecimiento_hasta, args.crecimiento_paso)
+        if len(tasas) == 1:
+            rc = _correr(tasas[0])
+        else:
+            rc = recalibrar_en_cadena(_correr, tasas)
+        if args.solo_cargas:
+            return solo_cargas(web, args, rc)
+        if getattr(args, 'con_proyecto_del_sistema', False) and not args.con_proyecto and rc != 2:
+            # 004:RF-149: con el libro del espacio, «Con proyecto» de todos los alimentadores del sistema.
+            grupo_cp = nombre_del_grupo(args.zonal, red=args.red, grupo=args.grupo, set_electrica=args.set_electrica)
+            proyecto_cp = args.proyecto or (web.get('').get('pf_projects') or {}).get(grupo_cp)
+            sistema_cp = (web.get('/demanda/sistema', params={'project': proyecto_cp, 'todos': False}).get('sistema')
+                          if proyecto_cp else None) or {}
+            args.con_proyecto = sorted(sistema_cp.get('medidores') or sistema_cp.get('alimentadores') or [])
+            if args.con_proyecto:
+                CADENA.anotar('pedidos_con_proyecto', 'hecho', alimentadores=list(args.con_proyecto))
         con_proyecto_de = [f for f in args.con_proyecto or [] if f not in FUERA_DE_SERVICIO]     # 022:RF-112
         if FUERA_DE_SERVICIO and args.con_proyecto and not con_proyecto_de:
             print('Todos los pedidos para «Con proyecto» quedaron fuera de servicio: ninguno pasa a las obras.', flush=True)
@@ -1768,10 +2582,11 @@ def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
         if not proyecto:
             _error(f'no hay proyecto de DIgSILENT de {grupo} para «Con proyecto»')
             return 2
-        if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, con_proyecto_de, args.cargas_nuevas):
+        if args.cargas_nuevas and aplicar_cargas_nuevas(web, proyecto, con_proyecto_de, args.cargas_nuevas,
+                                                        **_por_parte(args)):
             return 1
         rc_obras = con_proyecto_tras_bloque(                                  # 042:RF-153
-            web, proyecto, con_proyecto_de, BLOQUE['verificado'] if args.cargas_nuevas else None,
+            web, proyecto, sin_los_de_auditoria_fallida(con_proyecto_de), BLOQUE['verificado'] if args.cargas_nuevas else None,
             tipo_cambio=args.tipo_cambio, capex=args.capex, rehacer_obras=args.rehacer_obras,
             obra_integral=args.obra_integral, solo_conjunto=args.solo_conjunto)
         return rc_obras or rc                                                   # 039:RF-41: los sin validar se dicen

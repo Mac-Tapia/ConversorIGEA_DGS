@@ -43,6 +43,10 @@ MOTOR_OCUPADO = '4002'
 #: Lo que se espera a un proceso que soltó el turno al salir y aún cierra DIgSILENT
 #: (019:RF-19); pasado, se le toma el turno igual.
 CIERRE_S = 120.0
+#: 019:RF-30: lo que se espera a que se cierre un PowerFactory.exe visto al pedir el turno antes de darlo por abierto a
+#: mano. Pisco, 2026-12-12 01:05: el servidor se cerró por memoria (RF-29), el siguiente arrancó 8 s después y vio el
+#: proceso 10568, ya cerrándose; «Con proyecto» y los estudios fallaron con «abierto a mano».
+GRACIA_MANUAL_S = 90.0
 #: Plazo para que ``GetApplicationExt`` responda (RF-23). Menor que el de la primera línea
 #: de la web (180 s, ``jobs.LIMITE_ARRANQUE_PF_S``) para que el motivo lo dé el arnés
 #: (RF-24); las conexiones normales tardan de 12 a 55 s (2026-10-24).
@@ -454,10 +458,12 @@ def tomar_turno(guion: str, *, espera_s: float = ESPERA_S,
                 reloj: Callable[[], float] = time.monotonic,
                 dormir: Callable[[float], None] = time.sleep,
                 inicio: Callable[[int], int | None] = inicio_proceso,
-                ahora: Callable[[], float] = time.time) -> Path:
+                ahora: Callable[[], float] = time.time,
+                gracia_manual_s: float = GRACIA_MANUAL_S) -> Path:
     """Toma el turno del motor para este proceso o lanza :class:`PFNoDisponible`.
 
-    RF-13: con DIgSILENT abierto a mano no se lanza nada (usuario, 2026-10-15: «avisas»).
+    RF-13: con DIgSILENT abierto a mano no se lanza nada (usuario, 2026-10-15: «avisas»); RF-30: antes se le dan
+    ``gracia_manual_s`` por si es el motor de un servidor que se está cerrando.
     RF-2: si otro proceso lo tiene, se espera hasta ``espera_s`` diciendo quién.
     RF-4: si su dueño ya no vive, se libera y se sigue. El turno se crea ya entero (``crear_exclusivo``); uno
     ilegible se respeta ``GRACIA_CERROJO_S`` por si un dueño antiguo lo está escribiendo, y después se libera
@@ -466,6 +472,10 @@ def tomar_turno(guion: str, *, espera_s: float = ESPERA_S,
     espera hasta ``CIERRE_S``.
     """
     manuales = abierto()
+    hasta = reloj() + gracia_manual_s
+    while manuales and reloj() < hasta:                                      # 019:RF-30
+        dormir(2.0)
+        manuales = abierto()
     if manuales:
         raise PFNoDisponible(
             f'DIgSILENT está abierto a mano (proceso {", ".join(map(str, manuales))}): '
@@ -719,6 +729,10 @@ VARIABLE_COLA = 'CSG_PF_COLA'
 GUIONES_SERVIBLES = frozenset({
     # 115:RF-1, 022:RF-100: el catálogo leído de DIgSILENT y la actualización por diferencias, por el servidor.
     'actualizar_red_pf.py', 'catalogo_pf.py',
+    # 022:RF-100: la auditoría del proyecto frente al DGS del archivo, de solo lectura, por el mismo servidor (11-12).
+    'auditar_red_pf.py',
+    # 004:RF-139, RF-140: la auditoría del libro y la tasa por alimentador, de solo lectura, por el mismo servidor.
+    'auditar_bloque_pf.py',
     'ajuste_cabecera_pf.py', 'cargas_pf.py', 'casos_pf.py', 'confiabilidad_pf.py',
     'digital_twin_snapshot_pf.py', 'escanear_alimentador_pf.py',
     'escenarios_pf.py', 'estudios_pf.py', 'hojas_diagrama_pf.py', 'obras_pf.py', 'pf_proyectos.py', 'pide_pf.py',
@@ -757,7 +771,12 @@ GUIONES_EN_SU_PROCESO = frozenset({
     # 081:RF-79: la aceptación nativa (importar, verificar el «Caso base») conecta ya por el arnés.
     'powerfactory_acceptance.py',
     # 004:RF-81: importa un .pfd y crea proyectos, como la aceptación.
-    'pfd_diagnostico.py'})
+    'pfd_diagnostico.py',
+    # 004:RF-125: la tasa de crecimiento de un caso, a mano (ninguna cadena la lanza: con la tasa ya en la calibración,
+    # 004:RF-127, se aplicaría dos veces; ``--planes-calibracion`` lo impide).
+    'crecimiento_caso_pf.py',
+    # 101:RF-25: lo físico de un caso, de vuelta a la lectura del gemelo de antes de una corrida.
+    'restituir_fisico_pf.py'})
 
 
 def guiones_de_digsilent() -> set[str]:

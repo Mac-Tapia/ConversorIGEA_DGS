@@ -29,3 +29,11 @@
       Hecho cuando: `pytest -q tests/test_fases_reales.py -k tres_fases` en verde; en DIgSILENT se comprueba con la T15 de la spec 028.
 - [x] T7. La trifásica de fases iguales se escribe en el escenario, sin tocar las fases compartidas. (RF-12)
       Hecho cuando: `pytest -q tests/test_fases_reales.py -k tres_fases` en verde; en DIgSILENT se comprueba con la T15 de la spec 028.
+
+- [x] T8. El código de fase de la carga se lee con su tramo. (RF-13)
+      Hecho cuando: `pytest -q tests/test_fases_reales.py -k rf13` en verde y los 13 alimentadores de Nasca con los TXT
+      de octubre salen con sus SED como el TXT. Hecho el 2026-12-12: 594 ABC, 248 AB y 151 A, ninguna cambiada por la
+      RF-9 (antes, 286 «C→A»).
+- [ ] T9. [DIgSILENT] Una red convertida de nuevo desde el TXT con sus SED bifásicas como bifásicas. (RF-13)
+      Hecho cuando: el sistema que se importe desde el TXT (Chincha) tiene en DIgSILENT sus SED AB en barras de dos
+      fases, como el TXT. Las SED AB de los proyectos ya importados se corrigen después.

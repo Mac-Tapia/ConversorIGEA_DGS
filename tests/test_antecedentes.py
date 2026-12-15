@@ -517,6 +517,22 @@ def test_episodios_de_la_cartera_para_los_agentes(tmp_path):
     assert {x['procedencia']['etiqueta'] for x in ep_viejo} == {'pide_anterior'}, 'un aprobado sustituido no vincula'
 
 
+def test_116_rf27_las_carteras_registradas_pasan_solas_al_almacen(tmp_path):
+    """116:RF-27 — las carteras de PIDE registradas en el espacio pasan al almacén de los agentes sin un paso aparte; la
+    segunda vez no se repiten, y un fichero que ya no está se dice como aviso."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import AlmacenEpisodios
+
+    raiz = tmp_path / 'e'
+    a = _registrar(raiz, _cartera_inversiones(tmp_path / 'alt1.xlsx'), alternativa='ALT1')
+    almacen = AlmacenEpisodios(tmp_path / 'episodios')
+    lineas, avisos = ad.carteras_al_almacen(raiz, almacen)
+    assert lineas == [f'PIDE {a.periodo} (aprobado): 5 episodios nuevos, 0 ya estaban'] and avisos == []
+    assert ad.carteras_al_almacen(raiz, almacen)[0] == [f'PIDE {a.periodo} (aprobado): 0 episodios nuevos, 5 ya estaban']
+    Path(a.ruta).unlink()
+    lineas, avisos = ad.carteras_al_almacen(raiz, almacen)
+    assert lineas == [] and len(avisos) == 1 and 'no está en su ruta' in avisos[0]
+
+
 def test_fragmentos_citables_para_el_asistente(tmp_path):
     """116:RF-16 — cada antecedente y cada obra del PIDE como fragmento con su cita."""
     raiz = tmp_path / 'e'

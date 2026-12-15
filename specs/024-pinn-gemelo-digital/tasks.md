@@ -118,3 +118,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 - [x] T19. El nombre del escenario de operación que traen los estudios no rompe el episodio: va en
       `accion.escenario_operacion` (`digital_twin/capture.py`). (RF-12)
       Hecho cuando: `pytest -q tests/test_digital_twin_capture.py` en verde.
+- [x] T20. Las obras repuestas de la última elección no capturan otro episodio del gemelo. (RF-75)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf75` en verde. Hecho el 2026-12-13.
+- [x] T21. La aplicación de cargas sin ningún cambio no relee la red para el gemelo. (RF-76)
+      Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf76` en verde. Hecho el 2026-12-13.

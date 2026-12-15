@@ -90,6 +90,7 @@ DESARROLLO: dict[str, str] = {
     'metricas_harness.py': 'gobierno del repositorio: Métricas del harness: puertas de calidad, trabajos de la web y turno de GPU, por tipo (spec 102, RF-36 a RF-43).',
     'migrar_datos_por_tipo.py': 'instalación y datos fuera de la web: Mueve los datos de la disposición de antes a la raíz de datos por tipos (065:RF-30).',
     'mudar_carpeta_principal.py': 'instalación y datos fuera de la web: Muda la carpeta principal del entorno de desarrollo a ``ConverterSmartGrid`` sin perder nada (spec 058, RF-6, T6).',
+    'pit_expediente.py': 'aceptación y regresión del desarrollador: Coteja el expediente del PIT con el vigente del área y el F-100 construido con uno de referencia del mismo año base, hoja a hoja (107:RF-175, RF-234); la web construye el F-100 y el PIT, y este cotejo con los libros de la distribuidora es la evidencia del desarrollador (107 T83, T110).',
     'preguntas_entregables.py': 'línea de órdenes del desarrollador: Preguntas de metodología y criterios por entregable: comprueba, reparte, exporta, importa y sortea (spec 076).',
     'preparar_modelos_ia.py': 'modelos y corpus: consola del desarrollador o Colab: 043:RF-12: audita pesos locales; --descargar obtiene revisiones fijas sin activarlas.',
     'preparar_upstream_ia.py': 'modelos y corpus: consola del desarrollador o Colab: Prepara o verifica los clones GitHub fijados, sin instalar ni ejecutar terceros.',

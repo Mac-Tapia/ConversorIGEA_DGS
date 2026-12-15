@@ -33,7 +33,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ... import __version__, notas_de_la_version
 from ...dominio import sesion_web
@@ -776,12 +776,20 @@ class AjusteIn(BaseModel):
     transformadores_del_archivo: bool = False
     #: 028:RF-47: recalibrar también los que ya están calibrados con la misma medida.
     recalibrar_todo: bool = False
+    #: 022:RF-135: los que la actualización por diferencias movió en sus SED: se recalibran aunque su huella esté al día.
+    recalibrar_por_la_red: list[str] = Field(default_factory=list, max_length=2000)
     # 039:RF-1: el mismo criterio de las fijas que se eligió en la tabla cruzada.
     criterio_fijas: Literal['coincidente', 'maximo_mes'] = 'coincidente'
     # 039:RF-8: el de cada alimentador marcado en la tabla cruzada.
     criterio_por_alimentador: dict[str, Literal['coincidente', 'maximo_mes']] = Field(default_factory=dict)
     # 039:RF-16: los clientes «a su máxima»; sin el campo, los guardados en el espacio.
     a_su_maxima: list[str] | None = Field(default=None, max_length=20000)
+    #: 004:RF-127: la tasa de crecimiento sobre la medición (0,07 = 7 %): la máxima de cabecera crece antes de calibrar;
+    #: las fijas no, son fijas y constantes (usuario, 2026-12-11).
+    crecimiento: float | None = Field(default=None, ge=0.0, le=1.0)
+    #: 015:RF-79: recalibrar un proyecto que ya existe en DIgSILENT: solo demandas, sin verificar su «Caso base» contra
+    #: el DGS de la última conversión del espacio.
+    proyecto_existente: bool = False
 
 
 class VerificarIn(BaseModel):
@@ -827,6 +835,8 @@ class ObrasIn(BaseModel):
     desde_sus_obras: bool = False
     # 087:RF-73: solo la confirmación conjunta, con las obras aprobadas activas y sus rondas (Nasca, 2026-12-03).
     solo_conjunto: bool = False
+    # 042:RF-192: el camino del proyecto nuevo (convertido desde cero); sin él, el del existente o la actualización.
+    flujo_nuevo: bool = False
     # Spec 052, RF-19: el nombre de la SET nueva (p. ej. «SET <sitio>»).
     set_nueva_nombre: str = Field('', max_length=40)
     # Sin escalera: todas las cargas nuevas a la SET nueva (usuario, 2026-11-01).
@@ -1200,6 +1210,8 @@ class RecalibrarIn(BaseModel):
     trasladar_desde: str | None = Field(default=None, max_length=300)       # 028:RF-49: proyecto con su escaneo
     con_proyecto: list[str] = Field(default_factory=list, max_length=2000)  # 042:RF-31
     cargas_nuevas: str | None = Field(default=None, max_length=1000)        # 042:RF-31: ruta del libro
+    # 004:RF-135: ruta del libro de demandas por SED (la plantilla de 3.1): esas SED entran fijas, sin tasa.
+    demandas_sed: str | None = Field(default=None, max_length=1000)
     rehacer_obras: bool = False                                             # 042:RF-60
     obra_integral: bool = False                                             # 087:RF-54
     solo_conjunto: bool = False                                             # 087:RF-73
@@ -1207,13 +1219,29 @@ class RecalibrarIn(BaseModel):
     capex: str | None = Field(default=None, max_length=1000)                # 042:RF-7: ruta del libro
     estudios: list[str] = Field(default_factory=list, max_length=100)       # 091:RF-36
     informe: bool = False                                                   # 091:RF-36
+    # 004:RF-128: cualquier tasa escrita en la web (usuario, 2026-12-11: «la recalibración se debe hacer con cualquier
+    # porcentaje de tasa de crecimiento; debe haber un campo para ello en la web»). Solo la máxima de cabecera crece.
+    crecimiento: float | None = Field(default=None, ge=0.0, le=1.0)
+    # 004:RF-129: la recalibración en cadena de ``crecimiento`` (o 0) hasta esta tasa, con su paso; sin ella, una pasada.
+    crecimiento_hasta: float | None = Field(default=None, ge=0.0, le=1.0)
+    crecimiento_paso: float | None = Field(default=None, gt=0.0, le=1.0)
+
+    @model_validator(mode='after')
+    def _rango_de_tasas(self) -> 'RecalibrarIn':
+        """004:RF-129: «hasta» no baja de la tasa de partida y el paso solo vale con «hasta»: 422 antes de encolar, no un
+        fallo de la cadena horas después."""
+        if self.crecimiento_hasta is not None and self.crecimiento_hasta < (self.crecimiento or 0.0):
+            raise ValueError('La tasa «hasta» debe ser mayor o igual que la de partida.')
+        if self.crecimiento_paso is not None and self.crecimiento_hasta is None:
+            raise ValueError('El paso de la tasa va con la tasa «hasta».')
+        return self
 
     def cadena(self) -> dict[str, Any]:
         """002:RF-52: las opciones de la cadena para :func:`services.opciones_de_la_cadena`."""
         return self.model_dump(include={
             'recalibrar_todo', 'maxima', 'corregir_cabecera', 'transformadores_del_archivo', 'trasladar_desde',
             'con_proyecto', 'cargas_nuevas', 'rehacer_obras', 'obra_integral', 'solo_conjunto', 'tipo_cambio',
-            'capex', 'estudios', 'informe'})
+            'capex', 'estudios', 'informe', 'crecimiento', 'crecimiento_hasta', 'crecimiento_paso'})
 
 
 class TrasladoOperadorIn(BaseModel):
@@ -1247,6 +1275,8 @@ class SistemaIn(BaseModel):
     sets: list[str] = Field(default_factory=list)          # 022:RF-82: una SET sola
     reconstruir: dict[str, float] = Field(default_factory=dict)
     medidas_kw: dict[str, float] = Field(default_factory=dict)
+    # 022:RF-141: el vecino de cada uno que dio el plan; la reconstrucción solo se une a él.
+    donantes: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class FeedersIn(BaseModel):
@@ -2173,7 +2203,7 @@ def create_app(
             hecho = services.convert_group(
                 ws, ctx, feeders, nombre, requested_feeders=feeders,
                 estructura=estructura, tipo='sistema',
-                reconstruir=({'pedidos': body.reconstruir, 'medidas_kw': body.medidas_kw}
+                reconstruir=({'pedidos': body.reconstruir, 'medidas_kw': body.medidas_kw, 'donantes': body.donantes}
                              if body.reconstruir else None))
             return {**hecho, 'sin_medidor_de_cabecera': fuera} if fuera and isinstance(hecho, dict) else hecho
         return submit(ws, 'convert_group', f'Sistema eléctrico {nombre}.dgs ({len(feeders)} alimentadores)', convertir)
@@ -2462,6 +2492,7 @@ def create_app(
         ws = ws_or_404(wid)
         base = services.recalibrar_datos(ws, body.project)          # 028:RF-23, antes de encolar
         solo = services.comprobar_solo_del_sistema(base, body.solo)  # 028:RF-42, también antes
+        services.comprobar_maxima_de_la_cadena(base, body.cadena())  # 004:RF-131, antes de encolar
         return submit(ws, 'recalibrar', f'Recalibrar · {body.project}' + (f" · {', '.join(solo)}" if solo else ''),
                       lambda ctx: services.recalibrar_sistema(ws, ctx, body.project, body.periodo,
                                                               zonal=body.zonal, demanda_dir=body.demanda_dir,
@@ -2469,7 +2500,8 @@ def create_app(
                                                               criterio_fijas=body.criterio_fijas, solo=solo,
                                                               maximo_mes=body.maximo_mes,
                                                               a_su_maxima=body.a_su_maxima,
-                                                              cadena=body.cadena()),                 # 002:RF-52
+                                                              cadena=body.cadena(),                  # 002:RF-52
+                                                              demandas_sed=body.demandas_sed),       # 004:RF-135
                       relanzado_de=relanzado_de,
                       # 096:RF-5: con su petición se relanza solo si la web cae a medias.
                       reanudar={'tipo': 'recalibrar', 'datos': body.model_dump()})
@@ -2594,6 +2626,10 @@ def create_app(
         ajuste_job_id: str | None = Form(None),
         # 016:RF-20, RF-73: a menos de esto de una barra, la carga se engancha en ella.
         minima_m: float | None = Form(None, ge=0, le=100_000),
+        # 030:RF-29: una carga por cada año de ingreso, con nombre corto (iniciales, alimentador y año).
+        por_parte_anual: bool = Form(False),
+        # 042:RF-194: el proyecto nuevo verifica el bloque en «Cargas nuevas»; «Con proyecto» solo recibe obras.
+        flujo_nuevo: bool = Form(False),
     ) -> dict:
         ws = ws_or_404(wid)
         eco = _json_form(economia, 'economia')
@@ -2609,7 +2645,7 @@ def create_app(
                 cre = _upload_tmp(ws, create_file, 'cargas_nuevas.xlsx')
                 tmps.append(cre)
             return services.cargas_plan(ws, project, feeders, upd, cre, una, eco, ajuste,
-                                        minima_m=minima_m)
+                                        minima_m=minima_m, por_parte_anual=por_parte_anual, flujo_nuevo=flujo_nuevo)
         finally:
             for p in tmps:
                 _limpiar_upload(p)
@@ -2869,7 +2905,10 @@ def create_app(
                                     barras=job.result.get('barras'),
                                     criterio_fijas=body.criterio_fijas,
                                     criterio_por_alimentador=body.criterio_por_alimentador,
-                                    a_su_maxima=body.a_su_maxima, recalibrar_todo=body.recalibrar_todo)
+                                    a_su_maxima=body.a_su_maxima, recalibrar_todo=body.recalibrar_todo,
+                                    recalibrar_por_la_red=body.recalibrar_por_la_red,       # 022:RF-135
+                                    crecimiento=body.crecimiento,
+                                    proyecto_existente=body.proyecto_existente)       # 015:RF-79
 
     def _ajuste_job(wid: str, token: str, simular: bool) -> dict:
         ws = ws_or_404(wid)
@@ -3555,7 +3594,8 @@ def create_app(
                           set_nueva_nombre=body.set_nueva_nombre,
                           directo_set_nueva=body.directo_set_nueva, cargas=body.cargas or None,
                           escalera_primero=body.escalera_primero, rehacer_obras=body.rehacer_obras,
-                          solo_conjunto=body.solo_conjunto, desde_sus_obras=body.desde_sus_obras),
+                          solo_conjunto=body.solo_conjunto, desde_sus_obras=body.desde_sus_obras,
+                          flujo_nuevo=body.flujo_nuevo),
                       relanzado_de=relanzado_de,
                       # 096:RF-9: su petición, para reanudarlo a petición del operador (no se relanza solo).
                       reanudar={'tipo': 'con_proyecto', 'datos': body.model_dump()})

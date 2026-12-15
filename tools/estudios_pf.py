@@ -792,12 +792,13 @@ def retirar_troncales_de_la_corrida(app, previas: set[str]) -> list[str]:
 def etapas_tardias(app) -> list[str]:
     """Las variaciones activas con etapas justo después de la hora del caso, solo leídas (lo que ``etapas_al_dia``
     adelantaría). En un caso del operador no se adelantan: se dicen (011:RF-136)."""
-    from cargas_pf import VENTANA_ETAPAS_S
+    from cargas_pf import limite_de_etapas_del_sistema
 
     caso = app.GetActiveStudyCase()
     hora = int(getattr(caso, 'iStudyTime', 0) or 0) if caso is not None else 0
+    tope = limite_de_etapas_del_sistema(app, hora)                                  # 081:RF-100
     return sorted(v.loc_name for v in list(app.GetActiveNetworkVariations() or [])
-                  if any(hora < int(getattr(s, 'tAcTime', 0) or 0) <= hora + VENTANA_ETAPAS_S
+                  if any(hora < int(getattr(s, 'tAcTime', 0) or 0) <= tope
                          for s in v.GetContents('*.IntSstage') or []))
 
 

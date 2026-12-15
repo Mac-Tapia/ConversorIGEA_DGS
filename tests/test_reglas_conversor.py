@@ -52,6 +52,16 @@ def test_114_rf109_en_la_recalibracion_y_en_el_bloque_con_obras_no_hay_obras_fis
         rc.obras_admitidas('otro')
 
 
+def test_101_rf23_el_proyecto_existente_es_solo_demandas():
+    """101:RF-23 — 'proyecto_existente_solo_demandas': su calibración no admite obras, ni con los transformadores del
+    archivo, y la calibración del conversor lo lee del mismo registro."""
+    assert rc.regla('proyecto_existente_solo_demandas').ambito == 'modo'
+    modo = rc.modo_de_trabajo(recalibracion=False, transformadores_del_archivo=True, proyecto_existente=True)
+    assert modo == 'recalibracion' and not rc.obras_admitidas(modo)
+    guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_cabecera_pf_rf23', tools_en_path=True)
+    assert guion.sin_cambios_fisicos({'recalibracion': 0, 'solo_demandas': True, 'transformadores_del_archivo': True})
+
+
 def test_114_rf109_la_escalera_y_los_agentes_leen_el_mismo_modo():
     """114:RF-109 — la calibración del conversor (101:RF-21) decide «sin cambios físicos» con el mismo registro."""
     guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_cabecera_pf_rf109', tools_en_path=True)

@@ -108,6 +108,10 @@ Se creó como carga nueva con una SED propia y una línea de 55 km, y «Con proy
   ampliación de <cliente> sin otra carga suya en el alimentador.
 - RF-18: CUANDO una ampliación de RF-14 llega al guion, EL SISTEMA la tomará por ampliación de la SED existente de su
   alimentador cuya carga sea del mismo cliente (RF-15), como RF-3 a RF-5: su carga en la barra de baja de esa SED.
+- RF-19: CUANDO EL SISTEMA busque la SED de la que una fila es ampliación, NO tomará la SED de la red con el mismo
+  nombre que la fila: o la creó esa fila como SED nueva, o es la propia SED (RF-3). (PE104 de Chincha, 2026-12-13: la
+  SED que la propia carga había creado, a 0 m, se tomó por la de un cliente; su variación se borró por «creada antes
+  como SED nueva» y la ampliación no pudo colgarse: cada retoma la perdía y la creaba otra vez.)
 
 ## Relación con otras specs
 

@@ -378,6 +378,8 @@ def transiciones_de_demostraciones(entorno: EntornoAgente, demostraciones: Seque
     para la memoria de SAC antes de explorar. Hasta hoy MASAC empezaba con la memoria vacía y el paquete no le llevaba
     los episodios. Una obra que el entorno no ofrece en ningún momento (no está en los huecos o la máscara no la deja) no
     se juega y se cuenta en ``fuera``."""
+    from .madrl_politica import obra_casa_con
+
     salida: list[tuple[str, dict[str, Any]]] = []
     cuenta = {'demostraciones': 0, 'jugadas': 0, 'fuera': 0, 'transiciones': 0}
     # Jugar las demostraciones no debe mover los multiplicadores con que luego explora (como la imitación de MAPPO).
@@ -390,9 +392,10 @@ def transiciones_de_demostraciones(entorno: EntornoAgente, demostraciones: Seque
         def elegir(a: str, _o, m, pendientes=pendientes, hechas=hechas) -> int:
             if entorno.estructura[a].nivel != 'alimentador':
                 return NADA
-            for j, (tipo, elemento) in enumerate(pendientes):
+            for j, obra in enumerate(pendientes):
                 for i, x in enumerate(entorno.huecos[a]):
-                    if x is not None and x.tipo == tipo and x.elemento == elemento and m[i]:
+                    # 114:RF-148: la terna o la sección casan por un tramo de su camino, como en MAPPO-GAT.
+                    if x is not None and m[i] and obra_casa_con(obra, x.tipo, x.elemento, getattr(x, 'ramas', ())):
                         pendientes.pop(j)
                         hechas[0] += 1
                         return i

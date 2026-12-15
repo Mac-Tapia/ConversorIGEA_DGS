@@ -39,6 +39,9 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .estudios_pf import CASO_BASE, CON_PROYECTO, SIN_PROYECTO
 from .instalacion_ternas import CONFIGURACIONES
+# 042:RF-178: la alta del transformador nuevo de una SET sin barra de destino, si la obra no la dice: la misma que supone
+# la SET nueva sin módulo en el libro (se anota en el plan).
+from .set_nueva import KV_ALTA_SUPUESTA as KV_ALTA_SET_SUPUESTA
 from ..dominio.naming import feeder_short_name, nombre_con_tension, sufijo_tension
 from ..dominio.troncal import Red, TroncalError, aguas_abajo, camino_hasta, camino_y_ramales
 from ..dominio.util import publicar_duradero, cuenta
@@ -211,6 +214,9 @@ class Obra:
     salida: str = ''
     #: 042:RF-61: los MVA del transformador elevador dedicado en la salida, si no hay barra de destino.
     elevador_mva: float | None = None
+    #: 042:RF-178: los MVA del transformador nuevo de la SET, de su alta (``kv_alta``) a la tensión de destino, con una barra
+    #: nueva de esa tensión y la celda de la salida, si la SET no tiene barra de destino.
+    transformador_set_mva: float | None = None
     """Migración: desde dónde se pasa a la tensión de destino (016:RF-51)."""
     ramas: tuple[str, ...] = ()
     """SET nueva: ``ALIMENTADOR/NODO`` de cada rama que pasa a ella (042:RF-6)."""
@@ -244,6 +250,8 @@ class Obra:
     io_pct: float | None = None
     uk_pct: float | None = None
     tipo_nuevo: str = ''
+    #: 098:RF-68: la migración desde una barra sin maniobra instala un seccionador nuevo en el tramo que se abre.
+    seccionador_nuevo: bool = False
 
     def a_dict(self) -> dict[str, Any]:
         """Lo que se guarda en el espacio de trabajo; ``validar_obra`` lo reconstruye."""
@@ -422,7 +430,15 @@ def _validar_expreso(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra:
         alim, _, nodo = r.partition('/')
         if not alim.strip() or not nodo.strip():
             raise ObrasError(f'La rama {r!r} tiene que ser ALIMENTADOR/NODO.')
-    return Obra(**comunes, ramas=ramas, tipo=_tipo_ref(datos.get('tipo'), 'expreso', requerido=False))
+    # 118:RF-33 (usuario, TM105 de Chincha, 2026-12-15): la troncal nueva con su propia celda puede ir a otra tensión
+    # (22,9 kV) mientras el alimentador existente sigue en la suya; la SET sin esa barra recibe su transformador nuevo.
+    kv_destino = _numero(datos, 'kv_destino', 'la tensión de la troncal nueva (kV)', requerido=False)
+    mva = _decimal(datos, 'transformador_set_mva', 'los MVA del transformador nuevo de la SET')
+    if kv_destino and not mva:
+        raise ObrasError('La troncal nueva a otra tensión necesita los MVA del transformador nuevo de la SET.')
+    return Obra(**comunes, ramas=ramas, tipo=_tipo_ref(datos.get('tipo'), 'expreso', requerido=False),
+                kv_destino=kv_destino, transformador_set_mva=mva,
+                kv_alta=_decimal(datos, 'kv_alta', 'la tensión de alta de la SET (kV)'))
 
 
 #: 098:RF-21: lo que se puede abrir y por dónde se puede recibir sin construir nada.
@@ -447,7 +463,8 @@ def _validar_maniobra(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra
                 maniobra_ruta=str(datos.get('maniobra_ruta') or '').strip(),
                 enlace=_texto(datos, 'enlace', 'el enlace existente con el vecino'), enlace_clase=clase_e,
                 enlace_ruta=str(datos.get('enlace_ruta') or '').strip(),
-                enlace_cerrado=bool(datos.get('enlace_cerrado')))
+                enlace_cerrado=bool(datos.get('enlace_cerrado')),
+                seccionador_nuevo=bool(datos.get('seccionador_nuevo')))                        # 098:RF-69
 
 
 def _validar_transformador(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra:
@@ -541,7 +558,11 @@ def validar_obra(datos: Mapping[str, Any]) -> Obra:
                     nodo='' if hasta else _texto(datos, 'nodo', 'el nodo desde el que se pasa a la tensión de destino'),
                     salida=str(datos.get('salida') or '').strip(),
                     elevador_mva=_decimal(datos, 'elevador_mva', 'los MVA del elevador'),
-                    kv_destino=_numero(datos, 'kv_destino', 'la tensión de destino (kV)'))
+                    transformador_set_mva=_decimal(datos, 'transformador_set_mva',
+                                                   'los MVA del transformador nuevo de la SET'),        # 042:RF-178
+                    kv_alta=_decimal(datos, 'kv_alta', 'la tensión de alta de la SET (kV)'),
+                    kv_destino=_numero(datos, 'kv_destino', 'la tensión de destino (kV)'),
+                    seccionador_nuevo=bool(datos.get('seccionador_nuevo')))                    # 098:RF-68
     return Obra(**comunes, kv_destino=_numero(datos, 'kv_destino',
                                               'la tensión de destino (kV)'))
 
@@ -1183,13 +1204,21 @@ def _migracion(p: _Plan) -> None:
     if not misma:
         _tipos_a_tension(p, tramos, trafos, origen, destino)
     # Con el tramo de entrada cerrado la parte que pasa sigue unida a la que no (RF-58).
-    p.elemento(parte.entrada, 'ElmLne' if parte.entrada in estado.tipo_tramo or not (o.salida or o.elevador_mva) else 'ElmCoup',
+    nueva_salida = o.salida or o.elevador_mva or o.transformador_set_mva
+    p.elemento(parte.entrada, 'ElmLne' if parte.entrada in estado.tipo_tramo or not nueva_salida else 'ElmCoup',
                'se abre (fuera de servicio): separa la parte que pasa de la que no pasa')
     if o.elevador_mva:                                                  # 042:RF-61
         p.elemento(f'Elevador {o.elevador_mva:g} MVA {origen:g}/{destino:g} kV → {o.nodo}', 'ElmTr2',
                    f'nuevo: alimenta la parte que pasa desde {red.cabecera}')
         p.extra['elevador_mva'] = o.elevador_mva
-    if o.salida or o.elevador_mva:
+    if o.transformador_set_mva:                                         # 042:RF-178
+        alta = o.kv_alta or KV_ALTA_SET_SUPUESTA
+        p.elemento(f'Transformador de la SET {o.transformador_set_mva:g} MVA {alta:g}/{destino:g} kV', 'ElmTr2',
+                   f'nuevo: de la barra de {alta:g} kV de la SET de {red.cabecera} a una barra nueva de {destino:g} kV')
+        p.elemento(f'Celda nueva {destino:g} kV → {o.nodo}', 'ElmCoup',
+                   f'nueva: alimenta la parte que pasa desde la barra nueva de {destino:g} kV')
+        p.extra.update(transformador_set_mva=o.transformador_set_mva, kv_alta=alta)
+    if nueva_salida:
         if o.salida:                                                    # 042:RF-51
             p.elemento(f'Celda nueva {o.salida} → {o.nodo}', 'ElmCoup', f'nueva: alimenta la parte que pasa desde {o.salida}')
             p.extra['salida'] = o.salida
@@ -1269,6 +1298,12 @@ def _expreso(p: _Plan) -> None:
                    f'nuevo, desde la barra de media de la SET de {alim} hasta {nodo}')
         p.elemento(parte.entrada or nodo, 'ElmLne', f'se abre: la rama de {nodo} pasa al alimentador expreso')
     p.extra['expreso'] = {'ramas': ramas, 'tipo': p.obra.tipo.nombre if p.obra.tipo else None}
+    if p.obra.kv_destino:                                                                   # 118:RF-33
+        alta = p.obra.kv_alta or 60.0
+        p.elemento(f'Transformador de la SET {p.obra.transformador_set_mva:g} MVA {alta:g}/{p.obra.kv_destino:g} kV',
+                   'ElmTr2', 'nuevo, con su barra de la tensión de la troncal nueva')
+        p.extra['expreso'].update(kv_destino=p.obra.kv_destino, transformador_set_mva=p.obra.transformador_set_mva,
+                                  kv_alta=alta)
 
 
 def _maniobra(p: _Plan) -> None:
@@ -1622,9 +1657,26 @@ def es_obra_de(nombre: str, alimentador: str) -> bool:
 
     042:RF-145: el enlace se llama ``Obra_enlace_<recibe>_<cede>`` y es de los dos. Pisco (2026-12-07): el patrón no lo
     reconocía (el otro alimentador lleva dígitos) y el retiro lo dejaba en el proyecto. Vive aquí desde la 042:RF-152,
-    porque el guion de cargas también tiene que saber qué obras tiene cada alimentador."""
+    porque el guion de cargas también tiene que saber qué obras tiene cada alimentador.
+
+    042:RF-174 (Nasca, 2026-12-12): la obra de un equipo lleva su nombre al final, ``Obra_transformador_NA203_SE50324``;
+    sin él no era de NA203, la verificación del bloque no la reactivó y TR_SE50324 salía al 233 %."""
     a, otro = re.escape(alimentador), r'[A-Za-z0-9\-]+'
-    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?', str(nombre)))
+    return bool(re.fullmatch(rf'Obra_(?:[A-Za-z_]+?_{a}(?:_{otro})?|enlace_{a}_{otro}|enlace_{otro}_{a})(_\d+)?',
+                             str(nombre)))
+
+
+def obras_apagadas(del_proyecto: Iterable[str], activas: Iterable[str], alimentadores: Iterable[str]) -> list[str]:
+    """042:RF-173: las obras de los alimentadores que existen en el proyecto y no están activas en «Con proyecto»; se
+    vuelven a activar antes de decidir qué alimentadores tienen obras, para adaptarse a lo hecho y no rehacerlo.
+
+    Nasca (2026-12-12): un fallo del guion de calibración dejó apagadas en «Con proyecto» las 10 obras de LL202, LL203,
+    LL204, NA203 y NA205; la verificación del bloque no vio ninguna y mandó cuatro alimentadores «desde cero» por la
+    escalera, que habría creado obras nuevas encima de las que ya estaban."""
+    activas = {str(v) for v in activas}
+    alims = [str(a) for a in alimentadores]
+    return sorted({str(n) for n in del_proyecto
+                   if str(n) not in activas and any(es_obra_de(str(n), a) for a in alims)})
 
 
 def reparto_del_bloque(variaciones: Iterable[str], alimentadores: Iterable[str]) -> dict[str, Any]:
@@ -1645,8 +1697,29 @@ def reparto_del_bloque(variaciones: Iterable[str], alimentadores: Iterable[str])
     return {'con_obras': con_obras, 'desde_cero': desde_cero}
 
 
+#: 042:RF-176: la variación de «Con proyecto» que deja fuera de servicio los bancos de un alimentador con sobretensión.
+#: Lleva el prefijo de las obras para que la verificación la reconozca como suya (``es_obra_de``) y no la rehaga.
+NOMBRE_BANCOS_FUERA = 'Obra_banco_fuera_{}'
+
+
+def solo_sobretension(estado: Mapping[str, Any], tension_min_pu: float, tension_max_pu: float,
+                      cargabilidad_max_pct: float) -> bool:
+    """042:RF-176: si lo único que deja fuera de norma a un alimentador es la tensión alta de una barra de media: ninguna
+    bajo el mínimo y ningún tramo sobre su límite. Solo entonces se prueba con sus bancos fuera de servicio.
+
+    Usuario (Pisco, 2026-12-12): «si hay sobretensión en barra, solo desactiva el banco, corre el flujo y ve si cumple;
+    ahí se cierra sin rehacer nada». CHI201 tenía 1,063 p.u. con su cabecera a 1,027 y subía su escalera en cada
+    corrida desde las 04:43 sin bajarla."""
+    u_min, u_max, carga = estado.get('tension_minima'), estado.get('tension_maxima'), estado.get('cargabilidad_maxima')
+    alta = bool(u_max and u_max[0] is not None and float(u_max[0]) > tension_max_pu)
+    baja = bool(u_min and u_min[0] is not None and float(u_min[0]) < tension_min_pu)
+    sobre = bool(carga and carga[0] is not None and float(carga[0]) > cargabilidad_max_pct)
+    return alta and not baja and not sobre
+
+
 def fuera_de_norma_tras_bloque(estados: Mapping[str, Mapping[str, Any]], tension_min_pu: float,
-                               tension_max_pu: float, cargabilidad_max_pct: float) -> dict[str, str]:
+                               tension_max_pu: float, cargabilidad_max_pct: float,
+                               tolerancia_fuente_pu: float = 0.005) -> dict[str, str]:
     """042:RF-154: de lo que midió el guion en «Con proyecto» tras el bloque (por alimentador, la tensión mínima y la
     máxima de media con su barra y la mayor cargabilidad de líneas y transformadores con su elemento), qué alimentadores
     quedan fuera de los límites de la norma y por qué.
@@ -1660,7 +1733,12 @@ def fuera_de_norma_tras_bloque(estados: Mapping[str, Mapping[str, Any]], tension
         u_min, u_max, carga = e.get('tension_minima'), e.get('tension_maxima'), e.get('cargabilidad_maxima')
         if u_min and u_min[0] is not None and float(u_min[0]) < tension_min_pu:
             motivos.append(f'tensión {float(u_min[0]):.3f} p.u. en {u_min[1]} (mínimo {tension_min_pu:g})')
-        if u_max and u_max[0] is not None and float(u_max[0]) > tension_max_pu:
+        fuente = e.get('tension_fuente')
+        # 042:RF-175 (091:RF-58): la tensión alta que no pasa de la de su cabecera viene de la barra de la SET, medida en la
+        # máxima: es informativa. PU203 (Nasca, 2026-12-12): 1,063 p.u. con su SET por encima de 1,05 subía la escalera.
+        de_la_fuente = (fuente is not None and float(fuente) > tension_max_pu and u_max and u_max[0] is not None
+                        and float(u_max[0]) <= float(fuente) + tolerancia_fuente_pu)
+        if u_max and u_max[0] is not None and float(u_max[0]) > tension_max_pu and not de_la_fuente:
             motivos.append(f'tensión {float(u_max[0]):.3f} p.u. en {u_max[1]} (máximo {tension_max_pu:g})')
         if carga and carga[0] is not None and float(carga[0]) > cargabilidad_max_pct:
             motivos.append(f'{carga[1]} al {float(carga[0]):.0f} % (límite {cargabilidad_max_pct:g} %)')

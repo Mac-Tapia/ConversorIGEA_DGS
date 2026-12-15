@@ -157,7 +157,7 @@ def test_115_rf9_el_banco_en_fase_neutro_se_escribe_con_su_tension_de_linea(barr
     fase = round(barra_kv / math.sqrt(3) * 1.04, 2)                 # unidades algo sobre la fase-neutro, como 6 kV en 10
     banco = CapacitorBank('BC_F', 'N1', 'NET', 'F', 'ABC', 320, 3, 960, fase, True)
     r = resolve_capacitor_capacity(banco, barra_kv)
-    assert r.nominal_kv == pytest.approx(fase * math.sqrt(3)) and abs(r.nominal_kv / barra_kv - 1) < 0.1
+    assert r.nominal_kv == pytest.approx(barra_kv)                  # la de su barra, no 6·√3 (028:RF-64)
     assert r.total_kvar == 960 and r.correction['code'] == 'CAPACITOR_KV_FASE_NEUTRO'
     aviso = capacitor_resolution_issue(banco, r, node_exists=True)
     assert 'CAPACITOR_KV_FASE_NEUTRO' in aviso['codes'] and 'fase-neutro' in aviso['message']

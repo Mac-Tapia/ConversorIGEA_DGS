@@ -235,6 +235,28 @@ un aviso o una corrección anotada; ninguna inventa un valor ni falla en silenci
 - RF-99: EL SISTEMA mantendrá los casos A1 a A7, A10 y A11 del inventario de RF-86 con una prueba de
   `tests/test_adversarial_081.py` y su cobertura «cubierto», con lo que quede fuera dicho en la misma fila.
 
+### Una escalera que no mide sobre una red sin sus cargas (Pisco, 2026-12-11)
+
+La escalera de obras midió dos horas AL209 en «Con proyecto» sin sus cargas nuevas: cada recalibración adelanta la hora de
+los casos que calibra, «Con proyecto» quedó 10⁶ s por detrás de «Cargas nuevas» y las etapas de las cargas del bloque, con
+sus variaciones activas, no se aplicaban. Las barras propias de PI_4 y PI_11 daban «?», las demás la tensión de la fuente
+sin carga, y cada variante salía «no cumple» por las cargas que faltaban.
+
+- RF-100: CUANDO se pongan al día las etapas de las variaciones activas de un caso, EL SISTEMA tratará como del sistema
+  toda etapa fechada hasta la hora más alta de los casos del proyecto a menos de un año de la del caso (nunca menos que la
+  ventana fija), y no la de un año del PIDE.
+- RF-101: CUANDO la escalera de obras vaya a leer o medir «Con proyecto», EL SISTEMA pondrá al día sus etapas; SI aun así
+  falta en el cálculo la barra de una carga nueva, o una variante deja una barra de carga nueva sin tensión con el flujo
+  convergido, ENTONCES EL SISTEMA detendrá la orden con ese motivo, sin dar la variante por no cumplir ni medir otra.
+- RF-102: SI la escalera falla al entrar en su escenario temporal de sorteos o de valle, ENTONCES EL SISTEMA dejará activo
+  otra vez el escenario del caso y borrará el temporal.
+- RF-103: CUANDO un trabajo de la web termine fallido, cancelado o parcial, EL SISTEMA conservará su registro (no su diario
+  de recuperación) para leerlo después por la API. (Pisco, 2026-12-12 03:01: una recalibración «parcial» perdió el suyo.)
+- RF-104: (Pisco, 2026-12-12: en la confirmación conjunta, la sección de AL209 hasta SEC_1091_1189533(1) dejó 11 barras de
+  carga nueva sin tensión mientras los bancos del mismo peldaño las medían, y por RF-101 falló el trabajo entero) SI una
+  variante deja sin tensión barras de carga nueva que sin obra la tienen, ENTONCES EL SISTEMA la descartará como no
+  aplicable, con esas barras, y medirá la siguiente; solo si la siguiente también las pierde se aplica RF-101.
+
 ## Pruebas adversariales (Plan Maestro §10.7)
 
 Inventario de RF-86, comprobado por `tests/test_asistente_inyeccion.py::test_081_rf86_cada_caso_adversarial_del_inventario_nombra_pruebas_que_existen`.
@@ -263,6 +285,63 @@ Inventario de RF-86, comprobado por `tests/test_asistente_inyeccion.py::test_081
 
 ## Criterios de finalización
 
-- `grep -rnoE "081:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-69 y RF-86 a RF-99.
+- `grep -rnoE "081:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-69 y RF-86 a RF-103.
 - `pytest -q tests/test_adversarial_081.py` en verde: los casos A1 a A7, A10 y A11 con su guarda.
 - Un «Caso base» que no converge por una causa reconstruible llega convergido, con su anotación, en la prueba con doble y en DIgSILENT.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  aplicable, con esas barras, y medirá la siguiente mientras otra variante de la evaluación las haya medido; si ninguna
+  las mide en tres seguidas, se aplica RF-101. (La segunda corrida del mismo día paró con «bancos + esa sección» justo
+  después de descartar la sección.)
+
+
+
+
+
+
+
+- `grep -rnoE "081:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-69 y RF-86 a RF-104.

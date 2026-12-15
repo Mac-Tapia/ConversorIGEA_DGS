@@ -139,6 +139,57 @@ def test_sin_medida_queda_activado_y_abierto():
     assert _radial(red)
 
 
+def test_022_rf141_solo_se_une_al_vecino_que_dio_el_plan():
+    """022:RF-141 — Chincha (2026-12-13): el plan dijo «TM103 en TM104» y la reconstrucción tomó el nodo más cercano, de
+    TM105, y le quitó sus SED. Con el vecino del plan, solo un nodo suyo sirve; sin ninguno cerca, se dice y no se toca."""
+    red, _ = _donante_y_receptor()
+    lineas = len(red.lines)
+    hechas, avisos = en.reconstruir_por_medida(red, {'R': 300.0}, {'D': 100.0}, donantes={'R': ['OTRO']})
+    assert not hechas and len(red.lines) == lineas and 'OTRO' in avisos[0], avisos
+    hechas, avisos = en.reconstruir_por_medida(red, {'R': 300.0}, {'D': 100.0}, donantes={'R': ['D']})
+    assert not avisos and [(h.alimentador, h.donante) for h in hechas] == [('R', 'D')]
+
+
+def test_022_rf143_dos_reconstruidos_del_mismo_donante_se_reparten_su_red():
+    """022:RF-143 — Chincha (2026-12-13): TM103 y TM106 tienen su red en TM104, que mide 54 kW; repartida solo contra
+    el donante, TM103 se llevó casi toda y TM106 quedó sin nodo cerca. El otro pendiente del mismo donante cuenta: R
+    (300 kW) va primero, por medir más, y separa de D (200 kW) la parte de los dos: 300 de sus 400 kVA, no 200. S
+    (100 kW) se une después a esa parte, ya de R, y la reparte con R; el tramo nuevo de R nunca se abre."""
+    from convertersmartgrid.dominio.model import Node
+
+    def con_s():
+        red, _ = _donante_y_receptor()
+        s = _alimentador('S', 10.0, ['S_H', 'S_1'])
+        s.nodes['S_H'] = Node('S_H', 0.0, 3000.0)
+        s.nodes['S_1'] = Node('S_1', 200.0, -60.0)            # a 60 m de D_2
+        unida, _ = combine_models([s])
+        info = red.combined
+        info.feeder_of_node.update(unida.combined.feeder_of_node)
+        info.node_kv.update(unida.combined.node_kv)
+        info.feeders = list(info.feeders) + list(unida.combined.feeders)
+        red.nodes.update(s.nodes)
+        red.lines += s.lines
+        return red
+
+    red = con_s()
+    hechas, avisos = en.reconstruir_por_medida(red, {'R': 300.0, 'S': 100.0}, {'D': 200.0},
+                                               donantes={'R': ['D'], 'S': ['D']})
+    assert not avisos, avisos
+    assert [(h.alimentador, h.donante, h.kva_pasado) for h in hechas] == [('R', 'D', 300.0), ('S', 'R', 100.0)], hechas
+    assert not hechas[1].abierto.startswith(en.PREFIJO_RECONSTRUIDO)
+    assert [ld.node_id for ld in red.loads if ld.feeder == 'S'] == ['D_2']
+    # Si el único corte deja al heredero sin poder dar su medida y no cortar deja menos sin cubrir (TM103 y TM106:
+    # 6 130 kVA del tronco o nada), el tramo de S queda abierto y R conserva su parte.
+    red = con_s()
+    hechas, _ = en.reconstruir_por_medida(red, {'R': 300.0, 'S': 50.0}, {'D': 200.0},
+                                          donantes={'R': ['D'], 'S': ['D']})
+    assert [(h.alimentador, h.donante, h.kva_pasado) for h in hechas] == [('R', 'D', 300.0), ('S', 'R', 0.0)], hechas
+    assert hechas[1].abierto == hechas[1].tramo and not [ld for ld in red.loads if ld.feeder == 'S']
+    red, _ = _donante_y_receptor()
+    hechas, _ = en.reconstruir_por_medida(red, {'R': 300.0}, {'D': 200.0}, donantes={'R': ['D']})
+    assert hechas[0].kva_pasado == 200.0, 'sin otro pendiente, como siempre'
+
+
 def test_sin_red_cerca_se_dice_y_queda_como_esta():
     """022:RF-60 — sin nodo de otro alimentador a menos de 100 m, se avisa y no se toca."""
     red, _ = _donante_y_receptor(y_receptor=500.0)

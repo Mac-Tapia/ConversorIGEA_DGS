@@ -44,3 +44,10 @@
       Hecho el 2026-12-01: `valle.punto_de_bancos` («media» por defecto, «minimo» el valle de RF-1); el valle se sigue
       calculando. Verde las 106 del valle y del agente. Rojo: el fichero de pruebas no se importa sobre la base (el ajuste
       no existía), anotado en D:/csg/PM_IMPL/rojo_base_20261201.log.
+- [x] T14. Bancos automáticos desconectados en el valle y alimentadores sin valle, en el oráculo y en DIgSILENT.
+      (RF-43, RF-44)
+      Hecho cuando: `pytest -q tests/test_valle.py -k "rf43 or rf44"` pasa. Hecho el 2026-12-15: en verde
+      (`optimizacion_oraculo.bancos_automaticos_en_valle`, `sin_valle`, `tools/obras_pf.py::bancos_fuera_en_valle`).
+- [ ] T15. [DIgSILENT] CA101 de Chincha por la web con sus bancos fuera en el valle: su variante juzgada en la máxima con
+      bancos y en el valle sin ellos. (RF-43, RF-44)
+      Hecho cuando: el registro del «Con proyecto» de Chincha da para CA101 la fila del valle sin bancos.

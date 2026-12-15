@@ -1,6 +1,6 @@
 # Spec 022 — Red unida por zonal y SET
 
-Estado: implementada (2026-12-09: T33 cerrada con la calibración de Nasca del 04-12 y su cadena del 07-12; falta T47 en DIgSILENT) · antes implementada (2026-12-05: T23 cerrada con Chincha e Ica en DIgSILENT; falta T33 · RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
+Estado: implementada (2026-12-13: RF-137, la cola de sistemas en la orden, T61; falta T62 en DIgSILENT) · antes implementada (2026-12-12: RF-133 a RF-136, la red al día en su variación solo con una fuente más reciente, T59; falta T60 en DIgSILENT) · antes implementada (2026-12-09: T33 cerrada con la calibración de Nasca del 04-12 y su cadena del 07-12; falta T47 en DIgSILENT) · antes implementada (2026-12-05: T23 cerrada con Chincha e Ica en DIgSILENT; falta T33 · RF-119 y T28, T31, T32 y T42 cerradas; 2026-12-03: RF-103 a RF-109 en código) · cumplida (revisión 033 del 2026-10-29) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -486,6 +486,11 @@ Informe
   supone sin medidor por no tener una calibración en el espacio (AL209 y CHI201, calibrados en otro espacio). Si los
   únicos por calibrar quedan fuera de servicio y nada falla, el sistema sigue con sus cargas nuevas y su «Con proyecto»
   (Nasca, 2026-12-04: «0 válidos, 0 con fallos» paraba antes de las cargas del V4).
+  Enmienda (Pisco, 2026-12-11; usuario: «las fuentes que no tienen medición se desactivan; eso ya está definido»): vale
+  también en un proyecto existente (101:RF-23 enmendado), y el medidor cuya máxima no se puede usar llega al plan aunque
+  no se elijan alimentadores a mano: PI101, sin un kW en 2026, quedaba «sin medidor» y en servicio.
+  En una recalibración, el alimentador sin medición válida (con error o sin un kW positivo) va al plan aunque la huella
+  (028:RF-47) no lo elija. (Pisco, 2026-12-11: PI101, sin un kW en 2026, no estaba entre los elegidos y seguía en servicio.)
 - RF-113: (usuario, 2026-12-04: «sí, hazlo», tras ver que las hojas PU2 y PU3 de PU202 y PU203, en Nasca, solo traen
   la tensión, mientras su barra de 22,9 kV en la SET 53, con el medidor B-PU2T1, mide kW y kVAR) SI ninguno de los
   alimentadores de una barra de media tiene potencia propia en su medición y su barra sí la mide en el instante, ENTONCES
@@ -496,9 +501,11 @@ Informe
 - RF-114: (Pisco, 2026-12-04: SI114 es un tramo de 127 m que sale de la barra y no llega a ninguna SED; su cabecera mide
   24 kW y −22 kVAR, y la recalibración lo daba como fallo, «No hay demanda que escalar», y paraba el sistema; regla
   deducida de «nada a medias» y «el conversor debe seguir su flujo sin depender de nada») SI un alimentador no tiene
-  ninguna carga en la red del proyecto (ni SED ni cliente), ENTONCES EL SISTEMA lo dejará en servicio con solo su línea,
-  no lo contará como válido ni como fallido, dirá lo que mide su cabecera para revisar la fuente, y no lo volverá a pedir
-  como pendiente (RF-111).
+  ninguna carga en la red del proyecto (ni SED ni cliente), ENTONCES EL SISTEMA lo dejará fuera de servicio como al que no
+  tiene medición (RF-112), no lo calibrará, no lo contará como válido ni como fallido, dirá lo que mide su cabecera para
+  revisar la fuente, y no lo volverá a pedir como pendiente (RF-111). (Enmendado el 2026-12-11; usuario: «lo que no tiene
+  medición, o tramos y redes con solo fuente, también se deja sin servicio; luego no se hace nada en estos». Antes quedaba
+  en servicio con solo su línea.)
 - RF-115: (Chincha, 2026-12-04: el vínculo nombraba un proyecto que ya no estaba en DIgSILENT; la cola pasó a otro
   Chincha con `--proyecto` y este tomó por diferencias la red de la fuente, con una SET nueva y SED movidas, cuando
   solo se pedía recalibrar; su «Caso base» dejó de converger) SI el espacio tiene vinculado un proyecto para el
@@ -557,6 +564,82 @@ Informe
   ejecución del vínculo se convirtió otra vez.
 - RF-126: (Pisco, 2026-12-07: devuelta la red de PO101 a «Pisco SET 35 Pampa de Ocas», su diagrama seguía llamándose
   «Pisco SET PAMPA DE OCAS») CUANDO se renombre una red (RF-121), EL SISTEMA renombrará también el diagrama de esa red.
+- RF-127: (Pisco(1), 2026-12-11) CUANDO calibra, SI la mayoría de las cargas que alimenta la cabecera de un alimentador
+  llevan en `p:alimentador` la etiqueta de otro (al menos dos), ENTONCES EL SISTEMA tendrá esas etiquetas por vencidas:
+  esas cargas serán del alimentador que las alimenta y no del de su etiqueta. Una transferencia del operador (spec 098)
+  se lleva solo una parte de la red y su etiqueta sigue mandando. (La copia de Pisco era anterior a la puesta al día de
+  RF-110: PO101 alimentaba sus 88 cargas etiquetadas AL108, y AL108 sumaba 18 092 kW con 3 536 kW en su cabecera.)
+- RF-128: (Pisco, 2026-12-11) CUANDO se pida la auditoría de un proyecto de DIgSILENT frente a un DGS de su sistema,
+  EL SISTEMA leerá el «Caso base» sin cambiar nada y dirá, por clase (SED, tramos, fuentes, seccionadores, barras, bancos
+  y reguladores) y por alimentador, lo que falta, sobra o cambia (tipo, fases, longitud), las barras movidas más de 5 m,
+  lo que no está dibujado y, de las SED de las cargas nuevas, las que no tienen barra de media o de baja, las de un tipo
+  fuera del catálogo y las que no están dibujadas. (Usuario, 2026-12-11: «valida que esté correctamente dibujado, en sus
+  coordenadas, con sus códigos correctos, con todos los elementos y tipos según catálogos».)
+- RF-129: (Chincha, 2026-12-11) CUANDO un alimentador de la estructura de una SET venga en el archivo solo con su
+  fuente, sin tramos ni cargas, EL SISTEMA no lo dibujará vacío y lo dirá aparte en el manifiesto (`solo_fuente`) con un
+  aviso que nombra la causa, en vez de dejarlo mezclado en «faltan» con los de otros sistemas. (PN208 y CHN103 en el TXT
+  de octubre. Usuario: «nada debe faltar o estar vacío; debe estar bien separado por su SET en su grid».)
+- RF-130: (Pisco, 2026-12-11) CUANDO la red base de un proyecto tenga un transformador con otras fases que el tipo con
+  que lo sobrescribe la variación `SED_NTP_` del conversor, EL SISTEMA, antes de calibrar y con «Sin proyecto» activo,
+  pondrá en esa variación un tipo con las fases de la red (el de la red si tiene la misma potencia, o una copia suya con
+  la ficha de la etapa y el sufijo de fases) y lo dirá en un aviso. (La actualización por diferencias pasó SE30466 y
+  SE30302 a trifásicas; su `TR_50kVA_1F` de la etapa dejaba la barra de baja sin secuencia positiva, sus cargas no
+  consumían y AL105 y SI112 no validaron.)
+- RF-131: (Pisco, 2026-12-11) CUANDO la red base tenga un tramo con otras fases o con otro largo que la copia que guarda
+  la variación `Fichas_` del conversor, EL SISTEMA, antes de calibrar y con «Sin proyecto» activo, dejará en esa variación
+  la ficha del conductor con las fases de la red y el largo de la red, y lo dirá; un tramo que la red une a otras barras
+  que la etapa no se tocará y se dirá. (SEC_1091_903921 pasó a trifásico y la etapa lo dejaba con
+  `AA05003D_10kV_FICHA_2F`: la fase C de SE30466 caía a 0,58 p.u. y AL105 no validaba.)
+- RF-132: (Pisco, 2026-12-11) CUANDO, con las etapas de un caso en su orden, un elemento tenga más cubículos que extremos o
+  una etapa activa escriba un cubículo sin elemento, EL SISTEMA dejará los de la etapa más nueva y quitará los demás de la
+  etapa del conversor (`SED_NTP_`, `Fichas_`) que los añadió, borrándolos con esa etapa grabando, y lo dirá; si el
+  cubículo de más o sin elemento no es de una etapa del conversor, no lo tocará y lo dirá. Nunca tocará la variación de
+  una carga nueva ni la del operador. (La línea de la carga nueva SU FUNDO GINI quedó con tres cubículos para dos extremos:
+  uno de `SED_NTP_`, de una corrida anterior; DIgSILENT respondió «Cubicle/Feeder … point to same Element» y ni «Cargas
+  nuevas» ni «Con proyecto» calculaban.)
+- RF-133: (usuario, 2026-12-12: «esos nuevos parches deben ir en su nueva variación en DIgSILENT sin afectar lo que ya
+  existe») CUANDO la red del proyecto se ponga al día por diferencias con lo que agrega, cambia o renombra, EL SISTEMA lo
+  grabará en una variación propia, `Red_<nombre del archivo de la fuente>`, creada o reutilizada, y buscará lo que ya
+  está también en ella para no duplicarlo; solo las reparaciones van sin variación. Del proyecto solo borrará la carpeta
+  temporal de una importación del conversor (`TMP_ACT_<fecha>`), nunca otra.
+- RF-134: (usuario, 2026-12-12: «esas variaciones deben entrar en los demás casos, sin proyecto, con cargas y con
+  proyecto, como actualización») CUANDO RF-133 cree o use la variación de la red, EL SISTEMA la activará en «Sin
+  proyecto», «Cargas nuevas» y «Con proyecto», y comprobará el flujo en «Sin proyecto».
+- RF-135: (usuario, 2026-12-12: «se hace la recalibración en los alimentadores afectados siempre cuando se haya hecho
+  parche de muchos transformadores; si no hay cambios no debería recalibrar») CUANDO la red se ponga al día en una
+  recalibración, EL SISTEMA recalibrará por la red solo los alimentadores cuyos kVA de SED nuevas, quitadas o cambiadas
+  de tamaño pasen el 1 % de los que tienen instalados (`PARTE_QUE_RECALIBRA`), aunque su huella (028:RF-47) diga que
+  están al día; los demás cambios (tramos, maniobras, trazado o pocas SED) se verifican sin recalibrar, y sin cambios
+  no se recalibra nada por la red.
+- RF-136: (usuario, 2026-12-12: «esto es solo cuando se insertan nuevos TXT, MDB o VNR-GIS con fechas más actuales; si es
+  de la misma fecha no se hace nada, y una conversión desde cero sigue su flujo») CUANDO un proyecto ya importado se
+  recalibre o se actualice, EL SISTEMA pondrá al día su red (RF-133) solo si la fuente cargada en el espacio es más
+  reciente que la del proyecto (la fecha `DATE` del TXT o, sin ella, la del archivo); con la misma fecha o una anterior
+  no tocará nada y lo dirá. Amplía 015:RF-79: la recalibración sigue tocando solo demandas salvo con una fuente más
+  reciente.
+- RF-137: (usuario, 2026-12-13: «por qué sigue dependiendo de ti») CUANDO la orden de un zonal traiga otros sistemas
+  después (`--y-despues`), EL SISTEMA los correrá en serie con las mismas opciones generales, sin heredar lo de un
+  sistema (su proyecto, sus alimentadores, su SET, su registro, ni reconvertir o recalibrar salvo que ese sistema lo
+  pida) ni lo que el anterior dejó apuntado. Cada sistema es un estudio independiente (usuario, 2026-12-13: «cada
+  sistema es individual; solo por avance se hace en cola, nada está encadenado»): uno que no cierre (091:RF-54) o caiga
+  no parará a los siguientes; solo la cancelación del operador parará la cola. Al final dirá el código de cada sistema.
+- RF-138: (Chincha, 2026-12-13: tres vueltas de toda la calibración, unos 20 minutos cada una) CUANDO el plan pida
+  reconstruir por medida unos alimentadores (RF-96) y otros no quepan en su red sin vecino que la lleve (RF-116), EL
+  SISTEMA hará la reconstrucción con los topes de estos últimos en la misma vuelta, sin una vuelta más para ellos.
+- RF-139: (Chincha, 2026-12-13: la máxima de los 28 se buscaba otra vez solo para reconvertir) CUANDO el plan pida
+  reconstruir por medida sin que lo pida el operador (RF-96), EL SISTEMA reconvertirá con las medidas de la máxima ya
+  buscada para ese plan, y solo buscará la máxima otra vez para calibrar la red ya reconstruida.
+- RF-140: (Chincha, 2026-12-13: cinco SED en TM103 y TM105 tras la reconstrucción, y el plan paró con
+  ASIGNACION_SED_AMBIGUA) EL SISTEMA no cruzará, al recorrer cada alimentador del DGS desde su cabecera (RF-104), un
+  cubículo con su seccionador (StaSwitch) abierto, igual que no cruza un acoplador abierto.
+- RF-141: (Chincha, 2026-12-13: el plan dijo «TM103 en TM104», la reconstrucción unió TM103 al nodo más cercano, de
+  TM105, le quitó sus SED y TM105 dejó de caber en su red) CUANDO la reconstrucción por medida la pida el plan con los
+  vecinos de cada alimentador (RF-96), EL SISTEMA solo lo unirá a la red de uno de esos vecinos; sin ningún nodo suyo a
+  la distancia máxima, lo dirá y lo convertirá como está.
+- RF-142: (Chincha, 2026-12-13: la orden siguiente pedía reconstruir TM105 y su reconversión habría devuelto TM103 y
+  TM106 a la red de la fuente) EL SISTEMA anotará en la cadena del sistema cada reconstrucción hecha, con su medida y su
+  vecino, y toda reconversión posterior de ese sistema las incluirá sin pedirlas otra vez; una conversión desde la
+  fuente las borra.
 - RF-25b: EL SISTEMA omitirá una SET, un sistema eléctrico o un zonal de la estructura que
   no tenga ningún alimentador en la entrega, y escribirá todo el que tenga alguno
   (usuario, 2026-10-17: «si no existen, los SER deben omitirse, pero si tienen sus redes no
@@ -624,3 +707,59 @@ Ninguna. Resueltas el 2026-10-17: los alimentadores «fuera de servicio» de la 
 (RF-13); los anillos se abren (RF-30); las cabeceras en sus coordenadas UTM y las barras de
 SET en ellas (RF-17, RF-18); lo que no tiene redes se omite (RF-25b); siglas sin SET, barra suelta propia (RF-45); SI
 es SEIN (RF-46).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+- RF-143: (Chincha, 2026-12-13: TM103 y TM106 tienen su red en TM104 y se unen a la misma rama de su final; el primero
+  se la llevaba y el segundo quedaba sin ningún nodo de TM104 a menos de 100 m; repartida después por kVA, TM106 quedó
+  con 93 kW para sus 4 665) CUANDO dos o más alimentadores de una misma orden se reconstruyan con el mismo vecino, EL
+  SISTEMA reconstruirá primero el que más mide, que separará del vecino la parte de todos ellos; cada siguiente podrá
+  unirse a esa parte ya pasada y la repartirá con su nuevo dueño; nunca abrirá el tramo nuevo de otro reconstruido ni
+  se unirá a una cabecera de antes de la orden; y SI ningún corte deja a los dos dar su medida y no cortar deja menos
+  demanda sin cubrir, ENTONCES dejará abierto su tramo nuevo, y ese alimentador se calibrará con la máxima de la ventana
+  en que le basta su red (RF-118).
+
+
+
+
+
+
+
+
+
+

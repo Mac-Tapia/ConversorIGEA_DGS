@@ -416,6 +416,67 @@ def test_008_rf29_la_tension_minima_no_cuenta_las_barras_sin_tension(guion):
     assert flujo.get('sin_tension') == [barras[0].loc_name], flujo
 
 
+def test_008_rf29_la_tension_minima_de_cada_alimentador_es_de_media(guion):
+    """008:RF-29 por alimentador — ``medir_estado`` juzga la mínima de cada alimentador en media tensión, por el
+    ``uknom`` de la barra y no por su nombre: en NA(1) (11-12) NA205 daba 0,857 en SE50096_BT, una barra de baja.
+    Una barra sin tensión tampoco es la mínima; sin barras de media, se juzgan las que haya."""
+    app = fake_pf.proyecto(alimentadores=('F1',), bt=True)
+    alim = next(iter(app.proyecto.GetContents('*.ElmFeeder', 1)))
+    bajas = [b for b in app.proyecto.GetContents('*.ElmTerm', 1) if float(b.uknom) < 1.0]
+    assert bajas
+    for b in bajas:
+        if b not in alim._objs:
+            alim._objs.append(b)
+        object.__setattr__(b, 'm_u', 0.85)                 # la baja cae más, pero no cuenta
+    medias = [b for b in app.proyecto.GetContents('*.ElmTerm', 1) if float(b.uknom) >= 1.0]
+    for b in medias:
+        object.__setattr__(b, 'm_u', 0.99)
+    object.__setattr__(medias[0], 'm_u', 0.0)              # isla sin fuente
+    object.__setattr__(medias[2], 'm_u', 0.96)             # la mínima de verdad en media
+    alims = guion.Alimentadores(app, app.proyecto, ['F1'])
+    fila = guion.medir_estado(app, alims, ['F1'])['feeders']['F1']
+    assert fila['vm_min'] == pytest.approx(0.96) and fila['vm_min_bus'] == medias[2].loc_name, fila
+    for b in medias:                                       # sin media con resultado: la de baja, la que haya
+        object.__delattr__(b, 'm_u')
+    fila = guion.medir_estado(app, alims, ['F1'])['feeders']['F1']
+    assert fila['vm_min'] == pytest.approx(0.85), fila
+
+
+@pytest.mark.parametrize('alimentadores, bt', [
+    (('F1',), False),                                       # un alimentador
+    (('F1', 'F2', 'F3'), False),                           # varios
+    (('NORTE-01', 'SUR 02', 'C/03', 'ESTE_4', 'OESTE.5'), False),   # un sistema con los nombres de otra empresa
+    (('A1', 'A2'), True),                                   # un proyecto con sus barras de baja y sus cabeceras
+])
+def test_004_rf18_cargas_de_punta_a_punta_en_cualquier_proyecto(guion, alimentadores, bt):
+    """004:RF-3, RF-18 y 007:RF-9 — el módulo «Cargas en DIgSILENT» sobre un proyecto que no hizo el conversor (usuario,
+    11-12: «puede ser otro proyecto de otra empresa»): con uno, varios o todos los alimentadores de un sistema, y
+    nombres de cualquier forma, cada demanda va a su carga existente en «Sin proyecto» y «Con proyecto» sin tocar lo
+    físico, cada carga nueva va a su variación propia en su alimentador, y el flujo final converge."""
+    app = fake_pf.proyecto(alimentadores=alimentadores, bt=bt, escenario=True)
+    nombres = {f.loc_name for f in app.proyecto.GetContents('*.ElmFeeder', 1)}
+    assert nombres == set(alimentadores)
+    demandas = [_demanda(f'{f}_S1', 100 + 10 * k, 20) for k, f in enumerate(alimentadores)]
+    nuevas = [_nueva(f'N{k}', barra=f'{f}_B2') for k, f in enumerate(alimentadores)]
+    fisico = {(o.GetClassName(), o.loc_name) for o in app.proyecto.GetContents('*.ElmTr2', 1)}
+    fisico |= {(o.GetClassName(), o.loc_name) for o in app.proyecto.GetContents('*.ElmLne', 1)}
+    informe, rc = guion.ejecutar(app, _plan(alimentadores, demandas, nuevas), simular=False)
+    assert rc == 0, informe
+    assert informe['flujo']['converged'] is True, informe['flujo']
+    assert not informe.get('sin_alimentador') and not informe.get('ambiguas'), informe
+    variaciones = [v.loc_name for v in app.carpetas['scheme'].GetContents('*.IntScheme')
+                   if v.loc_name.startswith('Carga_')]
+    assert len(variaciones) == len(alimentadores), variaciones
+    escritas = [e for e in app.escrituras if e[0].GetClassName() == 'ElmLod'
+                and e[0].loc_name in {d['sed'] for d in demandas}]
+    assert {e[0].loc_name for e in escritas} == {d['sed'] for d in demandas}
+    assert {e[4].loc_name for e in escritas if e[4] is not None} == {'Sin proyecto', 'Con proyecto'}
+    # Lo físico de antes sigue ahí: ni un transformador ni un tramo de la red de partida se retira.
+    despues = {(o.GetClassName(), o.loc_name) for o in app.proyecto.GetContents('*.ElmTr2', 1)}
+    despues |= {(o.GetClassName(), o.loc_name) for o in app.proyecto.GetContents('*.ElmLne', 1)}
+    assert fisico <= despues, fisico - despues
+
+
 def test_flujo_final_con_tensiones_extremas(guion):
     """004:RF-18 — tras aplicar, ComLdf con la variación activa; converge y tensiones."""
     app = fake_pf.proyecto()
@@ -634,6 +695,43 @@ def test_el_transformador_de_ficha_cuenta_la_corriente_a_la_tension_minima(guion
     assert all(c['transformador']['carga_pct_prevista'] <= 80.0 for c in por_sed.values())
 
 
+def test_004_rf150_el_kva_del_libro_que_no_lleva_la_demanda_se_dimensiona_con_la_ficha(guion):
+    """004:RF-150 — si la demanda de la carga pasa del umbral del kVA del libro, el transformador se dimensiona con la ficha
+    para esa demanda, como sin kVA en el libro. Chincha (2026-12-14): 630 kVA para 6,9 MW y 1,75 MW, y «Con proyecto» no
+    convergía con ninguna obra."""
+    rnd = random.Random(SEMILLA + 150)
+    kw_grande = rnd.uniform(1600.0, 7000.0)
+    plan = _plan(['F1'], nuevas=[_nueva('N1', barra='F1_B1', kw=kw_grande, kvar=0.0, kva_instalado=630.0)])
+    plan['transformadores_sed'] = _fichas_del_perfil()
+    informe, rc = guion.ejecutar(app := fake_pf.proyecto(), plan, simular=False)
+    assert rc == 0, f'semilla {SEMILLA}: {informe}'
+    _ver_cargas(app)
+    creada = informe['feeders'][0]['creadas'][0]
+    n1 = _tr_de(app, 'N1')
+    assert n1.typ_id.strn * 1000 * n1.ntnum * 0.8 >= kw_grande, SEMILLA
+    assert creada['transformador']['carga_pct_prevista'] <= 80.0
+
+def test_004_rf150_la_carga_ya_creada_con_transformador_chico_lo_cambia_sin_recrearse(guion):
+    """004:RF-150 — la carga del bloque ya creada con un transformador que no lleva su demanda se reutiliza (su variación
+    no se borra ni se recrea) y su transformador pasa a la ficha para esa demanda, con sus unidades en paralelo."""
+    rnd = random.Random(SEMILLA + 151)
+    kw_grande = rnd.uniform(1600.0, 7000.0)
+    fila = _nueva('N1', barra='F1_B1', kw=kw_grande, kvar=0.0, kva_instalado=630.0)
+    app = fake_pf.proyecto()
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[dict(fila)]), simular=False)
+    assert rc == 0, informe
+    _ver_cargas(app)
+    assert _tr_de(app, 'N1').typ_id.strn * 1000 * _tr_de(app, 'N1').ntnum == 630
+    plan = _plan(['F1'], nuevas=[dict(fila)])
+    plan['transformadores_sed'] = _fichas_del_perfil()
+    informe, rc = guion.ejecutar(app, plan, simular=False)
+    assert rc == 0, informe
+    assert [x['sed'] for x in informe['reutilizadas']] == ['N1'], informe
+    _ver_cargas(app)
+    n1 = _tr_de(app, 'N1')
+    assert n1.typ_id.strn * 1000 * n1.ntnum * 0.8 >= kw_grande, SEMILLA
+    assert [c['sed'] for c in informe['transformadores_corregidos']] == ['N1']
+
 def test_linea_con_un_extremo_fuera_del_alimentador_no_es_candidata(guion):
     """016:RF-78 — una línea del ``ElmFeeder`` que no tiene sus dos extremos en barras suyas no
     es un tramo de su red (016:RF-2): no se ofrece para conectar. CA191_CHN192 (2026-11-13)
@@ -668,12 +766,49 @@ def test_la_carga_que_ya_esta_en_digsilent_se_dice_con_su_nombre_punto_y_potenci
     assert (ficha['sed'], ficha['existente'], ficha['alimentador'], ficha['accion']) == ('N1', 'N1', 'F2', 'se reutiliza')
     assert ficha['kw'] == pytest.approx(80.0) and ficha['kvar'] == pytest.approx(30.0)
     assert ficha['utm'] == [388631.0, 8503377.0] and ficha['lat'] == pytest.approx(fila['lat'])
-    # Con otra potencia: se reemplaza, y se dice qué cambió.
+    # Con otra potencia en el mismo punto: 004:RF-143, la misma carga toma la potencia del libro; no se reemplaza.
     mayor = _nueva('N1', lat=fila['lat'], lon=fila['lon'], kw=120.0)
     cambio, rc = guion.ejecutar(app, _plan(['F1', 'F2'], nuevas=[mayor], variacion='Cargas_3'), simular=False)
     assert rc == 0, cambio
-    [ficha] = cambio['ya_en_digsilent']
-    assert ficha['accion'] == 'se reemplaza' and 'su kW' in ficha['cambios'] and ficha['kw'] == pytest.approx(80.0)
+    acciones = {f['accion']: f for f in cambio['ya_en_digsilent']}
+    assert set(acciones) == {'se actualiza su potencia', 'se reutiliza'}
+    assert acciones['se actualiza su potencia']['kw'] == pytest.approx(120.0)
     # Una sola carga N1 en el proyecto: nunca dos veces.
     _ver_cargas(app)
     assert [o.loc_name for o in app.proyecto.GetContents('*.ElmLod', 1) if o.loc_name.startswith('N1')] == ['N1']
+    assert [o.plini for o in app.proyecto.GetContents('*.ElmLod', 1) if o.loc_name == 'N1'] == [pytest.approx(0.12)]
+
+
+class _CargaConHuella:
+    """Una carga del bloque ya creada, con la huella de la fila con que se creó (004:RF-76)."""
+
+    def __init__(self, guion, fila):
+        self.loc_name, self.plini, self.qlini = 'PI_10', fila['kw'] / 1000, fila['kvar'] / 1000
+        self.desc = [guion.HUELLA + __import__('json').dumps(guion.huella_de_la_fila(fila), sort_keys=True)]
+
+
+def test_004_rf143_la_barra_del_libro_no_reemplaza_una_carga_en_su_mismo_punto(guion):
+    # Pisco (2026-12-12): nueve cargas en el mismo punto UTM se borraron y se crearon de nuevo por la columna de barra.
+    antes = _nueva('PLANTA INCUBACION SUR', lat=-13.7, lon=-76.2, barra='NODE_1080_1')
+    carga = _CargaConHuella(guion, antes)
+    assert guion.cambios_de_la_carga(carga, {**antes, 'barra': 'NODE_T_PLANTA'}) == []
+    # Sin el punto, la barra sí decide.
+    sin_punto = _nueva('SIN PUNTO', barra='B1')
+    assert guion.cambios_de_la_carga(_CargaConHuella(guion, sin_punto), {**sin_punto, 'barra': 'B2'}) == ['su barra']
+    # Otro punto: se reemplaza.
+    lejos = {**antes, 'lat': -13.8}
+    assert 'su ubicación' in guion.cambios_de_la_carga(carga, lejos)
+
+
+def test_004_rf143_solo_la_potencia_se_actualiza_en_la_misma_carga(guion, monkeypatch):
+    antes = _nueva('PARCELA 15', lat=-13.7, lon=-76.2)
+    carga = _CargaConHuella(guion, antes)
+    nueva = {**antes, 'kw': 420.0, 'kvar': 138.0, 'plini_mw': 0.42, 'qlini_mvar': 0.138}
+    monkeypatch.setattr(guion, 'creadas_de_la_fila',
+                        lambda fila, cand, indice, ya: ([{'carga': carga, 'variaciones': ['Carga_PI_12'], 'feeder': 'F'}],
+                                                        'nombre'))
+    escritas = []
+    monkeypatch.setattr(guion, 'escribir_carga', lambda obj, p, q: escritas.append((obj, p, q)))
+    assert guion.reemplazo_de(nueva, ['F'], {}) is None                    # no se borra ni se crea otra
+    assert escritas == [(carga, 0.42, 0.138)]
+    assert guion.huella_de(carga)['kw'] == 420.0

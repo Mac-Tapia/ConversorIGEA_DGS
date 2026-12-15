@@ -27,3 +27,7 @@
 - [x] T7. Las muestras del reparto probabilístico y su P50 no activan los remedios del flujo. (RF-11)
       Hecho cuando: `pytest -q tests/test_probabilistico_sin_remedios.py` en verde. Hecho el 2026-12-07: verde; con el
       código anterior la función aceptaba `remedio` y lo pasaba a cada muestra.
+- [x] T8. Con menos de cinco fijas en el alimentador y sin dispersión del perfil, la dispersión sale de las fijas medidas
+      de la empresa. (RF-12)
+      Hecho cuando: `pytest -q tests/test_reparto_probabilistico.py -k empresa` en verde. Hecho el 2026-12-14: verde; LL202
+      recalibrado con «fijas de la empresa (463)», 80 escaladas, ninguna en cero.

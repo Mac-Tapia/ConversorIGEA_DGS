@@ -139,6 +139,14 @@ export function OpcionesRecalibrar({ estado, cambiar, candidatos, origenes, disa
             <option value="">— ninguno —</option>
             {origenes.map((o) => <option key={o} value={o}>{o}</option>)}
           </select></label>}
+        {/* 004:RF-133: sin «Con proyecto», el libro se pone en su caso («Cargas nuevas»), sin obras. */}
+        <label className="field small" title="Sin marcar «Con proyecto», las cargas quedan en su caso, sin obras">
+          <span>Libro de cargas nuevas</span>
+          <input value={estado.cargasNuevas} disabled={disabled} placeholder="opcional"
+            onChange={(e) => poner('cargasNuevas', e.target.value)} /></label>
+        <label className="check small" title="Flujo del sistema con su cuadre y resumen de las obras por alimentador">
+          <input type="checkbox" checked={estado.resumen} disabled={disabled}
+            onChange={(e) => poner('resumen', e.target.checked)} /> Resumen ejecutivo al final</label>
       </div>
       {candidatos.length > 0 && (
         <fieldset className="step-box" aria-label="Después, «Con proyecto»">
@@ -153,9 +161,6 @@ export function OpcionesRecalibrar({ estado, cambiar, candidatos, origenes, disa
           </div>
           {estado.conProyecto.length > 0 && (
             <div className="row">
-              <label className="field small"><span>Libro de cargas nuevas</span>
-                <input value={estado.cargasNuevas} disabled={disabled} placeholder="opcional"
-                  onChange={(e) => poner('cargasNuevas', e.target.value)} /></label>
               <label className="field small"><span>Tipo de cambio</span>
                 <input value={estado.tipoCambio} inputMode="decimal" size={7} disabled={disabled}
                   onChange={(e) => poner('tipoCambio', e.target.value)} /></label>

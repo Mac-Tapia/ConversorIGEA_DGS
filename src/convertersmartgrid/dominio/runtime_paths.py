@@ -101,12 +101,26 @@ class RutasRuntime:
         destino (086:RF-8). Antes se negaba, y un informe a ``\\\\servidor\\recurso`` fallaba al final
         de la corrida, con todo el cálculo ya hecho.
         """
-        destination = destino.resolve()
+        destination = _resolver_sin_red(destino)
         for base in (self.runtime, self.cache.parent):
             if os.path.normcase(destination.anchor) == os.path.normcase(base.anchor) and \
                     _mismo_dispositivo(destination.parent, base):
                 return base / 'staging'
         return destination.parent
+
+
+def _resolver_sin_red(ruta: Path) -> Path:
+    """La ruta absoluta, aunque su servidor de red no conteste.
+
+    En Python 3.12, ``Path.resolve()`` deja pasar los errores 53 y 64 de Windows (red no
+    encontrada o ya no disponible): la puerta del 15-12 cayó con ``\\\\servidor\\recurso`` según
+    respondiera la red en ese momento. Sin red no hay enlaces que seguir, así que basta la ruta
+    absoluta, y el informe no se pierde al final de la corrida (086:RF-8).
+    """
+    try:
+        return ruta.resolve()
+    except OSError:
+        return Path(os.path.abspath(ruta))
 
 
 def _dispositivo(ruta: Path) -> int | None:

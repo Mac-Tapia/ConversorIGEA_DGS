@@ -415,9 +415,14 @@ def _foto_operacion(app) -> dict[str, tuple[object, dict]]:
     return out
 
 
+#: 025:RF-82: DIgSILENT guarda los datos reales en precisión simple: dos escrituras del mismo valor pueden diferir en
+#: la séptima cifra, y eso no es una diferencia entre los casos.
+PRECISION_DE_DIGSILENT = 1e-6
+
+
 def _igual(a, b) -> bool:
     try:
-        return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(a)))
+        return abs(float(a) - float(b)) <= PRECISION_DE_DIGSILENT * max(1.0, abs(float(a)))
     except (TypeError, ValueError):
         return a == b
 
@@ -990,6 +995,91 @@ def cargas_nuevas(app, sin, anio: int | None, variaciones: list, flujo,
     return informe
 
 
+def obras_de_con(app, con, nuevas) -> tuple[list, dict]:
+    """Las variaciones que «Con proyecto» tiene activas y «Cargas nuevas» no, sin las de carga (sus obras), y la foto de
+    la operación de cada caso: ``(obras, {'con': foto, 'nuevas': foto})``. Deja activo «Con proyecto»."""
+    nuevas.Activate()
+    en_nuevas = {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+    foto_nuevas = _foto_operacion(app)
+    con.Activate()
+    obras = [v for v in (app.GetActiveNetworkVariations() or [])
+             if v.loc_name not in en_nuevas and not es_de_carga_nueva(v)]
+    return obras, {'con': _foto_operacion(app), 'nuevas': foto_nuevas}
+
+
+#: 042:RF-200: lo que una obra deja en el escenario y no en su variación: las maniobras de una transferencia (098) abren o
+#: cierran interruptores existentes y una migración saca de servicio un tramo existente. Lo demás del escenario (consigna,
+#: tomas, unidades) es de la calibración y viene de «Cargas nuevas».
+OPERACION_DE_OBRAS = {'ElmCoup', 'StaSwitch', 'ElmLne'}
+
+
+def con_copia_de_cargas_nuevas(app, con, nuevas, anio: int | None = None) -> dict:
+    """042:RF-200: «Con proyecto» es copia de «Cargas nuevas» más sus obras, y nada más.
+
+    Usuario, Chincha (2026-12-13 y 14): «en caso con cargas van las cargas y ahí queda convergido, y luego de este caso se
+    hace la copia para caso con proyecto, donde solo se ponen las obras; nada de nada de cargas»; «no debe recalibrar nada
+    ni hacer doble trabajo». Antes las cargas se activaban y verificaban otra vez en «Con proyecto», su demanda se escribía
+    aparte al recalibrar y el de Chincha no convergía mientras «Cargas nuevas» sí.
+
+    Se lee lo que tiene «Con proyecto» (sus obras y la operación que ellas dejaron en el escenario), se copia «Cargas
+    nuevas» con su escenario y, en la copia, se activan esas obras y se escribe esa operación. El caso de antes y su
+    escenario se borran solo con la copia hecha. No se corre ningún flujo ni se toca ninguna carga.
+    """
+    nombre, clave = con.loc_name, _clave('con', anio)
+    informe: dict = {'caso': nombre, 'desde': nuevas.loc_name, 'obras': [], 'operacion': [], 'avisos': []}
+    previo = app.GetActiveStudyCase()
+    era_con = previo is con
+    carpeta = app.GetProjectFolder('study')
+    try:
+        obras, fotos = obras_de_con(app, con, nuevas)
+        informe['obras'] = sorted(v.loc_name for v in obras)
+        objetos_obras = {n for v in obras for _clase, n in objetos_de_variacion(v)}
+        operacion = []
+        for ruta, (obj, datos) in sorted(fotos['con'].items()):
+            if obj.GetClassName() not in OPERACION_DE_OBRAS and obj.loc_name not in objetos_obras:
+                continue
+            en_nuevas = fotos['nuevas'].get(ruta, (None, {}))[1]
+            operacion += [(ruta, a, v) for a, v in datos.items() if not (a in en_nuevas and _igual(en_nuevas[a], v))]
+        viejo_esc = app.GetActiveScenario()
+        con.loc_name = f'{nombre} (anterior)'
+        if viejo_esc is not None and viejo_esc.loc_name == nombre_caso('con', anio):
+            viejo_esc.loc_name = f'{viejo_esc.loc_name} (anterior)'
+        nuevo = carpeta.AddCopy(nuevas, nombre)
+        _marcar(nuevo, clave)
+        _marcar(con, 'anterior')
+        _escenario_propio(app, nuevo, 'con', _escenario_de(app, nuevas), anio)
+        nuevo.Activate()
+        for v in obras:
+            v.Activate()
+        etapas_al_dia(app)
+        ahora = _foto_operacion(app)
+        for ruta, attr, valor in operacion:
+            if ruta in ahora:
+                ahora[ruta][0].SetAttribute(attr, valor)
+                informe['operacion'].append({'objeto': ahora[ruta][0].loc_name, 'dato': attr, 'valor': valor})
+        esc = app.GetActiveScenario()
+        if esc is not None:
+            esc.Save()
+        faltan = sorted({v.loc_name for v in obras} - {v.loc_name for v in (app.GetActiveNetworkVariations() or [])})
+        if faltan:
+            informe['avisos'].append(f'«{nombre}» no pudo activar sus obras {", ".join(faltan)}: se queda el caso de '
+                                     f'antes como «{con.loc_name}».')
+            informe['faltan'] = faltan
+        else:
+            con.Delete()
+            if viejo_esc is not None:
+                viejo_esc.Delete()
+        if era_con:
+            previo = nuevo
+        informe['avisos'].append(f'«{nombre}» copiado de «{nuevas.loc_name}» con '
+                                 + (f'sus obras {", ".join(informe["obras"])}' if obras else 'ninguna obra todavía')
+                                 + '.')
+    finally:
+        if previo is not None and app.GetActiveStudyCase() is not previo:
+            previo.Activate()
+    return informe
+
+
 # =========================================================================== valle
 ROL_VALLE = 'valle'
 
@@ -1143,7 +1233,12 @@ def preparar_sin(app, plan: dict) -> tuple[dict, int]:
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r} en DIgSILENT"}, 2
-    fuera = _sin_verificar(plan, list(plan.get('feeders') or []))
+    # 015:RF-78 (usuario, 10-12: «el conversor debe adecuarse sin discriminación», no solo a proyectos de un TXT): la
+    # verificación protege la creación de «Sin proyecto» desde el «Caso base». Si «Sin proyecto» ya está en el proyecto
+    # (las copias Pisco(1), Nasca(1) e Ica(1), hechas a mano en DIgSILENT y ya calibradas, sin conversión con que
+    # comparar su GPS), no hay nada que crear: se usa tal cual y lo que sigue parte de él.
+    fuera = (_sin_verificar(plan, list(plan.get('feeders') or []))
+             if casos_del_proyecto(app, anio).get('sin') is None else [])
     if fuera:
         return {**informe, 'error': 'El «Caso base» de ' + ', '.join(fuera) + ' no está '
                                     f"verificado: verifíquelo (paso 1.1) antes de crear «{nombre_caso('sin', anio)}» "

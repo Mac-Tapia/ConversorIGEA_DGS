@@ -239,7 +239,8 @@ def test_la_recalibracion_se_numera_desde_la_primera_calibracion(tmp_path):
     ajuste = (raiz / 'AjusteCabecera.tsx').read_text(encoding='utf-8')
     demanda = (raiz / 'DemandaMedida.tsx').read_text(encoding='utf-8')
     assert 'numeroDeRecalibracion(ws.calibraciones, project' in ajuste and 'Recalibrar ${' in ajuste
-    assert "const listo = calibrado &&" in demanda and 'Se activa con la primera calibración' in demanda
+    # 004:RF-131: un proyecto de DIgSILENT sin conversión también se recalibra sin una calibración previa del espacio.
+    assert "const listo = (calibrado || sinConversion) &&" in demanda and 'Se activa con la primera calibración' in demanda
 
 
 def test_la_primera_calibracion_solo_cuadra_la_p_aunque_haya_bancos(guion):
@@ -290,3 +291,14 @@ def test_el_informe_lista_los_clientes_a_su_maxima_y_la_cabecera_cuadra(guion):
     fija = next(x for x in informe['sed'] if x['sed'] == 'F1_S2')
     assert fija['despues']['kw'] == pytest.approx(40.0) and fija['despues']['kvar'] == pytest.approx(12.0)
     assert informe['cuadrado'] and abs(informe['desvio']['kw']) <= 0.01
+
+def test_medida_por_debajo_deja_las_escaladas_en_su_fp_minimo():
+    """035:RF-33 — LL202 (2026-12-14): con la Q medida por debajo aun con las escaladas en su FP mínimo, se quedan en ese
+    mínimo (lo más cerca de la medida) y no vuelven al de perfil, que con un banco dejaba la Q de cabecera negativa."""
+    objetivo = Objetivo(kw=1200.0, kvar=2000.0, medidor='M')
+    res = cuadrar(_reparto(objetivo), objetivo, _red(bancos_kvar=300.0), tolerancia=TOL, con_q=True,
+                  fp_minimo_escaladas=0.9)
+    assert res.cuadrado and res.q_estado == Q_INCOHERENTE_BAJA
+    assert res.reparto.fp_escaladas() == pytest.approx(0.9, abs=1e-6)
+    al_perfil = _red(bancos_kvar=300.0)(res.reparto.al_perfil()).kvar
+    assert res.medida.kvar > al_perfil

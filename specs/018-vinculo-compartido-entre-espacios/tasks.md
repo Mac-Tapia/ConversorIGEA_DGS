@@ -62,3 +62,12 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest -q tests/test_powerfactory_binding.py -k rf24` en verde con su rojo por aserción en la base.
       Hecho el 2026-12-06: rojo por aserción en la base (1 fallida, `Oct/IN222` no pasaba); verde las 44 de
       `tests/test_powerfactory_binding.py`.
+- [x] T18 PROYECTO-SIN-VINCULO (11-12). Un proyecto de DIgSILENT que no salió de una conversión se calibra con lo que
+      trae, sin pedir el vínculo. (RF-25)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py tests/test_vincular_copia.py` en verde. Hecho el 2026-12-11: en
+      verde, y las copias Pisco(1) y Nasca(1) recorridas por `tools/sistema_web.py`.
+- [x] T19 UNA-SOLA-LECTURA (13-12). La cadena no relee la carpeta de proyectos si la última lectura ya trae el proyecto. (RF-26)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf26` en verde. Hecho el 2026-12-13.
+- [x] T20 RECIBO-ADOPTADO (13-12). Al quedarse la red cargada con la misma huella, su recibo pasa a la ejecución
+      adoptada si los bytes son los mismos (`services._recibo_en_la_ejecucion`). (RF-27)
+      Hecho cuando: `pytest -q tests/test_powerfactory_binding.py -k rf23` en verde. Hecho el 2026-12-13: en verde.

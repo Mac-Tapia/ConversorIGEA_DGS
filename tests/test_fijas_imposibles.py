@@ -552,3 +552,70 @@ def test_039_rf42_la_equivalencia_dudosa_no_deja_fuera_de_servicio():
     fuente = inspect.getsource(services.ajuste_plan)
     assert 'no parece su cabecera' not in fuente and "== 'revisar_equivalencia'" not in fuente
     assert not hasattr(services, '_demanda_del_archivo'), 'la demanda del archivo ya no se escribe (022:RF-112)'
+
+
+# =========================================================================== 039:RF-58 fija sin consumo
+def test_039_rf58_la_fija_en_cero_se_queda_en_cero():
+    """039:RF-58 — usuario (Nasca, 2026-12-12): una fija con 0 kW se queda en 0, como en la tabla cruzada (su cliente
+    está cortado o dejó de operar); no se libera ni va con las escaladas."""
+    objetivo = ac.Objetivo(976.0, 220.0, 'M2', 'A2', '2026-01-09 20:30:00')
+    cero = ac.Fija('S0', 0.0, 0.0, clientes=['900010'], derivaciones=[{'ea': 0.0}])
+    r = ac.plausibilidad_fijas(objetivo, {'S0': cero}, p_base_escaladas=4000.0, horas_mes=744.0)
+    assert r['liberadas'] == [], r
+    assert not r['fijas'][0]['motivos']
+
+
+def test_039_rf59_la_fija_en_cero_se_valida_contra_otro_nis():
+    """039:RF-59 — usuario (Nasca, 2026-12-12): «o puede que tenga otro NIS; debe validar los valores cero de las fijas, o
+    cambio de alimentador o SED». La fija queda en 0 y se dice dónde consume su cliente, si consume."""
+    from convertersmartgrid.aplicacion.demanda_medida import otro_nis_de_la_fija, texto_de_la_fija_en_cero
+    cero = {'codigo': '700090487', 'nombre': 'Minera Ejemplo S.A.C.', 'sed': 'SE70086', 'p_registro_kw': 0.0}
+    todos = [cero, {'codigo': '700099999', 'nombre': 'MINERA EJEMPLO SAC', 'sed': 'SE1', 'radial': 'X2', 'pot': 0},
+             {'codigo': '700088888', 'nombre': 'minera ejemplo s.a.c.', 'sed': 'SE2', 'radial': 'X3', 'pot': 210.0,
+              'ea': 90000.0},
+             {'codigo': '700077777', 'nombre': 'Otro Cliente', 'sed': 'SE3', 'radial': 'X3', 'pot': 50.0}]
+    otros = otro_nis_de_la_fija(cero, todos)
+    assert [o['codigo'] for o in otros] == ['700088888']
+    texto = texto_de_la_fija_en_cero(cero, otros)
+    assert 'queda en 0' in texto and 'SE2' in texto and 'X3' in texto
+    assert 'cortado o fuera de operación' in texto_de_la_fija_en_cero(cero, [])
+
+
+def test_039_rf60_la_fija_en_cero_que_vuelve_a_consumir_va_con_su_maximo_siguiente():
+    """039:RF-60 — usuario (Nasca, 2026-12-12): 0 en el instante y consumo en meses posteriores es un corte de ese
+    momento: vale el máximo del primer mes en que vuelve a consumir; si no vuelve, ``None`` (queda en 0)."""
+    from convertersmartgrid.aplicacion.demanda_medida import maximo_siguiente
+    meses = [('2026-02', [{'codigo': '7001', 'pot': 0.0}]),
+             ('2026-03', [{'codigo': '7001', 'pot': 180.0, 'fecha_registro': '12/03/2026 19:45'}]),
+             ('2026-04', [{'codigo': '7001', 'pot': 250.0}])]
+    sig = maximo_siguiente('7001', meses)
+    assert sig['mes'] == '2026-03' and sig['pot'] == 180.0
+    assert maximo_siguiente('7002', meses) is None
+    assert maximo_siguiente('7001', [('2026-02', [{'codigo': '7001', 'pot': 0}])]) is None
+
+
+
+def test_039_rf60_el_maximo_siguiente_sale_de_la_evolucion_de_los_fijos(monkeypatch):
+    """039:RF-60 — el máximo siguiente se toma de la evolución de los clientes fijos (105), no releyendo los libros."""
+    from convertersmartgrid.presentacion.web import services
+    evol = {'clientes': [{'codigo': '7001', 'anteriores': [], 'meses': [
+        {'mes': '2026-01', 'p_max': 0.0}, {'mes': '2026-02', 'p_max': 0.0},
+        {'mes': '2026-04', 'p_max': 120.0, 'q_en_p_max': 30.0, 'fecha_p_max': '2026-04-02T19:00'},
+        {'mes': '2026-05', 'p_max': 300.0}]},
+        {'codigo': '7009', 'anteriores': [], 'meses': [{'mes': m, 'p_max': 0.0} for m in ('2026-01', '2026-02')]}]}
+    monkeypatch.setattr(services, '_evolucion_del_anio', lambda ws, alim, anio: evol)
+    sig = services.maximo_siguiente_del_anio(None, '7001', 'X1', '2026-01')
+    assert (sig['mes'], sig['pot'], sig['q_registro_kvar']) == ('2026-04', 120.0, 30.0)
+    assert services.maximo_siguiente_del_anio(None, '7009', 'X1', '2026-01') is None
+
+def test_la_fija_sin_consumo_y_sin_registro_se_reconoce_y_la_cortada_queda_en_cero():
+    """039:RF-61, 039:RF-62 — LL202 (2026-12-14): 700090487 sin registro y con 0 kW del mes es fija en 0; como el libro
+    la da «Cortado, según Facturación», queda en 0. Sin esa nota, su SED iría al reparto por kVA."""
+    from convertersmartgrid.presentacion.web.services import _fija_cortada, _kw_o_cero
+
+    assert _kw_o_cero(None) == 0.0 and _kw_o_cero('') == 0.0 and _kw_o_cero('x') == 0.0 and _kw_o_cero(12.5) == 12.5
+    assert _fija_cortada({'motivo': '<=== Cortado, según Facturación'})
+    assert _fija_cortada({'nota': 'Suministro dado de baja'}) and _fija_cortada({'motivo': 'RETIRADO'})
+    assert not _fija_cortada({'motivo': 'sin EA o ERI'}) and not _fija_cortada({})
+    assert _fija_cortada({'nota_asignacion': '<=== Cortado, según Facturación'})
+    assert not _fija_cortada({'nombre': 'Corte y Confección SAC'})

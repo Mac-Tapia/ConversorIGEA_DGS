@@ -342,3 +342,41 @@ Ampliación del 2026-12-09 (c): las causas del oráculo que deja T35 y la decisi
       R y X iguales a las del ElmLne releído en los 51 tramos de la obra aplicada, el oráculo da 0,0006 a 0,0023 p.u. más
       en todo el alimentador y unos 20 kW menos de pérdidas; los 23 quedan entre 0,9500 y 0,9517 frente a 0,944 a
       0,9493. La causa sigue abierta en T33.
+- [ ] T39. La clase de cada medida de DIgSILENT en la concordancia: «no aplicada» y «carga nueva sin tensión» como
+      etiquetas negativas, y el error al crear la obra fuera. (RF-124)
+      Hecho cuando: `pytest -q tests/test_lecciones_ia_1212.py -k rf124` en verde, con su rojo en la base sin el cambio.
+      Pendiente (2026-12-12): el cambio toca `concordancia_oraculo.py`, y la puerta corre entonces la concordancia
+      real (082:RF-18), que no pasa: 150 filas de la versión 2026-12-09.5, 65 % de acuerdo y Wilson 0,57. Entra con ella.
+      Código del 2026-12-12 (subagente de IA, `wt_1212_ia`, sin commit): `concordancia_oraculo.fila` con la `medida` y su
+      `clase`, y `concordancia` con `por_clase`; el dataset de la escalera (114:RF-156) lleva la misma etiqueta. Falta
+      que la escalera escriba las filas con el veredicto del oráculo y la medida juntos (`variantes_medidas.jsonl`, que
+      el 12-12 no existía en ningún espacio): lo cierra la T33 con DIgSILENT.
+
+Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
+
+- [x] T40. El oráculo escala cada carga por el factor de su alimentador en cada sorteo (solo el evaluado y los de sus
+      obras; las demás en su máxima) y no escala las centrales; la barra de baja de una carga nueva se juzga con la de
+      media de su SED (042:RF-191); la fracción sigue la regla de dos etapas y dice los sorteos usados y los que fallan;
+      `VERSION_ORACULO` pasa a `2026-12-13.1`. (RF-125, RF-126, RF-127)
+      Hecho cuando: `pytest -q tests/test_oraculo_sorteos_como_digsilent.py` pasa, con las de
+      `tests/test_optimizacion_oraculo.py`, `tests/test_oraculo_precision_087.py` y `tests/test_inventario.py`.
+      Hecho el 2026-12-13: en verde (6 pasadas; las 6 en rojo con el código de antes). Causa, de
+      `variantes_medidas.jsonl`: de los 64 falsos factibles de la versión 2026-12-09.5, 39 por sorteos (35 de NA205,
+      con los fallos de DIgSILENT en factores propios de -0,09 a -0,19 y sus cargas nuevas a 1,050-1,054 p.u.). Falta
+      que la web pase al oráculo los sorteos de DIgSILENT con el factor de cada alimentador (`services.py`, hoy la media
+      de los de la cadena de Markov): sin eso el oráculo sigue recibiendo un número por sorteo. Hecho el mismo día en
+      `_preparar_oraculo` (los `factores` de `comun['sorteos']`).
+- [x] T41. El oráculo juzga con el criterio del plan de DIgSILENT (la parada bayesiana y `objetivo_absoluto`, que la
+      web le pasa por `_preparar_oraculo` y `_seleccion_por_oraculo`), y `variantes_medidas.jsonl` guarda `cumple` con
+      el criterio de hoy, `factible` y `definitiva` aparte y el primer motivo de cada lado con su valor;
+      `VERSION_ORACULO` pasa a `2026-12-13.2`. (RF-128, RF-129, RF-130, RF-131)
+      Hecho cuando: `pytest -q tests/test_oraculo_sorteos_como_digsilent.py -k "rf128 or rf129 or rf130"` pasa, con
+      las de `tests/test_optimizacion_oraculo.py`, `tests/test_oraculo_concordancia_082.py` y `tests/test_inventario.py`.
+      Hecho el 2026-12-13: en verde (4 pasadas). Los transformadores de la SET en el criterio del oráculo (042:RF-28 en
+      DIgSILENT) quedan fuera: piden identificar la barra de cabecera en el grafo.
+- [x] T42. La tensión de la SET de la subred sale de un flujo del sistema compartido por todos sus alimentadores, con la
+      misma demanda y las mismas cargas nuevas. (RF-132)
+      Hecho cuando: `pytest -q tests/test_oraculo_fases_gemelo.py -k rf132` pasa, con las de
+      `tests/test_seleccion_por_oraculo.py` y `tests/test_pinn_subred.py`.
+      Hecho el 2026-12-13: en verde; el segundo alimentador de la SET no repite el flujo del sistema y da la misma
+      tensión.

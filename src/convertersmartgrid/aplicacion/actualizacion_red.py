@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from convertersmartgrid.dominio import catalogo_pf
@@ -362,6 +363,12 @@ def alimentadores_de(dgs: Mapping[str, Any]) -> dict[tuple[str, str], set[str]]:
     filas = {c: _filas(dgs, c) for c in CLASES_DE_RED}
     clase_de = {r['FID']: (c, r.get('loc_name') or '') for c, rs in filas.items() for r in rs if r.get('FID')}
     abiertos = {r['FID'] for r in filas['ElmCoup'] if str(r.get('on_off') or '1').strip() in ('0', '0.0')}
+    # 022:RF-140 (Chincha, 2026-12-13): el punto abierto de un tramo (el de la reconstrucción por medida, 022:RF-59, y
+    # cualquier seccionador de la fuente) va en el DGS como un StaSwitch abierto en el cubículo del tramo; sin mirarlo,
+    # el recorrido lo cruzaba y las SED que la reconstrucción pasó de TM105 a TM103 quedaban en los dos, y el plan de
+    # la calibración paraba con ASIGNACION_SED_AMBIGUA.
+    cubiculos_abiertos = {r.get('fold_id') for r in _filas(dgs, 'StaSwitch')
+                          if str(r.get('on_off') or '1').strip() in ('0', '0.0')}
     barras_de: dict[str, list[str]] = {}
     elementos_en: dict[str, list[str]] = {}
     cubiculo: dict[str, tuple[str, str]] = {}
@@ -369,6 +376,9 @@ def alimentadores_de(dgs: Mapping[str, Any]) -> dict[tuple[str, str], set[str]]:
         barra, elemento = c.get('fold_id'), c.get('obj_id')
         if barra and elemento:
             cubiculo[c['FID']] = (barra, elemento)
+            if c['FID'] in cubiculos_abiertos:
+                # El elemento llega hasta su cubículo abierto, sin pasar a la barra (ni la barra a él).
+                continue
             barras_de.setdefault(elemento, []).append(barra)
             elementos_en.setdefault(barra, []).append(elemento)
     cabeceras = {f.get('loc_name'): cubiculo[f['obj_id']] for f in _filas(dgs, 'ElmFeeder')
@@ -482,6 +492,10 @@ def alimentadores_tocados(viejo: Mapping[str, Any], nuevo: Mapping[str, Any], di
     fichas = {f: {'total': len(m), 'ejemplos': m[:10], 'conteo': _conteo(m)} for f, m in sorted(motivos.items())}
     tocados = {f: v for f, v in fichas.items() if f not in quitados}
     # 022:RF-105: lo que se quitó de un alimentador que el archivo ya no trae (SC215) también se cuenta y se dice.
+    # 022:RF-135: cuánta potencia instalada de SED mueve el archivo en cada alimentador, frente a la que tiene.
+    for f, kva in kva_de_sed_movidos(viejo, nuevo, dif, de_viejo, de_nuevo).items():
+        if f in tocados:
+            tocados[f]['kva_sed'] = kva
     return {'tocados': tocados,
             'quitados_del_archivo': {f: v for f, v in fichas.items() if f in quitados},
             'sed_nuevas': sorted(dif.nuevos.get('ElmTr2') or ()),
@@ -490,3 +504,120 @@ def alimentadores_tocados(viejo: Mapping[str, Any], nuevo: Mapping[str, Any], di
             'sin_cambios': [f for f in todos if f not in tocados and f not in quitados],
             'solo_demanda_del_archivo': dict(sorted(solo_demanda.items())),
             'sin_alimentador': sueltos[:50], 'sin_alimentador_total': len(sueltos)}
+
+
+# La auditoría de la red (``auditoria_red``, 11-12) compara el proyecto de DIgSILENT con el DGS del archivo usando las
+# mismas claves, barras y filas que esta actualización: se exponen con nombre público para que no haya dos maneras de
+# casar un elemento con otro ni un módulo que lea lo privado de otro (002:RF-1).
+Claves = _Claves
+barras = _barras
+filas = _filas
+
+
+def kva_de_las_sed(dgs: Mapping[str, Any]) -> dict[str, float]:
+    """Los kVA de cada transformador de SED del DGS (``ElmTr2`` → ``TypTr2.strn``, en MVA)."""
+    tipos = {r.get('FID'): _numero(r.get('strn')) * 1000.0 for r in _filas(dgs, 'TypTr2')}
+    return {r.get('loc_name'): tipos.get(r.get('typ_id'), 0.0) for r in _filas(dgs, 'ElmTr2') if r.get('loc_name')}
+
+
+def _numero(valor: Any) -> float:
+    try:
+        x = float(valor)
+    except (TypeError, ValueError):
+        return 0.0
+    return x if math.isfinite(x) else 0.0
+
+
+def kva_de_sed_movidos(viejo: Mapping[str, Any], nuevo: Mapping[str, Any], dif: 'Diferencias',
+                       de_viejo: Mapping[tuple[str, str], set[str]],
+                       de_nuevo: Mapping[tuple[str, str], set[str]]) -> dict[str, dict[str, float]]:
+    """022:RF-135: por alimentador, los kVA de SED que entran, salen o cambian de tamaño con el archivo nuevo
+    (``movidos``) y los que tiene instalados (``total``, en el archivo nuevo)."""
+    kva_n, kva_v = kva_de_las_sed(nuevo), kva_de_las_sed(viejo)
+    total: dict[str, float] = {}
+    movidos: dict[str, float] = {}
+    for (clase, nombre), duenos in de_nuevo.items():
+        if clase == 'ElmTr2':
+            for f in duenos:
+                total[f] = total.get(f, 0.0) + kva_n.get(nombre, 0.0)
+
+    def sumar(duenos, kva: float) -> None:
+        for f in duenos or ():
+            movidos[f] = movidos.get(f, 0.0) + kva
+
+    for n in dif.nuevos.get('ElmTr2') or ():
+        sumar(de_nuevo.get(('ElmTr2', n)), kva_n.get(n, 0.0))
+    for n in dif.quitados.get('ElmTr2') or ():
+        sumar(de_viejo.get(('ElmTr2', n)), kva_v.get(n, 0.0))
+    for n in (dif.cambiados.get('ElmTr2') or {}):
+        sumar(de_nuevo.get(('ElmTr2', n)), abs(kva_n.get(n, 0.0) - kva_v.get(n, 0.0)))
+    return {f: {'movidos': round(movidos.get(f, 0.0), 1), 'total': round(total.get(f, 0.0), 1)}
+            for f in sorted(set(movidos) | set(total))}
+
+
+#: 022:RF-135: la parte de la potencia instalada que el parche debe mover para que el alimentador se recalibre; la
+#: misma tolerancia del cuadre (091): con menos, la cabecera sigue cuadrando y recalibrar no cambia nada.
+PARTE_QUE_RECALIBRA = 0.01
+
+
+def recalibrar_por_la_red(tocados: Mapping[str, Any], parte: float = PARTE_QUE_RECALIBRA) -> list[str]:
+    """022:RF-135 (usuario, 2026-12-12): tras la actualización por diferencias se recalibran solo los alimentadores
+    cuyo parche movió SED que cuentan («siempre cuando se haya hecho parche de muchos transformadores; si no hay
+    cambios no debería recalibrar»). Sin SED movidas (tramos, maniobras, trazado), ninguno."""
+    out = []
+    for f, ficha in (tocados or {}).items():
+        kva = (ficha or {}).get('kva_sed') if isinstance(ficha, Mapping) else None
+        movidos = float((kva or {}).get('movidos') or 0.0)
+        if movidos > 0 and movidos >= parte * max(float((kva or {}).get('total') or 0.0), 1e-9):
+            out.append(f)
+    return sorted(out)
+
+
+#: Las casillas de la red de cada fuente, la que fecha la fuente entera (una fuente por vez).
+CASILLAS_DE_LA_RED = ('red', 'mdb', 'vnr_package')
+
+
+def fecha_de_la_fuente(carpeta_ejecucion: Path | str | None) -> float | None:
+    """022:RF-136: la fecha de la red de una ejecución, en segundos: la ``DATE=`` de la cabecera ``[GENERAL]`` del TXT y,
+    en una fuente sin fecha propia (la base ``.mdb``, el paquete VNR-GIS), la del fichero original. ``None`` si no se
+    sabe: entonces no se compara y manda la huella."""
+    import json
+    import os
+    import re
+    from datetime import datetime
+    from pathlib import Path as _P
+
+    if carpeta_ejecucion is None:
+        return None
+    carpeta = _P(carpeta_ejecucion)
+    try:
+        manifiesto = json.loads((carpeta / 'source_manifest.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    for f in manifiesto.get('files') or []:
+        if f.get('slot') not in CASILLAS_DE_LA_RED:
+            continue
+        copia = carpeta / str(f.get('path') or '')
+        if f.get('slot') == 'red' and copia.is_file():
+            with copia.open('r', encoding='latin-1', errors='replace') as h:
+                cabecera = h.read(4096)
+            m = re.search(r'^DATE=(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}):(\d{2}))?', cabecera, re.M)
+            if m:
+                d, mes, a, hh, mm, ss = (int(x) if x else 0 for x in m.groups())
+                try:
+                    return datetime(a, mes, d, hh, mm, ss).timestamp()
+                except ValueError:
+                    pass
+        original = str(f.get('source_path') or '')
+        if original and os.path.isfile(original):
+            return os.path.getmtime(original)
+    return None
+
+
+def fuente_mas_reciente(nueva: float | None, anterior: float | None) -> bool:
+    """022:RF-136 (usuario, 2026-12-12): «esto es solo cuando se inserta nuevos TXT, MDB o VNR-GIS con fechas más actuales,
+    y si es de la misma fecha no se hace nada». Sin una de las dos fechas, no se decide por la fecha."""
+    if nueva is None or anterior is None:
+        return True
+    return nueva > anterior
+

@@ -34,6 +34,20 @@ class Regla:
 REGLAS: tuple[Regla, ...] = (
     Regla('recalibracion_sin_cambios_fisicos', '101:RF-21', 'modo',
           'La recalibración solo escala demandas: ningún transformador, banco ni obra cambia.'),
+    # Pisco(1) (2026-12-11): la primera versión retiró de una copia la variación ``SED_NTP_`` y los bancos ``BC_CAL_``
+    # porque llevaban las marcas del conversor; eran el trabajo del operador y la red dejó de converger.
+    Regla('proyecto_existente_solo_demandas', '101:RF-23', 'modo',
+          'Un proyecto de DIgSILENT que el conversor no creó se recalibra solo en demandas, aunque sea la primera vez: '
+          'nada físico se cambia ni se retira, tampoco lo que lleve las marcas del conversor.'),
+    # Fichas, bancos a su máxima y cabeceras abiertas también son cambios físicos: la web las hacía en las copias
+    # recalibradas de Pisco(1) y Nasca(1) (2026-12-11).
+    Regla('sin_fichas_bancos_ni_aperturas_al_recalibrar', '101:RF-28', 'modo',
+          'En la recalibración o en un proyecto existente no se ponen fichas, no se llevan bancos a su máxima ni se '
+          'abren cabeceras; si no se puede releer el proyecto, se supone que es existente.'),
+    # LL203 de Nasca(1) (2026-12-11): la copia no traía el regulador del original y la media caía a 0,69 pu.
+    Regla('reponer_lo_que_no_deja_converger', '101:RF-29', 'modo',
+          'Lo único físico que se toca en un proyecto existente es lo que impide converger: se repone desde su proyecto '
+          'de origen, en la variación «Reposicion_» del conversor, y se relee antes de darlo por hecho.'),
     Regla('bloque_sin_rehacer_obras', '042:RF-152, RF-153', 'modo',
           'Al actualizar el bloque de cargas nuevas, un alimentador con obras en «Con proyecto» solo se verifica; '
           'el que parte de cero sigue la escalera.'),
@@ -121,12 +135,17 @@ def es_con_proyecto(caso: Any) -> bool:
 
 
 def modo_de_trabajo(*, recalibracion: bool = False, transformadores_del_archivo: bool = False,
-                    con_obras: bool = False, bloque: bool = False) -> str:
+                    con_obras: bool = False, bloque: bool = False, proyecto_existente: bool = False) -> str:
     """114:RF-109: el modo del conversor en que actúa un agente sobre un alimentador.
 
     - ``recalibracion`` sin «Partir de los transformadores del archivo»: solo demandas (101:RF-21).
     - ``bloque`` con obras ya en «Con proyecto»: solo verificar (042:RF-152).
-    - lo demás: calibración o «Con proyecto» desde cero, con la escalera."""
+    - lo demás: calibración o «Con proyecto» desde cero, con la escalera.
+
+    ``proyecto_existente`` (101:RF-23): un proyecto que el conversor no creó; su calibración es una recalibración, sin obras,
+    aunque se pidan los transformadores del archivo."""
+    if proyecto_existente and not bloque:
+        return 'recalibracion'
     if recalibracion and not transformadores_del_archivo:
         return 'recalibracion'
     if bloque and con_obras:

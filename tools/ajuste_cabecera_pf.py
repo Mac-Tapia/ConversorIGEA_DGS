@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import traceback
 from contextlib import contextmanager
 from dataclasses import replace
@@ -77,7 +78,7 @@ from convertersmartgrid.dominio.comprobacion_flujo import huella_de_caso
 from convertersmartgrid.dominio import reglas_conversor
 from convertersmartgrid.aplicacion.demanda_medida import BANDA_TENSION_FUENTE_PU, origen_de_la_tension
 from convertersmartgrid.dominio.native_action import native_action_block_report
-from convertersmartgrid.dominio.ajuste_cabecera import ESCALADA_CASI_CERO_KW, escaladas_casi_cero
+from convertersmartgrid.dominio.ajuste_cabecera import ESCALADA_CASI_CERO_KW, SOLO_RED, escaladas_casi_cero
 
 #: Tensión (p.u.) por debajo de la cual una barra cuenta como caída en el diagnóstico.
 TENSION_CAIDA = 0.5
@@ -149,9 +150,22 @@ def cargas_sed(alims: Alimentadores, feeder: str, *, audit: dict | None = None) 
     topologia = list(alims.objetos(feeder, 'ElmLod'))
     topologia_aceptada = []
     contradictorias = []
+    # 022:RF-127: la etiqueta vencida no manda; la carga es del alimentador que la alimenta.
+    try:
+        vencidas = alims.etiquetas_vencidas()
+    except Exception:  # noqa: BLE001 - sin poder comprobarlo, la regla de siempre
+        vencidas = {}
+    def _clave_pf(obj):
+        try:
+            return str(obj.GetFullName())
+        except Exception:  # noqa: BLE001 - justificado: sin nombre completo no hay etiqueta vencida que buscar
+            return None    # justificado: y la carga sigue la regla de siempre (sus etiquetas, 022:RF-127)
     for obj in topologia:
         etiquetas = {clave_codigo(x) for x in _alimentadores_nativos(obj)}
-        if not etiquetas or clave_feeder in etiquetas:
+        duenio = vencidas.get(_clave_pf(obj))
+        if duenio is not None and duenio != feeder:                          # 022:RF-127
+            contradictorias.append(obj)
+        elif not etiquetas or clave_feeder in etiquetas or duenio == feeder:
             topologia_aceptada.append(obj)
             candidatos[_clave_objeto_nativo(obj)] = obj
         else:
@@ -162,6 +176,9 @@ def cargas_sed(alims: Alimentadores, feeder: str, *, audit: dict | None = None) 
         globales = []
     etiquetadas = []
     for obj in globales:
+        duenio = vencidas.get(_clave_pf(obj))
+        if duenio is not None and duenio != feeder:                          # 022:RF-127
+            continue
         if clave_feeder in {clave_codigo(x) for x in _alimentadores_nativos(obj)}:
             etiquetadas.append(obj)
             candidatos.setdefault(_clave_objeto_nativo(obj), obj)
@@ -180,6 +197,7 @@ def cargas_sed(alims: Alimentadores, feeder: str, *, audit: dict | None = None) 
         'topologia_aceptada': len(topologia_aceptada),
         'etiqueta_wrappers': len(etiquetadas),
         'contradictorias_excluidas': len(contradictorias),
+        'etiquetas_vencidas': sum(1 for d in vencidas.values() if d == feeder),
         'duplicados_colapsados': len(wrappers) - len({_clave_objeto_nativo(o) for o in wrappers}),
         'union_objetos': len(candidatos),
         'cargas_activas_unicas': len(unicas),
@@ -564,15 +582,20 @@ def heredados_en_los_casos(app, sin, con) -> dict:
     return heredados
 
 
+#: 014:RF-35: por debajo de esto (kW) la carga está a cero, y una carga a cero no es una demanda que el operador escribió.
+KW_A_CERO = 0.01
+
+
 def cambios_manuales(cargas: dict, ultima: dict | None, escrito: dict | None = None,
-                     a_medias=None) -> tuple[list[dict], str | None]:
+                     a_medias=None, a_cero: list | None = None) -> tuple[list[dict], str | None]:
     """Cargas cuya demanda difiere de la que dejó la última calibración (014:RF-10 a RF-13).
 
     La demanda de ahora se lee con el escenario de «Sin proyecto» activo, que es la que
     manda. La de la calibración la guarda la web de su informe (015, T8): desde la spec
     015 la calibración no deja variación en la que leerla. Sin calibración anterior no hay
     con qué comparar (RF-13). ``a_medias``: las cargas que dejó escritas una orden interrumpida (083:RF-35), que no
-    son del operador.
+    son del operador. ``a_cero``: si se da, recibe las cargas en servicio que están a cero y la calibración había dejado
+    con demanda (014:RF-35); no son cambios a mano y se recalibran.
     """
     ultima = ultima or {}
     grabadas = ultima.get('sed') or {}
@@ -598,9 +621,17 @@ def cambios_manuales(cargas: dict, ultima: dict | None, escrito: dict | None = N
                 continue
         elif all(_cerca(a, b, rel=1e-3, abs_=0.01) for a, b in zip(ahora, antes)):
             continue
-        out.append({'sed': sed, 'calibracion': nombre,
-                    'manual': {'kw': ahora[0], 'kvar': ahora[1]},
-                    'ajuste': {'kw': antes[0], 'kvar': antes[1]}})
+        fila = {'sed': sed, 'calibracion': nombre,
+                'manual': {'kw': ahora[0], 'kvar': ahora[1]},
+                'ajuste': {'kw': antes[0], 'kvar': antes[1]}}
+        # 014:RF-35: PO101 (recalibración del 2026-12-11 19:26): 51 cargas estaban a 1e-7 kW y se conservaron «a mano»;
+        # sumaban 1 321 kW y la escala de las demás subió a 6,17 (SE31074, de 160 kVA, con 967 kW). Una SED en servicio
+        # nunca queda a cero: no es una demanda del operador y se recalibra.
+        if abs(ahora[0]) < KW_A_CERO and abs(antes[0]) >= KW_A_CERO and not int(getattr(obj, 'outserv', 0) or 0):
+            if a_cero is not None:
+                a_cero.append(fila)
+            continue
+        out.append(fila)
     return out, nombre
 
 
@@ -654,6 +685,32 @@ def aviso_sin_central(central: dict) -> str:
             'queda como esté en ese caso; póngalo en servicio allí para que lleve la P y Q medidas.')
 
 
+def generador_de_la_central(app, nombre: str | None):
+    """021:RF-92: el generador de la central en el caso activo, en servicio, aunque estuviera fuera de servicio.
+
+    Usuario (2026-12-12): «toda central debe estar en servicio en todos los casos, sin excepción». NA205 (Nasca): el
+    generador CT_NASCA_205 que puso el operador estaba fuera de servicio en «Con proyecto»; ``GetCalcRelevantObjects``
+    no lo devolvía y la calibración solo avisaba «póngalo en servicio allí», así que los estudios de «Con proyecto»
+    corrían sin la central. Se busca en los datos de red del proyecto (no solo entre los relevantes para el cálculo) y se
+    pone en servicio; lo escrito va al escenario activo, como su P y su Q.
+    """
+    if not nombre:
+        return None
+    from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR
+
+    # La del operador puede ser una máquina síncrona (``ElmSym``), no solo un ``ElmGenstat``.
+    gen = next((o for c in CLASES_GENERADOR for o in (app.GetCalcRelevantObjects(f'*.{c}') or [])
+                if o.loc_name == nombre), None)
+    if gen is None:
+        proyecto = app.GetActiveProject()
+        gen = next((o for c in CLASES_GENERADOR
+                    for o in ((proyecto.GetContents(f'*.{c}', 1) if proyecto is not None else None) or [])
+                    if o.loc_name == nombre), None)
+    if gen is not None and int(getattr(gen, 'outserv', 0) or 0):
+        gen.outserv = 0
+    return gen
+
+
 @contextmanager
 def _centrales_apagadas(app):
     """Las variaciones de central apagadas mientras se escribe dato de red (015:RF-37).
@@ -680,6 +737,42 @@ def _centrales_apagadas(app):
 def nombres_de_variaciones_activas(app) -> set[str]:
     """Nombres de las variaciones activas en el caso de estudio activo."""
     return {v.loc_name for v in (app.GetActiveNetworkVariations() or [])}
+
+
+def _cargas_nuevas_con_la_demanda_de_sin(app, anio, escenario_sin, preps: dict, informes: dict) -> None:
+    """042:RF-200: el escenario de «Cargas nuevas», copia otra vez del de «Sin proyecto» ya guardado con la recalibración.
+
+    Las cargas del bloque están en sus variaciones, que el caso conserva activas: no se apartan ni se tocan. Sin el caso,
+    o si DIgSILENT no deja copiar el escenario, se dice en el informe de cada alimentador; nunca se salta en silencio.
+    """
+    from casos_pf import _escenario_renovado, nombre_cargas_nuevas
+
+    nuevas = caso_cargas_nuevas(app, anio)
+    activo = app.GetActiveStudyCase()
+    if nuevas is None:
+        for f in preps:
+            informes[f]['avisos'].append(f'El proyecto no tiene «{nombre_cargas_nuevas(anio)}»: la demanda recalibrada '
+                                         'llega a él al insertar las cargas del bloque.')
+        return
+    try:
+        nuevas.Activate()
+        actual = app.GetActiveScenario()
+        nombre = actual.loc_name if actual is not None else nombre_cargas_nuevas(anio)
+        copiado = _escenario_renovado(app, nuevas, nombre, escenario_sin)
+        cargas = sorted(v.loc_name for v in (app.GetActiveNetworkVariations() or []) if es_de_carga_nueva(v))
+        for f, p in preps.items():
+            informes[f]['escenarios'].append({'escenario': copiado, 'caso': nuevas.loc_name,
+                                              'copia_de': escenario_sin.loc_name,
+                                              'cargas': len(p['cargas']) - len(p['con_manual']), 'fallos': []})
+            informes[f]['avisos'].append(f'«{nuevas.loc_name}»: escenario copiado otra vez de «{escenario_sin.loc_name}» '
+                                         f'con la demanda recalibrada; sus {len(cargas)} cargas del bloque siguen activas.')
+    except Exception as exc:  # noqa: BLE001 - se dice en cada alimentador, la calibración de «Sin proyecto» vale
+        for f in preps:
+            informes[f]['fallos'].append({'sed': None, 'error': f'«{nuevas.loc_name}» no recibió la demanda recalibrada: '
+                                                                  f'{type(exc).__name__}: {exc}'})
+    finally:
+        if activo is not None and app.GetActiveStudyCase() is not activo:
+            activo.Activate()
 
 
 def variaciones_que_no_tiene_sin(app, de_sin: set[str]) -> list:
@@ -772,7 +865,7 @@ def informe_de_la_q(rep, med, objetivo, q_estado: str | None, bancos: list[dict]
     """Lo que dice el informe del cuadre de la Q, y su aviso (035:RF-9, RF-11, RF-28 a RF-30).
 
     Con la medida incoherente, la Q de cabecera es la que dio DIgSILENT con las escaladas a su
-    FP de perfil, y el informe dice el flujo del extremo que lo demostró.
+    FP de perfil por encima, o en su FP mínimo por debajo (035:RF-33), y el informe dice el flujo del extremo que lo demostró.
     """
     from convertersmartgrid.dominio.ajuste_cabecera import Q_INCOHERENTE_ALTA, Q_INCOHERENTES
 
@@ -792,7 +885,9 @@ def informe_de_la_q(rep, med, objetivo, q_estado: str | None, bancos: list[dict]
                 f"por debajo aun con las escaladas a FP {extremo['fp_escaladas']:.3f}, su mínimo")
         aviso = (f"Medida de cabecera no coherente: {objetivo.kvar:,.1f} kvar medidos y la red da "
                  f"{extremo['cabecera_kvar']:,.1f} kvar {cual}. No se cuadra la Q: queda la de "
-                 f'DIgSILENT con las escaladas a su FP de perfil, {kvar:,.1f} kvar '
+                 + ('DIgSILENT con las escaladas a su FP de perfil, ' if q_estado == Q_INCOHERENTE_ALTA else
+                    f"DIgSILENT con las escaladas en su FP mínimo {rep.fp_escaladas():.3f}, ")    # 035:RF-33
+                 + f'{kvar:,.1f} kvar '
                  f'({diferencia:+,.1f} kvar); ajuste aceptado por kW.')
     elif q_estado == 'SIN_BASE':
         aviso = ('Las escaladas no tienen Q (FP 1 en el perfil): la Q de cabecera no se puede '
@@ -843,8 +938,12 @@ def preparar_probabilistico(plan: dict, rep):
         prob = Probabilistico(dispersion=float(perfil['dispersion']), pendiente=0.0, n=n, semilla=semilla,
                               fuente='perfil de empresa' + (f' (pendiente {pend:g} ignorada)' if pend else ''))
     if prob is None:
+        # 041:RF-12: con pocas fijas, la dispersión de las fijas medidas de toda la empresa (LL202, 14-12: 3 fijas).
+        from convertersmartgrid.dominio.ajuste_cabecera import probabilistico_de_empresa
+        prob = probabilistico_de_empresa([tuple(par) for par in cfg.get('empresa') or []], n=n, semilla=semilla)
+    if prob is None:
         return None, (f'Reparto probabilístico no hecho: menos de {MINIMO_FIJAS_PROBABILISTICO} '
-                      'fijas con kVA para estimar la dispersión y sin '
+                      'fijas con kVA para estimar la dispersión, ni en el alimentador ni en la empresa, y sin '
                       '«calibracion.reparto_probabilistico» en el perfil.')
     return prob, None
 
@@ -1662,6 +1761,10 @@ MARGEN_Q_DE_P = 1e-5
 REL_REPARTO_Q = 1e-3
 
 
+#: 025:RF-82: lo que DIgSILENT guarda de un dato real (precisión simple): por debajo, el mismo valor.
+MISMA_DEMANDA = 1e-6
+
+
 def _cerca(actual: float, esperado: float, *, rel: float = 1e-4,
            abs_: float = 1e-3) -> bool:
     """Comparación de relectura en kW/kVAR, más estricta que el cuadre de cabecera."""
@@ -1914,7 +2017,9 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                                factor_p if factor_p is not None else getattr(reparto, 'a', None),
                                sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw,
                                fijas_coincidentes=fijas_coincidentes,                     # 039:RF-41
-                               piso=piso)                                                 # 095:RF-6, RF-7
+                               piso=piso,                                                 # 095:RF-6, RF-7
+                               perdidas_kw=(medida.kw - total_p if medida.converge and medida.kw is not None
+                                            else None))                                   # 101:RF-27
     participacion['casi_cero'] = casi
     if casi and casi['invalida'] and dedicado:
         # 039:RF-40: Ica (2026-12-01): las fijas llenaban la cabecera (412,7 de 412,7 kW) y el alimentador valía con sus
@@ -1977,7 +2082,10 @@ def _sincronizar_en_el_caso(app, sin, cargas: dict, reparto, omitir, apagar) -> 
         if sed in omitir:
             continue
         p, q = potencia_efectiva(cargas[sed])
-        if not (_cerca(p, d.kw) and _cerca(q, d.kvar)):
+        # 025:RF-82: «Con proyecto» lleva la demanda de «Sin proyecto» tal cual, no a una diezmilésima: con la tolerancia
+        # de relectura (1e-4) SE30421 de Pisco (11-12) se quedaba en 0,324261 frente a 0,324236 MW de «Sin proyecto» y,
+        # con otras 12, la comparación de los dos casos decía que no eran iguales.
+        if not (_cerca(p, d.kw, rel=MISMA_DEMANDA, abs_=0.0) and _cerca(q, d.kvar, rel=MISMA_DEMANDA, abs_=0.0)):
             distintas.append(sed)
     fallos = []
     if distintas and escenario is not None:
@@ -2130,6 +2238,75 @@ def variacion_de_la_central(app, feeder: str):
                  if v.loc_name == nombre or v.loc_name.startswith(nombre + '(')), None)
 
 
+def apartar_centrales_del_conversor(app, feeder: str, central: dict) -> list[str]:
+    """021:RF-93: con la central del operador, las variaciones de central que creó antes el conversor no quedan activas
+    en el caso activo; devuelve las que se desactivaron.
+
+    Nasca (2026-12-12, sonda en DIgSILENT): en «Con proyecto» de NA205 estaban en servicio el generador del operador
+    CT_NASCA_205 y las dos centrales viejas del conversor, ``Central_NA205`` y ``Central_NA205(1)``, de las variaciones
+    ``Central_NA205`` y ``Central_NA205_2``: la central inyectaba tres veces. «Sin proyecto» ya las apartaba (028:RF-13);
+    «Con proyecto» no. Nada se borra: la variación se desactiva en ese caso.
+    """
+    if not central.get('del_operador'):
+        return []
+    apartadas = []
+    for v in list(app.GetActiveNetworkVariations() or []):
+        if es_central_del_conversor(v.loc_name, feeder):
+            v.Deactivate()
+            apartadas.append(v.loc_name)
+    return apartadas
+
+
+def relectura_de_la_central(app, feeder: str, central: dict, casos: dict) -> dict:
+    """021:RF-92, RF-93 (T35): tras escribir, cada caso releído: el generador del operador en servicio y ninguna
+    ``Central_<alimentador>`` del conversor activa.
+
+    Nasca (2026-12-12): NA205 quedó con el generador CT_NASCA_205 fuera de servicio en «Con proyecto» y con dos centrales
+    viejas del conversor activas; la calibración lo había corregido, pero el informe no decía cómo quedó cada caso y no
+    había con qué comprobarlo sin una sonda. Solo se lee: no se cambia nada (lo corrigen RF-92 y RF-93 al escribir).
+    """
+    from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR
+
+    nombre = central.get('generador')
+    out = {}
+    for rol, caso in casos.items():
+        caso.Activate()
+        activas = sorted(v.loc_name for v in (app.GetActiveNetworkVariations() or [])
+                         if es_central_del_conversor(v.loc_name, feeder))
+        gen = next((o for c in CLASES_GENERADOR for o in (app.GetCalcRelevantObjects(f'*.{c}') or [])
+                    if o.loc_name == nombre), None) if nombre else None
+        out[rol] = {'caso': caso.loc_name, 'generador': nombre,
+                    'generador_en_servicio': gen is not None and not int(getattr(gen, 'outserv', 0) or 0),
+                    'centrales_del_conversor_activas': activas}
+    return out
+
+
+def aviso_de_la_relectura(feeder: str, relectura: dict) -> str:
+    """021:RF-92, RF-93 (T35): una línea para el registro, con lo que dio cada caso."""
+    mal = [f"«{r['caso']}»" + ('' if r['generador_en_servicio'] else ' sin el generador en servicio')
+           + (f" con {', '.join(r['centrales_del_conversor_activas'])} activas"
+              if r['centrales_del_conversor_activas'] else '')
+           for r in relectura.values()
+           if not r['generador_en_servicio'] or r['centrales_del_conversor_activas']]
+    casos = ', '.join(f"«{r['caso']}»" for r in relectura.values())
+    gen = next(iter(relectura.values()))['generador'] if relectura else '?'
+    if mal:
+        return f'{feeder}: central {gen} releída: ' + '; '.join(mal) + '.'
+    return f'{feeder}: central {gen} releída en servicio y sola en {casos}.'
+
+
+def es_central_del_conversor(nombre: str, feeder: str) -> bool:
+    """021:RF-93: ``Central_<alimentador>`` y las que DIgSILENT o el conversor numeraron (``(1)``, ``_2``)."""
+    return bool(re.fullmatch(re.escape(f'{PREFIJO_CENTRAL}{feeder}') + r'(\(\d+\)|_\d+)?', str(nombre)))
+
+
+def para_devolver(apartadas: list, no_vuelven: set[str]) -> list:
+    """021:RF-94: lo apartado por 025:RF-88 que vuelve a activarse; las centrales viejas del conversor no vuelven si la
+    central es la del operador. Nasca (2026-12-12): «Sin proyecto» no tiene ``Central_NA205`` ni ``Central_NA205_2``,
+    así que RF-88 las apartaba con las obras y el ``finally`` las reactivaba: la central inyectaba tres veces."""
+    return [v for v in apartadas if v.loc_name not in no_vuelven]
+
+
 def variacion_propia(app, nombre: str):
     """La variación ``nombre`` del proyecto (o la que DIgSILENT renombró ``nombre(n)``)."""
     carpeta = app.GetProjectFolder('scheme')
@@ -2139,7 +2316,9 @@ def variacion_propia(app, nombre: str):
 
 #: La etapa que ``cargas_pf.crear_variacion`` pone en cada variación del conversor de ese prefijo: es la firma de las
 #: creadas antes de la marca (086:RF-87).
-ETAPA_DE_PREFIJO = {PREFIJO_FICHAS: 'fichas', PREFIJO_SED_NTP: 'sed_ntp'}
+#: «Reposicion_» (101:RF-29): lo físico que la copia no trae de su proyecto de origen, repuesto por el conversor.
+PREFIJO_REPOSICION = 'Reposicion_'
+ETAPA_DE_PREFIJO = {PREFIJO_FICHAS: 'fichas', PREFIJO_SED_NTP: 'sed_ntp', PREFIJO_REPOSICION: 'reposicion'}
 
 
 def _rol_de_variacion(prefijo: str) -> str:
@@ -2292,6 +2471,190 @@ def variaciones_del_conversor_activas(app, proyecto: str, sin, con) -> list[str]
     return encendidas
 
 
+def _fases_del_tipo(tipo) -> int | None:
+    return None if tipo is None else int(_num(tipo, 'nt2ph') or 3)
+
+
+def tipo_ntp_con_fases(etapa, base, tipos: dict, fases: int):
+    """``(tipo, nuevo)``: el tipo de la etapa con las fases de la red base (022:RF-130).
+
+    Misma potencia: el de la red, que ya tiene sus fases. Otra potencia (una ficha de la NTP): copia del de la red con la
+    ficha de la etapa, con el sufijo de fases de las variantes del DGS (054:RF-2) para no pisar el tipo que comparten otras
+    SED. ``None`` si ese nombre ya existe con otras fases.
+    """
+    import re
+
+    if math.isclose(_num(etapa, 'strn') or 0.0, _num(base, 'strn') or 0.0, rel_tol=1e-6, abs_tol=1e-9):
+        return base, False
+    nombre = f"{re.sub(r'_[123]F$', '', etapa.loc_name)}_{fases}F"
+    ya = tipos.get(nombre)
+    if ya is not None:
+        return (ya, False) if _fases_del_tipo(ya) == fases else (None, False)
+    nuevo = base.GetParent().AddCopy(base, nombre)
+    for a in FICHA_EN_TIPO:
+        setattr(nuevo, a, _num(etapa, a))
+    tipos[nombre] = nuevo
+    return nuevo, True
+
+
+def _extremos(linea) -> tuple:
+    return tuple(sorted(getattr(getattr(getattr(linea, lado, None), 'cterm', None), 'loc_name', '') or ''
+                        for lado in ('bus1', 'bus2')))
+
+
+def fichas_con_la_red(app, proyecto: str) -> dict:
+    """022:RF-131: los tramos de ``Fichas_`` con las fases y la longitud que tiene hoy la red base.
+
+    La etapa de ``Fichas_`` guarda el tramo entero, no solo su ficha: tras la actualización por diferencias (022:RF-102)
+    seguía con el tipo y el largo de antes. Pisco (2026-12-11): SEC_1091_903921 pasó a trifásico en la red base y la
+    etapa lo dejaba con ``AA05003D_10kV_FICHA_2F``; la fase C de SE30466 caía a 0,58 p.u. y AL105 no validaba. Se queda
+    la ficha del conductor con las fases de la red, y el largo de la red; un tramo que la red unió a otras barras no se
+    toca (se dice). Se llama con «Sin proyecto» activo; solo escribe en ``Fichas_``, que es del conversor.
+    """
+    from cargas_pf import _misma, nombre_pf, tipo_de_linea_con_fases
+
+    vacio = {'cambios': [], 'omitidas': []}
+    variacion = variacion_propia(app, nombre_pf(f'{PREFIJO_FICHAS}{proyecto}'))
+    if variacion is None or not any(_misma(v, variacion) for v in (app.GetActiveNetworkVariations() or [])):
+        return vacio
+    en_etapa = {o.loc_name for s in variacion.GetContents('*.IntSstage') or [] for o in s.GetContents('*.ElmLne') or []}
+    red = app.GetProjectFolder('netdat')
+    por_nombre: dict[str, list] = {}
+    for t in (red.GetContents('*.ElmLne', 1) if red is not None and en_etapa else []) or []:
+        if t.loc_name in en_etapa:
+            por_nombre.setdefault(t.loc_name, []).append(t)
+    lineas = {n: v[0] for n, v in por_nombre.items() if len(v) == 1}
+    if not lineas:
+        return vacio
+
+    def leer(l):
+        t = l.typ_id
+        return {'tipo': t, 'fases': None if t is None else int(_num(t, 'nlnph') or 3),
+                'dline': _num(l, 'dline'), 'extremos': _extremos(l)}
+
+    con_etapa = {n: leer(l) for n, l in lineas.items()}
+    variacion.Deactivate()
+    try:
+        base = {n: leer(l) for n, l in lineas.items()}
+    finally:
+        variacion.Activate()
+    distintos = [n for n in sorted(lineas) if con_etapa[n]['tipo'] is not None and base[n]['tipo'] is not None
+                 and (con_etapa[n]['fases'] != base[n]['fases']
+                      or not math.isclose(con_etapa[n]['dline'] or 0.0, base[n]['dline'] or 0.0, rel_tol=1e-6,
+                                          abs_tol=1e-6))]
+    if not distintos:
+        return vacio
+    ajena = _etapa_ajena(app)
+    hechos, omitidas = [], []
+    try:
+        variacion_grabando(app, variacion.loc_name, 'fichas')
+        prj = app.GetActiveProject()
+        for n in distintos:
+            antes, ahora = con_etapa[n], base[n]
+            if antes['extremos'] != ahora['extremos']:
+                omitidas.append({'elemento': n, 'motivo': f"la red lo une a {' y '.join(ahora['extremos'])} y la etapa a "
+                                                          f"{' y '.join(antes['extremos'])}: revíselo"})
+                continue
+            l, cambio = lineas[n], {'elemento': n}
+            if antes['fases'] != ahora['fases']:
+                tipo, _nuevo = tipo_de_linea_con_fases(prj, antes['tipo'].GetParent(), antes['tipo'], ahora['fases'])
+                l.typ_id = tipo
+                cambio.update(antes=antes['tipo'].loc_name, despues=tipo.loc_name, fases_antes=antes['fases'],
+                              fases=ahora['fases'])
+            if not math.isclose(antes['dline'] or 0.0, ahora['dline'] or 0.0, rel_tol=1e-6, abs_tol=1e-6):
+                l.dline = ahora['dline']
+                cambio.update(dline_antes=antes['dline'], dline=ahora['dline'])
+            hechos.append(cambio)
+    finally:
+        _devolver_grabacion(app, ajena)
+    if hechos:
+        print('  Fichas_ con las fases y el largo de la red: ' + ', '.join(h['elemento'] for h in hechos)  # 022:RF-131
+              + '.', flush=True)
+    return {'cambios': hechos, 'omitidas': omitidas}
+
+
+def etapas_del_conversor_con_la_red(app, proyecto: str) -> dict:
+    """022:RF-130, RF-131: ``SED_NTP_`` y ``Fichas_`` al día con la red base, antes de calibrar."""
+    ntp, fichas = sed_ntp_con_las_fases_de_la_red(app, proyecto), fichas_con_la_red(app, proyecto)
+    return {'cambios': ntp['cambios'] + fichas['cambios'], 'omitidas': ntp['omitidas'] + fichas['omitidas']}
+
+
+def sed_ntp_con_las_fases_de_la_red(app, proyecto: str) -> dict:
+    """022:RF-130: los transformadores de ``SED_NTP_`` con las fases que tiene hoy la red base.
+
+    La actualización por diferencias (022:RF-102) cambia en la red base las fases de una SED, pero la etapa de
+    ``SED_NTP_`` guarda el tipo de antes y en «Sin proyecto» manda la etapa. Pisco (2026-12-11): SE30466 y SE30302 pasaron
+    a trifásicas con el TXT de octubre; su ``TR_50kVA_1F`` monofásico (D/D) de la etapa dejaba la barra de baja sin
+    secuencia positiva y su carga en triángulo no consumía nada, y AL105 y SI112 no validaron. Se llama con «Sin proyecto»
+    activo; solo escribe en ``SED_NTP_``, que es del conversor (101:RF-18).
+    """
+    from cargas_pf import _misma, nombre_pf
+
+    variacion = variacion_propia(app, nombre_pf(f'{PREFIJO_SED_NTP}{proyecto}'))
+    if variacion is None or not any(_misma(v, variacion) for v in (app.GetActiveNetworkVariations() or [])):
+        return {'cambios': [], 'omitidas': []}
+    en_etapa = {o.loc_name for s in variacion.GetContents('*.IntSstage') or [] for o in s.GetContents('*.ElmTr2') or []}
+    red = app.GetProjectFolder('netdat')
+    por_nombre: dict[str, list] = {}
+    for t in (red.GetContents('*.ElmTr2', 1) if red is not None and en_etapa else []) or []:
+        if t.loc_name in en_etapa:
+            por_nombre.setdefault(t.loc_name, []).append(t)
+    trafos = {n: v[0] for n, v in por_nombre.items() if len(v) == 1}
+    if not trafos:
+        return {'cambios': [], 'omitidas': []}
+    con_etapa = {n: t.typ_id for n, t in trafos.items()}
+    variacion.Deactivate()
+    try:
+        base = {n: t.typ_id for n, t in trafos.items()}
+    finally:
+        variacion.Activate()
+    distintos = [n for n in sorted(trafos) if con_etapa[n] is not None and base[n] is not None
+                 and _fases_del_tipo(con_etapa[n]) != _fases_del_tipo(base[n])]
+    if not distintos:
+        return {'cambios': [], 'omitidas': []}
+    ajena = _etapa_ajena(app)
+    centrales = [v for v in (app.GetActiveNetworkVariations() or []) if v.loc_name.startswith(PREFIJO_CENTRAL)]
+    for v in centrales:
+        v.Deactivate()
+    hechos, omitidas = [], []
+    try:
+        variacion_grabando(app, variacion.loc_name, 'sed_ntp')
+        equip = app.GetProjectFolder('equip')
+        tipos = {t.loc_name: t for t in (equip.GetContents('*.TypTr2', 1) if equip else [])}
+        for n in distintos:
+            antes, fases = con_etapa[n], _fases_del_tipo(base[n])
+            nuevo, _creado = tipo_ntp_con_fases(antes, base[n], tipos, fases)
+            if nuevo is None:
+                omitidas.append({'transformador': n, 'motivo': 'ya hay un tipo con su nombre y otras fases'})
+                continue
+            trafos[n].typ_id = nuevo
+            hechos.append({'transformador': n, 'antes': antes.loc_name, 'fases_antes': _fases_del_tipo(antes),
+                           'despues': nuevo.loc_name, 'fases': fases})
+    finally:
+        for v in centrales:
+            v.Activate()
+        _devolver_grabacion(app, ajena)
+    if hechos:
+        print('  SED_NTP con las fases de la red: '                                    # 022:RF-130
+              + ', '.join(f"{h['transformador']} {h['antes']} → {h['despues']}" for h in hechos) + '.', flush=True)
+    return {'cambios': hechos, 'omitidas': omitidas}
+
+
+def _aviso_fases_ntp(fases_ntp: dict) -> str:
+    def frase(h):
+        quien = h.get('transformador') or h.get('elemento')
+        partes = []
+        if 'despues' in h:
+            partes.append(f"de {h['antes']} ({h['fases_antes']} fases) a {h['despues']} ({h['fases']} fases)")
+        if 'dline' in h:
+            partes.append(f"largo de {h['dline_antes']:.3f} a {h['dline']:.3f} km")
+        return f"{quien} {' y '.join(partes)}"
+    partes = [frase(h) for h in fases_ntp['cambios']]
+    partes += [f"{o.get('transformador') or o.get('elemento')}: {o['motivo']}" for o in fases_ntp['omitidas']]
+    return ('La red base cambió elementos que «SED_NTP_» o «Fichas_» sobrescribían; en esas variaciones quedan con las '
+            'fases y el largo de la red: ' + '; '.join(partes) + '.')         # 022:RF-130, RF-131
+
+
 def conservar_lo_grabado(planes: list[dict], resultados: list[tuple[dict, int]]) -> list[str]:
     """083:RF-29 con 015:RF-69 y 064:RF-11: si la calibración no cuadra pero dejó el reparto grabado, sus variaciones se quedan.
 
@@ -2434,7 +2797,9 @@ def poner_fichas(app, proyecto: str, lineas, fichas: dict) -> dict:
         pendientes.append((base, destino, existente, nuevos, lns))
     out['sin_ficha'] = sorted(set(out['sin_ficha']))
     por_hacer = [x for x in pendientes
-                 if x[2] is None or any(ln.typ_id is not x[2] for ln in x[4])]
+                 if x[2] is None or any(not _misma_pf(ln.typ_id, x[2]) for ln in x[4])]
+    # Con ``is`` la API devolvía otro envoltorio del mismo tipo en cada lectura y todo tramo «cambiaba»: NA(1) y PI(1)
+    # (11-12) reasignaron 1 927 y 2 979 tramos que ya tenían su tipo. Se compara por su nombre completo.
     if not por_hacer:
         variacion = variacion_propia(app, nombre_de_la_propia(app, PREFIJO_FICHAS, proyecto,
                                                               out.setdefault('avisos_variacion', [])))
@@ -2456,7 +2821,7 @@ def poner_fichas(app, proyecto: str, lineas, fichas: dict) -> dict:
                     setattr(tipo, a, v)
                 tipos[destino] = tipo
             for ln in lns:
-                if ln.typ_id is not tipo:
+                if not _misma_pf(ln.typ_id, tipo):
                     ln.typ_id = tipo
                     out['tramos_reasignados'] += 1
     finally:
@@ -2510,6 +2875,12 @@ def _catalogo_en_con(app, sin, con, informes: list[dict]) -> None:
 def _conductores_con_ficha(app, plan: dict, feeders: list[str], alims, informes: list[dict]) -> None:
     """:func:`poner_fichas` con las líneas de ``feeders`` y el resultado en cada informe
     (032:RF-16, RF-17). No bloquea la calibración: un fallo se avisa."""
+    if sin_cambios_fisicos(plan):
+        # 101:RF-21, RF-23: en una recalibración o en un proyecto existente los tramos se quedan con el tipo que tienen.
+        # NA(1) y PI(1) (11-12): «tramos_reasignados» 1 927 y 2 979 con la calibración marcada sin cambios físicos.
+        for inf in informes:
+            inf['conductores_ficha'] = {'omitido': 'recalibración o proyecto existente: los tramos no cambian de tipo'}
+        return
     lineas = [ln for f in feeders for ln in alims.objetos(f, 'ElmLne')]
     try:
         r = poner_fichas(app, plan['project'], lineas, plan.get('fichas_conductores') or {})
@@ -2531,15 +2902,23 @@ def _conductores_con_ficha(app, plan: dict, feeders: list[str], alims, informes:
 
 
 def generador_del_operador(app, barra):
-    """Un generador en servicio que no creó el conversor, conectado a ``barra`` (028:RF-13)."""
+    """Un generador que no creó el conversor, conectado a ``barra`` (028:RF-13); primero el que está en servicio.
+
+    021:RF-92: también el que está fuera de servicio (se buscan los datos de red del proyecto): quien llama lo pone en
+    servicio. Sin esto, con el del operador apagado el conversor creaba otra central encima.
+    """
     from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR, origen_de
 
-    for clase in CLASES_GENERADOR:
-        for o in app.GetCalcRelevantObjects(f'*.{clase}') or []:
-            if int(getattr(o, 'outserv', 0) or 0) or origen_de(o.loc_name)['origen'] != 'operador':
-                continue
-            if _misma_pf(getattr(getattr(o, 'bus1', None), 'cterm', None), barra):
-                return o
+    proyecto = app.GetActiveProject()
+    for todos in (False, True):
+        for clase in CLASES_GENERADOR:
+            objetos = ((proyecto.GetContents(f'*.{clase}', 1) if proyecto is not None else None) if todos
+                       else app.GetCalcRelevantObjects(f'*.{clase}')) or []
+            for o in objetos:
+                if (not todos and int(getattr(o, 'outserv', 0) or 0)) or origen_de(o.loc_name)['origen'] != 'operador':
+                    continue
+                if _misma_pf(getattr(getattr(o, 'bus1', None), 'cterm', None), barra):
+                    return o
     return None
 
 
@@ -2571,6 +2950,8 @@ def central_en_sin_proyecto(app, barra, feeder: str, p_kw: float, q_kvar: float)
         cambio_modo = modo not in (None, 'constq')
         if cambio_modo:
             propio.av_mode = 'constq'
+        if int(getattr(propio, 'outserv', 0) or 0):
+            propio.outserv = 0                                                  # 021:RF-92: siempre en servicio
         propio.pgini = p_kw / 1000.0
         propio.qgini = q_kvar / 1000.0
         return {'generador': propio.loc_name, 'barra': barra.loc_name, 'creado': False,
@@ -2583,8 +2964,8 @@ def central_en_sin_proyecto(app, barra, feeder: str, p_kw: float, q_kvar: float)
     if variacion is not None and variacion.loc_name not in {
             v.loc_name for v in (app.GetActiveNetworkVariations() or [])}:
         variacion.Activate()
-    gen = next((o for o in (app.GetCalcRelevantObjects('*.ElmGenstat') or [])
-                if o.loc_name == nombre), None)
+    # 021:RF-92: el que está fuera de servicio también es el suyo: se pone en servicio, no se crea otro encima.
+    gen = generador_de_la_central(app, nombre)
     creado = gen is None
     if creado:
         variacion, _etapa = crear_variacion(app, nombre, 'central')
@@ -2833,7 +3214,7 @@ def _ejecutar_con_central(app, plan: dict, informe: dict, *, alims, elm, feeder:
                     zonas[z][sed].i_scale = 1 if sed in r.base else 0
             # 015:RF-72 (amplía RF-66): con central en el tramo, los bancos existentes también a su máxima, antes de
             # medir y fuera de la etapa de la central.
-            al_maximo = bancos_a_su_maxima_capacidad(alims, feeder)
+            al_maximo = [] if sin_cambios_fisicos(plan) else bancos_a_su_maxima_capacidad(alims, feeder)   # 101:RF-21
         if al_maximo:
             informe['bancos_puestos_a_maxima'] = al_maximo
             informe['avisos'].append(
@@ -2919,8 +3300,11 @@ def _ejecutar_con_central(app, plan: dict, informe: dict, *, alims, elm, feeder:
                                   + escribir_reparto(abajo, res.abajo, con_manual))
                     for obj in apagar.values():
                         obj.outserv = 1
-                    gen = next((o for o in (app.GetCalcRelevantObjects('*.ElmGenstat') or [])
-                                if o.loc_name == informe['central']['generador']), None)
+                    centrales_apartadas = apartar_centrales_del_conversor(app, feeder, informe['central'])  # 021:RF-93
+                    if centrales_apartadas:
+                        informe['avisos'].append(f"«Con proyecto»: {', '.join(centrales_apartadas)} desactivadas; la central es "
+                                                 f"el generador {informe['central'].get('generador')} del operador.")
+                    gen = generador_de_la_central(app, informe['central'].get('generador'))     # 021:RF-92
                     if gen is not None:
                         gen.pgini = objetivo.generacion_kw / 1000.0
                         gen.qgini = objetivo.generacion_kvar / 1000.0
@@ -3217,8 +3601,17 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     # sobrescribe; gana sobre el cliente importante de la misma SED.
     # 083:RF-35: lo que dejó escrito una orden interrumpida no es del operador: se recalibra.
     a_medias, cortadas = cargas_dejadas_a_medias(plan.get('project') or '', feeder, cargas)
+    a_cero: list[dict] = []
     manuales, ultimo = cambios_manuales(cargas, plan.get('ultima_calibracion'), lo_escrito(plan.get('project') or ''),
-                                        a_medias=cortadas)
+                                        a_medias=cortadas, a_cero=a_cero)
+    if a_cero:
+        informe['cargas_a_cero_recalibradas'] = a_cero                             # 014:RF-35
+        informe['avisos'].append(
+            f'{cuenta(len(a_cero), "carga", "cargas")} de {feeder} en servicio '
+            + plural(len(a_cero), 'estaba', 'estaban') + ' a cero y la calibración anterior '
+            + plural(len(a_cero), 'la dejó', 'las dejó') + ' con demanda: no es un cambio a mano y se recalibra: '
+            + '; '.join(f"{m['sed']} (antes {m['ajuste']['kw']:,.1f} kW)" for m in a_cero[:30])
+            + (f' y {len(a_cero) - 30} más' if len(a_cero) > 30 else '') + '.')
     if a_medias:
         informe['cargas_de_una_orden_cortada'] = a_medias
         informe['avisos'].append(
@@ -3460,6 +3853,11 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
     encendidas = variaciones_del_conversor_activas(app, plan['project'], sin, con)
     if encendidas:
         informe['variaciones_encendidas'] = encendidas
+    if not simular:
+        fases_ntp = etapas_del_conversor_con_la_red(app, plan['project'])              # 022:RF-130, RF-131
+        if fases_ntp['cambios'] or fases_ntp['omitidas']:
+            informe['sed_ntp_fases'] = fases_ntp
+            informe['avisos'].append(_aviso_fases_ntp(fases_ntp))
     if not plan.get('central'):
         # 028:RF-18: un generador del operador sin central declarada se calibra tal como está.
         from convertersmartgrid.aplicacion.escaneo import CLASES_GENERADOR, origen_de
@@ -3534,8 +3932,9 @@ def _ejecutar(app, plan: dict, *, simular: bool, cancelado, estado: dict) -> tup
         informe['avisos'].append('Ajustes de antes de la spec 015 activos en «Sin proyecto» '
                                  '(no se tocan; la calibración va al escenario): '
                                  + ', '.join(viejos))
-    # 015:RF-66: los bancos existentes, a su máxima capacidad antes de medir.
-    al_maximo = bancos_a_su_maxima_capacidad(alims, feeder)
+    # 015:RF-66: los bancos existentes, a su máxima capacidad antes de medir; en una recalibración o en un proyecto
+    # existente, como estén (101:RF-21, RF-23): sus escalones y su servicio son del operador.
+    al_maximo = [] if sin_cambios_fisicos(plan) else bancos_a_su_maxima_capacidad(alims, feeder)
     if al_maximo:
         informe['bancos_puestos_a_maxima'] = al_maximo
         informe['avisos'].append(
@@ -3958,7 +4357,7 @@ def restituir_transformadores_del_caso_base(app, variacion, plan: dict) -> dict:
         restituidos = []
         for n, (tr, tipo, u, _kva) in actuales.items():
             b = de_base.get(n)
-            if b is None or (tipo is b[0] and u == b[1]):
+            if b is None or (_misma_pf(tipo, b[0]) and u == b[1]):     # por nombre completo, no por envoltorio
                 continue
             tr.typ_id, tr.ntnum = b[0], b[1]
             restituidos.append(tr.loc_name)
@@ -4175,6 +4574,25 @@ def retirar_bancos_de_la_calibracion(app, planes: list[dict]) -> dict:
     return {'retirados': retirados, 'avisos': avisos}
 
 
+#: 101:RF-26: por debajo de este factor de escala, las escaladas casi no consumen: un flujo que no converge así no es de la
+#: demanda sino de la red.
+FACTOR_CASI_CERO = 0.01
+
+
+def falla_sin_demanda(historial: list[dict] | None) -> bool:
+    """101:RF-26: si algún flujo del historial, con todos sus factores de escala casi en cero, no convergió.
+
+    Pisco(1) (2026-12-11): el segundo flujo, con las escaladas a ×0,001, tampoco convergía; la causa eran 26 bancos del
+    operador retirados (RF-23), no la demanda, y se buscó en las cargas antes de mirar lo físico."""
+    for paso in historial or []:
+        a = paso.get('a')
+        valores = a.values() if isinstance(a, dict) else [a]          # un alimentador solo: el factor, sin diccionario
+        factores = [float(v) for v in valores if isinstance(v, (int, float))]
+        if paso.get('converge') is False and factores and max(factores) < FACTOR_CASI_CERO:
+            return True
+    return False
+
+
 def sin_cambios_fisicos(plan: dict) -> bool:
     """101:RF-21: una recalibración (con calibración anterior en esos casos, 035:RF-21) solo escala demandas: no cambia
     transformadores ni bancos. Solo «Partir de los transformadores del archivo» (RF-16), que lo pide el operador, los
@@ -4185,7 +4603,8 @@ def sin_cambios_fisicos(plan: dict) -> bool:
     normativa» (el diagnóstico es la 091:RF-40)."""
     # 114:RF-109: el mismo registro de reglas que leen los agentes de obras: ninguno propone obras en una recalibración.
     modo = reglas_conversor.modo_de_trabajo(recalibracion=int(plan.get('recalibracion') or 0) > 0,
-                                            transformadores_del_archivo=bool(plan.get('transformadores_del_archivo')))
+                                            transformadores_del_archivo=bool(plan.get('transformadores_del_archivo')),
+                                            proyecto_existente=bool(plan.get('solo_demandas')))     # 101:RF-23
     return not reglas_conversor.obras_admitidas(modo)
 
 
@@ -4217,10 +4636,15 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
     _RED_DE_LA_FUENTE = red
     retirados = None
     agrandados = None
-    if not recalibracion and not any(p.get('transformadores_del_archivo') for p in planes):   # 101:RF-19, RF-21
+    # 101:RF-23: un proyecto que el conversor no creó (018:RF-25) se recalibra solo en demandas: lo físico es del operador
+    # y no se retira nada, tampoco lo que parezca del conversor. Pisco(1) (11-12): su variación ``SED_NTP_`` y sus bancos
+    # ``BC_CAL_`` vinieron con la copia y llevaban el trabajo del operador; retirarlos dejó la red sin converger ni con
+    # las cargas casi a cero.
+    solo_demandas = any(p.get('solo_demandas') for p in planes)
+    if not solo_demandas and not recalibracion and not any(p.get('transformadores_del_archivo') for p in planes):   # 101:RF-19, RF-21
         activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
         agrandados = agrandados_por_una_calibracion_anterior(app, planes[0])
-    if agrandados or any(p.get('transformadores_del_archivo') for p in planes):      # 101:RF-16
+    if not solo_demandas and (agrandados or any(p.get('transformadores_del_archivo') for p in planes)):   # 101:RF-16
         activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
         retirados = retirar_transformadores_de_la_calibracion(app, planes[0])
         if agrandados:
@@ -4252,7 +4676,7 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
         avisos_demas.append('Sin transformador de la ficha (más de uno en la SED o sin ficha), por encima de su potencia '
                             'instalada, en los que no se calibran: ' + ', '.join(sin_propuesta) + '.')
     activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
-    bancos_retirados = (None if recalibracion                                          # 101:RF-21
+    bancos_retirados = (None if recalibracion or solo_demandas                       # 101:RF-21, RF-23
                         else retirar_bancos_de_la_calibracion(app, planes))           # 039:RF-44
     try:
         if len(planes) == 1 and not bancos and not barra:
@@ -4276,14 +4700,22 @@ def ejecutar_proyecto(app, planes: list[dict], *, simular: bool = False,
                 red.inicial.Activate()
     if red is not None:
         _anotar_la_transferencia(red, planes, resultados)                  # 098:RF-7
+    abiertos = _fuera_los_vacios(app, planes, resultados, abiertos)                 # 022:RF-114
     for i, (inf, _rc) in enumerate(resultados or []):
         if isinstance(inf, dict) and abiertos:                                  # 022:RF-112
             inf.setdefault('avisos', []).extend(abiertos['avisos'])
             inf.update(fuera_de_servicio=abiertos['fuera_de_servicio'], en_servicio=abiertos.get('en_servicio') or {})
+        if isinstance(inf, dict) and falla_sin_demanda(inf.get('historial')):    # 101:RF-26
+            inf['falla_sin_demanda'] = True
+            inf.setdefault('avisos', []).insert(0, (
+                'El flujo no converge ni con las escaladas casi a cero: el fallo es de la red (lo físico: bancos, '
+                'transformadores, maniobras), no de la demanda; revise qué cambió en lo físico antes de tocar las cargas.'))
         if isinstance(inf, dict) and i < len(planes):
             anotar_kva_de_la_fuente(inf, planes[i].get('kva_entrada') or {})   # 015:RF-75
             if sin_cambios_fisicos(planes[i]):                                  # 101:RF-21
                 inf['sin_cambios_fisicos'] = True
+                if planes[i].get('solo_demandas'):                              # 101:RF-24: entra en su huella
+                    inf['solo_demandas'] = True
                 inf.setdefault('avisos', []).append(
                     'Recalibración: solo se escalan las demandas; transformadores y bancos quedan como estaban y lo que '
                     'no cabe va al diagnóstico de «Con proyecto».')
@@ -4990,6 +5422,11 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
     for f in feeders:
         if encendidas:
             informes[f]['variaciones_encendidas'] = encendidas
+    fases_ntp = etapas_del_conversor_con_la_red(app, nombre)                          # 022:RF-130, RF-131
+    if fases_ntp['cambios'] or fases_ntp['omitidas']:
+        for f in feeders:
+            informes[f]['sed_ntp_fases'] = fases_ntp
+            informes[f]['avisos'].append(_aviso_fases_ntp(fases_ntp))
     escenario = app.GetActiveScenario()
     if escenario is None:
         return todos(f"«{nombre_caso('sin', anio)}» no tiene escenario de operación: la "
@@ -5078,7 +5515,9 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
             inf['variaciones_de_ajustes_previos'] = viejos
             inf['avisos'].append('Ajustes de antes de la spec 015 activos en «Sin proyecto» (no '
                                  'se tocan; la calibración va al escenario): ' + ', '.join(viejos))
-        al_maximo = bancos_a_su_maxima_capacidad(alims, f)                    # 015:RF-66, RF-72: con central también
+        plan_f = next((pl for pl in validos if pl['feeder'] == f), validos[0])
+        al_maximo = ([] if sin_cambios_fisicos(plan_f)                              # 101:RF-21, RF-23
+                     else bancos_a_su_maxima_capacidad(alims, f))                   # 015:RF-66, RF-72: con central también
         if al_maximo:
             inf['bancos_puestos_a_maxima'] = al_maximo
             inf['avisos'].append(
@@ -5308,7 +5747,12 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
             # la demanda de antes. Solo las SED; las cargas nuevas y las obras están en sus variaciones y no se tocan.
             sincronia = None
             de_sin = nombres_de_variaciones_activas(app)        # «Sin proyecto» sigue activo aquí
-            for caso_extra in [c for c in (con, caso_cargas_nuevas(app, anio)) if c is not None]:
+            # 042:RF-200 (usuario, CA101 de Chincha, 2026-12-14): «Cargas nuevas» es copia de «Sin proyecto» con las
+            # cargas del bloque; su demanda es la del escenario de «Sin proyecto» recién guardado, copiado otra vez. Con
+            # el reparto escrito caso a caso la recalibración de CA101 no lo nombró en el informe y se quedó con la
+            # demanda de antes, sin ningún aviso.
+            _cargas_nuevas_con_la_demanda_de_sin(app, anio, escenario, preps, informes)
+            for caso_extra in [c for c in (con,) if c is not None]:
                 if caso_extra is con:
                     # 014:RF-31: lo hecho a mano en «Sin proyecto», también en «Con proyecto».
                     sincronia = sin_a_con_proyecto(app, casos_del_proyecto(app, anio))
@@ -5320,6 +5764,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                 # y proyecto debe desactivar las variaciones para no afectar el cuadre»): las variaciones que «Sin
                 # proyecto» no tiene (cargas nuevas, obras) se apartan mientras se escribe y se devuelven después.
                 apartadas = variaciones_que_no_tiene_sin(app, de_sin) if esc_con is not None else []
+                no_vuelven: set[str] = set()                                # 021:RF-94
                 if esc_con is not None:
                     try:
                         gens = {o.loc_name: o for o in (app.GetCalcRelevantObjects('*.ElmGenstat') or [])}
@@ -5330,7 +5775,22 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                                     fallos_con[f] = [x for z in ZONAS for x in escribir_reparto(
                                         zs[z], reps[_clave_zona(f, z)], p['con_manual'])]
                                 o = p['zc']['objetivo']
-                                gen = gens.get(informes[f]['central'].get('generador'))
+                                # 021:RF-94 (Nasca, 2026-12-12): con su propio nombre. Guardadas en ``apartadas``, borraban la
+                                # lista de RF-88 (obras y cargas nuevas apartadas para escribir) y el ``finally`` ya no las
+                                # devolvía: las 10 obras de «Con proyecto» quedaron desactivadas tras recalibrar NA205.
+                                centrales_apartadas = apartar_centrales_del_conversor(app, f, informes[f]['central'])
+                                if informes[f]['central'].get('del_operador'):
+                                    centrales_apartadas += [v.loc_name for v in apartadas
+                                                            if es_central_del_conversor(v.loc_name, f)]
+                                    no_vuelven |= set(centrales_apartadas)
+                                if centrales_apartadas:
+                                    informes[f]['avisos'].append(
+                                        f"«Con proyecto»: {', '.join(centrales_apartadas)} desactivadas; la central es el "
+                                        f"generador {informes[f]['central'].get('generador')} del operador.")
+                                gen = (gens.get(informes[f]['central'].get('generador'))
+                                       or generador_de_la_central(app, informes[f]['central'].get('generador')))
+                                if gen is not None and int(getattr(gen, 'outserv', 0) or 0):
+                                    gen.outserv = 0                                  # 021:RF-92
                                 if gen is not None:
                                     gen.pgini = o.generacion_kw / 1000.0
                                     gen.qgini = o.generacion_kvar / 1000.0
@@ -5344,6 +5804,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                                 obj.outserv = 1
                         esc_con.Save()
                     finally:
+                        apartadas = para_devolver(apartadas, no_vuelven)     # 021:RF-94
                         for v in apartadas:
                             v.Activate()
                 for f, p in preps.items():
@@ -5360,6 +5821,13 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
                                                   'cargas': len(p['cargas']) - len(p['con_manual']),
                                                   'fallos': fallos_con[f]})
                         inf['fallos'] += fallos_con[f]
+                # 021 T35: cada caso releído con la central del operador; lo que dio va al informe y al registro.
+                for f, p in preps.items():
+                    if p['central'] and informes[f]['central'].get('del_operador'):
+                        relectura = relectura_de_la_central(app, f, informes[f]['central'],
+                                                            casos_del_proyecto(app, anio))
+                        informes[f]['central_relectura'] = relectura
+                        informes[f]['avisos'].append(aviso_de_la_relectura(f, relectura))
                 sin.Activate()
     finally:
         # 083:RF-27: solo lo que escribió la aplicación; lo cambiado a mano no se escribe y sigue siendo del operador.
@@ -5416,6 +5884,7 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
     from convertersmartgrid.dominio.ajuste_cabecera import cuadrar_conjunto, montecarlo
 
     p50s = {}
+    en_paralelo: list[dict] = []                                        # 041:RF-12
     for f, p in preps.items():
         if p['central'] or f not in res.repartos:
             continue
@@ -5424,8 +5893,14 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
             informes[f]['avisos'].append(motivo)
         if prob is None:
             continue
-        print(f'Reparto probabilístico de {f}: {prob.n} repartos, {prob.fuente}.', flush=True)
         otras = set(quietas) | {k for k in res.repartos if k != f}
+        if oraculo is not None:
+            # 041:RF-12: con el oráculo, los repartos de todos van juntos, en paralelo, después de este bucle.
+            en_paralelo.append({'alimentador': f, 'reparto': res.repartos[f], 'prob': prob, 'repartos': res.repartos,
+                                'objetivos': objetivos, 'oraculo': oraculo, 'quietas': otras, 'tolerancia': tolerancia,
+                                'max_flujos': MAX_FLUJOS_MUESTRA, 'banda': p['plan'].get('banda_tension')})
+            continue
+        print(f'Reparto probabilístico de {f}: {prob.n} repartos, {prob.fuente}.', flush=True)
 
         def cuadrar_muestra(m, f=f, p=p, otras=otras):
             if oraculo is not None:                                   # 083:RF-20
@@ -5452,6 +5927,28 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
         if resumen.get('convergencia'):                                          # 041:RF-10
             print(f"  {f}: {resumen['convergencia']}", flush=True)
         informes[f]['probabilistico'] = resumen
+    if en_paralelo:
+        # 041:RF-12 (mejora continua): todos a la vez, cada uno en su proceso con su copia del oráculo; lo mismo que en serie.
+        from convertersmartgrid.dominio.ajuste_cabecera import montecarlo_en_paralelo
+
+        print(f"Reparto probabilístico de {', '.join(t['alimentador'] for t in en_paralelo)}: en paralelo con el "
+              'oráculo.', flush=True)
+        hechos, flujos, aviso = montecarlo_en_paralelo(en_paralelo, cancelado=cancelado)
+        oraculo.evaluaciones = int(getattr(oraculo, 'evaluaciones', 0) or 0) + flujos
+        if aviso:
+            print(f'  {aviso}', flush=True)
+        for t in en_paralelo:
+            f = t['alimentador']
+            if f not in hechos:
+                continue
+            resumen, p50s[f] = hechos[f]
+            if aviso:
+                informes[f]['avisos'].append(aviso)
+            print(f"  {f}: {resumen.get('muestras_hechas', t['prob'].n)} de {t['prob'].n} repartos, {t['prob'].fuente}.",
+                  flush=True)
+            if resumen.get('convergencia'):                                      # 041:RF-10
+                print(f"  {f}: {resumen['convergencia']}", flush=True)
+            informes[f]['probabilistico'] = resumen
     if not p50s:
         return res
     final = cuadrar_conjunto({**res.repartos, **{f: (r.con_q() if f in con_q else r)
@@ -5536,6 +6033,9 @@ def _abrir_en_sin_proyecto(app, planes: list[dict]) -> dict:
     volver = {f: 'se calibra' for p in planes for f in p.get('en_servicio') or [] if f not in causas}
     if not causas and not volver:
         return {}
+    # 022:RF-112 también en un proyecto existente (101:RF-23 enmendado el 11-12): abrir la cabecera del que no tiene
+    # medición es operación, en su escenario, no un cambio de la red. Usuario (11-12, Pisco): «las fuentes que no tienen
+    # medición se desactivan; eso ya está definido». La versión anterior dejaba AL107 y PI101 en servicio sin calibrar.
     proyecto = activar_proyecto(app, planes[0]['project'], planes[0].get('folder'))
     if proyecto is None:
         return {}
@@ -5575,6 +6075,28 @@ def _abrir_en_sin_proyecto(app, planes: list[dict]) -> dict:
                       + '; '.join(f'{f} ({cerrados[f]})' for f in cerrados) + '.')
     return {'fuera_de_servicio': {f: {'causa': causas[f], 'hecho': hecho[f]} for f in hecho},
             'en_servicio': cerrados, 'avisos': avisos, 'casos': casos}
+
+
+def _fuera_los_vacios(app, planes: list[dict], resultados, abiertos: dict | None) -> dict | None:
+    """022:RF-114 (enmendado el 2026-12-11): el alimentador sin ninguna SED ni cliente, solo con su fuente y su línea, queda
+    fuera de servicio como el que no tiene medición; devuelve lo abierto, junto con lo que ya se abrió.
+
+    Usuario (Pisco, SI114, 127 m de línea y 25 kW en su cabecera): «lo que no tiene medición, o tramos y redes con solo
+    fuente, también se deja sin servicio; luego no se hace nada en estos»."""
+    vacios = {inf['feeder']: inf['solo_red']['texto'] for inf, _rc in resultados or []
+              if isinstance(inf, dict) and inf.get('status') == SOLO_RED and inf.get('feeder')}
+    if not vacios:
+        return abiertos
+    nuevos = _abrir_en_sin_proyecto(app, [{**planes[0], 'fuera_de_servicio': vacios, 'en_servicio': []}])
+    if not nuevos:
+        return abiertos
+    for inf, _rc in resultados:
+        if isinstance(inf, dict) and inf.get('feeder') in nuevos['fuera_de_servicio']:
+            inf['status'] = 'FUERA_DE_SERVICIO'
+    previos = abiertos or {}
+    return {'avisos': [*previos.get('avisos', []), *nuevos['avisos']],
+            'fuera_de_servicio': {**previos.get('fuera_de_servicio', {}), **nuevos['fuera_de_servicio']},
+            'en_servicio': previos.get('en_servicio') or {}}
 
 
 def _solo_fuera_de_servicio(app, planes: list[dict], *, simular: bool) -> list[tuple[dict, int]]:

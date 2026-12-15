@@ -694,7 +694,23 @@ def test_otra_unidad_o_ruta_de_red_publica_junto_al_destino(tmp_path, destino):
     rutas = rutas_runtime(tmp_path / 'codigo', {'CSG_RUNTIME_HOME': str(tmp_path / 'runtime'),
                                                 'LOCALAPPDATA': str(tmp_path / 'local')})
     ruta = Path(destino)
-    assert rutas.staging_para(ruta) == ruta.resolve().parent
+    # Sin resolve(): con la red sin contestar, resolve() lanza WinError 53 o 64 (puerta del 15-12).
+    assert rutas.staging_para(ruta) == Path(os.path.abspath(ruta)).parent
+
+
+def test_ruta_de_red_que_no_contesta_no_tumba_la_corrida(tmp_path, monkeypatch):
+    """086:RF-8 — WinError 53 o 64 al resolver una ruta de red: el temporal va junto al destino igual."""
+    from convertersmartgrid.dominio import runtime_paths
+
+    rutas = runtime_paths.rutas_runtime(tmp_path / 'codigo', {'CSG_RUNTIME_HOME': str(tmp_path / 'runtime'),
+                                                              'LOCALAPPDATA': str(tmp_path / 'local')})
+
+    def sin_red(self, strict=False):
+        raise OSError(64, 'El nombre de red especificado ya no está disponible')
+
+    monkeypatch.setattr(Path, 'resolve', sin_red)
+    ruta = Path(r'\\servidor\recurso\informes\x.json')
+    assert rutas.staging_para(ruta) == Path(os.path.abspath(ruta)).parent
 
 
 def test_escribir_de_verdad_con_el_destino_en_otro_volumen(tmp_path, monkeypatch):

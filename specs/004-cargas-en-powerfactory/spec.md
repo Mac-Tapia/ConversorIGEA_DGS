@@ -1,6 +1,6 @@
 # Spec 004 — Cargas en un proyecto existente de DIgSILENT
 
-Estado: cumplida (2026-12-03: RF-119 a RF-121, la zona por alimentador en una red unida, con su código y sus pruebas, T40. 2026-11-22: T30 aceptada por el usuario desde la web; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-111; y con MEJ11-MAXIMA: RF-112 a RF-116) · antes implementada (2026-11-17: código cerrado; queda T30 en DIgSILENT); antes aprobada (2026-11-14: RF-81 a RF-107, importar y diagnosticar un .pfd, T27 a T31; cumplida el 2026-11-12: RF-72 a RF-80, la ubicación de la carga nueva antes de conectarla; 2026-11-08: T20 en DIgSILENT, un alimentador de prueba con dos cargas nuevas y su transformador al 81 %, aceptado por el usuario; 2026-11-06: faltaba T20, RF-68 y RF-69 del transformador de ficha; antes cumplida el 2026-10-14, verificación RF por RF; RF-58 a RF-61 el 2026-10-21); aprobada el 2026-10-08; cambio «Demanda medida» (RF-22 a RF-41) aprobado el 2026-10-08 · Fecha: 2026-10-08 · Origen: revisión del módulo de cargas del 2026-10-08
+Estado: implementada (2026-12-11: RF-128 y RF-129, la tasa en la web y la recalibración en cadena por un rango de tasas, T43 y T44 hechas; RF-130 a RF-136, el carril de cualquier proyecto de DIgSILENT desde la web y el guion, T45 y T46 hechas; falta T47 en DIgSILENT) · antes cumplida (2026-12-03: RF-119 a RF-121, la zona por alimentador en una red unida, con su código y sus pruebas, T40. 2026-11-22: T30 aceptada por el usuario desde la web; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-111; y con MEJ11-MAXIMA: RF-112 a RF-116) · antes implementada (2026-11-17: código cerrado; queda T30 en DIgSILENT); antes aprobada (2026-11-14: RF-81 a RF-107, importar y diagnosticar un .pfd, T27 a T31; cumplida el 2026-11-12: RF-72 a RF-80, la ubicación de la carga nueva antes de conectarla; 2026-11-08: T20 en DIgSILENT, un alimentador de prueba con dos cargas nuevas y su transformador al 81 %, aceptado por el usuario; 2026-11-06: faltaba T20, RF-68 y RF-69 del transformador de ficha; antes cumplida el 2026-10-14, verificación RF por RF; RF-58 a RF-61 el 2026-10-21); aprobada el 2026-10-08; cambio «Demanda medida» (RF-22 a RF-41) aprobado el 2026-10-08 · Fecha: 2026-10-08 · Origen: revisión del módulo de cargas del 2026-10-08 · en wt_1012: implementada (2026-12-12, noche: RF-149 a RF-152 con su código y sus pruebas, T58, T60, T61 y T63; T59 cerrada con Ica; falta T62 y T64 en DIgSILENT) · antes implementada (2026-12-11: RF-128 y RF-129, la tasa en la web y la recalibración en cadena por un rango de tasas, T43 y T44 hechas; RF-130 a RF-136, el carril de cualquier proyecto de DIgSILENT desde la web y el guion, T45 y T46 hechas; falta T47 en DIgSILENT) · antes cumplida (2026-12-03: RF-119 a RF-121, la zona por alimentador en una red unida, con su código y sus pruebas, T40. 2026-11-22: T30 aceptada por el usuario desde la web; todas sus tareas cerradas) · antes implementada (reabierta el 2026-11-20 con MEJ10-FIJAS por orden del usuario: RF-111; y con MEJ11-MAXIMA: RF-112 a RF-116) · antes implementada (2026-11-17: código cerrado; queda T30 en DIgSILENT); antes aprobada (2026-11-14: RF-81 a RF-107, importar y diagnosticar un .pfd, T27 a T31; cumplida el 2026-11-12: RF-72 a RF-80, la ubicación de la carga nueva antes de conectarla; 2026-11-08: T20 en DIgSILENT, un alimentador de prueba con dos cargas nuevas y su transformador al 81 %, aceptado por el usuario; 2026-11-06: faltaba T20, RF-68 y RF-69 del transformador de ficha; antes cumplida el 2026-10-14, verificación RF por RF; RF-58 a RF-61 el 2026-10-21); aprobada el 2026-10-08; cambio «Demanda medida» (RF-22 a RF-41) aprobado el 2026-10-08 · Fecha: 2026-10-08 · Origen: revisión del módulo de cargas del 2026-10-08
 
 ## Contexto y objetivo
 
@@ -489,9 +489,154 @@ alimentadores: la barra de esa carga quedaba en 0,565 p.u. y sus tramos al 239 %
 - RF-122: CUANDO termina una simulación o una aplicación de cargas, LA WEB ofrecerá descargar su informe completo junto a
   su resultado. (2026-12-05, L7: el recorrido de cargas en el navegador encontró que solo se nombraba el fichero «en
   «Resultados»», sin enlace.)
+- RF-123: CUANDO el guion crea la SED de una carga nueva, EL GUION nombrará su barra de media `<SED>_MT`, como la de baja
+  `<SED>_BT`, para que la carga sea el único objeto de la SED con el nombre de la carga nueva. (2026-12-10, Pisco(1):
+  DIgSILENT no admite dos objetos con el mismo nombre en una carpeta, aunque sean de clases distintas, y las 22 cargas
+  del bloque quedaron «FE_SI213_27(1)».)
+- RF-124: CUANDO `tools/sistema_web.py` reciba `--solo-cargas` con `--cargas-nuevas`, EL GUION calibrará «Sin proyecto»,
+  aplicará el bloque del libro en todos los alimentadores calibrados del proyecto, con `--una-carga-por-parte` cada parte
+  como su propia carga (030:RF-29), y terminará sin «Con proyecto». (Usuario, 2026-12-10: «solo hazlo hasta caso con
+  cargas en los 4 sistemas».)
+- RF-125: CUANDO se ejecute `tools/crecimiento_caso_pf.py` sobre un caso con escenario de operación activo, EL GUION
+  multiplicará por el factor pedido el `scale0` de todas las cargas del caso salvo las del bloque que se le nombren,
+  guardará antes el `scale0` de cada una para poder deshacerlo, y dirá si el flujo converge antes y después; sin
+  escenario activo no escribirá nada. (Usuario, 2026-12-10: «Todas las cargas × 1,07» en el caso con cargas.)
 
 ## Requisitos no funcionales
 
+- RF-126: (Pisco(1), 2026-12-11) AL aplicar la tasa de crecimiento al caso, EL SISTEMA no escalará las cargas sin tensión
+  (las de los alimentadores fuera de servicio, con su cabecera abierta) y dirá cuántas son. (AL107 y SI114 crecían ×1,07.)
+- RF-127: (Pisco(1), 2026-12-11) CUANDO la calibración se pida con una tasa de crecimiento, EL SISTEMA multiplicará por
+  (1 + tasa) la máxima de cada cabecera (P y Q) antes de calibrar, dejará sus fijas con su registro, fijas y constantes
+  (sin tasa), repartirá el resto entre las escaladas como siempre (041) y validará contra esa máxima; las cargas del
+  bloque, en la copia, entran con su potencia. (Usuario, 2026-12-11: «las cargas fijas no deben tener tasa de
+  crecimiento: son fijas y constantes».)
+  (Usuario: «las mediciones de las cabeceras y luego se aplica la tasa de crecimiento, en este caso 7 %; luego la tabla
+  cruzada de los fijos… las fijas con escala 1 en sus SED y las que no están en la tabla, escaladas con probabilidades;
+  terminado, se hace la copia de «Sin proyecto» para conectar las cargas del bloque».)
+- RF-128: (Pisco, 2026-12-11) DONDE la web calibre o recalibre «Sin proyecto» (paso 2.4 y «Escanear y recalibrar»),
+  EL SISTEMA mostrará un campo «Crecimiento (%)» que acepta cualquier tasa de 0 % a 100 % y la llevará a la calibración
+  (RF-127: la máxima de cabecera × (1 + tasa), las fijas sin tasa); vacío, sin crecimiento. (Usuario, 2026-12-11: «la
+  recalibración se debe hacer con cualquier porcentaje de tasa de crecimiento; debe haber un campo para ello en la web».)
+- RF-129: (Pisco, 2026-12-11) CUANDO se pida la recalibración con un rango de tasas (desde, hasta y paso), EL
+  SISTEMA recalibrará «Sin proyecto» con cada tasa en orden, solo demandas (101:RF-21), dirá de cada una si valida o qué
+  alimentadores no, se parará en la primera que no valida y dejará «Sin proyecto» calibrado con la última que validó.
+  (Usuario, 2026-12-11: «tiene que haber la opción de correr en cadena hasta un rango de porcentaje la recalibración».)
+
+Carril de cualquier proyecto (usuario, 2026-12-11: «debe haber otro carril u otra opción de actualización de demandas en
+DIgSILENT de cualquier proyecto; … puede venir de otro conversor; este conversor lo lee, escanea, ve si converge y si no
+converge corrige y recalibra, coloca las cargas en su caso, si no existe lo crea, sin necesidad de exigir procedencia o
+igual a los archivos de entrada TXT, MDB y VNR-GIS»; y «también en la nueva línea debe tener la opción de carga en bloque y
+actualizar las demandas en bloques según SED en las no escaladas»). Lo que ya existía y se reutiliza: los alimentadores de
+un proyecto sin vínculo leídos de DIgSILENT (018:RF-25), la calibración sin «Caso base» verificado (015:RF-70), solo en
+demandas (101:RF-23, RF-28) y corrigiendo solo lo que no deja converger (101:RF-29), el escaneo (028), las demandas por SED
+fijas de 3.1 (041:RF-9) y el bloque sin «Con proyecto» (RF-124). Lo que lo impedía desde la web: «Escanear y recalibrar»
+rechazaba todo proyecto no convertido en el espacio («conviértalos e impórtelos antes») y solo se activaba tras una
+calibración; la orden no llevaba `--proyecto`; la cadena exigía cargar la fuente del espacio; el libro de cargas nuevas
+solo iba con «Con proyecto»; el plan de cargas pedía el «Caso base» verificado de un proyecto que no lo puede tener; y las
+demandas por SED se filtraban con la lista de SED de la fuente, vacía en un proyecto sin ella.
+
+- RF-130: CUANDO se pida recalibrar desde la web un proyecto de la lista leída de DIgSILENT que no tiene vínculo con ninguna
+  conversión, EL SISTEMA lo aceptará con los alimentadores leídos de DIgSILENT, sin exigir que se convierta ni que el espacio
+  tenga una red TXT, MDB o VNR-GIS cargada, y la web activará «Escanear y recalibrar» aunque no tenga calibración anterior.
+- RF-131: CUANDO se recalibre un proyecto de RF-130, EL SISTEMA lanzará la cadena sobre ese proyecto (`--proyecto`), con un
+  rótulo sacado de su nombre y la máxima propia de cada alimentador; SI se pide la máxima común del sistema, ENTONCES lo
+  rechazará antes de encolar, porque sin conversión no hay estructura de barras y SET.
+- RF-132: SI el proyecto pedido no está en la lista leída de DIgSILENT, o está vinculado a una conversión de otro espacio,
+  ENTONCES EL SISTEMA no lo tratará como proyecto sin conversión y dirá que se convierta o que se lea otra vez la lista.
+- RF-133: DONDE la recalibración lleve un libro de cargas nuevas sin alimentadores de «Con proyecto», EL SISTEMA calibrará
+  y pondrá las cargas en su caso («Cargas nuevas», creado si no existe) sin obras (RF-124).
+- RF-134: CUANDO se arme el plan de cargas de un proyecto sin conversión vinculada, EL SISTEMA no exigirá el «Caso base»
+  verificado para crear sus casos (015:RF-70) y lo dirá en los avisos del plan.
+- RF-135: DONDE la recalibración lleve un libro de demandas por SED (la plantilla de 3.1), EL SISTEMA guardará cada SED con
+  su P y Q como demanda medida (041:RF-9), que entra fija a escala 1 y sin tasa de crecimiento (RF-127), y escalará solo
+  las demás; sin la lista de SED de la fuente, pasará todas y el guion tomará las del alimentador; SI el libro no trae
+  ninguna fila válida, ENTONCES no reemplazará el anterior y no lanzará la recalibración.
+- RF-136: CUANDO `tools/sistema_web.py` reciba un proyecto sin conversión (`--proyecto`, 018:RF-25), EL GUION no cargará la
+  fuente del espacio ni reconstruirá por medida, que reconvierte e importa.
+- RF-137: (Pisco, 2026-12-11) CUANDO se calibre con una tasa de crecimiento (RF-127), EL SISTEMA juzgará la capacidad
+  de la red (022:RF-55, RF-95) con la máxima medida, no con la crecida; SI la crecida no cabe, ENTONCES calibrará igual y
+  dirá que lo que no cabe va al diagnóstico de «Con proyecto». (PA218 calibraba al 0 % y con el 5 % pedía 188 kW frente
+  a 183 kW de su red: se quedaba sin calibrar.)
+- RF-138: (Pisco, 2026-12-11) CUANDO se recalibre un proyecto sin dar libro de cargas nuevas ni alimentadores de «Con
+  proyecto», y su cadena guarde el libro de la última orden y ese libro exista, EL SISTEMA seguirá la cadena entera con ese
+  libro y esos alimentadores (los de la última orden con «Con proyecto», o los del libro): cargas otra vez activas y
+  verificadas sin duplicar (RF-76), «Con proyecto» recalibrado y diagnosticado frente a la norma, y obras solo donde no
+  cumple (042:RF-153 a RF-155); y lo dirá. SI la cadena no guarda libro o ya no existe, recalibrará solo lo pedido.
+  (Usuario: «una vez terminado el recalibrado se activan las cargas, luego se verifica y recalibra el caso con proyecto si
+  existe… se diagnostica qué alimentadores están dentro de la normativa».)
+- RF-139: (Pisco, 2026-12-12) CUANDO termine la recalibración con un libro de cargas nuevas, EL SISTEMA comprobará en
+  DIgSILENT, alimentador por alimentador y sin escribir nada, que cada fila del libro aplicada es en «Cargas nuevas» y en
+  «Con proyecto» una carga activa, una sola vez, con tensión tras el flujo y con la P y la Q del libro, y que ninguna está
+  activa en «Sin proyecto»; SI algo no cuadra, ENTONCES dirá en qué alimentador, caso y carga, y la cadena no seguirá a
+  las obras. (La relectura al escribir cada carga no basta: el 11-12 «Con proyecto» quedó sin las cargas de AL209 por la
+  hora del caso, y la escalera midió dos horas sobre esa red.)
+- RF-140: (Pisco, 2026-12-12) EN la misma comprobación, EL SISTEMA verificará que la calibración de cada alimentador
+  lleva la tasa pedida, que su cabecera en «Sin proyecto» da el objetivo de su plan (la máxima medida con la tasa) dentro
+  de su tolerancia, y que cada fija tiene la P de su registro, sin la tasa (RF-127). (Usuario: «que esos valores estén en
+  DIgSILENT físico, alimentador por alimentador».)
+- RF-141: (Pisco, 2026-12-12) CUANDO una orden traiga la tasa de crecimiento, EL SISTEMA la guardará en la cadena del
+  proyecto; CUANDO una recalibración no la traiga, retomará la de la última orden y lo dirá. (Sin ella, una recalibración
+  sin tasa calibraba al 0 % lo que estaba al 5 %. Usuario: «5 % para todos los sistemas».)
+- RF-142: (Pisco, 2026-12-12) SI el libro de cargas nuevas de una orden no existe, ENTONCES EL SISTEMA parará antes de
+  empezar y lo dirá, sin calibrar ni tocar DIgSILENT. (Dos corridas apuntaban a un libro retirado y terminaron «parcial»
+  tras calibrar todo el sistema.)
+- RF-143: (Pisco, 2026-12-12; usuario: «solo debía comparar por ubicación UTM, descripción y otra columna; si está, no se
+  hace nada y si no está se agrega»; «y actualizar las potencias instaladas o demandas según el nuevo libro») CUANDO una
+  carga del libro ya esté en DIgSILENT en el mismo punto, EL SISTEMA no contará su barra como cambio; SI solo cambian su
+  kW, su kvar o sus kVA, ENTONCES actualizará su potencia y su huella en la misma carga, sin borrarla ni crearla otra vez,
+  y lo dirá («se actualiza su potencia»). (La corrida c1adf2583a39 borró 15 cargas y creó 16 por «cambió su barra».)
+- RF-144: (Pisco, 2026-12-12) CUANDO la auditoría (RF-139) busque una carga del libro, EL SISTEMA la encontrará también
+  en el caso aunque su alimentador no la devuelva, y por su nombre recortado a 40 caracteres con el sufijo de la copia de
+  la etapa («(2)»). (6 cargas salían «no está en DIgSILENT» y estaban.)
+- RF-145: (Pisco, 2026-12-12) CUANDO una fija se reparta entre las SED de su grupo (SE30320, SE30320-2, SE30320-3), EL
+  SISTEMA la auditará con la suma del grupo. (Salían fijas a ×0,137 y ×0,5 que estaban bien.)
+- RF-146: (Pisco, 2026-12-12) SI la auditoría falla solo en algunos alimentadores, ENTONCES EL SISTEMA dejará esos fuera
+  de «Con proyecto», dirá cuáles y seguirá con los demás; parará solo si falla la auditoría entera o todos los marcados.
+  (PA219 y PO101 frenaban a los otros 20.)
+- RF-147: (Pisco, 2026-12-12) CUANDO un alimentador tenga solo fijas (dedicado, 039:RF-38), EL SISTEMA no le exigirá la
+  tasa en la auditoría: valdrá si su cabecera está entre el 90 % y el 105 % de su máxima medida. (PA219, un cliente de
+  4 442 kW, salía «no cuadra» al +2,5 %, lo mismo que dio por bueno su calibración.)
+- RF-148: (Nasca, 2026-12-12) CUANDO la auditoría busque una carga del libro en DIgSILENT, EL SISTEMA la comparará por su
+  nombre base, sin el «(n)» de su etapa ni los «_» del final, que DIgSILENT no guarda. («Electrificación del Predio
+  “Líneas”» daba «…L_neas_» y en DIgSILENT está «…L_neas»: NA203 salía con una carga «que no está».)
+- RF-149: (Ica y Chincha, 2026-12-12) CUANDO una orden de un sistema, recalibración o proyecto nuevo, no traiga libro de
+  cargas nuevas ni lista de «Con proyecto» y su cadena no guarde un libro que exista, EL SISTEMA tomará el libro más
+  reciente que el espacio haya cargado en la web para cualquiera de sus proyectos, lo aplicará por el mismo campo de la
+  web y seguirá con «Con proyecto» de todos los alimentadores del sistema con medición. (Usuario: «el libro no se guarda
+  para el sistema, se carga en la web y eso sirve para cualquier sistema o alimentador»; la recalibración de Ica pasaba a
+  los estudios sin aplicar el bloque que el mismo espacio había aplicado a Nasca esa mañana.)
+- RF-150: (Ica, 2026-12-12) CUANDO la auditoría del bloque compare las fijas con su registro, EL SISTEMA dejará fuera las
+  que liberó la calibración vigente (039:RF-25), que van con las escaladas por su kVA, según el informe de aplicación de
+  cada plan. (SL142: SE4096A a SE4096D liberadas salían como cuatro errores, ×2 a ×5, con el alimentador cuadrando en
+  2 551,8 de 2 553,9 kW.)
+- RF-151: (Ica, 2026-12-12) CUANDO «Cargas nuevas» deje inactiva una carga del libro porque con ella el flujo no
+  converge (025:RF-66), EL SISTEMA no la dará en la auditoría del bloque como una carga que no está en DIgSILENT: es la que
+  resuelve la escalera de «Con proyecto» (042:RF-161, 087:RF-96). (IN112: la RDP Lomas de Carhuas salía como «no está»
+  resuelve la escalera de «Con proyecto» (042:RF-161, 087:RF-100). (IN112: la RDP Lomas de Carhuas salía como «no está»
+  estando en su variación.)
+- RF-152: (Ica, 2026-12-12) CUANDO un caso de la auditoría del bloque no converja, EL SISTEMA comprobará igual en
+  DIgSILENT que ninguna carga del libro esté más de una vez en él, porque contarlas no pide flujo; solo los incrementos
+  van junto a la carga de su cliente (040:RF-3). (Usuario: «debe corregir y verificar en físico en DIgSILENT: nada de
+  cargas debe duplicarse»; «Con proyecto» de Ica no convergía y su caso se saltaba entero.)
+- RF-153: (Ica, 2026-12-12) CUANDO el punto de una carga nueva quede fuera de la zona de su alimentador (RF-73) pero a
+  menos de 30 km de su nodo más cercano, y el perfil no fije un tope, EL SISTEMA lo tomará como un punto real y conectará
+  la carga con un tramo nuevo desde ese nodo, con un aviso, en lugar de rechazarla; más lejos, o con el tope del perfil,
+  la rechaza con su propuesta (RF-74). (Fundo los Brujos, 4,3 MW de SL201, quedaba fuera con la propuesta «Y = 48 435
+  084», que no es ninguna coordenada, y «Con proyecto» iba sin ella. Usuario: «con proyecto tiene que ser con todas las
+  cargas, sin excepción».)
+- RF-154: (Chincha, 2026-12-13) CUANDO «Cargas nuevas» o «Con proyecto» no converjan en la auditoría del bloque, EL
+  SISTEMA lo dirá como aviso y seguirá con «Con proyecto», cuya escalera empieza por la carga que impide converger;
+  solo «Sin proyecto» sin flujo será un error de la auditoría. (Una carga de TM105, sola, impedía converger; la
+  auditoría lo daba como error general, la orden no llegaba a «Con proyecto» y el cierre relanzaba los 26
+  alimentadores «desde sus obras».)
+- RF-155: (Chincha, 2026-12-13) CUANDO el punto de una carga nueva quede fuera del radio de acción de su alimentador,
+  5 km si el perfil no fija otro (RF-153), y una sola posición de la coma de X, de Y o de las dos lo deje dentro, EL
+  SISTEMA tomará ese punto y lo dirá; con varias posibles, solo lo propone (RF-74). (CABLES BRANDE S.A.C., de PE106,
+  traía Y = 851 269 934, a 2 945 km: la coma de 8 512 699,34 se perdió. Usuario: «debe estar en las coordenadas del
+  radio de acción de su alimentador; corrige esa coordenada» y «debe poner a 5 km de radio».)
+- RF-156: CUANDO la orden retome un sistema cuyo bloque de cargas nuevas ya se aplicó y verificó en el mismo proyecto, con el mismo libro (por su contenido), la misma calibración y al menos los mismos alimentadores, el sistema NO DEBE aplicarlo ni verificarlo otra vez y DEBE pasar a «Con proyecto» con lo verificado entonces. Usuario (Chincha, 2026-12-13): «las cargas ya están correctas en el caso con cargas; en "Con proyecto" solo se ponen las obras».
+- RF-157: MIENTRAS «Con proyecto» vaya por el camino del proyecto nuevo (042:RF-192), CUANDO la orden retome un sistema cuya cadena, escrita antes de RF-156, diga que el paso de cargas nuevas terminó con el mismo libro y al menos los mismos alimentadores, el sistema NO DEBE aplicarlo otra vez y DEBE dejar en la cadena la huella del libro; un paso interrumpido sí se aplica, porque su carga puede faltar. Chincha (2026-12-13): dos retomas seguidas repitieron el paso entero, con la copia del caso, 18 cargas reutilizadas y un guion colgado 180 s.
 - Universal (P13): ninguna tensión, frecuencia ni CRS de una empresa como valor fijo.
 - Demanda medida: los nombres de columna y de hoja reconocidos (RF-26, RF-33, RF-34)
   son variantes genéricas; las propias de una empresa se añaden en su perfil (P13).

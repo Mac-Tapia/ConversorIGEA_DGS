@@ -135,6 +135,9 @@ Obras enchufables
   defecto), EL SISTEMA lo cerrará entre órdenes, nunca en medio de una, y la orden siguiente arrancará uno nuevo (RF-22).
   Nasca (2026-12-08): tras horas de escalera el servidor retenía 3,6 GB y la web cayó sin memoria dos veces; con 2 500 MB se
   reabría en casi cada orden (DIgSILENT parte de unos 2,5 GB con el proyecto cargado).
+- RF-30: (Pisco, 2026-12-12) CUANDO al pedir el turno haya un PowerFactory.exe abierto, EL SISTEMA esperará hasta 90 s a
+  que se cierre antes de darlo por abierto a mano (RF-13): puede ser el motor del servidor que acaba de cerrarse por
+  memoria (RF-29).
 - RF-11: EL SISTEMA definirá cada clase de obra en un módulo propio con su validación, su
   simulación y su construcción, registrado por nombre, sin cambiar la lógica común de
   variaciones, casos, flujos y comprobación de «Sin proyecto».

@@ -369,3 +369,6 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       da el entrenamiento como un único paso (clic, «Ejecutar todo», «Traer los candidatos»). (RF-173 a RF-175)
       Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k "rf173 or rf174"`, `node --test
       frontend/test/entrenarEnColab.test.mjs` y `npx tsc --noEmit -p frontend` en verde.
+- [x] T58 AGENTES-DESDE-SU-CANDIDATO (14-12). El criterio de reentreno de MAPPO-GAT y MASAC cuenta los episodios
+      nuevos desde el `dataset_vigente` de su último candidato, no desde el corte del ciclo. (RF-177)
+      Hecho cuando: `pytest -q tests/test_criterios_reentreno.py -k rf177` en verde.

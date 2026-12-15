@@ -60,6 +60,8 @@ pf_servidor.py» y entró cuando el servidor se cerró solo a los 120 s sin órd
 - [x] T15. El servidor se recicla entre órdenes cuando su memoria pasa del tope. (RF-29)
       Hecho cuando: `pytest -q tests/test_pf_servidor.py -k rf29` en verde.
       Hecho el 2026-12-08: `demasiada_memoria` con `psutil` tras cada orden; la siguiente queda en la cola para un servidor nuevo.
+- [x] T16. El turno espera a que se cierre el motor de un servidor reciclado antes de darlo por abierto a mano. (RF-30)
+      Hecho cuando: `pytest -q tests/test_pf_arnes.py -k rf30` pasa. Hecho el 2026-12-12.
 
 Corrección de trazabilidad, 2026-11-01: RF-26 ya estaba añadido en el árbol local
 sin tarea y con estado «cumplida». Se mantienen sus cambios de código; no se

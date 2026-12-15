@@ -1,0 +1,142 @@
+# Tareas — Spec 118
+
+- [x] T1. Concordancia por versión del oráculo y por motivo de rechazo de DIgSILENT. (RF-1)
+      Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py` en verde (15-12: con las 842 medidas, la versión
+      13-12.2 acierta 11 de 12; la 09-12.5, 228 de 295, con 39 falsos factibles por «sorteos»).
+- [x] T2. Diagnóstico por alimentador y familias de obra que le corresponden. (RF-6, RF-7, RF-23)
+      Hecho cuando: `pytest -q tests/test_diagnostico_obras_118.py` en verde (15-12: 134 pasan; falta conectarlo en T10).
+- [x] T3. Corrección aprendida del oráculo con validación dejando fuera cada sistema. (RF-3, RF-4)
+      Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py` en verde (15-12: dejando fuera cada sistema sube de
+      545 a 641 de 842, pero baja en las dos últimas versiones; `vale(r, version)` la deja apagada para el oráculo vigente).
+- [ ] T19. Cada variante medida guarda la fracción, los sorteos usados, la secuencia y la semilla del oráculo; la certeza
+      y la `u_max_mt` de DIgSILENT; las clases de los sorteos fallidos y la procedencia del factor. (RF-1, RF-2)
+      Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k guarda` en verde.
+- [ ] T16. Cada variante medida guarda la tensión de DIgSILENT en las mismas barras que juzga el oráculo (las de sus
+      cargas nuevas), para que el residuo compare la misma magnitud (hoy `u_min_mt` es la mínima de toda la media). (RF-3)
+      Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py -k barras` en verde.
+- [x] T4. Búsqueda global con pymoo: genes por familia y alimentador, reparación y evaluación en lote. (RF-10 a RF-13)
+      Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py` en verde (15-12: 17 pasan; en 80 redes sorteadas, con
+      el refinado local, el óptimo exacto de la fuerza bruta).
+- [x] T5. Cota con HiGHS para bancos y transferencias. (RF-14)
+      Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py -k highs` en verde (15-12).
+- [x] T17. El oráculo evalúa en un lote las variantes de una generación: agrupa las que comparten red (solo bancos) y
+      resuelve cada grupo de una vez, con el «cumple» de la escalera. (RF-12)
+      Hecho cuando: `pytest -q tests/test_oraculo_lote_118.py` en verde (15-12: 11 pasan; igual que `evaluar` uno a uno).
+- [ ] T18. Las candidatas de cada familia salen de la escalera (`escalera_optima.variantes`) filtradas por el diagnóstico,
+      y la búsqueda corre en `services` junto a la escalera, en sombra. (RF-7, RF-15)
+      Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py -k sombra` en verde.
+- [x] T6. Tiempo por etapa y presupuesto del perfil. (RF-20, RF-21)
+      Hecho cuando: `pytest -q tests/test_tiempos_etapa_118.py` en verde (15-12: 7 pasan).
+- [x] T7. Sorteos con Sobol y semilla del trabajo. (RF-17)
+      Hecho cuando: `pytest -q tests/test_sorteos_sobol_118.py tests/test_optimizacion_oraculo.py` en verde (15-12: 34 pasan).
+- [ ] T8. Las cargas de una escalera guardada sin «cumple» se apartan desde el principio. (RF-8, RF-9)
+      Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf8 or rf9"` en verde.
+- [x] T9. Sorteos del oráculo con el criterio de DIgSILENT. (RF-2) (15-12: `tests/test_sorteos_criterio_118.py`, 8 pasan;
+      la diferencia de regla e instantes explica 0,34 de los 39 falsos factibles por «sorteos»: el resto es la demanda
+      de cada sorteo, que el oráculo escalaba con la media de todos los alimentadores, y los sorteos que no se armaban;
+      se conecta en T10)
+      Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k rf2` en verde y la concordancia de la versión
+      nueva, recalculada con las variantes congeladas, sin falsos factibles por «sorteos».
+- [ ] T10. La corrección y la búsqueda en el flujo: en sombra hasta el 95 %, DIgSILENT solo la élite. (RF-5, RF-15, RF-16)
+      Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf5 or rf15 or rf16"` en verde.
+- [x] T11. Crecimiento del existente desde la proyección o la cabecera, con banda. (RF-18, RF-19) (15-12:
+      `tests/test_crecimiento_existente_118.py`, 25 pasan; se conecta en T10, también donde services pasa hoy la tasa
+      bruta de cabecera: `pide_corto_plazo_por_anios`, `pide_ejecutar`, `_tasa_del_alimentador`, `set_nueva_proponer`)
+      Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf18 or rf19"` en verde.
+- [ ] T12. Un punto de entrada por capacidad en los contratos, el mismo para corto plazo, PIDE, largo plazo, PIT, VAD y VNR. (RF-22, RF-24)
+      Hecho cuando: `pytest -q tests/test_contratos_modulos.py tests/test_conversor_unificado_118.py -k rf22` en verde.
+- [ ] T15. Cada módulo sobre un proyecto existente: su carpeta de DIgSILENT por módulo y tipo de estudio, y sus casos, con el flujo existente. (RF-25)
+      Hecho cuando: `pytest -q tests/test_carpetas_estudio_118.py tests/test_seis_reglas.py` en verde (15-12: la regla, sin
+      `Delete` en PIDE ni PIT y el largo plazo aparte; falta que `services.pide_ejecutar` pase `tipo_estudio`, en T10).
+- [ ] T20. Si el expreso no deja la zona en norma por tensión o por no converger, se refuerza con el conductor de la troncal
+      el camino de la rama trasladada hasta cada carga nueva y se mide otra vez antes de la SET nueva. (RF-26)
+      Hecho cuando: `pytest -q tests/test_refuerzo_rama_expreso_118.py` en verde (15-12: la función, 8 pasan) y
+      `_probar_un_expreso` la llama (prueba en `tests/test_troncal_y_seccion_escalonada.py -k rf26`).
+- [x] T22. El motor abierto calcula en el modo del ComLdf del proyecto (equilibrado con `iopt_net` = 0, por fases con
+      1), en `muestra_radial.sistema_de`, por donde pasa todo flujo del gemelo. (RF-29)
+      Hecho cuando: `pytest -q tests/test_modo_flujo_118.py tests/test_oraculo_fases_gemelo.py` en verde.
+- [ ] T23. La troncal nueva sale de una celda de la barra de la SET hasta las barras de media de las cargas nuevas de
+      la zona, con su derivación abierta; el existente conserva su carga. (RF-27)
+      Hecho cuando: una prueba sobre una red sorteada comprueba que la troncal llega a cada barra de carga nueva, que
+      solo esas derivaciones se abren y que la carga del existente no cambia.
+- [ ] T24. Si el existente está fuera de norma en «Sin proyecto», su escalera sin las cargas nuevas va primero, y la
+      zona se mide con el existente corregido y la troncal juntos antes de la SET nueva. (RF-28)
+      Hecho cuando: una prueba con un existente fuera de norma comprueba ese orden y que la SET nueva no se propone si
+      la combinación cumple.
+- [ ] T21. [DIgSILENT] Chincha: TM105 con el expreso y el refuerzo de su rama, en norma sin SET nueva. (RF-26)
+      Hecho cuando: el registro del trabajo dice que el alimentador nuevo, con el refuerzo, deja TM105 en norma.
+- [ ] T13. [DIgSILENT] Un sistema entero por la web con la búsqueda en sombra y el tiempo por etapa, frente a la
+      escalera. (RF-15, RF-20)
+      Hecho cuando: el registro del trabajo da el tiempo por etapa y alimentador y la comparación de elegidas.
+- [ ] T14. Validación: cada RF citado por al menos una prueba y en verde. (Todos)
+      Hecho cuando: `grep -rnoE "118:RF-[0-9]+" tests | sort -u` lista todos los RF.
+- [x] T25. El oráculo mide cada forma de la troncal con cada conductor, juzgando solo los alimentadores de la zona, y
+      DIgSILENT construye solo las que da por buenas (`services._expreso_con_oraculo`). (RF-30)
+      Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py tests/test_set_nueva.py` en verde.
+- [x] T26. `optimizacion_oraculo.largo_de_rama` lee `largo_km` o `km`; la sección y la terna lo usan. (RF-31)
+      Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py` en verde.
+- [x] T27. `optimizacion_oraculo.refuerzo_hasta_cumplir` halla la sección, la terna y los bancos de la troncal; la web
+      los construye con ella antes de medir (`services._probar_un_expreso`). (RF-32)
+      Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py` en verde.
+- [ ] T28. [DIgSILENT] TM105 de Chincha con la troncal y el refuerzo del oráculo, confirmada en DIgSILENT. (RF-30, RF-32)
+      Hecho cuando: la corrida por la web deja la zona en norma sin SET nueva, o dice por qué DIgSILENT no la confirma.
+- [x] T29. La obra `expreso` acepta `kv_destino`, `transformador_set_mva` y `kv_alta`; `tools/obras_pf.construir_expreso`
+      saca la troncal de la barra de esa tensión (`_barra_de_set_a`, compartida con la migración) y pasa la rama
+      recorrida en el modelo, y `_tension_en_las_cargas_nuevas` lo que crearon en ella las cargas nuevas. (RF-33)
+      Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py tests/test_obras_aperturas.py` en verde.
+- [ ] T30. [DIgSILENT] TM105 de Chincha con la troncal nueva en 22,9 kV, por la web. (RF-33)
+      Hecho cuando: la corrida por la web deja TM105 y la rama en 22,9 kV en norma. Evidencia previa (2026-12-15,
+      `obras_pf.py` directo, sin la web): converge, TM105 al 58 % con 0,962 p.u., la troncal al 18 %, el transformador
+      de 60/22,9 kV al 24 % y 0,983 p.u. en 22,9 kV; el escenario del caso tuvo que guardarse a mano para conservar
+      la apertura de la entrada.
+- [ ] T31. `aplicacion/catalogo_obras.py`: el catálogo único (base SQLite de la raíz de datos, fuera de git) con cada
+      obra por clase y tensión, sus datos y su costo con la fuente; se construye con los tipos de DIgSILENT
+      (proyecto y biblioteca), el perfil y el libro de costos, y solo añade. (RF-34, RF-36)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py` en verde, con dos sistemas sintéticos que comparten el
+      catálogo y una corrida que añade un tipo nuevo sin cambiar los anteriores.
+- [ ] T32. La escalera, el oráculo y la troncal nueva toman sus candidatas del catálogo, filtradas por la tensión,
+      en el orden de la escalera. (RF-35)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py tests/test_escalera_optima.py` en verde.
+- [ ] T33. El catálogo en la web y como libro Excel, con lo medido en DIgSILENT de cada obra. (RF-37)
+      Hecho cuando: `pytest -q tests/test_web_api.py -k catalogo` en verde y el libro abre con una fila por obra.
+- [ ] T34. Las obras aplicadas: la elegida de cada alimentador entra en el catálogo al terminar la escalera, y
+      ``tools/catalogo_obras.py --importar`` trae las de los índices de todos los espacios. (RF-38)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf38` en verde y la base tiene las aplicadas de los
+      sistemas ya corridos.
+- [ ] T35. El oráculo de «Con proyecto» repone la aplicada con la misma huella y prueba antes los precedentes de otros
+      sistemas. (RF-39)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf39` y la prueba del oráculo que lo usa, en verde.
+- [ ] T36. La cartera de antecedentes: los CSV del PIDE y los F-305 del corpus regulatorio, con
+      ``tools/catalogo_obras.py --cartera <carpeta>``. (RF-40)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf40` en verde y la base tiene la cartera del corpus.
+- [ ] T37. El conjunto del MADRL de obras sale de la base con ``tools/catalogo_obras.py --madrl <destino>`` y se sube
+      a Colab con los demás. (RF-41)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf41` en verde.
+- [ ] T38. PIDE y PIT separados en la cartera, el oráculo y el MADRL. (RF-42)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf42` en verde.
+- [ ] T39. El oráculo de «Con proyecto» prueba las combinaciones del catálogo según el diagnóstico de los dos casos,
+      de la más barata a la más cara, y elige la más barata que cumple. (RF-43, RF-44)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k "rf43 or rf44"` y la prueba del oráculo que las
+      recorre, en verde.
+- [ ] T40. [DIgSILENT] Un alimentador de cualquier sistema con «Con proyecto» desde el catálogo por la web: la
+      combinación elegida por el oráculo cumple en DIgSILENT. (RF-39, RF-44)
+      Hecho cuando: la corrida por la web deja el alimentador en norma con la combinación del oráculo.
+- [ ] T41. Las tablas del catálogo con los campos del entorno de obras, y ``tools/catalogo_obras.py --madrl <carpeta>``
+      con los parámetros, la distribución inicial de las acciones y los ejemplos para Colab. (RF-45)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf45` en verde, con ``ParametrosObras`` armado desde la
+      base.
+- [ ] T42. Los once tipos de obra del conversor en el catálogo y en las combinaciones del oráculo. (RF-46)
+      Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf46` en verde.
+- [ ] T43. Una sola vía: la escalera y el oráculo de «Con proyecto» (``services``, ``catalogo_obras.preparar_escalera``),
+      la troncal nueva y los agentes (``catalogo_obras.costos_de_la_base``), y el agente en sombra y
+      ``tools/preparar_ciclo_aprendizaje.py`` (``catalogo_obras.bancos_de_la_base``) toman tipos, costos y bancos de la
+      base; la cadena ``costos_de_alternativas`` solo se llama dentro de ``catalogo_obras`` y ``escalera_optima``. Los
+      bancos de la calibración y del PIDE siguen saliendo del perfil: no son obras de «Con proyecto». (RF-47)
+      Hecho cuando: ``test_118_rf47_una_sola_via_sin_codigos_dispersos`` falla si una de esas vías se salta el
+      catálogo, y las pruebas de la escalera, el oráculo, el agente en sombra y la web siguen en verde.
+- [ ] T44. El oráculo de «Con proyecto» con el genético y solo la base: el diagnóstico pide también migración,
+      traslado, alimentador y troncal nuevos (``diagnostico_obras``), los dos casos se unen
+      (``obras_de_los_dos_casos``) y ``catalogo_obras.buscar`` arma los genes con la base y llama a
+      ``busqueda_global_obras.buscar``; ``preparar`` devuelve solo lo de la base, con costos y bancos de la misma
+      empresa. (RF-43, RF-44, RF-46, RF-48)
+      Hecho cuando: ``tests/test_catalogo_obras.py`` y ``tests/test_diagnostico_obras_118.py`` en verde.

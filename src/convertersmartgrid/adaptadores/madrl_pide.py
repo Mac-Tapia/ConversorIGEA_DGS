@@ -87,7 +87,10 @@ def demostraciones_de_coordinador(episodios: Iterable[Mapping[str, Any]]
 #: ``masac_entorno``). Las demás (SET nueva, transformador de potencia, alimentador nuevo…) no son una acción del
 #: alimentador: se cuentan, no enseñan.
 TIPO_DE_FAMILIA = {'bancos': 'banco', 'reguladores': 'regulador', 'cambio_seccion': 'seccion',
-                   'remodelacion': 'seccion', 'nueva_terna': 'terna'}
+                   'remodelacion': 'seccion', 'nueva_terna': 'terna',
+                   # 114:RF-149 (usuario, 2026-12-15: «la escalera debe tener todas las obras de otros PIDE»): las dos
+                   # familias de las carteras con escalón en ``escalera-v1`` que no enseñaban.
+                   'transferencia': 'transferencia', 'cambio_tension': 'nivel'}
 FICHERO_DEMOSTRACIONES = 'demostraciones.jsonl'
 
 

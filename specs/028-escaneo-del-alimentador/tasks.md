@@ -123,7 +123,7 @@ cuando el usuario ponga a mano la central de NA295.
       Hecho cuando: `pytest -q tests/test_traslado_operador.py -k rf49` en verde con su rojo en la base, y en DIgSILENT
       los bancos y los tramos de Pisco en el proyecto reconvertido con el archivo del 23-10-2026.
       Cerrada el 2026-12-02 en código: rojo y verde; la corrida de Pisco queda en el registro de la sesión.
-- [ ] T24. [DIgSILENT] Los equipos del operador, revisados y puestos en operación antes de calibrar. (RF-50, RF-52)
+- [x] T24. [DIgSILENT] Los equipos del operador, revisados y puestos en operación antes de calibrar. (RF-50, RF-52)
       Hecho cuando: `pytest -q tests/test_escaneo.py -k rf50` en verde (hecho el 2026-12-03: `revisar_operacion`) y, en
       DIgSILENT, el escaneo lee el estado de cada banco, regulador y tramo del operador y la variación `Operacion_<sello>`
       corrige lo que no opera en «Sin proyecto» de Pisco antes de su calibración.
@@ -145,6 +145,10 @@ cuando el usuario ponga a mano la central de NA295.
       Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún registro ni informe del escaneo
       nombra una variación `Operacion_…`; la lectura de Ica del 08-12, con 2 equipos por corregir y sin pedir la
       operación, sigue siendo la única con algo que corregir. No se cierra.
+      Cerrada el 2026-12-12 con Ica (evidencia universal): corrida 20261212T163604-74a918fdb78a,
+      `escaneo_1c4b96576292.json` en «Sin proyecto» corrige EBCIN114_1 y EBCIN114_2(1) en `Operacion_20261212_170041`
+      con el flujo convergido, antes de calibrar IN112 («en operación antes de calibrar (Operacion_20261212_170041):
+      EBCIN114_…», `ica_1212_rf63.log` l. 77-79).
 - [ ] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 028` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       Ica, cancelada el 04-12 para que Nasca fuera primero, vuelve sin repetir lo calibrado ni empezar de nuevo lo demás.
@@ -198,3 +202,23 @@ cuando el usuario ponga a mano la central de NA295.
 - [x] T32. La orden de un solo alimentador de un sistema tampoco recalibra lo que tiene la misma huella. (RF-47)
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf47` en verde. Hecho el 2026-12-10:
       `_varios_en_el_proyecto` en `services.py`; antes miraba cuántos pedía la orden y Nasca recalibró NA205.
+- [x] T33. La calibración de antes de las reglas de hoy no está al día aunque tenga la misma huella. (RF-61)
+      Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf61` en verde. Hecho el 2026-12-12: `calibracion_vigente`
+      y `fijas_liberadas_en_disco` en `services.py`; en DIgSILENT, la recalibración de Nasca del 12-12 (corrida
+      20261212T051318) rehízo LL202 y NA205 y las 13 calibraciones quedaron al día en el trabajo f8b0303aee57.
+- [x] T34. Los tramos del conversor no cuentan como del operador en el escaneo. (RF-62)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf62` en verde. Hecho el 2026-12-12.
+- [x] T35. El dato mal escrito de un equipo del operador se corrige en una recalibración, y el alimentador se
+      recalibra aunque su huella sea la misma. (RF-63)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf63` pasa. Hecho el 2026-12-12.
+- [x] T36. El banco con tensión nominal distinta de la de su barra se pone a la de su barra. (RF-64)
+      Hecho cuando: `pytest -q tests/test_escaneo.py tests/test_capacitor_canonical.py -k rf64` pasa. Hecho el 2026-12-12.
+- [x] T37. El equipo de una etapa del operador se corrige en ella, y las `Operacion_` sin efecto se retiran. (RF-65)
+      Hecho cuando: `pytest -q tests/test_escaneo.py -k rf65` pasa. Hecho el 2026-12-12.
+- [x] T38. [DIgSILENT] Ica: los bancos EBCIN114 en 6 kV corregidos a 10 kV y bien grabados. (RF-63, RF-64, RF-65)
+      Hecho cuando: el escaneo de Ica corrige EBCIN114 y los escaneos siguientes ya no hallan nada que corregir.
+      Cerrada el 2026-12-12 con Ica (espacio f6b40a93fb374062, `datos/espacios/f6b40a93fb374062/runs`): en la corrida 20261212T163604-74a918fdb78a,
+      `escaneo_1c4b96576292.json` corrige EBCIN114_1 y EBCIN114_2(1) («6 kV … fase-neutro … se pone la de su barra,
+      10 kV») e IN112 recalibra «OK, 5 flujos, desvío +0.03%, validación VALIDO»; en la 20261212T184326-f306d615e426,
+      `escaneo_20b15f99ece3.json` los corrige en la etapa «EBC» del operador y retira `Operacion_20261212_170041`, y
+      `escaneo_6b2a07a70299.json` (IN112, IN114) y el de la corrida 20261212T215028-448799149276 ya no corrigen nada.

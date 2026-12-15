@@ -152,6 +152,33 @@ def test_el_tope_del_perfil_manda_sobre_el_radio(red):
     assert not verificar_ubicacion(lejos, zona_del_alimentador('F1', nodos, tope_perfil_m=500_000.0))['fuera']
 
 
+def test_004_rf153_un_punto_real_a_pocos_km_entra_con_un_tramo_nuevo(red):
+    """004:RF-153 — Fundo los Brujos (Ica, 2026-12-12): 4,3 MW a 4,8 km de un alimentador pequeño quedaba fuera de su
+    zona con la propuesta «Y = 48 435 084», que no es ninguna coordenada, y «Con proyecto» iba sin ella. Un punto a
+    menos de :data:`ALCANCE_CONEXION_M` de su alimentador entra con un tramo nuevo desde su nodo más cercano; más
+    lejos, o con el tope del perfil, se sigue rechazando."""
+    from convertersmartgrid.aplicacion.cargas_pf import ALCANCE_CONEXION_M
+
+    rng, xy, zona = red
+    x, y = xy[rng.randrange(len(xy))]
+    # Solo la franja entre el tope de la zona y el alcance: con el alcance en 5 km (004:RF-155), «tope + 1,5 km» de un
+    # alimentador sorteado de radio grande ya cae más lejos y se rechaza con razón (la prueba fallaba según la semilla).
+    for desvio in [d for d in (zona.tope_m + 500.0, ALCANCE_CONEXION_M * 0.9) if zona.tope_m < d < ALCANCE_CONEXION_M]:
+        u = verificar_ubicacion(_fila(CoordX=str(x), CoordY=str(y + desvio)), zona, a_gps)
+        if u['distancia_m'] <= zona.tope_m:                    # la cadena sorteada pasa cerca: ya estaba dentro
+            continue
+        assert not u['fuera'] and u.get('lejos'), (SEMILLA, desvio, u)
+        assert 'se conecta con un tramo nuevo desde ese nodo' in u['mensaje'] and '¿quiso decir' not in u['mensaje']
+    # Lejos de la zona y del alcance: el alimentador sorteado puede tener un tope (dos radios) mayor que el alcance, y un
+    # punto a 15 km de un nodo aún cae dentro de él (fallaba en 206 de 400 semillas).
+    lejano = max(zona.tope_m, ALCANCE_CONEXION_M)
+    u = verificar_ubicacion(_fila(CoordX=str(x), CoordY=str(y + lejano + ALCANCE_CONEXION_M * 3)), zona, a_gps)
+    assert u['fuera'] or u['distancia_m'] <= lejano, (SEMILLA, u)
+    estrecha = zona_del_alimentador('F1', zona.nodos, tope_perfil_m=10.0)
+    u = verificar_ubicacion(_fila(CoordX=str(x), CoordY=str(y + 2_000.0)), estrecha, a_gps)
+    assert u['fuera'] or u['distancia_m'] <= 10.0, (SEMILLA, u)   # la cadena sorteada puede volver sobre el punto
+
+
 def test_sin_geografia_la_fila_sigue_sin_medir():
     """004:RF-75 — un alimentador sin geografía de la red convertida no se mide en la web: lo hace el guion."""
     fila = {'sed': 'S', 'alimentador': 'F9', 'lat': -85.6, 'lon': -89.9}
@@ -343,10 +370,38 @@ def test_cambios_de_la_carga_con_y_sin_huella(guion):
     con.desc = [guion.HUELLA + json.dumps(guion.huella_de_la_fila(fila))]
     assert guion.cambios_de_la_carga(con, fila) == []
     otra = {**fila, 'kw': 90.0, 'kvar': 31.0, 'kva_instalado': 250.0, 'barra': 'F1_B3'}
-    assert guion.cambios_de_la_carga(con, otra) == ['su kW', 'su kVAR', 'su kVA', 'su barra']
+    # 004:RF-143: en el mismo punto, otra barra del libro no es un cambio (Pisco, 12-12: 9 cargas se recreaban así).
+    assert guion.cambios_de_la_carga(con, otra) == ['su kW', 'su kVAR', 'su kVA']
+    movida = {**otra, 'lat': -14.1}
+    assert guion.cambios_de_la_carga(con, movida) == ['su ubicación', 'su kW', 'su kVAR', 'su kVA', 'su barra']
     sin = type('Carga', (), {})()
     sin.GPSlat, sin.GPSlon, sin.plini, sin.qlini = -85.6, -89.9, 0.08, 0.03
     assert guion.cambios_de_la_carga(sin, fila) == ['su ubicación']
     # Sin huella, la potencia leída (escenario, retoques del operador) no reemplaza: se avisa (014:RF-28).
     sin.GPSlat, sin.GPSlon, sin.plini = -14.0, -75.7, 0.095
     assert guion.cambios_de_la_carga(sin, fila) == []
+
+
+def test_004_rf155_la_coma_desplazada_se_corrige_dentro_de_su_alimentador(red):
+    """004:RF-155 — CABLES BRANDE S.A.C. (PE106, Chincha, 2026-12-13) traía Y = 851 269 934, a 2 945 km: la coma de
+    8 512 699,34 se perdió. Usuario: «debe estar en las coordenadas del radio de acción de su alimentador; corrige esa
+    coordenada». Con una sola escala que deja el punto en su alimentador, se toma ese punto y se dice."""
+    rng, xy, zona = red
+    x, y = xy[rng.randrange(len(xy))]
+    for celdas, campo in (({'CoordX': str(x), 'CoordY': str(round(y * 100, 2))}, 'coord_y'),
+                          ({'CoordX': str(x), 'CoordY': str(y / 10)}, 'coord_y'),
+                          ({'CoordX': str(x / 10), 'CoordY': str(y)}, 'coord_x')):
+        fila = _fila(**celdas)
+        u = verificar_ubicacion(fila, zona, a_gps)
+        assert not u['fuera'] and u.get('corregida'), (SEMILLA, celdas, u)
+        assert 'con la coma en su sitio' in u['mensaje'] and '¿quiso decir' not in u['mensaje']
+        assert math.isclose(fila[campo], x if campo == 'coord_x' else y, rel_tol=1e-6), (SEMILLA, fila)
+    # Un punto bien escrito pero lejos no se mueve: ninguna escala lo trae a su alimentador.
+    lejos = _fila(CoordX=str(x), CoordY=str(y + 400_000.0))
+    assert verificar_ubicacion(lejos, zona, a_gps)['fuera'] and lejos['coord_y'] == y + 400_000.0
+    # Una coordenada que no existe en el CRS no se pasa a GPS: la proyección la envolvía hasta su alimentador y la
+    # «corrección» proponía otro valor imposible (Y = 88 419 615; fallaba en 4 de 400 semillas).
+    assert a_gps([(x, y * 10), (x, y)])[0] is None and a_gps([(x, y)])[0] is not None
+    fila = _fila(CoordX=str(x), CoordY=str(y * 10))
+    u = verificar_ubicacion(fila, zona, a_gps)
+    assert not u['fuera'] and u.get('corregida') and math.isclose(fila['coord_y'], y, rel_tol=1e-6), (SEMILLA, u)

@@ -28,13 +28,15 @@ def test_sin_par_de_tensiones_se_omite_solo_nivel_con_motivo():
 
 @pytest.mark.parametrize('desde,hasta', [(10, 22.9), (20, 33), (13.8, 24.9)])
 def test_par_explicito_conserva_propuesta_sin_geografia_fija(desde, hasta):
-    """042:RF-50 — toda elección válida conserva su destino literal."""
-    p = eo.parametros(_perfil({'migrar_desde_kv': desde, 'migrar_a_kv': hasta}))
+    """042:RF-50, 042:RF-178 — toda elección válida conserva su destino literal, también en el transformador nuevo."""
+    perfil = _perfil({'migrar_desde_kv': desde, 'migrar_a_kv': hasta})
+    perfil['planificacion'].update(factor_seguridad_set_sin_tasa=1.0, transformador_set={'kv_alta': 60})
+    p = eo.parametros(perfil)
     avisos = []
-    (v,) = eo._escalon_nivel('ALIM-UNIVERSAL', desde, {'km': 1, 'seds': 1}, p, avisos)
-    assert v.obras == [{'alimentador': 'ALIM-UNIVERSAL', 'casos': ['Con proyecto'],
-                        'kv_destino': hasta, 'clase': 'tension'}]
-    assert not avisos
+    (v,) = eo._escalon_nivel('ALIM-UNIVERSAL', desde, {'km': 1, 'seds': 1, 'nodo': 'N1'}, p, avisos)
+    assert v.obras == [{'alimentador': 'ALIM-UNIVERSAL', 'casos': ['Con proyecto'], 'kv_destino': hasta,
+                        'clase': 'migracion', 'nodo': 'N1', 'transformador_set_mva': 5.0, 'kv_alta': 60.0}]
+    assert f'60/{hasta:g} kV' in v.nombre and not avisos
 
 
 @pytest.mark.parametrize('esc', [{'migrar_desde_kv': 20}, {'migrar_a_kv': 33}])

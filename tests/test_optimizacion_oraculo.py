@@ -328,6 +328,21 @@ def test_la_bayesiana_va_primera_si_cumple_y_cuesta_menos():
     assert eleccion['pareto'] is not None
 
 
+def test_087_rf113_el_frente_se_juzga_con_los_sorteos_y_entra_en_la_tabla():
+    """087:RF-113 — las combinaciones del frente (medidas solo con la máxima) se juzgan como las de la escalera, de la más
+    barata a la primera que cumple, y entran en la tabla marcadas `pareto`: así puede elegirse una de ellas. Ninguna fila
+    del frente guardado lleva el objeto de la variante (va a JSON)."""
+    pytest.importorskip('pymoo')
+    ora = _dos_cargas()
+    p = _p()
+    a = _alimentador(_espacio())
+    a = oo.Alimentador('F1', [], a.costo, a.espacio)
+    eleccion = oo.elegir_para_k(ora, [a], 2, p, evaluaciones_bayes=0, semilla=0)['F1']
+    del_frente = [t for t in eleccion['tabla'] if t.get('pareto')]
+    assert del_frente and del_frente[-1]['cumple'] and sum(t['cumple'] for t in del_frente) == 1
+    assert eleccion['elegida'] == del_frente[-1]['nombre']
+    assert all('_variante' not in f for f in eleccion['pareto']['frente'])
+
 def test_digsilent_confirma_y_si_discrepa_manda_el(monkeypatch, tmp_path):
     """052:RF-5, 052:RF-6, 052:RF-7, 052:RF-10 — el oráculo da 2 cargas; un DIgSILENT doble solo
     confirma 1: se baja k, se anota la discrepancia, se aplica con 1 y se dicen los tiempos."""

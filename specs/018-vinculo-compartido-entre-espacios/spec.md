@@ -1,6 +1,6 @@
 # Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo
 
-Estado: cumplida (2026-12-06: RF-24, T17; 2026-12-04: RF-23, T16; 2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
+Estado: cumplida (2026-12-13: RF-26, T19; 2026-12-06: RF-24, T17; 2026-12-04: RF-23, T16; 2026-12-01: RF-22, T15) · antes cumplida (revisión 033 del 2026-10-29) · implementada (2026-10-15; RF-9 a RF-12 añadidos y hechos el mismo día) - Fecha:
 2026-10-15 - Origen: PROJECT_BINDING_MISSING sobre CA191 en un espacio de trabajo que no
 aceptó el proyecto (2026-10-15)
 
@@ -170,3 +170,17 @@ de proyectos, que era de la carpeta anterior, y falló con PROJECT_BINDING_FOLDE
   esté en el actual se quedará como está, uno alterado no pasará y el registro anterior solo se leerá. Una segunda vez no
   cambiará nada. (El registro de `output/web` era el único con los proyectos aceptados antes de mudar los datos de la web,
   065:RF-10, y la web dependía de leerlo como respaldo; así se puede retirar sin perder ninguno.)
+- RF-25: (2026-12-11) CUANDO se pida calibrar un proyecto de DIgSILENT que no salió de ninguna conversión de la web (una
+  copia hecha por el operador u otro proyecto sin vínculo), EL SISTEMA tomará sus alimentadores de la lectura de
+  DIgSILENT, no le aplicará la guarda de 022:RF-115 ni actualizará su red desde la fuente, no verificará su «Caso base»
+  contra un DGS y lo calibrará con lo que trae DIgSILENT (015:RF-70). (Pisco(1), Nasca(1) e Ica(1), copias de los
+  sistemas: el guion las paraba por no ser el proyecto vinculado y la web decía «no se encontraron los alimentadores».)
+- RF-26: (2026-12-13) CUANDO la cadena de un sistema vaya a calibrar y la última relectura de DIgSILENT que guarda la web
+  ya traiga el proyecto, EL SISTEMA no volverá a leer la carpeta de proyectos (el vínculo ya ve el proyecto); sin él, la
+  relee como siempre. (Ica: cada vuelta, con la calibración al día, releía la misma lista durante 5 minutos; el usuario:
+  «una sola lectura».)
+- RF-27: (Chincha, 2026-12-13) CUANDO al adoptar la ejecución del vínculo se quede la red ya cargada por tener la misma
+  huella (RF-23), EL SISTEMA referirá a la ejecución adoptada también el recibo de lo leído (034:RF-20), solo si sus
+  ficheros custodiados tienen los mismos bytes; si no, descartará la red cargada. (Tras reiniciar la web, la
+  reconversión de la reconstrucción por medida paraba en SOURCE_READ_RECEIPT_MISMATCH: el recibo seguía nombrando la
+  ejecución recién creada.)

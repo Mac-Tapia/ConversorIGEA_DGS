@@ -1,6 +1,6 @@
 # Spec 054 — Fases reales en el DGS: tramos y SED monofásicos y bifásicos
 
-Estado: cumplida · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, al calibrar
+Estado: implementada (2026-12-12: RF-13 con su código y sus pruebas, T8; falta T9 en DIgSILENT) · antes cumplida · Fecha: 2026-11-01 · Origen: petición del usuario, 2026-11-01, al calibrar
 NJA292 y R295 de Empresa B («del R5 y del alimentador de Amazonas debe ver los tramos
 monofásicos, todos debes calibrar, y los SED monofásicos»; «haz la recomendación; recuerda que
 debes implementar todas estas mejoras para que sea universal»).
@@ -74,6 +74,11 @@ el flujo desequilibrado es obligatorio donde haya elementos monofásicos o bifá
   (`i_sym=0`) y escribirá su potencia en el escenario, sin reescribir las fases, que son dato de red compartido: el «Caso base»
   conserva así su demanda y su convergencia. La carga con fases distintas conserva su reparto. Usuario, 2026-11-03: «debe hacer
   que converja, recuerda: el caso llega convergido».
+- RF-13: EL SISTEMA leerá el código de fase de cada carga (3 y 4, los únicos en que la enumeración y la máscara de bits se
+  cruzan) como el que cabe en su tramo; si caben los dos, como leen las demás cargas del alimentador, y sin ninguna que lo
+  resuelva, como hasta ahora; lo anota (`FASE_DE_CARGA`). En un sistema real (TXT de dos fechas, revisado el 2026-12-12) las
+  762 y 759 cargas con código 3 colgaban todas de tramos AB: leídas como C, la RF-9 las pasaba a «A» y las SED bifásicas
+  salían monofásicas. Usuario: «monofásicos, bifásicos esto debe ser correcto, nada debe ser diferente».
 
 ## Relación con otras specs
 
@@ -85,3 +90,16 @@ el flujo desequilibrado es obligatorio donde haya elementos monofásicos o bifá
 
 - `grep -rnoE "054:RF-[0-9]+" tests | sort -u` lista RF-1 a RF-8.
 - NJA292 reimportado con sus tramos y SED monofásicos y calibrado con el flujo desequilibrado.
+
+
+
+
+
+
+
+
+
+
+
+
+
