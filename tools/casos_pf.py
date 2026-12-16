@@ -1377,6 +1377,29 @@ def preparar_con(app, plan: dict) -> tuple[dict, int]:
     return informe, 0
 
 
+def _cargas_de_los_demas(app, casos: dict, anio: int | None, propias) -> list:
+    """118:RF-56: las cargas de los alimentadores que no van en la orden y que el sistema ya tenía activas.
+
+    «Cargas nuevas» se copia otra vez de «Sin proyecto» en cada orden (025:RF-79). En Chincha (2026-12-15) la de
+    CA101 y PE106 lo dejó con 4 de las 18 cargas del sistema; las otras 14 solo quedaban en «Con proyecto».
+    """
+    de_la_orden = {v.loc_name for v in propias}
+    otras: dict[str, object] = {}
+    previo = app.GetActiveStudyCase()
+    try:
+        for c in (caso_cargas_nuevas(app, anio), casos.get('con')):
+            if c is None:
+                continue
+            c.Activate()
+            for v in app.GetActiveNetworkVariations() or []:
+                if es_de_carga_nueva(v) and v.loc_name not in de_la_orden:
+                    otras.setdefault(v.loc_name, v)
+    finally:
+        if previo is not None:
+            previo.Activate()
+    return [otras[n] for n in sorted(otras)]
+
+
 def preparar(app, plan: dict) -> tuple[dict, int]:
     """Los tres casos para los estudios (spec 011 con la 015). Devuelve (informe, código).
 
@@ -1424,7 +1447,8 @@ def preparar(app, plan: dict) -> tuple[dict, int]:
                                        fila.get('alimentador'), fila.get('kw'), previo, mensajes)
 
             diagnostico = cargas_nuevas(app, casos['sin'], anio,
-                                        sorted(grupos['cargas'], key=lambda v: v.loc_name),
+                                        sorted(grupos['cargas'], key=lambda v: v.loc_name)
+                                        + _cargas_de_los_demas(app, casos, anio, grupos['cargas']),
                                         flujo_con_mensajes, antes=antes, explicar=explicar,
                                         feeders=feeders, con=casos.get('con'))       # 025:RF-79 a RF-83
             informe['cargas_nuevas'] = diagnostico

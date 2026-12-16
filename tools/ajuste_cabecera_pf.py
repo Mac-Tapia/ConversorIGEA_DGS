@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from cargas_pf import (
+    _en_sed,
     u_minima_de_fases,
     adaptar_banco,
     cifras_de_banco,
@@ -4888,7 +4889,9 @@ def poner_bancos(app, alims, sin, base, con, pedidos: dict[str, tuple[int, float
         for feeder, (n, kvar) in pedidos.items():
             elm = alims.elm[feeder]
             cab = cabecera_de(elm)
-            barras = {b.loc_name: b for b in elm.GetObjs('ElmTerm')}
+            # 022:RF-148: nunca en la barra de una SED. En Pisco (2026-12-16) la troncal de PA108 y la de AL105 acaban en
+            # la barra de media de un cliente, y el último banco quedó allí, dentro de la SED y sin verse en el plano.
+            barras = {b.loc_name: b for b in elm.GetObjs('ElmTerm') if not _en_sed(b)}
             trifasicas = {x for x, b in barras.items() if es_trifasica(b)}
             red_alim = leer_red(elm, cab)
             elegidas = barras_para_bancos(red_alim, cab.loc_name, n, trifasicas)

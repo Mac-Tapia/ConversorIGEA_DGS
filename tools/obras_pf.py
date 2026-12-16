@@ -72,6 +72,7 @@ from typing import Any, Callable, Iterable
 
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico, fichas_del_plan
 from cargas_pf import (
+    _en_sed,
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
     error_inesperado, es_cable, completar_diagrama, etapas_al_dia, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
     flujo_de_carga_con_mensajes,
@@ -5324,6 +5325,7 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
                     t['q_kvar'] = q * 1000
                 if len(ext) == 2 and ext[1] in barras:
                     t['hasta_trifasica'] = int(fases_de_barra(barras[ext[1]]) or 0) >= 3      # 042:RF-122, RF-128
+                    t['hasta_en_sed'] = _en_sed(barras[ext[1]])                               # 022:RF-148
                 # 063:RF-31: los nodos de inicio y fin de cada tramo, para decir dónde va la obra.
                 if len(ext) == 2:
                     t['desde'], t['hasta'] = ext

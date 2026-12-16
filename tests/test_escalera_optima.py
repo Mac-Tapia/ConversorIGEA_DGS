@@ -1277,6 +1277,11 @@ def test_042_rf128_el_banco_va_en_la_troncal_donde_mas_reduce_las_perdidas():
     # no es trifásica); el mejor punto trifásico es B8 (Q_7 = 500 kvar), hacia los dos tercios.
     barras = optimas(troncal, 800.0, kv)
     assert barras and barras[0] == 'B8' and len(barras) <= 2 and 'B9' not in barras, barras
+    # 022:RF-148: tampoco en la barra de una SED, con la impedancia de la troncal o sin ella.
+    en_sed = [{**t, 'hasta_en_sed': t['hasta'] == 'B8'} for t in troncal]
+    assert optimas(en_sed, 800.0, kv) and 'B8' not in optimas(en_sed, 800.0, kv)
+    sin_datos = [{k: v for k, v in t.items() if k != 'r_ohm'} for t in en_sed]
+    assert optimas(sin_datos, 800.0, kv) and 'B8' not in optimas(sin_datos, 800.0, kv)
     cargas = [{'barra': 'B_CARGA', 'existe': True, 'indice_troncal': n - 1}]
     vs, _ = eo.variantes('F1', kv, troncal, cargas, _tipos(kv), P, banco_kvar=800.0)
     bancos = [o for v in vs for o in v.obras if o['clase'] == 'condensador']

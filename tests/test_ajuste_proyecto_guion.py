@@ -528,3 +528,14 @@ def test_100_rf17_el_proyecto_que_ya_no_esta_da_un_informe_claro_y_no_un_error_i
     assert rc == 2
     assert 'ya no está en DIgSILENT' in inf['error'] and '20411125-232931_CSG_TXT_ZZ901' in inf['error'], inf['error']
     assert "'Red'" in inf['error'] and 'otra versión' in inf['error']
+
+
+def test_022_rf148_el_banco_de_la_calibracion_no_va_en_la_barra_de_una_sed(guion, monkeypatch):
+    """022:RF-148 — la barra de la troncal que está dentro de una SED no recibe banco (Pisco, 2026-12-16: la troncal de
+    dos alimentadores acababa en la de un cliente)."""
+    plan = {**_de(_plan(kvar=10.0), 'F1', 300.0), 'completar_bancos': True, 'bancos_kvar_por_tension': {'10': 2.0}}
+    [(antes, _rc)] = guion.ejecutar_proyecto(_app(escenario=True), [plan])
+    de_sed = antes['bancos_nuevos'][-1]['barra']
+    monkeypatch.setattr(guion, '_en_sed', lambda b: b.loc_name == de_sed)
+    [(inf, _rc)] = guion.ejecutar_proyecto(_app(escenario=True), [plan])
+    assert inf['bancos_nuevos'] and de_sed not in {b['barra'] for b in inf['bancos_nuevos']}

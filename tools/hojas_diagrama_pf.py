@@ -5,7 +5,7 @@ DIgSILENT dimensiona la hoja de un diagrama importado con el recuadro de sus gr�
 orienta él (``cDrawOrient``: 1 apaisada, 0 vertical). No había ninguna herramienta que lo
 comprobara en DIgSILENT (``prueba_representacion.py`` mira el DGS): esta dice, por cada
 ``IntGrfnet``, el recuadro de sus gráficos y conectores, su formato, su orientación y si todo
-cae dentro. Solo lee, salvo con ``--corregir``.
+cae dentro. Solo lee, salvo con ``--corregir`` y ``--completar``.
 
 ``--corregir`` (RF-144): DIgSILENT guarda la hoja que crea a la medida con su nombre cortado a 40
 caracteres y deja en el diagrama el nombre entero o «A0»: no la encuentra, muestra una A0 y la red
@@ -17,7 +17,7 @@ les dio hoja vertical; los vectores de los conectores llevan −1 en los puntos 
 no son del dibujo.
 
     python tools/hojas_diagrama_pf.py --proyecto 20261029-081235_CSG_SISTEMA_NASCA \
-        --carpeta <carpeta del perfil de empresa> [--corregir] [--output-json hojas.json]
+        --carpeta <carpeta del perfil de empresa> [--completar] [--corregir] [--output-json hojas.json]
 
 Códigos de salida: 0 todas dentro, 1 alguna fuera o error inesperado, 2 proyecto que no
 existe, 3 API de PowerFactory no disponible.
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import traceback
@@ -40,6 +41,8 @@ HORIZONTAL, VERTICAL = 1, 0
 SIN_PUNTO = -1.0
 #: Lo que DIgSILENT admite en ``loc_name``: lo que pasa se corta sin avisar.
 LARGO_NOMBRE = 40
+#: Margen del dibujo en la hoja, en sus unidades, y holgura de la hoja: los que deja el DGS.
+MARGEN, HOLGURA = 45.0, 1.05
 #: Hojas normalizadas (mm), que DIgSILENT conoce por su nombre: los diagramas de subestación de LL202 usan «A5»,
 #: que no está en la biblioteca ni en el proyecto (2026-12-16).
 HOJAS_ISO = {'A0': (1188.0, 840.0), 'A1': (840.0, 594.0), 'A2': (594.0, 420.0), 'A3': (420.0, 297.0),
@@ -191,10 +194,57 @@ def _recrear_hoja(proyecto, diagrama, caja, usados: set[str]):
     return None
 
 
+def _ampliar(proyecto, diagrama, caja, usados: set[str]):
+    """022:RF-147: la hoja agrandada hasta el último gráfico, con el dibujo entero corrido si algo queda en negativo.
+
+    SET 25 de Chincha (2026-12-16): la carga nueva de PE104, a 7,4 km, caía en (31041, −662) de una hoja de
+    24920×17890 y no se veía. Se suma lo mismo a todos los símbolos y conectores: ni la escala ni las distancias
+    cambian. Si DIgSILENT no deja mover uno, los ya movidos vuelven a su sitio.
+    """
+    formato = str(_valor(diagrama, 'cDrawFormat') or '')
+    hoja = next((f for f in proyecto.GetContents('*.SetFormat', 1) or [] if f.loc_name == formato), None)
+    if hoja is None or any(str(_valor(d, 'cDrawFormat') or '') == formato and d.GetFullName() != diagrama.GetFullName()
+                           for d in proyecto.GetContents('*.IntGrfnet', 1) or []):
+        return None
+    dx, dy = (MARGEN - v if v < 0 else 0.0 for v in caja[:2])
+    if dx or dy:
+        antes: list[tuple] = []
+
+        def poner(obj, attr, valor):
+            antes.append((obj, attr, obj.GetAttribute(attr)))
+            obj.SetAttribute(attr, valor)
+        try:
+            for g in diagrama.GetContents('*.IntGrf', 0) or []:
+                if _num(g, 'rCenterX') is None or _num(g, 'rCenterY') is None:
+                    continue
+                poner(g, 'rCenterX', _num(g, 'rCenterX') + dx)
+                poner(g, 'rCenterY', _num(g, 'rCenterY') + dy)
+                for c in g.GetContents('*.IntGrfcon', 0) or []:
+                    rx, ry = [float(v) for v in _valor(c, 'rX') or []], [float(v) for v in _valor(c, 'rY') or []]
+                    n = len(puntos_del_conector(rx, ry))
+                    poner(c, 'rX', [v + dx for v in rx[:n]] + rx[n:])
+                    poner(c, 'rY', [v + dy for v in ry[:n]] + ry[n:])
+        except Exception:
+            for obj, attr, valor in reversed(antes):
+                obj.SetAttribute(attr, valor)
+            raise
+    ancho, alto = ((v + d) * HOLGURA for v, d in zip(caja[2:], (dx, dy)))
+    actual = _tamano(hoja)
+    orientacion = orientacion_de(diagrama)
+    efectiva = hoja_efectiva(actual, orientacion)
+    # La hoja nunca se achica: solo crece el lado que no alcanza.
+    ancho, alto = (max(v, e) for v, e in zip((ancho, alto), efectiva))
+    tam = tuple(float(math.ceil(v / 10.0) * 10) for v in (max(ancho, alto), min(ancho, alto)))
+    hoja.SetAttribute('iSizeX', int(tam[0]))
+    hoja.SetAttribute('iSizeY', int(tam[1]))
+    hoja.loc_name = nombre_que_cabe(diagrama.loc_name, tam, usados - {formato})
+    return hoja, HORIZONTAL if ancho >= alto else VERTICAL
+
+
 def corregir(app, proyecto) -> list[dict]:
     """RF-144: cada diagrama cuya hoja no existe, o deja fuera sus gráficos, toma la hoja hecha para él.
 
-    Solo cambia el nombre de esa hoja y los dos campos de hoja del diagrama: ni símbolos, ni escala, ni red.
+    Cambia la hoja y los dos campos de hoja del diagrama; los símbolos, solo corridos todos a la vez (RF-147).
     Se escribe sin caso de estudio activo, para que una variación que esté grabando no se quede el cambio.
     """
     formatos = _formatos(app, proyecto)
@@ -216,12 +266,13 @@ def corregir(app, proyecto) -> list[dict]:
                 propia = _recrear_hoja(proyecto, d, recuadro(d), set(formatos))
                 if propia is not None:
                     nombradas.add(propia[0].loc_name)
+            if propia is None and str(_valor(d, 'cDrawFormat') or '') not in HOJAS_ISO:
+                propia = _ampliar(proyecto, d, recuadro(d), set(formatos))
+                if propia is not None:
+                    nombradas.add(propia[0].loc_name)
             if propia is None:
-                # SET 25 de Chincha (2026-12-16): su hoja está bien y el trazo de una carga nueva se sale de ella.
-                suya = str(_valor(d, 'cDrawFormat') or '')
-                motivo = ('tiene su hoja y algún gráfico se sale de ella' if suya in formatos and suya not in HOJAS_ISO
-                          else 'el proyecto no tiene una hoja hecha para él donde quepan sus gráficos')
-                cambios.append({'diagrama': d.loc_name, 'corregido': False, 'motivo': motivo})
+                cambios.append({'diagrama': d.loc_name, 'corregido': False,
+                                'motivo': 'el proyecto no tiene una hoja hecha para él donde quepan sus gráficos'})
                 continue
             hoja, orientacion = propia
             antes = {'formato': str(_valor(d, 'cDrawFormat') or ''), 'orientacion': orientacion_de(d),
@@ -243,6 +294,23 @@ def corregir(app, proyecto) -> list[dict]:
     return cambios
 
 
+def completar(app, proyecto) -> dict:
+    """022:RF-146: dibuja lo que la red de «Con proyecto» tiene sin símbolo (016:RF-89) y repone el caso activo."""
+    from cargas_pf import completar_diagrama
+    from casos_pf import casos_del_proyecto
+
+    con = casos_del_proyecto(app).get('con')
+    if con is None:
+        return {'error': 'el proyecto no tiene «Con proyecto»'}
+    previo = app.GetActiveStudyCase()
+    con.Activate()
+    try:
+        return completar_diagrama(app, proyecto)
+    finally:
+        if previo is not None:
+            previo.Activate()
+
+
 def ejecutar(app, plan: dict) -> tuple[dict, int]:
     """Revisa los diagramas del proyecto del plan y, con ``corregir``, les pone su hoja. Devuelve (informe, código)."""
     from cargas_pf import activar_proyecto
@@ -251,6 +319,8 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
     proyecto = activar_proyecto(app, plan['project'], plan.get('folder'))
     if proyecto is None:
         return {**informe, 'error': f"no existe el proyecto {plan['project']!r}"}, 2
+    if plan.get('completar'):
+        informe['dibujo'] = completar(app, proyecto)
     if plan.get('corregir'):
         informe['cambios'] = corregir(app, proyecto)
     formatos = _formatos(app, proyecto)
@@ -263,11 +333,13 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description='Hoja de cada diagrama de un proyecto de DIgSILENT '
-                                            'frente a sus gráficos; solo lee, salvo con --corregir (spec 022, RF-93 y RF-144)')
+                                            'frente a sus gráficos; solo lee, salvo con --corregir y --completar (spec 022, RF-93 y RF-144 a RF-147)')
     p.add_argument('--proyecto', required=True, help='Nombre del proyecto en DIgSILENT')
     p.add_argument('--carpeta', help='Carpeta de proyectos del usuario (perfil de empresa)')
     p.add_argument('--corregir', action='store_true',
                    help='Pone a cada diagrama que se abre en blanco la hoja hecha para él')
+    p.add_argument('--completar', action='store_true',
+                   help='Dibuja lo que la red de «Con proyecto» tiene sin símbolo: nodos, líneas, SED y bancos')
     p.add_argument('--output-json', help='Informe en JSON')
     args = p.parse_args(argv)
     from convertersmartgrid.adaptadores.pf_arnes import PFNoDisponible, conectar
@@ -278,13 +350,16 @@ def main(argv=None) -> int:
         print(f'ERROR: {exc}')
         return 3
     try:
-        informe, codigo = ejecutar(app, {'project': args.proyecto, 'folder': args.carpeta, 'corregir': args.corregir})
+        informe, codigo = ejecutar(app, {'project': args.proyecto, 'folder': args.carpeta, 'corregir': args.corregir,
+                                         'completar': args.completar})
     except Exception as exc:  # noqa: BLE001 - el informe queda siempre escrito
         informe, codigo = {'project': args.proyecto, 'error': repr(exc),
                            'traza': traceback.format_exc()}, 1
     if args.output_json:
         Path(args.output_json).write_text(json.dumps(informe, indent=2, ensure_ascii=False) + '\n',
                                           encoding='utf-8')
+    for clase, nombres in (informe.get('dibujo') or {}).items():
+        print(f'  dibujado, {clase}: {nombres}', flush=True)
     for c in informe.get('cambios', []):
         print(f"  {c['diagrama']}: " + (f"hoja corregida, «{c['formato']}» {c['orientacion']}" if c['corregido']
                                         else f"SIN CORREGIR: {c['motivo']}"), flush=True)

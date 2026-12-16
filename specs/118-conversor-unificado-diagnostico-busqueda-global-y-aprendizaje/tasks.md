@@ -202,3 +202,7 @@
 - [x] T55. El oráculo juzga la carga de las líneas nuevas de la obra; versión 2026-12-16.1. (RF-55)
       Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py -k rf55` en verde (16-12: pasa; sin el arreglo, la
       línea nueva no aparecía en la carga y la prueba fallaba).
+- [x] T56. Preparar los casos de un alimentador no quita las cargas de los demás (`casos_pf._cargas_de_los_demas`). (RF-56)
+      Hecho cuando: `pytest -q tests/test_casos_pf.py -k rf56` en verde y «Cargas nuevas» de Chincha con las 18 cargas
+      converge en DIgSILENT.
+      Hecho el 2026-12-16 en 20261213-144037: activadas las 14 que faltaban, una a una; las 18 convergen.

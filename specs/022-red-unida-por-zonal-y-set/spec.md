@@ -762,6 +762,18 @@ es SEIN (RF-46).
 - RF-145: (Pisco, 2026-12-16: las hojas de los dos diagramas de Pampa de Ocas no estaban en el proyecto) SI la hoja
   que un diagrama nombra no existe y no hay otra hecha para él, ENTONCES EL SISTEMA la creará con el tamaño que dice
   ese nombre cuando en él quepan sus gráficos; si no caben o el nombre no dice tamaño, lo dirá sin crear ninguna.
+- RF-146: (Chincha, 2026-12-16: cuatro SED nuevas con su nodo y su línea a la vista y sin su símbolo; usuario: «todo
+  tiene que tener su símbolo, deben ser visibles en los grid, como los bancos») CUANDO complete el dibujo de la red
+  (016:RF-89), EL SISTEMA dibujará también cada SED con transformador y carga y cada banco de condensadores que no
+  tenga símbolo: la SED en su nodo y el banco junto a su barra.
+- RF-147: (Chincha, 2026-12-16: la carga nueva de PE104, a 7,4 km, caía fuera de la hoja de su SET) SI un diagrama tiene
+  su hoja y algún gráfico queda fuera, ENTONCES EL SISTEMA agrandará la hoja hasta contenerlo y, si queda en
+  coordenadas negativas, correrá todo el dibujo lo mismo, sin cambiar su escala; si un símbolo no se deja mover,
+  devolverá los demás a su sitio.
+- RF-148: (Pisco, 2026-12-16: dos bancos de la calibración en la barra de media de un cliente, donde acaba la troncal;
+  usuario: «los bancos deben ir en la red troncal, no en la barra del cliente») CUANDO ponga un banco de condensadores,
+  de la calibración o de una obra, EL SISTEMA elegirá una barra de la troncal que no esté dentro de una SED.
+- Aclaración de RF-144 (2026-12-16): los símbolos no cambian salvo el corrimiento conjunto de RF-147.
 - Aclaración de RF-93 (2026-12-16): la herramienta solo lee salvo que se pida la corrección de RF-144, y el tamaño
   sale de la hoja que existe, no del «(ancho×alto)» del nombre, que daba «todo dentro» a una hoja que no estaba.
 

@@ -692,7 +692,7 @@ def barras_de_banco_en_troncal(troncal: Sequence[Mapping[str, Any]], q_kvar: flo
     reactiva que lleva en el flujo (los dos los da la lectura de DIgSILENT). Con la reactiva repartida, el mejor punto
     queda hacia los dos tercios; con una carga reactiva concentrada, junto a ella. Nunca en la barra de una carga nueva
     (usuario, 2026-12-01: «el banco tiene que ser en la troncal, no me sirve donde la carga»), ni en una barra que no es
-    trifásica (RF-122), ni en una que solo existe con la carga nueva (``NODE_T_``). Sin la impedancia ni la reactiva de
+    trifásica (RF-122), ni en la de una SED (022:RF-148), ni en una que solo existe con la carga nueva (``NODE_T_``). Sin la impedancia ni la reactiva de
     la troncal (una lectura anterior), la barra a dos tercios de la troncal.
     """
     tramos = [x for x in troncal if x.get('hasta')]
@@ -706,7 +706,7 @@ def barras_de_banco_en_troncal(troncal: Sequence[Mapping[str, Any]], q_kvar: flo
     for x in tramos:
         acumulado += float(x['r_ohm']) * (2 * float(x['q_kvar']) * q_kvar - q_kvar * q_kvar) / v2
         barra = str(x['hasta'])
-        if barra.startswith('NODE_T_') or x.get('hasta_trifasica') is False:
+        if barra.startswith('NODE_T_') or x.get('hasta_trifasica') is False or x.get('hasta_en_sed'):
             continue
         puntos.append((acumulado, barra))
     mejores = [b for d, b in sorted(puntos, key=lambda p_: (-p_[0], p_[1])) if d > 0]
@@ -722,7 +722,7 @@ def nodo_a_dos_tercios(tramos: Sequence[Mapping[str, Any]]) -> str | None:
     for t in tramos:
         acumulado += float(t.get('largo_m') or 0.0) / 1000.0
         hasta = str(t.get('hasta') or '')
-        if hasta and not hasta.startswith('NODE_T_'):
+        if hasta and not hasta.startswith('NODE_T_') and not t.get('hasta_en_sed'):
             distancia = abs(acumulado - 2.0 * total / 3.0)
             if mejor is None or distancia < mejor[0]:
                 mejor = (distancia, hasta)

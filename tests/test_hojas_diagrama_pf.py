@@ -192,16 +192,43 @@ def test_022_rf144_la_importacion_corrige_y_no_falla_por_la_hoja(hojas, app, mon
     assert len(aceptacion.hojas_de_los_diagramas(app, app.proyecto)) == 1
 
 
-def test_022_rf144_un_grafico_suelto_fuera_no_es_falta_de_hoja(hojas, app):
-    """022:RF-144 — con su hoja puesta y un trazo fuera se dice eso, sin cambiarle la hoja; y la «A5» de un
-    diagrama de subestación, que no está en ninguna biblioteca, se conoce por su nombre."""
+def test_022_rf147_la_hoja_crece_y_el_dibujo_se_corre_entero(hojas, app):
+    """022:RF-147 — una carga nueva fuera de la hoja: crece hasta ella y todo el dibujo se corre lo mismo, con sus
+    distancias iguales; la «A5» de un diagrama de subestación, que no está en la biblioteca, no se toca."""
     d = _diagrama(app, 'SET 25', 24000, 17000, random.Random(SEMILLA), orientacion=hojas.HORIZONTAL)
-    antes = d.cDrawFormat
-    g = d.CreateObject('IntGrf', 'suelto')
+    g = d.CreateObject('IntGrf', 'carga lejana')
     g.rCenterX, g.rCenterY = 31041.0, -661.0
+    c = g.CreateObject('IntGrfcon', 'GCO')
+    c.rX, c.rY = [31041.0, 18000.0, -1.0, -1.0], [-661.0, 8000.0, -1.0, -1.0]
     sub = app.proyecto.CreateObject('IntGrfnet', 'Subestación')
     s = sub.CreateObject('IntGrf', 'barra')
     s.rCenterX, s.rCenterY = 88.0, 158.0
     sub.cDrawFormat, sub.cDrawOrient = 'A5', hojas.VERTICAL
+    simbolos = d.GetContents('*.IntGrf', 0)
+    antes = [(x.rCenterX, x.rCenterY) for x in simbolos]
+
     cambio, = hojas.corregir(app, app.proyecto)
-    assert cambio['diagrama'] == 'SET 25' and 'se sale' in cambio['motivo'] and d.cDrawFormat == antes
+
+    assert cambio['diagrama'] == 'SET 25' and cambio['corregido'], cambio
+    corrido = {(round(x.rCenterX - a, 6), round(x.rCenterY - b, 6)) for x, (a, b) in zip(simbolos, antes)}
+    assert corrido == {(0.0, 706.0)}
+    assert c.rY == [45.0, 8706.0, -1.0, -1.0] and c.rX == [31041.0, 18000.0, -1.0, -1.0]
+    assert sub.cDrawFormat == 'A5' and hojas.corregir(app, app.proyecto) == []
+
+
+def test_022_rf147_si_un_simbolo_no_se_deja_mover_todo_vuelve(hojas, app, monkeypatch):
+    """022:RF-147 — un fallo a medias no deja el dibujo partido: los ya movidos vuelven a su sitio."""
+    d = _diagrama(app, 'SET 25', 24000, 17000, random.Random(SEMILLA), orientacion=hojas.HORIZONTAL)
+    g = d.CreateObject('IntGrf', 'carga lejana')
+    g.rCenterX, g.rCenterY = 31041.0, -661.0
+    antes = [(x.rCenterX, x.rCenterY) for x in d.GetContents('*.IntGrf', 0)]
+    original = type(g).SetAttribute
+
+    def fallar(self, nombre, valor):
+        if self is g and nombre == 'rCenterY' and valor > 0:
+            raise RuntimeError('DIgSILENT no deja')
+        return original(self, nombre, valor)
+    monkeypatch.setattr(type(g), 'SetAttribute', fallar)
+    with pytest.raises(RuntimeError):
+        hojas.corregir(app, app.proyecto)
+    assert [(x.rCenterX, x.rCenterY) for x in d.GetContents('*.IntGrf', 0)] == antes

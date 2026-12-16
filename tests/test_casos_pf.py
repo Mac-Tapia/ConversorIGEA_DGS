@@ -152,6 +152,28 @@ def test_estudios_preparan_diagnostico_sin_obras_exclusivas(anio):
     assert len(casos_pf.tres_casos(app, anio)) == 3
 
 
+def test_118_rf56_preparar_un_alimentador_no_quita_las_cargas_de_los_demas():
+    """118:RF-56 — «Cargas nuevas» rehecho para un alimentador conserva las cargas activas de los otros; la que nadie
+    tenía activa no se activa (Chincha, 2026-12-15: la orden de dos alimentadores dejó 4 de las 18)."""
+    app, plan, variaciones = _escenario_red(random.Random(9), escenario=True)
+    plan.update(incluir_cargas_nuevas=True)
+    informe, rc = casos_pf.preparar(app, plan)
+    assert rc == 0, informe
+    _caso(app, 'Cargas nuevas').Activate()
+    ajena = _variacion(app, f'Carga_SX_OTRO9_{STAMP}')
+    apagada = _variacion(app, f'Carga_SY_OTRO9_{STAMP}')
+    apagada.Deactivate()
+    _caso(app, 'Sin proyecto').Activate()
+
+    informe, rc = casos_pf.preparar(app, plan)
+
+    assert rc == 0, informe
+    activas = set(_activas_en(app, _caso(app, 'Cargas nuevas'))[0])
+    assert {ajena.loc_name, *(v.loc_name for v in variaciones['cargas'])} <= activas
+    assert apagada.loc_name not in activas
+    assert ajena.loc_name not in _activas_en(app, _caso(app, 'Sin proyecto'))[0]
+
+
 def test_estudios_no_adoptan_diagnostico_ajeno():
     """037:RF-7 — un diagnóstico ajeno se conserva y se informa como no estudiable."""
     app, plan, _v = _escenario_red(random.Random(9))

@@ -228,6 +228,9 @@ DIgSILENT.
 - RF-54: (TM102 de Chincha, 2026-12-15: el diagnóstico se tomó de la corrida de la SET nueva ya retirada y la vuelta
   siguiente quitó el expreso que dejaba TM102 en norma) CUANDO «Con proyecto» termine con otro expreso, otra SET nueva o en
   otro trabajo, EL SISTEMA correrá los estudios otra vez en vez de tomar los de la corrida anterior.
+- RF-56: (Chincha, 2026-12-15: la orden de dos alimentadores dejó «Cargas nuevas» con 4 de las 18 cargas del sistema)
+  CUANDO prepare los casos de parte de los alimentadores de un proyecto, EL SISTEMA conservará en «Cargas nuevas» las
+  cargas de los demás que estaban activas en ese caso o en «Con proyecto», una a una y con su flujo, como las propias.
 - RF-55: (TM102 de Chincha, 2026-12-15: el oráculo daba por bueno un expreso AA120 que DIgSILENT midió al 125 %,
   porque la carga de las líneas nuevas de la obra nunca se juzgaba) EL SISTEMA juzgará la carga de cada línea nueva
   de la obra en el oráculo (el expreso, el enlace del traslado y la línea de la SET nueva) contra su límite, como la

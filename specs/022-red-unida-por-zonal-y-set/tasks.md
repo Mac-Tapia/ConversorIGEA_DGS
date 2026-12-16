@@ -450,3 +450,18 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       Hecho cuando: `pytest -q tests/test_hojas_diagrama_pf.py` en verde y, en el proyecto de Pisco, otra conexión lee
       los dos diagramas de Pampa de Ocas con una hoja que existe y todos sus gráficos dentro.
       Hecho el 2026-12-16 en 20261201-204727: las dos hojas, 20850x14440 horizontales, existen y sus gráficos caen dentro.
+- [x] T73. Las SED y los bancos sin símbolo, dibujados al completar el diagrama (`cargas_pf.Diagrama.completar`,
+      `hojas_diagrama_pf.py --completar`). (RF-146)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion_016.py -k rf146` en verde y, en el proyecto de Chincha, otra
+      conexión no encuentra ningún nodo, línea, SED ni banco sin símbolo en ninguno de sus cuatro casos.
+      Hecho el 2026-12-16 en 20261213-144037: 4 SED y 34 bancos dibujados; 0 sin símbolo en los cuatro casos.
+- [x] T74. La hoja que crece hasta la carga que queda fuera. (RF-147)
+      Hecho cuando: `pytest -q tests/test_hojas_diagrama_pf.py -k rf147` en verde y, en DIgSILENT, la SET 25 de Chincha
+      tiene todos sus gráficos dentro.
+      Hecho el 2026-12-16: SET 25 de Chincha de 24920x17890 a 32600x18640 y SET 33 de Pisco a 46780x29810, todo dentro.
+- [x] T75. Los bancos, en una barra de la troncal que no sea la de una SED (`ajuste_cabecera_pf.poner_bancos`,
+      `escalera_optima.barras_de_banco_en_troncal`). (RF-148)
+      Hecho cuando: `pytest -q tests/test_ajuste_proyecto_guion.py tests/test_escalera_optima.py -k "rf148 or rf128"` en
+      verde y, en DIgSILENT, ningún banco de la calibración de Pisco ni de Chincha en la barra de una SED.
+      Hecho el 2026-12-16: BC_CAL_AL105_4 y BC_CAL_PA108_2 de 20261201-204727 a su troncal, con los cuatro casos
+      convergidos (la cabecera cambia menos del 0,2 %); en 20261213-144037 no había ninguno.

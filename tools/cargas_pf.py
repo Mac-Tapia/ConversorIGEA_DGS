@@ -2288,6 +2288,10 @@ def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> 
 
 
 # =========================================================================== dibujo
+#: De la barra al símbolo de su banco, en unidades del diagrama: la de los bancos ya dibujados en Chincha (2026-12-16).
+SEPARACION_BANCO = 34.0
+
+
 class Diagrama:
     """Símbolos ya dibujados del proyecto, para situar la carga nueva en el unifilar."""
 
@@ -2383,8 +2387,12 @@ class Diagrama:
         trazado, con los extremos en sus barras. Los símbolos no van en la variación: en
         los casos sin ella DIgSILENT los muestra sin datos. Las barras de dentro de una SED
         y los tramos de 1 m o menos no se dibujan, como en el DGS.
+
+        022:RF-146: también la SED con su transformador y todo banco. En Chincha (2026-12-16) cuatro SED
+        nuevas colgaban de un nodo que ``SplitLine`` acababa de crear, todavía sin símbolo: :meth:`dibujar` las
+        dejaba («no está en ningún diagrama») y esta pasada ponía su nodo y su línea, pero no la SED.
         """
-        hechos = {'barras': [], 'lineas': []}
+        hechos = {'barras': [], 'lineas': [], 'sed': [], 'bancos': []}
         for b in sorted(app.GetCalcRelevantObjects('*.ElmTerm') or [], key=lambda o: o.loc_name):
             if clave_pf(b) in self.por_obj or _en_sed(b) or gps_de(b) is None:
                 continue
@@ -2395,6 +2403,20 @@ class Diagrama:
                 continue
             if simular or self._linea(ln):
                 hechos['lineas'].append(ln.loc_name)
+        for s in sorted(app.GetCalcRelevantObjects('*.ElmSubstat') or [], key=lambda o: o.loc_name):
+            # Con transformador y carga: la barra de una SET ya tiene su propio símbolo.
+            if (clave_pf(s) in self.por_obj or gps_de(s) is None
+                    or not s.GetContents('*.ElmTr2') or not s.GetContents('*.ElmLod')):
+                continue
+            if simular or self._sed(s):
+                hechos['sed'].append(s.loc_name)
+        for b in sorted(app.GetCalcRelevantObjects('*.ElmShnt') or [], key=lambda o: o.loc_name):
+            # También los de la calibración. Usuario (2026-12-16): «todo tiene que tener su símbolo, deben ser visibles en
+            # los grid, como los bancos».
+            if clave_pf(b) in self.por_obj:
+                continue
+            if simular or self._banco(b):
+                hechos['bancos'].append(b.loc_name)
         return hechos
 
     def _referencias(self):
@@ -2429,6 +2451,36 @@ class Diagrama:
             return False
         grf = self._simbolo(net, f'G_{barra.loc_name}', 'PointTerm', barra, mapa(punto))
         self._registrar(grf, net, barra)
+        return True
+
+    def _sed(self, sub) -> bool:
+        punto = gps_de(sub)
+        mapa, net = self._al_diagrama(punto)
+        if mapa is None:
+            return False
+        # En el símbolo de su nodo si lo tiene (mismo punto del terreno): así no queda al lado de su línea.
+        cerca = min((r for r in self._referencias() if clave_pf(r[2]) == clave_pf(net)),
+                    key=lambda r: distancia_m(r[0], punto))
+        xy = cerca[1] if distancia_m(cerca[0], punto) <= 1.0 else mapa(punto)
+        self._registrar(self._simbolo(net, f'gnoT {sub.loc_name}', 'SecSubProd', sub, xy), net, sub)
+        return True
+
+    def _banco(self, banco) -> bool:
+        barra = getattr(getattr(banco, 'bus1', None), 'cterm', None)
+        if barra is None:       # el doble de las pruebas: el cubículo del proyecto que lo apunta
+            barra = next((c.GetParent() for c in self.proyecto.GetContents('*.StaCubic', 1)
+                          if getattr(c, 'obj_id', None) is banco), None)
+        pos, net = self._pos(barra) if barra is not None else (None, None)
+        if pos is None:
+            return False
+        centro = (pos[0] + SEPARACION_BANCO, pos[1] - SEPARACION_BANCO)
+        grf = self._simbolo(net, f'G_{banco.loc_name}', 'd_shunt', banco, centro)
+        con = grf.CreateObject('IntGrfcon', nombre_pf(f'GCO_1_{banco.loc_name}'))
+        con.iDatConNr = 0
+        largo = con.GetAttributeLength('rX') or 20
+        for attr, valores in (('rX', [centro[0], pos[0]]), ('rY', [centro[1], pos[1]])):
+            con.SetAttribute(attr, [float(v) for v in valores] + [-1.0] * (largo - 2))
+        self._registrar(grf, net, banco)
         return True
 
     def _linea(self, linea) -> bool:
@@ -4095,7 +4147,8 @@ def deshacer(app, plan: dict, aplicado: dict, *, simular: bool, cancelado=lambda
     # Los nombres que da ``Diagrama.dibujar``.
     simbolos = set()
     for c in creadas:
-        if (c.get('dibujo') or {}).get('dibujada'):
+        # 022:RF-146: también la que no se dibujó al crearla: la dibujó después ``Diagrama.completar``.
+        if c.get('sed'):
             sed = nombre_pf(c['sed'])
             simbolos |= {nombre_pf(f'G_{nombre_pf(f"NODE_{sed}")}'),
                          nombre_pf(f'G_{nombre_pf(f"LNE_{sed}")}'), nombre_pf(f'gnoT {sed}')}

@@ -278,6 +278,35 @@ def test_lo_que_parte_la_carga_queda_dibujado(guion):
     assert nodo == pytest.approx((simbolos['F1_B1'].rCenterX + b2) / 2, abs=0.5)
 
 
+def test_022_rf146_la_sed_y_el_banco_sin_simbolo_se_dibujan(guion):
+    """022:RF-146 — la SED nueva cuyo nodo aún no tenía símbolo y los bancos, el de una obra y el de la
+    calibración, quedan dibujados (Chincha, 2026-12-16: cuatro SED con su nodo y su línea a la vista, y ellas no)."""
+    app = _app(alimentadores=('F1',))
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('N1', alimentador='F1', **_centro_de_l2())]),
+                                 simular=False)
+    assert rc == 0, informe
+    _ver(app, informe['feeders'][0]['creadas'][0]['variacion'])
+
+    def de(nombre, clase):
+        return [g for g in app.proyecto.GetContents('*.IntGrf', 1) if getattr(g, 'pDataObj', None) is not None
+                and g.pDataObj.loc_name == nombre and g.pDataObj.GetClassName() == clase]
+    for g in de('N1', 'ElmSubstat'):
+        g.Delete()
+    barra = _barra(app, 'F1_B2')
+    for nombre in ('Banco_F1_B2', 'BC_CAL_F1_1'):
+        banco = barra.GetParent().CreateObject('ElmShnt', nombre)
+        barra.CreateObject('StaCubic', f'Cub_{nombre}').obj_id = banco
+
+    hecho = guion.completar_diagrama(app, app.proyecto)
+
+    assert hecho.get('sed') == ['N1'] and hecho['bancos'] == ['BC_CAL_F1_1', 'Banco_F1_B2'], hecho
+    sed, = de('N1', 'ElmSubstat')
+    assert sed.sSymNam == 'SecSubProd'
+    banco, = de('Banco_F1_B2', 'ElmShnt')
+    assert banco.sSymNam == 'd_shunt' and len(banco.GetContents('*.IntGrfcon')) == 1
+    assert guion.completar_diagrama(app, app.proyecto) == {'barras': [], 'lineas': [], 'sed': [], 'bancos': []}
+
+
 def test_lo_nuevo_se_situa_con_las_barras_de_su_diagrama(guion):
     """022:RF-65 — cada diagrama tiene su propio origen: lo nuevo se sitúa solo con las
     barras de su diagrama, aunque las de otra SET estén más cerca del punto."""
