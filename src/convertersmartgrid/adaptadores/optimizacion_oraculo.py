@@ -58,7 +58,10 @@ KV_MEDIA_MIN = 1.0
 #: medidas guardan ``cumple`` con el criterio de hoy, sin el costo (RF-130).
 #: 2026-12-15.1: lo que cumple se juzga también con el error del oráculo y, si no cumple en ese peor caso, es «dudosa»
 #: y la decide DIgSILENT (RF-133 a RF-135); el regulador se juzga con su carga, como el ElmVoltreg (RF-136).
-VERSION_ORACULO = '2026-12-15.1'
+#: 2026-12-16.1: la carga de las líneas nuevas de la obra también se juzga (118:RF-55).
+VERSION_ORACULO = '2026-12-16.1'
+#: 118:RF-55: el id de una línea nueva de la obra en el grafo del oráculo.
+PREFIJO_LINEA_NUEVA = 'ElmLne:linea_nueva\\'
 
 #: 082:RF-110: el prefijo de la barra que crea la variación de una carga nueva al conectarse partiendo un tramo
 #: (``cargas_pf``); el mismo que reconocen ``escalera_optima`` y ``obras_integrales``.
@@ -427,7 +430,7 @@ class Oraculo:
                     continue
                 n = max(1, int(o.get('circuitos') or 1))
                 media = float(tipo.get('bline') or 0.0) * 1e-6 * largo / 2.0 * n
-                ramas.append({'id': f"ElmLne:linea_nueva\\{nombre_corto(desde)}-{nombre_corto(hasta)}", 'clase': 'ElmLne',
+                ramas.append({'id': f"{PREFIJO_LINEA_NUEVA}{nombre_corto(desde)}-{nombre_corto(hasta)}", 'clase': 'ElmLne',
                               'desde': desde, 'hasta': hasta, 'cerrada': True,
                               'r_ohm': float(tipo['rline']) * largo / n, 'x_ohm': float(tipo.get('xline') or 0.0) * largo / n,
                               'inom_ka': float(tipo.get('sline') or 0.0) * n, 'largo_km': largo, 'tipo': tipo,
@@ -710,7 +713,10 @@ class Oraculo:
             if sol.i_ramas is not None:                    # 082:RF-22: la fase más cargada, no la media de las tres
                 corriente = np.where(np.isfinite(sol.i_ramas), sol.i_ramas, corriente)
             for e in range(0, len(m.ramas), 2):            # cada rama llega en los dos sentidos
-                if m.inom[e] > 0 and m.ramas[e] in self._lineas:
+                # 118:RF-55: también las líneas nuevas de la obra (el expreso, el enlace, la línea de la SET nueva), que no
+                # están en ``_lineas``: TM102 de Chincha (2026-12-15) pasaba en el oráculo un expreso AA120 que DIgSILENT
+                # medía al 125 %, porque su carga nunca se juzgaba.
+                if m.inom[e] > 0 and (m.ramas[e] in self._lineas or str(m.ramas[e]).startswith(PREFIJO_LINEA_NUEVA)):
                     corto = nombre_corto(m.ramas[e])
                     carga[corto] = float(100.0 * corriente[e] / m.inom[e]) * self.correccion_corriente.get(corto, 1.0)   # 087:RF-68
                 elif m.inom[e] > 0 and m.ramas[e] in trafos:                                    # 087:RF-87

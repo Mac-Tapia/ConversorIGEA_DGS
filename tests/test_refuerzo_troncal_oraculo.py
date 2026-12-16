@@ -127,3 +127,24 @@ def test_118_rf33_otra_tension_sin_transformador_se_rechaza():
     from convertersmartgrid.aplicacion.obras_pf import ObrasError
     with pytest.raises(ObrasError, match='MVA'):
         _expreso(kv_destino=22.9)
+
+
+def test_118_rf55_la_carga_de_la_linea_nueva_tambien_se_juzga():
+    """118:RF-55 — una línea nueva que no lleva la corriente de lo que alimenta pasa del 100 % y el juicio la rechaza;
+    con un conductor que la lleva, cumple. TM102 de Chincha (2026-12-15): el expreso AA120 pasaba en el oráculo y
+    DIgSILENT lo medía al 125 %, porque la carga de las líneas nuevas no se miraba."""
+    delgado = {'nombre': 'AA16', 'rline': 0.3, 'xline': 0.2, 'sline': 0.02}
+    ora = oo.Oraculo(_grafo(inom_ka=0.5), [NUEVA], tipos={'AA16': delgado, 'AA240': GRUESO},
+                     barras_alimentador={'F1': ['S', 'A', 'B']})
+    p = _p()
+
+    def linea(tipo):
+        return [{'clase': 'linea_nueva', 'desde': 'S', 'hasta': 'B', 'tipo': {'nombre': tipo}, 'largo_km': 1.0,
+                 'abrir': ['T2']}]
+
+    m = ora.medir(linea('AA16'), 1)
+    nuevas = {t: c for t, c in m.carga.items() if t not in ('T1', 'T2')}
+    assert nuevas and max(nuevas.values()) > 100.0, m.carga
+    juicio = ora.evaluar(linea('AA16'), 1, p, alimentador='F1')
+    assert not juicio['maxima'] and any('pasa al' in x for x in juicio['motivos']), juicio
+    assert ora.evaluar(linea('AA240'), 1, p, alimentador='F1')['maxima']

@@ -168,3 +168,6 @@
       (15-12 23:25: LNE de la carga de 1 a 2 circuitos, expreso AA240; corrida 5ba44b6f45bc: «TM102: en norma»)
 - [x] T54. La huella de los estudios lleva el expreso o la SET nueva de la zona y el trabajo de «Con proyecto». (RF-54)
       Hecho cuando: `pytest -q tests/test_escalera_cumple_medido_118.py -k rf54` en verde.
+- [x] T55. El oráculo juzga la carga de las líneas nuevas de la obra; versión 2026-12-16.1. (RF-55)
+      Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py -k rf55` en verde (16-12: pasa; sin el arreglo, la
+      línea nueva no aparecía en la carga y la prueba fallaba).
