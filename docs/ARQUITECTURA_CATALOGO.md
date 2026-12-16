@@ -17,7 +17,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 23116 líneas y 737 funciones, pendiente de partir (002).
+`web/services.py` tiene 23200 líneas y 739 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 17 |
 | retirada | 1 |
 
-118 specs con 5856 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5857 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -74,12 +74,12 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-200 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+201 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
 | `demanda` | espacio | 34 |
-| `pf` | espacio | 27 |
+| `pf` | espacio | 28 |
 | `informes` | espacio | 13 |
 | `asistente` | espacio | 11 |
 | `asistente` | general | 11 |

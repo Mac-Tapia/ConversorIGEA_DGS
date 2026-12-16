@@ -87,3 +87,73 @@ def test_082_rf18_concordancia_con_la_evidencia_real():
     print(json.dumps({'total': {k: v for k, v in r.items() if k not in ('por_alimentador', 'por_version')},
                       'por_version': r['por_version'], 'vigente': juicio}, ensure_ascii=False))
     assert juicio['pasa'], juicio['motivo']
+
+
+def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
+    """082:RF-137 — mide en DIgSILENT las variantes del oráculo vigente, primero las buenas, sin aplicar nada, guarda
+    cada tanda y para al llegar al objetivo; el alimentador sin cargas nuevas no se mide."""
+    from types import SimpleNamespace as N
+
+    from convertersmartgrid.adaptadores.optimizacion_oraculo import VERSION_ORACULO
+    from convertersmartgrid.presentacion.web import services
+
+    ruta = tmp_path / 'variantes_medidas.jsonl'
+    monkeypatch.setattr(services, '_ruta_de_medicion', lambda nombre: tmp_path / nombre)
+    monkeypatch.setattr(services, '_cargas_nuevas_aplicadas',
+                        lambda _ws, _p: [{'variacion': 'C1', 'alimentador': 'F1', 'kw': 500.0}])
+    monkeypatch.setattr(services, '_memo_de_medidas', lambda _ws: {})
+    variantes = [N(nombre=f'v{i}', escalones=('seccion',)) for i in range(7)]
+    tabla = [{'nombre': v.nombre, 'cumple': i < 2, 'costo_anual': 10.0 + i} for i, v in enumerate(variantes)]
+    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *_a, **_k: {
+        'tanda': 2, 'alimentadores': {'F1': {'orden': list(variantes), 'tabla': tabla}}})
+    llamadas = []
+
+    def escalera(_ws, _ctx, _p, feeders, **k):
+        llamadas.append((list(feeders), k['aplicar'], [v.nombre for v in k['variantes_de'][feeders[0]]]))
+        return {'alimentadores': [{'alimentador': feeders[0]}]}
+
+    monkeypatch.setattr(services, 'obras_escalera', escalera)
+    vistos = iter(range(1000))
+
+    def medidas(_p, f, _fila, tanda, _e, _kw, _c):
+        return [{'sistema': 'S', 'grupo': f, 'cumple': True, 'version_oraculo': VERSION_ORACULO,
+                 'rasgos': {'oraculo_cumple': 1.0, 'v_min': 0.9 + next(vistos) / 1e5}} for _v in tanda]
+
+    monkeypatch.setattr(services, '_variantes_medidas', medidas)
+    log = []
+    ctx = N(log=log.append, check_cancel=lambda: None)
+    r = services.medir_concordancia(None, ctx, 'P', ['F1', 'F2'], objetivo=5)
+    assert all(not aplicar for _f, aplicar, _n in llamadas), 'nunca aplica obras'
+    assert [n for _f, _a, n in llamadas] == [['v0', 'v1'], ['v2', 'v3'], ['v4', 'v5']]   # las buenas primero, por tandas
+    assert r['ahora'] == 6 and r['medidas'] == 6 and ruta.is_file()
+    assert r['por_alimentador'] == {'F1': '6 variantes medidas'}                         # F2 ni se mira: ya llegó
+    r2 = services.medir_concordancia(None, ctx, 'P', ['F1'], objetivo=5)
+    assert r2['medidas'] == 0 and len(llamadas) == 3                                     # ya está: no se mide nada
+
+
+def test_082_rf137_la_ruta_y_la_orden(tmp_path, monkeypatch):
+    """082:RF-137 — la web rechaza un objetivo fuera de rango y ``sistema_web.py --medir-concordancia`` pide el proyecto
+    y da el resultado del trabajo."""
+    from apoyo import cargar_herramienta
+    from fastapi.testclient import TestClient
+    from types import SimpleNamespace as N
+
+    from convertersmartgrid.presentacion.web.app import create_app
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'medir_concordancia', lambda *_a, **_k: {'ahora': 1})
+    with TestClient(create_app(tmp_path / 'web')) as client:
+        wid = client.post('/api/workspaces').json()['id']
+        ruta = f'/api/workspaces/{wid}/pf/obras/concordancia'
+        assert client.post(ruta, json={'project': 'P', 'feeders': ['F1'], 'objetivo': 0}).status_code == 422
+        assert client.post(ruta, json={'project': 'P', 'feeders': [], 'objetivo': 5}).status_code == 422
+        assert client.post(ruta, json={'project': 'P', 'feeders': ['F1'], 'objetivo': 5}).status_code == 202
+    sw = cargar_herramienta('sistema_web.py', 'sistema_web_rf137', tools_en_path=True)
+    assert sw.medir_concordancia(None, N(proyecto=None, medir_concordancia=5)) == 2
+    pedidos = []
+    web = N(get=lambda *_a, **_k: {'sistema': {'alimentadores': ['F1', 'F2']}},
+            post=lambda ruta, json: pedidos.append((ruta, json)) or {'id': 'j'},
+            esperar=lambda t, **_k: {'id': 'j', 'status': 'done',
+                                     'result': {'version': 'v', 'antes': 0, 'ahora': 5, 'medidas': 5}})
+    assert sw.medir_concordancia(web, N(proyecto='P', medir_concordancia=5)) == 0
+    assert pedidos == [('/pf/obras/concordancia', {'project': 'P', 'feeders': ['F1', 'F2'], 'objetivo': 5})]

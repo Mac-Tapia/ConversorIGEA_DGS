@@ -2259,6 +2259,9 @@ def main(argv=None) -> int:
                         'proyecto de la misma red: el escaneo de ese proyecto (028:RF-49)')
     p.add_argument('--obra-integral', action='store_true',
                    help='Con --con-proyecto, sin escalera: alimentador nuevo o SET nueva según la zona (087:RF-54)')
+    p.add_argument('--medir-concordancia', type=int, metavar='N',
+                   help='Con --proyecto, mide en DIgSILENT las variantes del oráculo vigente hasta N, sin aplicar '
+                        'obras, para la concordancia de la subida a main (082:RF-137)')
     p.add_argument('--solo-conjunto', action='store_true',
                    help='Con --con-proyecto, solo la confirmación conjunta del sistema, con sus obras aprobadas y las '
                         'rondas donde no converge; sin evaluar de nuevo ninguna escalera (087:RF-73)')
@@ -2385,6 +2388,8 @@ def _un_sistema(args: argparse.Namespace) -> int:
     aviso = tasa_por_defecto(args, CADENA)                                                           # 004:RF-141
     if aviso:
         print(aviso, flush=True)
+    if args.medir_concordancia:
+        return medir_concordancia(web, args)                                                         # 082:RF-137
     if args.con_proyecto:
         # 004:RF-138: aparte del paso «con_proyecto», para no borrar su estado ni su error.
         CADENA.anotar('pedidos_con_proyecto', 'hecho', alimentadores=[str(f).strip().upper() for f in args.con_proyecto])
@@ -2508,6 +2513,31 @@ def solo_cargas(web: Web, args: argparse.Namespace, rc: int) -> int:
         return 1
     return rc
 
+
+
+def medir_concordancia(web: Web, args: argparse.Namespace) -> int:
+    """082:RF-137: las variantes del oráculo vigente medidas en DIgSILENT hasta ``--medir-concordancia``, sin aplicar
+    obras, en todos los alimentadores del proyecto; el resultado y la concordancia, en el registro."""
+    if not args.proyecto:
+        _error('--medir-concordancia pide --proyecto: el proyecto de DIgSILENT donde medir')
+        return 2
+    sistema = web.get('/demanda/sistema', params={'project': args.proyecto, 'todos': True})['sistema'] or {}
+    feeders = [f for f in sistema.get('alimentadores') or [] if f not in FUERA_DE_SERVICIO]
+    if not feeders:
+        _error(f'{args.proyecto}: sin alimentadores donde medir')
+        return 2
+    trabajo = web.post('/pf/obras/concordancia', json={'project': args.proyecto, 'feeders': feeders,
+                                                        'objetivo': int(args.medir_concordancia)})
+    estado = web.esperar(trabajo, limite_s=24 * 3600)
+    r = estado.get('result') or {}
+    print(f"Trabajo {estado['id']}: {estado['status']}" + (f" — {estado.get('error')}" if estado.get('error') else ''),
+          flush=True)
+    if r:
+        print(f"Oráculo {r.get('version')}: {r.get('antes')} → {r.get('ahora')} variantes medidas "
+              f"({r.get('medidas')} en esta orden).", flush=True)
+        for f, que in (r.get('por_alimentador') or {}).items():
+            print(f'  {f}: {que}', flush=True)
+    return 0 if estado['status'] == 'done' and int(r.get('ahora') or 0) >= int(args.medir_concordancia) else 1
 
 def _calibrar_y_obras(args: argparse.Namespace, web: Web) -> int:
     """La conversión, la calibración, las cargas nuevas y «Con proyecto» de la orden (022:RF-56, 042:RF-31)."""

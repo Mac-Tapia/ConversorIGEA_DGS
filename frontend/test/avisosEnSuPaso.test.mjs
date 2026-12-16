@@ -97,6 +97,9 @@ const DINAMICOS = {
   'presentacion/web/estudios_abiertos_api.py': { llamadas: 3, kinds: ['calibracion_abierta'] },
   // motores_estudio/despacho.py: hilos.submit(…) de su ThreadPoolExecutor, los estudios del motor abierto en paralelo.
   'adaptadores/motores_estudio/despacho.py': { llamadas: 1, kinds: [] },
+  // dominio/ajuste_cabecera.py: ex.submit(…) de su ThreadPoolExecutor, el reparto de cada alimentador en paralelo al
+  // preparar la calibración (002:RF-47); no encola ningún trabajo de la web.
+  'dominio/ajuste_cabecera.py': { llamadas: 1, kinds: [] },
   // vnr/web/app.py: el submit(kind, title, fn) del adaptador, con 'download' y f'vnr_export_{target}' (cymdist o dgs).
   'adaptadores/entrada/vnr/web/app.py': { llamadas: 2, kinds: ['download', 'vnr_export_cymdist', 'vnr_export_dgs'] },
   // web/nube_selector.py (109): `formulario.submit()` es JavaScript de la página del selector, dentro de una cadena de

@@ -816,6 +816,15 @@ class BibliotecasIn(BaseModel):
     clases: list[str] = Field(default_factory=list)
 
 
+class ConcordanciaIn(BaseModel):
+    """082:RF-137: los alimentadores donde medir y cuántas variantes del oráculo vigente hacen falta."""
+
+    project: str = Field(min_length=1)
+    feeders: list[str] = Field(min_length=1, max_length=2000)
+    objetivo: int = Field(default=200, ge=1, le=5000)
+    anio_casos: int | None = Field(default=None, ge=2000, le=2100)
+
+
 class ObrasIn(BaseModel):
     """Obras guardadas que se simulan o aplican; sin ``ids``, todas (spec 011)."""
 
@@ -3620,6 +3629,15 @@ def create_app(
                       relanzado_de=relanzado_de,
                       # 096:RF-9: su petición, para reanudarlo a petición del operador (no se relanza solo).
                       reanudar={'tipo': 'con_proyecto', 'datos': body.model_dump()})
+
+    @app.post('/api/workspaces/{wid}/pf/obras/concordancia', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def obras_concordancia(wid: str, body: ConcordanciaIn) -> dict:
+        """082:RF-137: mide en DIgSILENT las variantes del oráculo vigente hasta ``objetivo``, sin aplicar obras."""
+        ws = ws_or_404(wid)
+        return submit(ws, 'obras_escalera', f'Concordancia del oráculo · {body.project.strip()}',
+                      lambda ctx: services.medir_concordancia(ws, ctx, body.project, body.feeders, objetivo=body.objetivo,
+                                                              anio_casos=body.anio_casos))
 
     @app.post('/api/workspaces/{wid}/pf/obras/set-nueva/operacion', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def set_nueva_operacion(wid: str, body: SetNuevaOperacionIn) -> dict:

@@ -380,6 +380,10 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   corriente de su tramo frente a la corriente nominal de su unidad. (AL209, Pisco, 2026-12-10: DIgSILENT rechazó tres
   variantes con regulador por una carga de 1 535 a 1 673 % y el oráculo, que solo juzgaba las líneas, las daba por
   buenas.)
+- RF-137: (usuario, 2026-12-16: «mide las 200 variantes y sube main») CUANDO se pida medir la concordancia de un
+  proyecto, EL SISTEMA medirá en DIgSILENT, sin aplicar ninguna obra ni tocar las que ya tiene, las variantes que el
+  oráculo vigente juzga para cada alimentador con cargas nuevas (primero las que da por buenas, luego las demás),
+  guardará cada tanda en cuanto se mide y parará al llegar al número pedido de filas de esa versión (RF-118).
 
 ## Fuera de alcance
 

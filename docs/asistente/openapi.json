@@ -4009,6 +4009,51 @@
         "title": "ConciliacionRespuesta",
         "type": "object"
       },
+      "ConcordanciaIn": {
+        "description": "082:RF-137: los alimentadores donde medir y cuántas variantes del oráculo vigente hacen falta.",
+        "properties": {
+          "anio_casos": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 2000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anio Casos"
+          },
+          "feeders": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Feeders",
+            "type": "array"
+          },
+          "objetivo": {
+            "default": 200,
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Objetivo",
+            "type": "integer"
+          },
+          "project": {
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "feeders"
+        ],
+        "title": "ConcordanciaIn",
+        "type": "object"
+      },
       "ConectarPeticion": {
         "additionalProperties": false,
         "properties": {
@@ -29602,6 +29647,56 @@
           }
         },
         "summary": "Obras Con Proyecto"
+      }
+    },
+    "/api/workspaces/{wid}/pf/obras/concordancia": {
+      "post": {
+        "description": "082:RF-137: mide en DIgSILENT las variantes del oráculo vigente hasta ``objetivo``, sin aplicar obras.",
+        "operationId": "obras_concordancia_api_workspaces__wid__pf_obras_concordancia_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcordanciaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Obras Concordancia"
       }
     },
     "/api/workspaces/{wid}/pf/obras/escalera": {

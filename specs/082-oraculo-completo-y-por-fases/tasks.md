@@ -389,3 +389,10 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       sin las dudosas, no tiene falsos factibles; se anota la tasa de dudosas. (RF-133 a RF-136)
       Hecho cuando: `concordancia_oraculo.por_version_y_motivo` sobre `variantes_medidas.jsonl` da para `2026-12-15.1`
       cero falsos factibles entre las decididas.
+- [x] T45. Medir la concordancia sin aplicar obras: `medir_concordancia`, su ruta de la web y `--medir-concordancia` de
+      `sistema_web.py`. (RF-137)
+      Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k rf137` en verde.
+- [ ] T46. [DIgSILENT] Las 200 variantes del oráculo vigente medidas con `--medir-concordancia 200` y su concordancia
+      leída. (RF-137, RF-118)
+      Hecho cuando: `tests/test_concordancia_oraculo.py::test_082_rf18_concordancia_con_la_evidencia_real` pasa con
+      `CSG_CONCORDANCIA_OBRAS`, o el informe dice en qué falla el oráculo.

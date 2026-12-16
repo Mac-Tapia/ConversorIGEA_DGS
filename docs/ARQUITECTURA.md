@@ -307,6 +307,7 @@ los lanza igual, uno a uno.
 | Proyección anual al cargar la medición y antes de calibrar (031:RF-31) | `proyeccion_anual` | `gemelo` | no | Proyección, evaluación, `tabla_n1.json` y `tasas_manuales.json` en `planes/proyeccion_anual/<proyecto>` | La calibración, que la espera, y los años del corto plazo de «Con proyecto» |
 | Cargas nuevas y actualización de demandas en «Cargas nuevas» | `cargas_simular`, `cargas_aplicar` | `cargas` | sí | Variación por carga e informe del lote | Obras |
 | Obras en «Con proyecto» | `obras_con_proyecto` | `obras` | sí | Escalera, obras aplicadas y episodios (114:RF-45) | Estudios y aprendizaje |
+| Concordancia del oráculo, sin aplicar obras (082:RF-137) | `obras_escalera` | `obras` | sí | Variantes medidas en `variantes_medidas.jsonl` y la concordancia congelada | La puerta de main (082:RF-18) y el aprendizaje |
 | Cambios del operador | `pf_traslado_operador`, `pf_actualizar_red` | `digsilent` | sí | Red del proyecto actualizada | Recalibración siguiente |
 | Estudios | `estudios` | `obras` | sí | Resultados de los casos | Informes |
 | Informes | `informe_estudio` | `obras` | no | Informe y su libro | Operador y correo |

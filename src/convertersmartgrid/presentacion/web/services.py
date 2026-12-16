@@ -13219,6 +13219,90 @@ def concordancia_del_oraculo(log=lambda _m: None) -> dict | None:
     return medida
 
 
+def filas_de_la_version(version: str) -> int:
+    """082:RF-137: las variantes medidas en DIgSILENT que juzgó ``version`` del oráculo, sin duplicados ni dudosas, como
+    las cuenta la concordancia (082:RF-118)."""
+    from ...dominio import concordancia_oraculo as co
+
+    try:
+        filas = co.cargar(_ruta_de_medicion('variantes_medidas.jsonl'))['filas']
+    except (OSError, ValueError, KeyError):
+        return 0
+    return sum(1 for f in filas if f.get('version_oraculo') == version and not f.get('dudosa'))
+
+
+def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *, objetivo: int = 200,
+                       anio_casos: int | None = None, tipo_cambio: float | None = None,
+                       capex: str | None = None) -> dict:
+    """082:RF-137: mide en DIgSILENT las variantes que juzga el oráculo vigente hasta tener ``objetivo`` filas de su
+    versión, sin aplicar ninguna obra ni tocar las que ya hay.
+
+    Usuario (2026-12-16: «mide las 200 variantes y sube main»): la escalera solo mide variantes donde un alimentador no
+    cumple, para en la primera que cumple y aplica su obra; en un sistema ya cerrado no hay de dónde sacar las 200 filas
+    que pide la concordancia de la subida a main (082:RF-118) sin rehacer obras, y lo hecho no se rehace. Aquí cada
+    alimentador con cargas nuevas da al oráculo su orden de variantes, se miden por tandas en DIgSILENT con
+    ``aplicar=False`` (las que el oráculo da por buenas primero, luego las demás, para medir también sus rechazos) y cada
+    tanda se guarda en cuanto se mide (087:RF-75)."""
+    from ...adaptadores import optimizacion_oraculo as oo
+    from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
+    from ...aplicacion import escalera_optima as eo
+    from ...dominio import modelo_obras as mo
+    from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil
+
+    if objetivo < 1:
+        raise UserError('El número de variantes que medir debe ser 1 o más.')
+    antes = filas_de_la_version(VERSION_ORACULO)
+    if antes >= objetivo:
+        ctx.log(f'El oráculo {VERSION_ORACULO} ya tiene {antes} variantes medidas de las {objetivo}: no se mide nada.')
+        return {'version': VERSION_ORACULO, 'antes': antes, 'ahora': antes, 'medidas': 0,
+                'concordancia': concordancia_del_oraculo(log=ctx.log)}
+    opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
+    p = eo.parametros(completar_planeamiento(datos_perfil(), tipo_cambio)[0], tipo_cambio)
+    todas = [c for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')]
+    activas = [str(c['variacion']) for c in todas]
+    memo = {**_memo_de_medidas(ws), 'dir_base': tempfile.mkdtemp(prefix='csg_base_')}
+    ahora, medidas, por_alimentador = antes, 0, {}
+    ctx.log(f'Concordancia del oráculo {VERSION_ORACULO}: {antes} de {objetivo} variantes medidas; se miden en '
+            'DIgSILENT las que faltan, sin aplicar ninguna obra.')
+    for f in feeders:
+        if ahora >= objetivo:
+            break
+        ctx.check_cancel()
+        suyas = [c for c in todas if _mismo_alimentador(c.get('alimentador'), f)]
+        if not suyas:
+            por_alimentador[f] = 'sin cargas nuevas: el oráculo no juzga ninguna variante'
+            continue
+        seleccion = _seleccion_por_oraculo(ws, ctx, project, [f], suyas, opciones, memo)
+        e_or = (seleccion.get('alimentadores') or {}).get(f) if isinstance(seleccion, dict) else None
+        orden = list((e_or or {}).get('orden') or [])
+        if not orden:
+            por_alimentador[f] = 'el oráculo no dio variantes'
+            continue
+        buenas = oo.a_confirmar(e_or, 1)
+        resto = [v for v in orden if v not in buenas]
+        kw_f = sum(float(c.get('kw') or 0) for c in suyas)
+        de_f = 0
+        for tanda in oo.tandas(buenas + resto, max(1, int(seleccion.get('tanda') or 1))):
+            if ahora >= objetivo:
+                break
+            ctx.check_cancel()
+            r = obras_escalera(ws, ctx, project, [f], cargas_activas=activas, aplicar=False, basta_una=False,
+                               memo=memo, por_alternativas=True, variantes_de={f: tanda}, **opciones)
+            fila = next(iter(r.get('alimentadores') or []), {})
+            nuevas = _variantes_medidas(project, f, fila, tanda, e_or, kw_f, getattr(p, 'cumplimiento', None))
+            mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)              # 087:RF-75
+            medidas += len(nuevas)
+            de_f += len(nuevas)
+            ahora = filas_de_la_version(VERSION_ORACULO)
+            ctx.log(f'{f}: {len(nuevas)} variantes medidas; el oráculo {VERSION_ORACULO} lleva {ahora} de {objetivo}.')
+        por_alimentador[f] = f'{de_f} variantes medidas'
+    if ahora < objetivo:
+        ctx.log(f'Concordancia del oráculo {VERSION_ORACULO}: {ahora} de {objetivo} variantes medidas; los alimentadores '
+                'con cargas nuevas de este proyecto no dan más. Hace falta otro proyecto o sistema.')
+    return {'version': VERSION_ORACULO, 'antes': antes, 'ahora': ahora, 'medidas': medidas,
+            'por_alimentador': por_alimentador, 'concordancia': concordancia_del_oraculo(ctx.log)}
+
+
 def _modelo_de_obras(ctx: JobContext):
     """087:RF-18, RF-19: el clasificador, solo si ya supera al orden por costo en un sistema que no ha visto."""
     from ...dominio import modelo_obras as mo
