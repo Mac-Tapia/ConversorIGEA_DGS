@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 16 |
 | retirada | 1 |
 
-118 specs con 5857 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5858 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -1095,7 +1095,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `ubicacion_cargas_pf.py` | — | 017, 124 | Lectura de solo lectura en «Con proyecto» de dónde está conectada hoy cada carga nueva: nodo de media, línea de enlace y GPS, también de las… |
 | `transferencia_operador_pf.py` | — | 098 | Transferencias de carga del operador en DIgSILENT: leerlas, desactivarlas mientras se calibra con registro en disco y restituirlas con su evidencia. |
 | `verificar_pf.py` | — | 008 | Guion de DIgSILENT: convergencia del proyecto con lo activo. |
-| `hojas_diagrama_pf.py` | — | 022 | Hoja de cada diagrama de un proyecto de DIgSILENT frente a sus gráficos y conectores, de solo lectura. |
+| `hojas_diagrama_pf.py` | — | 022, 144 | Hoja de cada diagrama de un proyecto de DIgSILENT frente a sus gráficos y conectores. |
 | `pf_proyectos.py` | — | 005 | Proyectos de la carpeta de importación de DIgSILENT y sus alimentadores. |
 | `show_pf_diagram.py` | — | 005 | Abre en DIgSILENT el diagrama de un alimentador. |
 | `check_pf_license.py` | — | 005, 011, 012 | Qué módulos de PowerFactory permite la licencia. |

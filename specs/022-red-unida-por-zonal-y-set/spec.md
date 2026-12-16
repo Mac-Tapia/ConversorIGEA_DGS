@@ -753,6 +753,14 @@ es SEIN (RF-46).
   se unirá a una cabecera de antes de la orden; y SI ningún corte deja a los dos dar su medida y no cortar deja menos
   demanda sin cubrir, ENTONCES dejará abierto su tramo nuevo, y ese alimentador se calibrará con la máxima de la ventana
   en que le basta su red (RF-118).
+- RF-144: (Chincha, 2026-12-16: las SET 22, 23 y CHN se abrían en blanco en DIgSILENT con sus 1 074, 2 202 y 473
+  símbolos completos; DIgSILENT había cortado a 40 caracteres el nombre de la hoja que crea a la medida, y el diagrama
+  no la encontraba) CUANDO se importe un proyecto, o se pida la corrección de uno existente, EL SISTEMA dará a cada
+  diagrama cuya hoja no exista o deje fuera sus gráficos la hoja hecha para él, con un nombre de hasta 40 caracteres
+  que conserve su tamaño y en la orientación en que quepan; no cambiará símbolos, escala, red, cargas ni obras; no
+  escribirá con una etapa de expansión grabando; y SI el proyecto no tiene esa hoja, ENTONCES lo dirá sin inventarla.
+- Aclaración de RF-93 (2026-12-16): la herramienta solo lee salvo que se pida la corrección de RF-144, y el tamaño
+  sale de la hoja que existe, no del «(ancho×alto)» del nombre, que daba «todo dentro» a una hoja que no estaba.
 
 
 

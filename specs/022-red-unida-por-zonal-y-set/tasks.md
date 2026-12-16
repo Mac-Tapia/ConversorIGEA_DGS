@@ -437,3 +437,12 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
       (`aplicacion/enlaces.reconstruir_por_medida`, `tests/test_enlaces.py::test_022_rf143_...`). (RF-143)
       Hecho cuando: sobre la red de Chincha del TXT (ejecución 20261213T143552), TM106 recibe 8 130 de los 9 130 kVA de
       TM104 y su red da sus 4 665 kW en la calibración; TM103 queda abierto y con su máxima de ventana (256 kW).
+- [x] T70. La hoja de cada diagrama, corregida al importar y en un proyecto existente (`hojas_diagrama_pf.py
+      --corregir`, `powerfactory_acceptance.hojas_de_los_diagramas`). (RF-144, RF-93)
+      Hecho cuando: `pytest -q tests/test_hojas_diagrama_pf.py` en verde y, en el proyecto de Chincha, otra conexión
+      lee las SET 22, 23 y CHN con una hoja que existe y todos sus gráficos dentro.
+      Hecho el 2026-12-16 en 20261213-144037: 51350x26500 vertical, 64980x52050 y 16470x13080 horizontales, dentro las
+      tres. La SET 25 conserva su hoja; un trazo de carga nueva se sale de ella.
+- [ ] T71. [DIgSILENT] Una importación nueva con un nombre de SET largo queda con su hoja sin pedirlo. (RF-144)
+      Hecho cuando: tras importar cualquier sistema con una SET cuyo nombre de hoja pase de 40 caracteres, la
+      herramienta da todas sus hojas con los gráficos dentro (código 0) sin `--corregir`.

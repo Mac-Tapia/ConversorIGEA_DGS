@@ -437,6 +437,24 @@ def informe_sin_activar(import_info: dict[str, Any]) -> dict[str, Any]:
             'error': '; '.join(errores) or 'no se pudo activar el proyecto',
             'proyecto_ausente': bool(import_info.get('ausente'))}
 
+
+
+def hojas_de_los_diagramas(app: Any, proyecto: Any) -> list[str]:
+    """022:RF-144: tras importar, cada diagrama con una hoja que existe; devuelve los avisos.
+
+    Con un nombre de SET largo, DIgSILENT corta el de la hoja y el diagrama se abre en blanco (Chincha,
+    2026-12-16). Un fallo aquí no invalida la importación: la red está completa y se avisa.
+    """
+    from hojas_diagrama_pf import corregir
+
+    try:
+        cambios = corregir(app, proyecto)
+    except Exception as exc:  # noqa: BLE001 - la red ya está importada
+        return [f'No se pudo comprobar la hoja de los diagramas: {exc}']
+    return [f"La hoja del diagrama {c['diagrama']!r} no se pudo corregir: {c['motivo']}."
+            for c in cambios if not c['corregido']]
+
+
 def import_dgs_file(
     app: Any,
     dgs_path: Path,
@@ -571,6 +589,7 @@ def import_dgs_file(
                       f'{_name(active_after) if active_after is not None else None!r}, '
                       f'no el importado {nombre!r}.')
     if not errors:
+        warnings += hojas_de_los_diagramas(app, active_after)
         # 005:RF-22: importado y activo el nuevo, las versiones obsoletas del mismo proyecto sobran.
         warnings += eliminar_versiones_anteriores(app, destino, nombre, conservar)
 

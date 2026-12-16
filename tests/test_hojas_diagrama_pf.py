@@ -37,7 +37,20 @@ def _diagrama(app, nombre: str, ancho: float, alto: float, rnd: random.Random, *
     mayor, menor = max(ancho, alto) * holgura, min(ancho, alto) * holgura
     d.cDrawFormat = f'{nombre} ({mayor:.0f}x{menor:.0f})'
     d.cDrawOrient = orientacion
+    # DIgSILENT guarda la hoja con su nombre cortado a 40 caracteres (Chincha, 2026-12-16).
+    app.proyecto.CreateObject('SetFormat', d.cDrawFormat[:40]).__dict__.update(
+        iSizeX=round(mayor), iSizeY=round(menor))
     return d
+
+
+@pytest.fixture
+def app(monkeypatch):
+    app = fake_pf.proyecto(alimentadores=('F1',))
+    monkeypatch.setattr(importlib.import_module('cargas_pf'), 'activar_proyecto',
+                        lambda app, nombre, carpeta=None: app.proyecto)
+    for d in app.proyecto.GetContents('*.IntGrfnet', 1):
+        d.Delete()
+    return app
 
 
 def test_los_puntos_sin_usar_del_conector_no_son_del_dibujo(hojas):
@@ -46,9 +59,6 @@ def test_los_puntos_sin_usar_del_conector_no_son_del_dibujo(hojas):
     assert hojas.puntos_del_conector([], []) == []
     assert hojas.hoja_efectiva((203840.0, 112100.0), hojas.VERTICAL) == (112100.0, 203840.0)
     assert hojas.hoja_efectiva((203840.0, 112100.0), hojas.HORIZONTAL) == (203840.0, 112100.0)
-    assert hojas.tamano_del_formato('Nasca SET 93 Puquio (203840x112100)', {}) == (203840.0, 112100.0)
-    assert hojas.tamano_del_formato('A0', {'A0': (1188.0, 840.0)}) == (1188.0, 840.0)
-    assert hojas.tamano_del_formato('sin tamaño', {}) is None
 
 
 def test_la_herramienta_da_cada_hoja_con_sus_graficos(hojas, monkeypatch):
@@ -95,3 +105,83 @@ def test_un_diagrama_sin_graficos_no_se_sale(hojas, monkeypatch):
     informe, rc = hojas.ejecutar(app, {'project': 'P'})
 
     assert rc == 0 and informe['diagramas'][0]['recuadro'] is None and informe['diagramas'][0]['dentro']
+
+
+def test_022_rf144_la_hoja_cortada_se_ve_y_se_corrige(hojas, app):
+    """022:RF-144 — un nombre de hoja de más de 40 caracteres deja el diagrama sin hoja: la revisión lo dice
+    y la corrección le pone la suya, también si quedó en «A0»; los que están bien no se tocan."""
+    rnd = random.Random(SEMILLA)
+    largo = _diagrama(app, 'Sistema SET 22 Nombre Largo', 25000, 48000, rnd, orientacion=hojas.VERTICAL)
+    en_a0 = _diagrama(app, 'Sistema SET 23 Otro Nombre Largo', 61000, 49000, rnd, orientacion=hojas.HORIZONTAL)
+    en_a0.cDrawFormat = 'A0'
+    a0 = app.proyecto.CreateObject('SetFormat', 'A0')
+    a0.iSizeX, a0.iSizeY = 1188, 840
+    bien = _diagrama(app, 'SET 21', 40000, 30000, rnd, orientacion=hojas.HORIZONTAL)
+    formato_bien = bien.cDrawFormat
+    simbolos = [(g, g.rCenterX, g.rCenterY) for g in app.proyecto.GetContents('*.IntGrf', 1)]
+
+    informe, rc = hojas.ejecutar(app, {'project': 'P'})
+    assert rc == 1 and 'cambios' not in informe
+    assert {d['diagrama'] for d in informe['diagramas'] if not d['dentro']} == {largo.loc_name, en_a0.loc_name}
+
+    caso = app.GetActiveStudyCase()
+    informe, rc = hojas.ejecutar(app, {'project': 'P', 'corregir': True})
+
+    assert rc == 0 and informe['todas_dentro'], informe
+    nombres = {f.loc_name for f in app.proyecto.GetContents('*.SetFormat', 1)}
+    for d, orientacion in ((largo, hojas.VERTICAL), (en_a0, hojas.HORIZONTAL)):
+        assert len(d.cDrawFormat) <= 40 and d.cDrawFormat in nombres and d.cDrawFormat.endswith(')')
+        assert d.cDrawOrient == orientacion
+    assert bien.cDrawFormat == formato_bien
+    assert [(g, g.rCenterX, g.rCenterY) for g in app.proyecto.GetContents('*.IntGrf', 1)] == simbolos
+    assert app.GetActiveStudyCase() is caso, 'el caso activo se repone'
+    assert hojas.corregir(app, app.proyecto) == [], 'la segunda vez no hay nada que hacer'
+
+
+def test_022_rf144_sin_hoja_propia_se_dice(hojas, app):
+    """022:RF-144 — sin una hoja hecha para el diagrama no se inventa ninguna: queda dicho."""
+    d = _diagrama(app, 'Sistema SET 22 Nombre Largo', 25000, 48000, random.Random(SEMILLA),
+                  orientacion=hojas.VERTICAL)
+    antes = d.cDrawFormat
+    for f in app.proyecto.GetContents('*.SetFormat', 1):
+        f.Delete()
+    cambio, = hojas.corregir(app, app.proyecto)
+    assert not cambio['corregido'] and cambio['motivo'] and d.cDrawFormat == antes
+
+
+def test_022_rf144_no_se_escribe_con_una_etapa_grabando(hojas, app, monkeypatch):
+    """022:RF-144 — con una etapa grabando el cambio quedaría solo en esa variación: no se escribe."""
+    d = _diagrama(app, 'Sistema SET 22 Nombre Largo', 25000, 48000, random.Random(SEMILLA),
+                  orientacion=hojas.VERTICAL)
+    antes = d.cDrawFormat
+    monkeypatch.setattr(app, 'GetRecordingStage', lambda: object(), raising=False)
+    with pytest.raises(RuntimeError, match='grabando'):
+        hojas.corregir(app, app.proyecto)
+    assert d.cDrawFormat == antes
+
+
+def test_022_rf144_la_importacion_corrige_y_no_falla_por_la_hoja(hojas, app, monkeypatch):
+    """022:RF-144 — tras importar se corrige sola; si no se puede, es un aviso y no un error."""
+    aceptacion = cargar_herramienta('powerfactory_acceptance.py', 'aceptacion_hojas', tools_en_path=True)
+    d = _diagrama(app, 'Sistema SET 22 Nombre Largo', 25000, 48000, random.Random(SEMILLA),
+                  orientacion=hojas.VERTICAL)
+    assert aceptacion.hojas_de_los_diagramas(app, app.proyecto) == []
+    assert len(d.cDrawFormat) <= 40
+    monkeypatch.setattr(importlib.import_module('hojas_diagrama_pf'), 'corregir',
+                        lambda *_a: (_ for _ in ()).throw(RuntimeError('x')))
+    assert len(aceptacion.hojas_de_los_diagramas(app, app.proyecto)) == 1
+
+
+def test_022_rf144_un_grafico_suelto_fuera_no_es_falta_de_hoja(hojas, app):
+    """022:RF-144 — con su hoja puesta y un trazo fuera se dice eso, sin cambiarle la hoja; y la «A5» de un
+    diagrama de subestación, que no está en ninguna biblioteca, se conoce por su nombre."""
+    d = _diagrama(app, 'SET 25', 24000, 17000, random.Random(SEMILLA), orientacion=hojas.HORIZONTAL)
+    antes = d.cDrawFormat
+    g = d.CreateObject('IntGrf', 'suelto')
+    g.rCenterX, g.rCenterY = 31041.0, -661.0
+    sub = app.proyecto.CreateObject('IntGrfnet', 'Subestación')
+    s = sub.CreateObject('IntGrf', 'barra')
+    s.rCenterX, s.rCenterY = 88.0, 158.0
+    sub.cDrawFormat, sub.cDrawOrient = 'A5', hojas.VERTICAL
+    cambio, = hojas.corregir(app, app.proyecto)
+    assert cambio['diagrama'] == 'SET 25' and 'se sale' in cambio['motivo'] and d.cDrawFormat == antes

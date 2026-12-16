@@ -48,7 +48,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 019 Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida |  |
   | 020 SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | — |
   | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | implementada | falta T35 (DIgSILENT) |
-  | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT) |
+  | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT), T71 (DIgSILENT) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
   | 025 Calibración por año de medición | implementada | falta T34 (DIgSILENT: «Cargas nuevas» de Pisco y Nasca con sus cargas en la red); T33 cerrada (06-12, RF-89: la etapa de cada carga nueva al día al activarla) |
