@@ -384,6 +384,9 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   proyecto, EL SISTEMA medirá en DIgSILENT, sin aplicar ninguna obra ni tocar las que ya tiene, las variantes que el
   oráculo vigente juzga para cada alimentador con cargas nuevas (primero las que da por buenas, luego las demás),
   guardará cada tanda en cuanto se mide y parará al llegar al número pedido de filas de esa versión (RF-118).
+- Aclaración de RF-137 (Chincha, CA101, 2026-12-16: 27 variantes medidas y 0 contadas): no se miden las dudosas
+  (RF-135), que no cuentan en la concordancia, ni una variante con los mismos rasgos que otra ya medida de esa versión
+  en el mismo alimentador; el registro dice cuántas de cada una se saltaron.
 
 ## Fuera de alcance
 

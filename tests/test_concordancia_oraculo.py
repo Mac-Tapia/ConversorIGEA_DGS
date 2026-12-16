@@ -103,7 +103,9 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
                         lambda _ws, _p: [{'variacion': 'C1', 'alimentador': 'F1', 'kw': 500.0}])
     monkeypatch.setattr(services, '_memo_de_medidas', lambda _ws: {})
     variantes = [N(nombre=f'v{i}', escalones=('seccion',)) for i in range(7)]
-    tabla = [{'nombre': v.nombre, 'cumple': i < 2, 'costo_anual': 10.0 + i} for i, v in enumerate(variantes)]
+    # v2 dudosa y v4 igual a v3 (mismos rasgos con otro nombre): ninguna de las dos se mide.
+    tabla = [{'nombre': v.nombre, 'cumple': i < 2, 'costo_anual': 10.0 + (3 if i == 4 else i), 'dudosa': i == 2}
+             for i, v in enumerate(variantes)]
     monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *_a, **_k: {
         'tanda': 2, 'alimentadores': {'F1': {'orden': list(variantes), 'tabla': tabla}}})
     llamadas = []
@@ -124,9 +126,10 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     ctx = N(log=log.append, check_cancel=lambda: None)
     r = services.medir_concordancia(None, ctx, 'P', ['F1', 'F2'], objetivo=5)
     assert all(not aplicar for _f, aplicar, _n in llamadas), 'nunca aplica obras'
-    assert [n for _f, _a, n in llamadas] == [['v0', 'v1'], ['v2', 'v3'], ['v4', 'v5']]   # las buenas primero, por tandas
-    assert r['ahora'] == 6 and r['medidas'] == 6 and ruta.is_file()
-    assert r['por_alimentador'] == {'F1': '6 variantes medidas'}                         # F2 ni se mira: ya llegó
+    assert [n for _f, _a, n in llamadas] == [['v0', 'v1'], ['v3', 'v5'], ['v6']]         # las buenas primero, por tandas
+    assert r['ahora'] == 5 and r['medidas'] == 5 and ruta.is_file()
+    assert r['por_alimentador'] == {'F1': '5 variantes medidas'}                         # F2 ni se mira: ya llegó
+    assert any('1 dudosas' in m and '1 iguales' in m for m in log)
     r2 = services.medir_concordancia(None, ctx, 'P', ['F1'], objetivo=5)
     assert r2['medidas'] == 0 and len(llamadas) == 3                                     # ya está: no se mide nada
 

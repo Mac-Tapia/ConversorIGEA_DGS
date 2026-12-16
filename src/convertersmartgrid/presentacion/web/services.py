@@ -13246,6 +13246,7 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
     from ...adaptadores import optimizacion_oraculo as oo
     from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
     from ...aplicacion import escalera_optima as eo
+    from ...dominio import concordancia_oraculo as co
     from ...dominio import modelo_obras as mo
     from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil
 
@@ -13262,6 +13263,16 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
     activas = [str(c['variacion']) for c in todas]
     memo = {**_memo_de_medidas(ws), 'dir_base': tempfile.mkdtemp(prefix='csg_base_')}
     ahora, medidas, por_alimentador = antes, 0, {}
+    # Chincha (CA101, 2026-12-16): la primera corrida midió 27 variantes y la concordancia contó 0. El orden del oráculo
+    # trae variantes equivalentes con otro nombre (los mismos km y el mismo costo), que la concordancia cuenta una vez,
+    # y todas las que daba por buenas eran «dudosas» (082:RF-135), que no cuentan. Nueve tandas de DIgSILENT para nada:
+    # una variante con los mismos rasgos que otra ya medida de esta versión, o dudosa, no se mide aquí.
+    try:
+        ya = {(str(x.get('alimentador')), json.dumps(x.get('rasgos'), sort_keys=True))
+              for x in co.cargar(_ruta_de_medicion('variantes_medidas.jsonl'))['filas']
+              if x.get('version_oraculo') == VERSION_ORACULO}
+    except (OSError, ValueError, KeyError):
+        ya = set()
     ctx.log(f'Concordancia del oráculo {VERSION_ORACULO}: {antes} de {objetivo} variantes medidas; se miden en '
             'DIgSILENT las que faltan, sin aplicar ninguna obra.')
     for f in feeders:
@@ -13280,9 +13291,25 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
             continue
         buenas = oo.a_confirmar(e_or, 1)
         resto = [v for v in orden if v not in buenas]
+        tabla = {t.get('nombre'): t for t in e_or.get('tabla') or []}
+        grupo, candidatas, dudosas, repetidas = f'{project}/{f}', [], 0, 0
+        for v in buenas + resto:
+            o = tabla.get(v.nombre) or {}
+            if o.get('dudosa'):
+                dudosas += 1
+                continue
+            clave = (grupo, json.dumps({k: float(x) for k, x in sorted(mo.rasgos_de(v, o).items())}, sort_keys=True))
+            if clave in ya:
+                repetidas += 1
+                continue
+            ya.add(clave)
+            candidatas.append(v)
+        if dudosas or repetidas:
+            ctx.log(f'{f}: no se miden {dudosas} dudosas (las decide DIgSILENT y no cuentan en la concordancia) ni '
+                    f'{repetidas} iguales a otra ya medida.')
         kw_f = sum(float(c.get('kw') or 0) for c in suyas)
         de_f = 0
-        for tanda in oo.tandas(buenas + resto, max(1, int(seleccion.get('tanda') or 1))):
+        for tanda in oo.tandas(candidatas, max(1, int(seleccion.get('tanda') or 1))):
             if ahora >= objetivo:
                 break
             ctx.check_cancel()
