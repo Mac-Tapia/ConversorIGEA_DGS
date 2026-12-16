@@ -1146,7 +1146,11 @@ class Oraculo:
             pedidos, de_quien = [], []
             for i, (obras, (_, ok, _)) in enumerate(zip(variantes, juicio, strict=True)):
                 if ok:
-                    pedidos += [x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f))]
+                    # Chincha (2026-12-16): con el factor de cada sorteo por alimentador (un ``dict``), ``([], 0, f)``
+                    # dejaba ese ``dict`` al final y ``medir_lote`` lo tomaba por los ``kwargs``: «_pedido() got an
+                    # unexpected keyword argument 'CA101'», y la búsqueda en sombra caía en cada «Con proyecto». El
+                    # alimentador explícito (``None``) cierra el pedido.
+                    pedidos += [x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f, None))]
                     de_quien.append(i)
             medidas = self.medir_lote(pedidos) if pedidos else []
             n = len(factores)

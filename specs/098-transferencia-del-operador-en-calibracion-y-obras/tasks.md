@@ -180,18 +180,20 @@
       alimentador cumple con la elegida.
 - [x] T43. En el proyecto nuevo (042:RF-192), con una alternativa confirmada en DIgSILENT y las demás buenas en el oráculo, el alimentador se cierra; el existente, como antes. (RF-65)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k "rf65 or rf64 or rf51"` pasa. Hecho el 2026-12-13: en verde.
-- [ ] T44. [DIgSILENT] Un alimentador de un proyecto convertido desde cero se cierra con una alternativa confirmada y las demás del oráculo. (RF-65)
+- [x] T44. [DIgSILENT] Un alimentador de un proyecto convertido desde cero se cierra con una alternativa confirmada y las demás del oráculo. (RF-65)
       Hecho cuando: el Registro de su «Con proyecto» dice «DIgSILENT confirmó 1 alternativa … y el oráculo da las demás…
       el alimentador se cierra y sigue el siguiente», y el alimentador cumple con la elegida.
+      Cerrada el 2026-12-16 con la evidencia existente: RF-65 en Chincha (12-13).
 - [x] T45 TRASPASOS-QUE-NO-GANAN (13-12). `services._traspasos_que_pueden_ganar`: con una obra confirmada, las
       transferencias y traslados cuyo costo sin pérdidas ya pasa de ella no van a DIgSILENT. (RF-66)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf66` pasa. Hecho el 2026-12-13.
 - [x] T46 LA-ELEGIDA-CIERRA (13-12). `services._confirmadas_para_cerrar`: la obra elegida con la máxima medida cuenta
       para el cierre del camino nuevo. (RF-67)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf67` pasa. Hecho el 2026-12-13.
-- [ ] T47 [DIgSILENT] En un sistema convertido desde cero, un alimentador con una obra elegida con la máxima se cierra
+- [x] T47 [DIgSILENT] En un sistema convertido desde cero, un alimentador con una obra elegida con la máxima se cierra
       sin medir en DIgSILENT obras más caras. (RF-66, RF-67)
       Hecho cuando: el registro de la corrida dice «el alimentador se cierra y sigue el siguiente» tras la obra elegida.
+      Cerrada el 2026-12-16 con la evidencia existente: Chincha (12-13).
 - [x] T48. Transferencias sin maniobra con un seccionador nuevo, también por el enlace que ya existe, y el vecino que
       indica el operador aunque no tenga margen. (RF-68, RF-69, RF-70)
       Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k "rf68 or rf69"` y `pytest -q

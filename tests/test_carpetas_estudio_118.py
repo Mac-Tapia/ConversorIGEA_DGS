@@ -244,3 +244,15 @@ def test_la_biblioteca_de_tipos_va_en_la_carpeta_de_la_empresa_sin_duplicar(obra
     informe, rc = obras.crear_tipos_regulador(app2, {'tensiones_kv': [22.9], 'folder': 'EMPA'})
     assert rc == 0 and informe['creados']
     assert sum(p.loc_name == obras.BIBLIOTECA_TIPOS for p in app2.usuario.GetContents('*.IntPrj', 1)) == 1
+
+
+def test_118_rf25_la_web_pasa_el_tipo_de_estudio_al_plan_del_pide():
+    """118:RF-25 — la web pone en el plan de ``pide_pf.py`` el tipo de estudio que pidió el operador: el largo plazo en su
+    carpeta y, sin pedirlo, el PIDE. Antes el plan no lo llevaba y el largo plazo caía en la carpeta del PIDE."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import services as sv
+
+    assert "'tipo_estudio': plazo or 'pide'" in inspect.getsource(sv.pide_ejecutar)
+    assert ce.tipo_del_plan_pide({'tipo_estudio': 'largo_plazo'}) == ('largo_plazo', 'largo_plazo')
+    assert ce.tipo_del_plan_pide({'tipo_estudio': 'pide'}) == ('pide', 'pide')

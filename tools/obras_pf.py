@@ -5959,7 +5959,9 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
     # confirmadas en el conjunto (087:RF-45) y volvían a probar variantes: trabajo doble.
     activas = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
     propias = [n for n in plan.get('apartar_obras') or [] if n in activas]
-    if propias and not plan.get('aplicando_elegida'):
+    # 082:RF-137: la concordancia no se salta: mide las variantes con las obras apartadas aunque con ellas ya cumpla.
+    # Chincha (2026-12-16): CA105 con su migración daba «ya cumple» en cada tanda y no dejaba ninguna fila medida.
+    if propias and not plan.get('aplicando_elegida') and not plan.get('solo_medir'):
         con_obras = medida_para_criterio(app, alims, feeders, barras=barras)
         casos['sin'].Activate()
         sin_obras = medida_para_criterio(app, alims, feeders, barras=barras)

@@ -57,7 +57,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 028 Escaneo del alimentador antes de recalibrar | aprobada | falta T24 (DIgSILENT: los equipos del operador puestos en operación; T26 cerrada el 05-12 con su código), T25 (DIgSILENT: Ica retomada sin perder nada); T27 y T28 cerradas (09-12, con la e2e completa en el navegador: cancelar el escaneo y la calibración por su fichero y descargar sus informes y entradas) |
   | 029 Crecimiento de la demanda por alimentador desde la medición de cabecera | cumplida |  |
   | 030 Los años del PIDE en casos y escenarios de DIgSILENT | cumplida | T4b cerrada (09-12, con la corrida de Pisco del 07-12: «Año 00» a «Año 04» con sus tres casos); T4 cerrada (09-12, su código y pruebas); T5 cerrada (06-12, recalibrar por año desde la web, RF-21 a RF-27) |
-  | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | implementada | falta T13 (DIgSILENT: Pisco con la proyección hecha antes de recalibrar); T12 y T14 cerradas (05-12, RF-31 a RF-42: la proyección entra antes de calibrar con el modelo elegido, la tasa manual como opción y la Tabla N.° 1 del art. 7 de la RM 428-2017) |
+  | 031 Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | T13 cerrada (16-12, con la recalibración de Pisco del 12-12); T12 y T14 cerradas (05-12, RF-31 a RF-42: la proyección entra antes de calibrar con el modelo elegido, la tasa manual como opción y la Tabla N.° 1 del art. 7 de la RM 428-2017) |
   | 032 «Caso base» con los datos originales; fichas y potencias en «Sin proyecto» | cumplida |  |
   | 033 Trazabilidad y estado de las specs | cumplida |  |
   | 034 Motor base de conversión y contrato universal de fuentes | cumplida |  |
@@ -65,7 +65,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 036 Auditoría de raíz y correcciones del arranque | cumplida |  |
   | 037 Caso «Cargas nuevas» en los estudios de la web | cumplida |  |
   | 038 Pertenencia de las SED y notas en la web | implementada | falta T5 (DIgSILENT: las fijas fuera de su alimentador, en la calibración de Pisco) |
-  | 039 Fijas del máximo del mes o coincidentes con la cabecera | implementada | falta T40 (DIgSILENT) |
+  | 039 Fijas del máximo del mes o coincidentes con la cabecera | cumplida | T40 cerrada (16-12, con la recalibración de LL202 del 14-12); todas sus tareas cerradas |
   | 040 Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida | T7 cerrada (05-12, en DIgSILENT: Pisco por sistema sin cargas duplicadas); todas sus tareas cerradas |
   | 041 Reparto probabilístico de las SED escaladas | cumplida |  |
   | 042 «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | aprobada | falta T97 (DIgSILENT), T103 (DIgSILENT), T105 (DIgSILENT), T111b, T121 (DIgSILENT), T122, T126 (DIgSILENT), T130 (DIgSILENT), T134 (DIgSILENT), T139 (DIgSILENT), T141 (DIgSILENT), T147 (DIgSILENT), T155 (DIgSILENT), T160 (DIgSILENT) |
@@ -88,7 +88,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 059 La fuente es la del fichero que se carga, sin valor por defecto | cumplida |  |
   | 060 Correcciones verificables del aprendizaje | cumplida |  |
   | 061 Observación y operación integrada del agente | cumplida | T1–T5 cerradas; evidencia en git (`git show 2fd22a65:docs/INTEGRACION_MONITOR_AGENTE_2026-11-01.md`, retirado el 2026-11-24) |
-  | 062 Retención diaria de ejecuciones y temporales | aprobada | falta T7 (la primera revisión de la web con la raíz de datos por tipos); T6 cerrada (06-12: planes consumidos y pesos rechazados, RF-11 a RF-13) |
+  | 062 Retención diaria de ejecuciones y temporales | cumplida | T7 cerrada (16-12, la revisión diaria de la web en la raíz por tipos); todas sus tareas cerradas |
   | 063 Evaluación de conexión y operación comercial en un paso, para cualquier alimentador | cumplida |  |
   | 064 Arnés de DIgSILENT sin atajos: un turno para todos y estado restituido | cumplida | — |
   | 065 Cierre verificable de la auditoría integral | aprobada | ampliada el 06-12 con la raíz de datos por tipos (RF-27 a RF-33, T18 a T21 cerradas): falta T22 (la migración real de esta máquina con `tools/migrar_datos_por_tipo.py`, con la web parada) |
@@ -96,7 +96,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 067 Asistente operativo: revisión, planes, modelos y tareas que funcionan desde la web | cumplida | |
   | 068 Dataset real del maestro: órdenes del operador, etiquetas de plata y currículo con su estilo | cumplida |  |
   | 069 Intérprete de órdenes con codificador preentrenado y clase «ninguna» | aprobada | falta T7 |
-  | 070 El asistente opera el conversor de punta a punta | aprobada | falta T11 (DIgSILENT) y T28 (GPU); T31 cerrada (09-12, las líneas del registro de la web sin citas, con su prueba estática); T29 cerrada (05-12, L4: comprobar antes de un efecto y cortar el bucle sin progreso) y T30 (05-12, L7: el «Registro» sin citas); T22 cerrada (24-11: candidato rechazado con su diagnóstico, y el modelo en uso se abre otra vez, T27) |
+  | 070 El asistente opera el conversor de punta a punta | implementada | falta T11 (DIgSILENT); T28 cerrada (16-12, la corrida de Colab de la segunda vuelta); T31 cerrada (09-12, las líneas del registro de la web sin citas, con su prueba estática); T29 cerrada (05-12, L4: comprobar antes de un efecto y cortar el bucle sin progreso) y T30 (05-12, L7: el «Registro» sin citas); T22 cerrada (24-11: candidato rechazado con su diagnóstico, y el modelo en uso se abre otra vez, T27) |
   | 071 Puertas de los modelos antes de entrenar: PINN en su red, un puntero, sin autoentrenamiento y una guardia de GPU | cumplida |  |
   | 072 PIDE y planeamiento de largo plazo: dos entregables desde un mismo estudio | aprobada | la Norma del PIDE (prepublicada), Anexo, cubierta entera el 08-12 (182 unidades, ninguna parcial; T55 a T59 cerradas, RF-122 a RF-185); falta T9b y T34 (DIgSILENT: el PIDE de la empresa de referencia reproducido contra su cartera aprobada), T37 (Colab) y T51b (DIgSILENT: el N-1, la confiabilidad y las alternativas de seguridad por año en una corrida real); T51 cerrada (09-12, su código) |
   | 073 El número de bancos lo define la tensión en las ventanas de valle | implementada | falta T15 (DIgSILENT) |

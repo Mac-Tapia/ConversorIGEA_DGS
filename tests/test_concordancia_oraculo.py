@@ -106,11 +106,19 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     # v2 dudosa y v4 igual a v3 (mismos rasgos con otro nombre): ninguna de las dos se mide.
     tabla = [{'nombre': v.nombre, 'cumple': i < 2, 'costo_anual': 10.0 + (3 if i == 4 else i), 'dudosa': i == 2}
              for i, v in enumerate(variantes)]
-    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *_a, **_k: {
+    comparados = []
+    monkeypatch.setattr(services, '_seleccion_por_oraculo', lambda *_a, **k: comparados.append(k.get('comparar')) or {
         'tanda': 2, 'alimentadores': {'F1': {'orden': list(variantes), 'tabla': tabla}}})
     llamadas = []
 
+    # Con sus obras ya cumple (CA105): se miden con ellas apartadas, como en «Cargas nuevas», y sin conservar por huella.
+    monkeypatch.setattr(services, '_obras_a_comparar', lambda _ws, _ctx, _p, fs: {
+        f: {'variaciones': ['Obra_F1'], 'huella': 'h', 'operacion': []} for f in fs if f == 'F1'})
+    apartadas = []
+
     def escalera(_ws, _ctx, _p, feeders, **k):
+        apartadas.append((k.get('apartar_obras'), (k.get('conservar') or {}).get(feeders[0], {}).get('huella', 'falta')))
+        assert k.get('solo_medir') is True                  # mide aunque con sus obras ya cumpla (CA105)
         llamadas.append((list(feeders), k['aplicar'], [v.nombre for v in k['variantes_de'][feeders[0]]]))
         return {'alimentadores': [{'alimentador': feeders[0]}]}
 
@@ -130,6 +138,8 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     assert r['ahora'] == 5 and r['medidas'] == 5 and ruta.is_file()
     assert r['por_alimentador'] == {'F1': '5 variantes medidas'}                         # F2 ni se mira: ya llegó
     assert any('1 dudosas' in m and '1 iguales' in m for m in log)
+    assert apartadas == [({'F1': ['Obra_F1']}, None)] * 3
+    assert comparados == [{'F1': {'variaciones': ['Obra_F1'], 'huella': 'h', 'operacion': []}}]   # el oráculo, sin ellas
     r2 = services.medir_concordancia(None, ctx, 'P', ['F1'], objetivo=5)
     assert r2['medidas'] == 0 and len(llamadas) == 3                                     # ya está: no se mide nada
 
@@ -160,3 +170,10 @@ def test_082_rf137_la_ruta_y_la_orden(tmp_path, monkeypatch):
                                      'result': {'version': 'v', 'antes': 0, 'ahora': 5, 'medidas': 5}})
     assert sw.medir_concordancia(web, N(proyecto='P', medir_concordancia=5)) == 0
     assert pedidos == [('/pf/obras/concordancia', {'project': 'P', 'feeders': ['F1', 'F2'], 'objetivo': 5})]
+def test_082_rf137_obras_pf_no_se_salta_la_medida_al_medir_la_concordancia():
+    """082:RF-137 — con ``solo_medir`` el guion mide las variantes aunque «Con proyecto» ya cumpla con sus obras apartadas
+    (Chincha, 2026-12-16: CA105 con su migración daba «ya cumple» en cada tanda y no dejaba ninguna fila)."""
+    from pathlib import Path
+
+    fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py').read_text(encoding='utf-8')
+    assert "if propias and not plan.get('aplicando_elegida') and not plan.get('solo_medir'):" in fuente

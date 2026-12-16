@@ -18,7 +18,7 @@
 - [x] T3. Contrato del ciclo único sobre el coordinador y la vigilancia: idempotencia, presupuestos, prioridad del operador, cancelación y aportes por versión. (RF-4, RF-5, RF-8, RF-31)
       Hecho cuando: las pruebas dan un ciclo por instantánea, posponen con trabajos del operador, bloquean sin memoria, con licencia nativa, con tiempo agotado, con una etapa sin candidato o con una promoción individual, cancelan entre etapas, y la vigilancia une gemelo y asistente en un solo ciclo.
       Hecho el 2026-11-03: `ejecutar_ciclo`, `cancelar_ciclo`, `decidir_ciclo`, `registrar_aportes` y `Vigilante.ciclo`; `tools/aprendizaje_continuo.py ciclo` usa las etapas de `tools/reentrenar_modelos.py` sobre las copias.
-- [ ] T3b. Un cambio de datos real inicia el ciclo desde la web y las etapas no promueven por separado. (RF-4, RF-5, RF-8)
+- [x] T3b. Un cambio de datos real inicia el ciclo desde la web y las etapas no promueven por separado. (RF-4, RF-5, RF-8)
       Hecho cuando: sin ninguna variable (aclaración de RF-4 del 2026-11-13) un dato nuevo real lanza un ciclo único y cancelable, y ningún trabajador cambia el modelo en uso durante él.
       Cambio del 2026-11-13: el permiso de empezar desaparece; `CSG_AUTOENTRENAMIENTO=0` lo para. Pruebas de contrato: `tests/test_aprendizaje_cola.py::test_sin_ninguna_variable_el_ciclo_arranca_con_el_plan_del_equipo`, `test_con_la_orden_de_parar_no_arranca` y `test_vigilancia_comun_activa_por_defecto_y_sin_plan_bloquea`.
       Avance 2026-11-07: GRU/PINN disponen de registro sin publicación individual y salida aislada; lenguaje v2 registra candidatos con puertas y reapertura sin activar. Comparación temporal conectada al conjunto por clase. Contratos verificados, sin acreditar una campaña real. Falta pasar `ciclo=` a `Vigilante` en `web/app.py`, conectar productores y ejecutar el cambio de datos real. Orden, con la GPU libre y RAM suficiente:
@@ -33,6 +33,9 @@
       Avance 2026-11-27 (T9): la vigilancia ya prepara sola el plan cuando falta y encola el ciclo con las familias
       que tienen datos. Falta reiniciar la web con este código (orden del usuario) y ver un ciclo real lanzado por un
       dato nuevo, cancelable y sin promover fuera de sus puertas.
+      Cerrada el 2026-12-16 con la evidencia existente: la web lanzó sola 39 ciclos con los datos nuevos (28-11 a
+      06-12); el e5747286 del 04-12 entrenó el transformer, sus puertas lo rechazaron y el operador lo canceló desde
+      la web sin que cambiara ningún modelo en uso.
 - [x] T4. Contrato de retención y publicación del conjunto: retención por contexto, evaluación conjunta sin empate, puntero único con anterior y relectura. (RF-5, RF-6, RF-7)
       Hecho cuando: las pruebas rechazan un contexto que retrocede o falta, un empate o un deterioro, un miembro sin puertas, sin reapertura o sin retención, un ciclo no terminado y un conjunto manipulado; y publicar, volver al anterior y `version_del_conjunto` se comprueban al releer sin tocar el registro individual.
       Hecho el 2026-11-03: `evaluar_retencion`, `evaluar_conjunto`, `publicar_conjunto`, `revertir_conjunto`, `conjunto_activo` y `version_del_conjunto`.

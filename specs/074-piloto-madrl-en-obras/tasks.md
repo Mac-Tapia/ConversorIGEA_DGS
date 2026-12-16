@@ -48,11 +48,15 @@
       Hecho cuando: `pytest -q tests/test_madrl_ajustes.py` en verde con su rojo en la base. Hecho el 2026-11-29: rojo
       sobre 76c93c2a en D:/csg/PM_IMPL/rf_obras_rojo.log; las fuentes de los valores, leídas en el código de MAPPO
       (onpolicy/config.py) y de Stable-Baselines3 (ppo.py).
-- [ ] T11 LA-NORMA-DE-LA-ESCALERA (30-11). El entorno mide lo que la escalera corrige, las ternas empiezan por los tramos
+- [x] T11 LA-NORMA-DE-LA-ESCALERA (30-11). El entorno mide lo que la escalera corrige, las ternas empiezan por los tramos
       sobrecargados, la puerta comprueba la separación con la red local y cada alimentador es uno entero. (RF-18 a RF-21)
       Hecho cuando: `tests/test_madrl_obras.py -k "rf18 or rf19 or rf21"` y `tests/test_madrl_puerta.py -k rf20` en verde con su
       rojo por aserción en la base, y la puerta, aplicada en la GPU con la red de entrenamiento local, mide redes no
       vistas cuyo incumplimiento está dentro de las obras.
+      Cerrada el 2026-12-16 con la evidencia existente: pruebas de RF-18 a RF-21 en verde, su rojo por aserción contra
+      el padre de 85b2916f (4 fallidas, `D:/csg/PM_IMPL/cierre_1612/rojo_074_t11_base_85b2916f_padre.log`), y la puerta en la GPU del 01-12 con la red local de entrenamiento midió dos
+      redes no vistas cuya falla se corrige con sus obras (referencia en norma en las dos; el aprendido, en una:
+      archivar).
 - [ ] T12 LA-ESCALERA-EN-PISCO (01-12). El nombre del método, un solo proyecto y una sola fuente, todas las obras de la
       escalera, los escenarios del PIDE ordenados por escalón y la factibilidad antes de Colab. (RF-22 a RF-27)
       Hecho cuando: `tests/test_madrl_obras.py -k "rf22 or rf23 or rf24 or rf25 or rf26 or rf27"` y

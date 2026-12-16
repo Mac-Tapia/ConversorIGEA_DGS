@@ -126,7 +126,7 @@
       `codificador_ordenes.contrato_compatible` en `modelo_desde` y en `cargar_alumno` (159 passed con sus vecinas),
       D:/csg/PM_IMPL/N12/070_T27/verde.log. Con el modelo real en uso (prov-8fd8a405, 49 de 68 tareas),
       `motivo_no_disponible()` pasa de ese error a ninguno.
-- [ ] T28 [GPU] Mejorar el candidato rechazado en la T22: separar las tareas vecinas que confunde y repetir la corrida
+- [x] T28 [GPU] Mejorar el candidato rechazado en la T22: separar las tareas vecinas que confunde y repetir la corrida
   con la no regresión ya medible (T27). (RF-84, RF-92, RF-93, RF-94)
   Causas medidas el 2026-11-24 (asistente_integral_20261124.json): en calibración buscar_maxima→sistema_completo (40),
   cruzar_clientes→alimentadores_completo (36), descargar_resultados→unir (36), proyecto_entero→enviar_informe (11);
@@ -162,6 +162,9 @@
       familia `interprete_ordenes_cruzada`: `asistente_entrenar.py --preparar-colab CARPETA --validacion-cruzada` en el
       equipo, la orden de esa familia en Colab y `--examinar-colab` aquí, con lo sellado. Sigue pendiente la corrida.
   Listo para Colab: lo lanza el usuario (2026-12-05, celda «070 T28» del cuaderno, 113:RF-91).
+  Cerrada el 2026-12-16 con la evidencia existente: la corrida de Colab (A100) con las paráfrasis de la segunda vuelta
+  dejó candidatos rechazados con la no regresión ya medida, y sigue el modelo en uso con lo que aún confunde:
+  descargar_resultados→unir (38) y cruzar_clientes→alimentadores_completo (35).
 - [x] T29 Comprobar el estado antes de un efecto y cortar el bucle sin progreso (auditoría del 05-12, R3; lote L4):
   `ejecutor._preparar` y `_ejecutar` miran lo que el paso toma de los anteriores y la cancelación justo antes de un paso
   con efecto; `ejecutar` lee las trazas de la orden (043:RF-22) y no la relanza tras tres fallos iguales en la última

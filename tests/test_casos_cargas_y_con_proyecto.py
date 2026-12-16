@@ -243,3 +243,38 @@ def test_042_rf201_la_carga_que_aparta_el_operador_no_entra_en_las_obras(tmp_pat
 
     assert [c['sed'] for c in services._cargas_nuevas_aplicadas(Ws(), 'P')] == ['S1']
     assert services.cargas_apartadas(Ws(), 'P') == {'Carga_S2'} and services.cargas_apartadas(Ws(), 'X') == set()
+
+
+def test_042_rf201_la_carga_apartada_se_desactiva_al_medir(tmp_path):
+    """042:RF-201 — la carga que aparta el operador tampoco se mide en DIgSILENT: su variación va con las que la escalera
+    desactiva mientras mide, la nombre el operador por su variación o por su SED. Chincha (2026-12-16): Tierra Larga
+    seguía activa y DIgSILENT medía CA101 con ella mientras el oráculo la tenía fuera."""
+    import inspect
+    import json
+
+    from convertersmartgrid.presentacion.web import services
+
+    class Ws:
+        root = tmp_path
+        out_dir = tmp_path / 'out'
+        plans_dir = tmp_path / 'planes'
+
+    (tmp_path / 'salida').mkdir()
+    Ws.plans_dir.mkdir()
+    (Ws.plans_dir / 'cargas_pf_t1.json').write_text(json.dumps({'nuevas': [{'sed': 'S1'}, {'sed': 'S2'}, {'sed': 'S3'}]}),
+                                                     encoding='utf-8')
+    (tmp_path / 'salida' / 'cargas_pf_aplicacion_t1.json').write_text(json.dumps({
+        'project': 'P', 'cargas': [{'sed': 'S1', 'alimentador': 'AL1', 'barra': 'B1', 'variacion': 'Carga_S1'},
+                                   {'sed': 'S2', 'alimentador': 'AL1', 'barra': 'B2', 'variacion': 'Carga_S2'},
+                                   {'sed': 'S3', 'alimentador': 'AL1', 'barra': 'B3', 'variacion': 'Carga_S3'}]}),
+        encoding='utf-8')
+    (tmp_path / services.CARGAS_APARTADAS).write_text(json.dumps({'P': ['Carga_S2', 'S3'], 'OTRO': ['Carga_S1']}),
+                                                      encoding='utf-8')
+
+    assert services._variaciones_apartadas(Ws(), 'P') == {'Carga_S2', 'Carga_S3'}
+    assert services._variaciones_apartadas(Ws(), 'X') == set()
+    assert [c['sed'] for c in services._cargas_nuevas_aplicadas(Ws(), 'P')] == ['S1']
+    # La escalera (y la concordancia, que mide por ella) las suma a las que aparta en DIgSILENT.
+    fuente = inspect.getsource(services.obras_escalera)
+    assert '_variaciones_apartadas(ws, project)' in fuente
+    assert fuente.index('_variaciones_apartadas(ws, project)') < fuente.index("'apartar_variaciones': list(dict.fromkeys(")

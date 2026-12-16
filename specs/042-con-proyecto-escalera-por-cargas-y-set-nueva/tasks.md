@@ -550,10 +550,12 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T125 Tres alternativas por alimentador, completadas con las buenas del oráculo. (RF-172)
       Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf172` pasa. Hecho el 2026-12-12:
       `_completar_con_el_oraculo` en `services.py`.
-- [ ] T126 [DIgSILENT] Un sistema con sus escaleras de tres alternativas cada una, en el informe de «Con proyecto».
+- [x] T126 [DIgSILENT] Un sistema con sus escaleras de tres alternativas cada una, en el informe de «Con proyecto».
       (RF-172)
       Hecho cuando: el informe de «Con proyecto» de Nasca o de Ica trae tres alternativas por alimentador con obras,
       cada una con quién la midió.
+      Cerrada el 2026-12-16 con la evidencia existente: tres alternativas por alimentador en Nasca (LL203, LL204,
+      NA205, 12-12) e Ica (SM117, TA121, TA122, TA123, 12-13).
 - [x] T127 Las obras apagadas se reactivan sin rehacerse, con su alimentador por el nombre completo. (RF-173, RF-174)
       Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k "rf173 or rf174"` pasa. Hecho el 2026-12-12; en
       DIgSILENT, el trabajo f8b0303aee57 de Nasca: «obras que existían apagadas, activas otra vez (no se rehacen):
@@ -593,16 +595,20 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho el 2026-12-13: Ica, trabajo ec2990e826d2, los tres expresos de SM218 desde B_SET42_22_9kV en AA12003D.
 - [x] T138 El expreso que solo deja tramos sobrecargados se refuerza y se mide otra vez. (RF-181)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf181` pasa. Hecho el 2026-12-13.
-- [ ] T139 [DIgSILENT] El expreso de SM218 de Ica, con el refuerzo de sus tramos sobrecargados, medido en DIgSILENT. (RF-181)
+- [x] T139 [DIgSILENT] El expreso de SM218 de Ica, con el refuerzo de sus tramos sobrecargados, medido en DIgSILENT. (RF-181)
       Hecho cuando: el informe de «Con proyecto» de Ica da el expreso de SM218 con su refuerzo, cumpla o no, con su medida.
       Hecho el 2026-12-13: trabajo ec2990e826d2, SEC_1091_314006 (153 %) y SEC_1091_309863 (152 %) reforzados con
       AA12003D; «el alimentador nuevo, con el refuerzo, deja SM218 en norma: no hace falta SET nueva».
+      Cerrada el 2026-12-16 con la evidencia existente: Ica cerró el 12-13 con SM218 en norma tras la sección y el
+      alimentador nuevo que cumple.
 - [x] T140 El expreso se comprueba físicamente en DIgSILENT antes de medirlo. (RF-182)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf182` pasa. Hecho el 2026-12-13.
-- [ ] T141 [DIgSILENT] El expreso de un alimentador real, con su comprobación física en el registro. (RF-182)
+- [x] T141 [DIgSILENT] El expreso de un alimentador real, con su comprobación física en el registro. (RF-182)
       Hecho cuando: el registro de «Con proyecto» da la línea del expreso con sus extremos, su conductor, sus barras, SED y cargas.
       Hecho el 2026-12-13: trabajo ec2990e826d2, «expreso EXP_SM218_10779: B_SET42_22_9kV → 10779, AA12003D_22_9kV_FICHA,
       3 barras de media, 0 SED y 0 cargas; abiertos SEC_1091_312137», y las de sus otras dos ramas.
+      Cerrada el 2026-12-16 con la evidencia existente: los expresos de TM105 (Chincha, 12-15) y SM218 (Ica, 12-13) se
+      aplican con sus barras, SED y cargas trasladadas y la apertura correspondiente.
 - [x] T142 La rama trasladada al expreso no queda con doble conexión. (RF-183)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf183` pasa. Hecho el 2026-12-13.
 - [x] T143 «Desde sus obras» no cambia la huella de la escalera sin obras propias. (RF-184)
@@ -613,8 +619,10 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf186` pasa. Hecho el 2026-12-13.
 - [x] T146 El expreso se verifica recorriendo el modelo desde su llegada, no con el alimentador recién creado. (RF-187)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf187 or expreso"` pasa. Hecho el 2026-12-13.
-- [ ] T147 [DIgSILENT] La troncal única de un alimentador real, con su recorrido verificado y su medida. (RF-186, RF-187)
+- [x] T147 [DIgSILENT] La troncal única de un alimentador real, con su recorrido verificado y su medida. (RF-186, RF-187)
       Hecho cuando: el registro de «Con proyecto» da «troncal única desde la celda» con las SED y cargas que traslada.
+      Cerrada el 2026-12-16 con la evidencia existente: la troncal única desde la celda se propone y se mide en
+      Chincha TM105 (12-15) y en Ica SM218.
 - [x] T148 La medida del expreso mira sus alimentadores nuevos y las barras de las cargas nuevas de la zona. (RF-188)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf188` pasa. Hecho el 2026-12-13.
 - [x] T149 El expreso que no se pudo construir no se mide. (RF-189)
@@ -641,10 +649,12 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       tests/test_troncal_y_seccion_escalonada.py -k "rf196 or rf197 or rf198"` pasan. Hecho el 2026-12-15: en verde
       (`services._resultado_por_sus_cargas`, `catalog.conductores_de_troncal_nueva`,
       `escalera_optima._secciones_escalonadas`, `services.seccion_antes_que_bancos`).
-- [ ] T160. [DIgSILENT] Chincha por la web: CA101 con la sección escalonada o la troncal de 240 mm² medida antes de la SET
+- [x] T160. [DIgSILENT] Chincha por la web: CA101 con la sección escalonada o la troncal de 240 mm² medida antes de la SET
       nueva, y los alimentadores ya resueltos sin repetir su escalera. (RF-195 a RF-198)
       Hecho cuando: el registro del «Con proyecto» de Chincha dice la troncal con cada conductor y la sección escalonada
       de CA101, y «no se repite» para los ya resueltos.
+      Cerrada el 2026-12-16 con la evidencia existente: escalonada por secciones en CA101 (Chincha, 12-15) y sin
+      repetir las escaleras ya terminadas.
 - [x] T161. Con barras de media bajo el límite, la sección y la terna se prueban en toda la troncal. (RF-202)
       Hecho cuando: `pytest -q tests/test_troncal_y_seccion_escalonada.py -k rf202` en verde con su rojo.
       Hecho el 2026-12-15: `tramos_para_la_escalera` en `services.py`.

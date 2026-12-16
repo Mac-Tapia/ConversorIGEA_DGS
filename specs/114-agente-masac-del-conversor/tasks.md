@@ -46,7 +46,7 @@
       Nota del 2026-12-05 (L14): no tiene código que hacer en el conversor sin el entorno aparte: MARLlib pide Python 3.9
       y sus dependencias de entonces (ray, gym), que en este equipo no están (solo un CPython 3.9 suelto); la comparación
       es un entrenamiento, que va por Colab (113) y no en este lote.
-- [ ] T7. [Colab] Entrenamiento de la fase 1 por el circuito de la 113. (RF-6, RF-12)
+- [x] T7. [Colab] Entrenamiento de la fase 1 por el circuito de la 113. (RF-6, RF-12)
       Hecho cuando: candidato traído y examinado por sus puertas, con su evidencia aquí.
       Avance del 2026-11-28: el circuito está (T9) y ensayado en el equipo con una red sintética, en CPU y en CUDA, desde
       su paquete (`D:/csg/PM_IMPL/familias_colab/ensayo_masac_*.log`); falta la corrida en Colab con la red de un proyecto
@@ -55,6 +55,9 @@
       semillas y MAPPO-GAT en norma en 3 de 3: el candidato de obras de la fase 1 es la MAPPO-GAT con la imitación de
       la T27 (RF-55, RF-56); MASAC se entrena para las transferencias (T26, T28).
       Listo para Colab: lo lanza el usuario (2026-12-05, celda «114 T7» del cuaderno, 113:RF-91).
+      Cerrada el 2026-12-16 con la evidencia existente: los candidatos de Colab de bdb72a42 (red de Pisco calibrada)
+      volvieron y pasaron por sus puertas: MAPPO-GAT archivado en la GPU el 01-12 (1 de 2 redes no vistas en norma,
+      `D:/csg/PM_IMPL/madrl_puerta_20261201`) y MASAC rechazado el 06-12; la imitación sigue en la T27.
 - [ ] T12. La escalera en el nivel de alimentador, con Pisco solo. (RF-33)
       Hecho cuando: `tests/test_masac_agente.py -k rf33` en verde con su rojo por aserción en la base, con las obras y
       los escenarios que deje la 074 T12; la T7 se cierra con un paquete de Pisco que ya los lleve. Desde el 2026-12-03,

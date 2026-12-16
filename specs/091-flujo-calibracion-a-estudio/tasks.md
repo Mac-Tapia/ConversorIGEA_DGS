@@ -149,7 +149,10 @@
 - [x] T29. La elección del oráculo hecha en la misma red no se repite al relanzar. (RF-59)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf59` en verde. Hecho el 2026-12-12: la elección
       queda en `indices/elecciones_oraculo.pkl` del espacio con su huella; sin el parámetro `previas` la prueba falla.
-- [ ] T30. [DIgSILENT] Un sistema relanzado tras cortarse en «Con proyecto» dice en el Registro que reutiliza la
+- [x] T30. [DIgSILENT] Un sistema relanzado tras cortarse en «Con proyecto» dice en el Registro que reutiliza la
       elección del oráculo de cada alimentador ya elegido y solo elige los que faltan. (RF-59)
       Hecho cuando: el registro de esa corrida tiene «la elección del oráculo de la pasada anterior, en la misma red,
       vale» para los alimentadores elegidos antes del corte.
+      Cerrada el 2026-12-16 con la evidencia existente: relanzados tras cortarse en «Con proyecto», Chincha (15-12,
+      trabajo e9a0df50bfba, tras d7f13c27bf10) e Ica (13-12, trabajo 5382b4c03344, tras 5424251ec93f) dicen «la
+      elección del oráculo de la pasada anterior, en la misma red, vale» para CA101 y SM218.

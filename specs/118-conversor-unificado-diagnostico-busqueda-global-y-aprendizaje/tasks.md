@@ -46,9 +46,11 @@
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf18 or rf19"` en verde.
 - [ ] T12. Un punto de entrada por capacidad en los contratos, el mismo para corto plazo, PIDE, largo plazo, PIT, VAD y VNR. (RF-22, RF-24)
       Hecho cuando: `pytest -q tests/test_contratos_modulos.py tests/test_conversor_unificado_118.py -k rf22` en verde.
-- [ ] T15. Cada módulo sobre un proyecto existente: su carpeta de DIgSILENT por módulo y tipo de estudio, y sus casos, con el flujo existente. (RF-25)
+- [x] T15. Cada módulo sobre un proyecto existente: su carpeta de DIgSILENT por módulo y tipo de estudio, y sus casos, con el flujo existente. (RF-25)
       Hecho cuando: `pytest -q tests/test_carpetas_estudio_118.py tests/test_seis_reglas.py` en verde (15-12: la regla, sin
       `Delete` en PIDE ni PIT y el largo plazo aparte; falta que `services.pide_ejecutar` pase `tipo_estudio`, en T10).
+      Cerrada el 2026-12-16: `pide_ejecutar` pone `'tipo_estudio': plazo or 'pide'` en el plan de `pide_pf.py` y el largo
+      plazo va a su carpeta; `test_carpetas_estudio_118.py`, `test_seis_reglas.py` y las del PIDE pasan (82).
 - [ ] T20. Si el expreso no deja la zona en norma por tensión o por no converger, se refuerza con el conductor de la troncal
       el camino de la rama trasladada hasta cada carga nueva y se mide otra vez antes de la SET nueva. (RF-26)
       Hecho cuando: `pytest -q tests/test_refuerzo_rama_expreso_118.py` en verde (15-12: la función, 8 pasan) y
@@ -79,8 +81,11 @@
 - [x] T27. `optimizacion_oraculo.refuerzo_hasta_cumplir` halla la sección, la terna y los bancos de la troncal; la web
       los construye con ella antes de medir (`services._probar_un_expreso`). (RF-32)
       Hecho cuando: `pytest -q tests/test_refuerzo_troncal_oraculo.py` en verde.
-- [ ] T28. [DIgSILENT] TM105 de Chincha con la troncal y el refuerzo del oráculo, confirmada en DIgSILENT. (RF-30, RF-32)
+- [x] T28. [DIgSILENT] TM105 de Chincha con la troncal y el refuerzo del oráculo, confirmada en DIgSILENT. (RF-30, RF-32)
       Hecho cuando: la corrida por la web deja la zona en norma sin SET nueva, o dice por qué DIgSILENT no la confirma.
+      Cerrada el 2026-12-16 con la evidencia existente: estudio 50ba68c97173 (15-12 20:37), TM105 con la troncal y la
+      sección del refuerzo del oráculo converge en «Con proyecto» con 0,9552 p.u., 81,7 % y 0 violaciones, sin SET
+      nueva.
 - [x] T29. La obra `expreso` acepta `kv_destino`, `transformador_set_mva` y `kv_alta`; `tools/obras_pf.construir_expreso`
       saca la troncal de la barra de esa tensión (`_barra_de_set_a`, compartida con la migración) y pasa la rama
       recorrida en el modelo, y `_tension_en_las_cargas_nuevas` lo que crearon en ella las cargas nuevas. (RF-33)
@@ -90,61 +95,87 @@
       `obras_pf.py` directo, sin la web): converge, TM105 al 58 % con 0,962 p.u., la troncal al 18 %, el transformador
       de 60/22,9 kV al 24 % y 0,983 p.u. en 22,9 kV; el escenario del caso tuvo que guardarse a mano para conservar
       la apertura de la entrada.
-- [ ] T31. `aplicacion/catalogo_obras.py`: el catálogo único (base SQLite de la raíz de datos, fuera de git) con cada
+- [x] T31. `aplicacion/catalogo_obras.py`: el catálogo único (base SQLite de la raíz de datos, fuera de git) con cada
       obra por clase y tensión, sus datos y su costo con la fuente; se construye con los tipos de DIgSILENT
       (proyecto y biblioteca), el perfil y el libro de costos, y solo añade. (RF-34, RF-36)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py` en verde, con dos sistemas sintéticos que comparten el
       catálogo y una corrida que añade un tipo nuevo sin cambiar los anteriores.
-- [ ] T32. La escalera, el oráculo y la troncal nueva toman sus candidatas del catálogo, filtradas por la tensión,
+      Cerrada el 2026-12-16 con la evidencia existente: `tests/test_catalogo_obras.py` pasa (22), con dos sistemas que
+      comparten la base y un tipo nuevo que no cambia lo anterior; la base real tiene 2006 conductores y 11 tipos de
+      obra.
+- [x] T32. La escalera, el oráculo y la troncal nueva toman sus candidatas del catálogo, filtradas por la tensión,
       en el orden de la escalera. (RF-35)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py tests/test_escalera_optima.py` en verde.
+      Cerrada el 2026-12-16 con la evidencia existente: `test_catalogo_obras` (22) y `test_escalera_optima` (151)
+      pasan; la escalera y la troncal nueva toman las candidatas de la base (`preparar_escalera`,
+      `costos_de_la_base`).
 - [ ] T33. El catálogo en la web y como libro Excel, con lo medido en DIgSILENT de cada obra. (RF-37)
       Hecho cuando: `pytest -q tests/test_web_api.py -k catalogo` en verde y el libro abre con una fila por obra.
-- [ ] T34. Las obras aplicadas: la elegida de cada alimentador entra en el catálogo al terminar la escalera, y
+- [x] T34. Las obras aplicadas: la elegida de cada alimentador entra en el catálogo al terminar la escalera, y
       ``tools/catalogo_obras.py --importar`` trae las de los índices de todos los espacios. (RF-38)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf38` en verde y la base tiene las aplicadas de los
       sistemas ya corridos.
-- [ ] T35. El oráculo de «Con proyecto» repone la aplicada con la misma huella y prueba antes los precedentes de otros
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf38` pasa (2) y la base tiene las 15 aplicadas que hay en
+      los índices de los espacios (Ica 7, Chincha 5, Nasca 3; el índice de Pisco no tiene elegidas).
+- [x] T35. El oráculo de «Con proyecto» repone la aplicada con la misma huella y prueba antes los precedentes de otros
       sistemas. (RF-39)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf39` y la prueba del oráculo que lo usa, en verde.
-- [ ] T36. La cartera de antecedentes: los CSV del PIDE y los F-305 del corpus regulatorio, con
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf39` pasa (2): la aplicada con la misma huella se repone
+      y los precedentes de otros sistemas entran primero.
+- [x] T36. La cartera de antecedentes: los CSV del PIDE y los F-305 del corpus regulatorio, con
       ``tools/catalogo_obras.py --cartera <carpeta>``. (RF-40)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf40` en verde y la base tiene la cartera del corpus.
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf40` pasa (2) y la base tiene la cartera del corpus: 885
+      obras del PIDE y 4017 del PIT.
 - [ ] T37. El conjunto del MADRL de obras sale de la base con ``tools/catalogo_obras.py --madrl <destino>`` y se sube
       a Colab con los demás. (RF-41)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf41` en verde.
-- [ ] T38. PIDE y PIT separados en la cartera, el oráculo y el MADRL. (RF-42)
+- [x] T38. PIDE y PIT separados en la cartera, el oráculo y el MADRL. (RF-42)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf42` en verde.
-- [ ] T39. El oráculo de «Con proyecto» prueba las combinaciones del catálogo según el diagnóstico de los dos casos,
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf42` pasa y la base real separa la cartera del PIDE (885)
+      de la del PIT (4017).
+- [x] T39. El oráculo de «Con proyecto» prueba las combinaciones del catálogo según el diagnóstico de los dos casos,
       de la más barata a la más cara, y elige la más barata que cumple. (RF-43, RF-44)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k "rf43 or rf44"` y la prueba del oráculo que las
       recorre, en verde.
+      Cerrada el 2026-12-16 con la evidencia existente: `-k "rf43 or rf44"` (2), el diagnóstico de los dos casos (16)
+      y la prueba de la sombra del oráculo pasan.
 - [ ] T40. [DIgSILENT] Un alimentador de cualquier sistema con «Con proyecto» desde el catálogo por la web: la
       combinación elegida por el oráculo cumple en DIgSILENT. (RF-39, RF-44)
       Hecho cuando: la corrida por la web deja el alimentador en norma con la combinación del oráculo.
-- [ ] T41. Las tablas del catálogo con los campos del entorno de obras, y ``tools/catalogo_obras.py --madrl <carpeta>``
+- [x] T41. Las tablas del catálogo con los campos del entorno de obras, y ``tools/catalogo_obras.py --madrl <carpeta>``
       con los parámetros, la distribución inicial de las acciones y los ejemplos para Colab. (RF-45)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf45` en verde, con ``ParametrosObras`` armado desde la
       base.
-- [ ] T42. Los once tipos de obra del conversor en el catálogo y en las combinaciones del oráculo. (RF-46)
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf45` pasa (2), con `ParametrosObras` armado desde la base
+      y la exportación para Colab.
+- [x] T42. Los once tipos de obra del conversor en el catálogo y en las combinaciones del oráculo. (RF-46)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf46` en verde.
-- [ ] T43. Una sola vía: la escalera y el oráculo de «Con proyecto» (``services``, ``catalogo_obras.preparar_escalera``),
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf46` pasa (2) y la base real tiene los 11 tipos de obra.
+- [x] T43. Una sola vía: la escalera y el oráculo de «Con proyecto» (``services``, ``catalogo_obras.preparar_escalera``),
       la troncal nueva y los agentes (``catalogo_obras.costos_de_la_base``), y el agente en sombra y
       ``tools/preparar_ciclo_aprendizaje.py`` (``catalogo_obras.bancos_de_la_base``) toman tipos, costos y bancos de la
       base; la cadena ``costos_de_alternativas`` solo se llama dentro de ``catalogo_obras`` y ``escalera_optima``. Los
       bancos de la calibración y del PIDE siguen saliendo del perfil: no son obras de «Con proyecto». (RF-47)
       Hecho cuando: ``test_118_rf47_una_sola_via_sin_codigos_dispersos`` falla si una de esas vías se salta el
       catálogo, y las pruebas de la escalera, el oráculo, el agente en sombra y la web siguen en verde.
-- [ ] T44. El oráculo de «Con proyecto» con el genético y solo la base: el diagnóstico pide también migración,
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf47` pasa (3) y siguen en verde la escalera (151), el
+      oráculo y el agente en sombra (132) y la web (63).
+- [x] T44. El oráculo de «Con proyecto» con el genético y solo la base: el diagnóstico pide también migración,
       traslado, alimentador y troncal nuevos (``diagnostico_obras``), los dos casos se unen
       (``obras_de_los_dos_casos``) y ``catalogo_obras.buscar`` arma los genes con la base y llama a
       ``busqueda_global_obras.buscar``; ``preparar`` devuelve solo lo de la base, con costos y bancos de la misma
       empresa. (RF-43, RF-44, RF-46, RF-48)
       Hecho cuando: ``tests/test_catalogo_obras.py`` y ``tests/test_diagnostico_obras_118.py`` en verde.
-- [ ] T45. La base de obras sale a Colab solo con lo que el entorno aprende, sin repetidas y con el resumen de lo que no
+      Cerrada el 2026-12-16 con la evidencia existente: `test_catalogo_obras` (22) y `test_diagnostico_obras_118` (16)
+      pasan; `catalogo_obras.buscar` usa el genético con la base.
+- [x] T45. La base de obras sale a Colab solo con lo que el entorno aprende, sin repetidas y con el resumen de lo que no
       entra, en el paquete de MADRL. (RF-49)
       Hecho cuando: ``pytest -q tests/test_catalogo_obras.py -k rf49`` y ``tests/test_entrenamiento_remoto.py`` en verde,
       y la exportación de la base real dice cuántas entran y por qué no las demás.
+      Cerrada el 2026-12-16 con la evidencia existente: `-k rf49` (2) y `test_entrenamiento_remoto` (113) pasan; la
+      exportación de la base real del 15-12 dice 269 de 917 entran (465 sin acción de red, 111 tipo sin acción, 72
+      repetidas).
 - [x] T46. Lo medido en «Con proyecto» cierra la escalera que no cumplía, si el alimentador queda en norma con sus obras.
       (RF-50)
       Hecho cuando: ``pytest -q tests/test_escalera_cumple_medido_118.py`` en verde.

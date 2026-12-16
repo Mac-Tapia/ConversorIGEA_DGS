@@ -315,14 +315,21 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde y `- [x]`.
       Hecho el 2026-12-12: la segunda corrida de Ica seguía dando la RDP Lomas de Carhuas «no está», porque lo
       apartado era la variación `Carga_RDP_HHUU_Lom_IN112_20261203_023555`; rojo por aserción sin la búsqueda por su
       inicio y verde con ella.
-- [ ] T62 [DIgSILENT] La carga que impide converger no sale en la auditoría como una que falta. (RF-151)
+- [x] T62 [DIgSILENT] La carga que impide converger no sale en la auditoría como una que falta. (RF-151)
       Hecho cuando: en la web reiniciada, la auditoría del bloque de Ica no da la RDP Lomas de Carhuas de IN112 como
       «no está en DIgSILENT» y la deja a la escalera de «Con proyecto».
+      Cerrada el 2026-12-16 con la evidencia existente: desde la auditoría del bloque de Ica del 12-12 23:08 (y en las
+      seis del 13-12) IN112 queda con sus 3 cargas del libro sin ningún problema y la auditoría cuadra; la carga que
+      impide converger ya no sale como «no está en DIgSILENT» y la escalera de «Con proyecto» la corrige aparte
+      (trabajo 446e2f1fd615).
 - [x] T63 AUDITORIA-DUPLICADOS-SIN-FLUJO (12-12). `auditoria_bloque.es_duplicada` y los duplicados contados en el caso
       que no converge. (RF-152)
       Hecho cuando: `pytest -q tests/test_auditoria_bloque.py -k rf152` pasa. Hecho el 2026-12-12.
-- [ ] T64 [DIgSILENT] En un caso que no converge, la auditoría dice igual las cargas duplicadas. (RF-152)
+- [x] T64 [DIgSILENT] En un caso que no converge, la auditoría dice igual las cargas duplicadas. (RF-152)
       Hecho cuando: el informe de la auditoría de un caso que no converge lista sus duplicados (o ninguno).
+      Cerrada el 2026-12-16 con la evidencia existente: la auditoría del bloque de Chincha del 13-12 18:46 (y las de
+      las 20:35 y 21:04), con «Con proyecto» sin converger (código 1), salta solo lo que pide flujo y cuenta las
+      cargas: ningún duplicado, y cuadra.
 - [x] T65 PUNTO-REAL-CERCANO (12-12). `aplicacion/cargas_pf.py`: el punto fuera de la zona de su alimentador a menos
       del tope (30 km sin perfil) entra con un tramo nuevo desde su nodo más cercano y su aviso. (RF-153)
       Hecho cuando: `pytest -q tests/test_cargas_pf_ubicacion.py -k rf153` pasa. Hecho el 2026-12-12.
@@ -338,8 +345,11 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde y `- [x]`.
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf154` pasa. Hecho el 2026-12-13.
 - [x] T68 COMA-DESPLAZADA (13-12). `aplicacion/cargas_pf._coma_desplazada` y `ALCANCE_CONEXION_M` a 5 km. (RF-155)
       Hecho cuando: `pytest -q tests/test_cargas_pf_ubicacion.py -k rf155` pasa. Hecho el 2026-12-13.
-- [ ] T69 [DIgSILENT] CABLES BRANDE S.A.C. entra en PE106 con la coordenada corregida. (RF-155)
+- [x] T69 [DIgSILENT] CABLES BRANDE S.A.C. entra en PE106 con la coordenada corregida. (RF-155)
       Hecho cuando: la carga está creada y activa en «Con proyecto» de PE106 con el punto corregido.
+      Cerrada el 2026-12-16 con la evidencia existente: la carga de PE106 se creó el 13-12 a las 18:29 a 2 m de su SED
+      SE20026, en su alimentador (antes caía a 2 945 km), y las sondas del 15-12 la leen activa en «Con proyecto»;
+      PE106 cuadra y queda en norma (15-12).
 - [x] T70 BLOQUE-YA-APLICADO (13-12). `tools/sistema_web.bloque_ya_aplicado`: la retoma no aplica otra vez el bloque con el mismo libro y la misma calibración. (RF-156)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf156` pasa. Hecho el 2026-12-13: en verde.
 - [x] T71 CADENA-DE-ANTES (13-12). En el proyecto nuevo, la cadena de antes de RF-156 con el paso terminado también

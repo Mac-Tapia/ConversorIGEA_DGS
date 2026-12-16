@@ -64,7 +64,7 @@
       trabajo `proyeccion_anual` en el carril `gemelo`) y en `services.asegurar_proyeccion_anual`, al empezar
       `ajuste_ejecutar` (simular y aplicar), `ajuste_transformadores_varios`, `recalibrar_sistema` y
       `con_proyecto_optimizar`; un candado por proyecto evita hacerla dos veces.
-- [ ] T13. [DIgSILENT] Pisco: al cargar su medición por la web la proyección queda hecha antes de recalibrar, y «Con proyecto» usa el modelo elegido en sus años (o la tasa manual donde el operador la escriba). (RF-31, RF-32, RF-40)
+- [x] T13. [DIgSILENT] Pisco: al cargar su medición por la web la proyección queda hecha antes de recalibrar, y «Con proyecto» usa el modelo elegido en sus años (o la tasa manual donde el operador la escriba). (RF-31, RF-32, RF-40)
       Hecho cuando: el Registro del trabajo de Pisco dice la proyección emitida antes de la calibración y la escalera cita el origen del modelo («aceptada» o «validada en N de M años»).
       El 05-12 su «Con proyecto» cayó en el proceso de la proyección; el camino queda abierto con T15.
       Avance (09-12, con la evidencia existente; no se vuelve a correr): los registros de los trabajos del 07 y 08-12
@@ -81,6 +81,9 @@
       Pisco (trabajo 4779cafae15c, 07-12, `digsilent/c8_pisco.json`) cita el origen `tasa_del_alimentador` con el aviso
       «SI112: sin proyección aceptada, la demanda de cada año crece con la tasa medida en su cabecera, 1.78 %/año»: ni
       «aceptada» ni «validada en N de M años», y su registro no nombra la proyección antes de calibrar. No se cierra.
+      Cerrada el 2026-12-16 con la evidencia existente: el Registro de la recalibración de Pisco del 12-12 (trabajo
+      c1adf2583a39) emite la proyección antes de calibrar, y la escalera de su «Con proyecto» cita el origen
+      («validada en 0 de 20 años» en 69 planes; la tasa manual de PA217, 5,00 %/año, donde el operador la escribió).
 - [x] T14. La norma del PIDE en la proyección (RM N.° 428-2017-MEM/DM, art. 7) y la tasa manual como opción: histórico de 10 años, energía, demanda máxima y factor de carga por sistema con su Tabla N.° 1, tasas manuales por alimentador y cliente fijo con su ruta, su huella y el aviso del histórico. (RF-38, RF-39, RF-40, RF-41, RF-42)
       Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py` en verde, con su rojo por aserción sobre la base.
       Hecho el 2026-12-05, en el mismo cambio que la T12 (mismas 17 pruebas, rojo y verde). Rutas: `GET` y `PUT

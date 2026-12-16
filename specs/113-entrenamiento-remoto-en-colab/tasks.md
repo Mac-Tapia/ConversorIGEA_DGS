@@ -22,9 +22,13 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       a contar y `GET /api/entrenamiento/colab` los da en `reentrenar`; el panel «Entrenar en Colab Pro» lo enseña;
       `test_el_registro_avisa_cuando_el_dataset_crecio` y `test_la_web_prepara_solo_con_la_confirmacion_del_operador`.
       Límite: cuenta la carpeta que se empaquetó; un corpus reconstruido en otra carpeta se prepara como paquete nuevo.
-- [ ] T7. [Colab] Ensayo real: el corpus de redacción de la 072 en una A100, tiempos medidos y candidato traído por su
+- [x] T7. [Colab] Ensayo real: el corpus de redacción de la 072 en una A100, tiempos medidos y candidato traído por su
       puerta local (`asistente_qlora.py evaluar`). (RF-4 a RF-12) Hecho cuando: la evidencia consta aquí.
       Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T7» del cuaderno, RF-91).
+      Cerrada el 2026-12-16 con la evidencia existente: las tres semillas de la redacción entrenaron en Colab con la
+      exportación sellada (s11: 994,6 s y 6,06 GB de pico en CUDA) y su puerta local del 01-12 (`asistente_qlora.py
+      evaluar`) las aprobó sin promoverlas, con la pérdida de prueba de 3,32 a 1,99–2,01
+      (`D:/csg/PM_IMPL/eval_redaccion_20261201`).
 - [ ] T8. Las demás familias (intérprete, PINN y gemelo, pronóstico, MADRL/MASAC), cada una con su orden comprobada
       con un ensayo corto antes de entrar en `FAMILIAS`, y los paquetes VNR-GIS públicos (RF-15). Hecho cuando: cada
       familia tiene su prueba y su ensayo corto.
@@ -205,10 +209,13 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Hecho cuando: `test_113_rf84_*` en verde con su rojo por aserción en la base, y la corrida de Colab deja su
       `uso_recursos.csv` con una fila por minuto.
       Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T28» del cuaderno, RF-91).
-- [ ] T29 BASE-DEL-ASISTENTE-EN-COLAB (30-11). La base NF4 fijada, en la caché antes de entrenar. (RF-85)
+- [x] T29 BASE-DEL-ASISTENTE-EN-COLAB (30-11). La base NF4 fijada, en la caché antes de entrenar. (RF-85)
       Hecho cuando: `test_113_rf85_*` en verde con su rojo por aserción en la base, y en Colab las semillas del
       asistente de redacción pasan de cargar la base y entrenan.
       Listo para Colab: lo lanza el usuario (2026-12-05, celda «113 T29» del cuaderno, RF-91).
+      Cerrada el 2026-12-16 con la evidencia existente: rojo por aserción en `D:/csg/PM_IMPL/redaccion_rojo/rojo.log`,
+      `test_113_rf85_*` en verde, y en Colab las tres semillas de redacción cargaron la base fijada y entrenaron
+      (`training_completed`, examinadas el 01-12).
 - [ ] T30 AJUSTES-DE-DRIVE-EN-LA-COLA (30-11). La cola entrena con los ajustes de Drive. (RF-86)
       Hecho cuando: `test_113_rf86_*` en verde con su rojo por aserción en la base, y la corrida de Colab de MASAC
       registra los episodios de GPU grande.
@@ -337,7 +344,7 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [ ] T51 [Colab] LAS-TRES-FAMILIAS-EN-LA-H100. La corrida del alumno de órdenes (047 T7), del clasificador (043 T13) y de
       la PINN por fases (082 T12) en Colab, y su vuelta por la puerta local. (RF-141, RF-147, RF-149)
       Hecho cuando: los candidatos vuelven y su puerta local los registra en 043; falta la corrida de Colab.
-- [ ] T52 RESULTADOS-EN-DRIVE (09-12). Lo traído de Colab y sus exámenes van a `modelos` del proyecto en
+- [x] T52 RESULTADOS-EN-DRIVE (09-12). Lo traído de Colab y sus exámenes van a `modelos` del proyecto en
       Drive, por familia; en el equipo queda solo el registro con lo que está en uso; lo que ya estaba en el disco se lleva
       a Drive con su huella. (RF-152 a RF-154, RF-176)
       Hecho cuando: `pytest -q tests/test_modelos_en_drive.py` en verde, la web integrada trae a Drive y la carpeta
@@ -345,6 +352,9 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       Avance (09-12): `runtime_paths.llevar_resultados_a_drive` (RF-176) lo hace en el mantenimiento diario de la web
       (`retencion.py`), con su huella y sin tocar la sal ni los preparados; `tests/test_modelos_en_drive.py` en verde.
       Falta: la web integrada en marcha y su primera revisión diaria, que deja `traidos` vacío en el equipo.
+      Cerrada el 2026-12-16 con la evidencia existente: `test_modelos_en_drive.py` en verde, `traidos` vacío en el
+      equipo y su contenido en `modelos/colab/traidos` de Drive, comprobado por huella, y el mantenimiento diario de
+      la web corre el paso (`retencion.json` del 16-12 sin errores); la sal y `preparados.json` se quedan por RF-176.
 - [x] T53 DATASET-MAS-AMPLIO (09-12). El paquete de cualquier familia sale solo con un dataset más amplio que el último
       entrenado, según el volumen de su familia; ni el mismo dataset con otro código. «Reentrenar» del asistente ya no
       entrena en el equipo sin la orden expresa. (RF-155, RF-156)

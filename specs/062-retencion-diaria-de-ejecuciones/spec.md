@@ -1,6 +1,6 @@
 # Spec 062 — Retención diaria de ejecuciones y temporales
 
-Estado: aprobada (2026-12-06: RF-11 a RF-13 con su código y sus pruebas, T6; falta T7, la primera revisión de la web con la raíz de datos por tipos. Antes, cumplida el 2026-11-22: T5, RF-9 y RF-10, con su rojo y su verde) · Fecha: 2026-11-01
+Estado: cumplida (2026-12-16: T7 cerrada con la revisión diaria de la web del 16-12 en la raíz por tipos. 2026-12-06: RF-11 a RF-13 con su código y sus pruebas, T6; faltaba T7, la primera revisión de la web con la raíz de datos por tipos. Antes, cumplida el 2026-11-22: T5, RF-9 y RF-10, con su rojo y su verde) · Fecha: 2026-11-01
 
 El usuario eligió revisar cada día y eliminar ejecuciones y temporales de más de
 siete días. Amplía034/036/061: conserva originales, modelos e informes vinculados,

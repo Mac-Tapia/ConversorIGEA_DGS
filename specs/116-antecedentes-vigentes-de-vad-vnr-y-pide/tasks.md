@@ -156,8 +156,12 @@
       Hecho el 2026-12-15: `adaptadores.antecedentes.carteras_al_almacen`, usada por `tools/antecedentes.py --episodios`
       y por el paquete de Colab con el coordinador.
 
-- [ ] T11. El dataset regulatorio une las escrituras de cada empresa con las siglas del corpus, quita los frenajes
+- [x] T11. El dataset regulatorio une las escrituras de cada empresa con las siglas del corpus, quita los frenajes
       repetidos y deja la empresa de prueba fuera del entrenamiento; el botón de la web pasa las siglas. (RF-28, RF-29,
       RF-30)
       Hecho cuando: verde con `pytest -q tests/test_dataset_regulatorio_siglas_116.py`, con las de
       `tests/test_dataset_regulatorio.py`, y el dataset real reconstruido sin fugas, sin repetidos ni nombres reales.
+      Cerrada el 2026-12-16 con la evidencia existente: `tests/test_dataset_regulatorio_siglas_116.py` y
+      `tests/test_dataset_regulatorio.py`, 8 passed; el dataset real reconstruido el 15-12 (fuera de git) une las
+      siglas (31 → 24 empresas), quita 222 frenajes repetidos y deja una empresa de prueba fuera del entrenamiento,
+      sin empresas compartidas entre particiones, sin filas repetidas y solo con seudónimos.

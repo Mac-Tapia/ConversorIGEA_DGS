@@ -7991,6 +7991,9 @@ def pide_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[st
         avisos.append('sin tasa de crecimiento de la demanda en el perfil ni en la cabecera: solo el '
                       'diagnóstico del año 00')
     plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
+            # 118:RF-25: el largo plazo va en su propia carpeta de DIgSILENT, no en la del PIDE: sin el tipo en el plan,
+            # ``pide_pf.py`` lo tomaba por PIDE (carpetas_estudio.tipo_del_plan_pide).
+            'tipo_estudio': plazo or 'pide',
             'tasa': tasa if tasa is not None else 0.0, 'anios': anios,
             'casos_por_anio': True,                                            # 030:RF-1, RF-2
             'contingencias': True,                                             # 072:RF-180: el N-1 del año 00
@@ -11882,7 +11885,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                    conservar: dict | None = None, sustituir: dict | None = None,
                    huellas: dict | None = None, operador: dict | None = None,
                    escalones: tuple[int, int] | None = None, tope_costo: float | None = None,
-                   con_la_maxima: bool = False) -> dict:
+                   con_la_maxima: bool = False, solo_medir: bool = False) -> dict:
     """Escalera optimizada de obras sobre «Con proyecto <año>» (025:RF-44, RF-49 a RF-60, RF-67).
 
     042:RF-1 a RF-3: con ``cargas_activas`` (nombres de sus variaciones) solo esas cargas nuevas
@@ -11944,6 +11947,10 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         apartar_variaciones = sorted(str(c['variacion']) for c in cargas
                                      if c.get('variacion') and c['variacion'] not in activas)
         cargas = [c for c in cargas if c.get('variacion') in activas]
+    # 042:RF-201: la carga que el operador apartó tampoco se mide en DIgSILENT. Fuera de la lista no bastaba: Chincha
+    # (2026-12-16), Tierra Larga de 1390 kW seguía activa en «Con proyecto» y DIgSILENT medía CA101 con ella (sus barras
+    # de 0,995 a 0,904 p.u.) mientras el oráculo, sin ella, daba «cumple»: un desacuerdo que no era del oráculo.
+    apartar_variaciones = sorted(set(apartar_variaciones) | _variaciones_apartadas(ws, project))
     con_cargas = [f for f in feeders if any(clave_codigo(c.get('alimentador')) == clave_codigo(f) for c in cargas)]
     # 098:RF-29: el que viola límites sin cargas nuevas sube la escalera con sus barras bajas.
     # 098:RF-59: también el que solo tiene tramos sobrecargados (sus barras previas vienen vacías): su escalera lleva la
@@ -12245,6 +12252,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             'cargas_sed': {f: cargas_sed},                                          # 042:RF-123
             # 087:RF-44: se aplica la obra elegida; la evaluación con sorteos ya dijo que hace falta.
             **({'aplicando_elegida': True} if solo and f in solo else {}),
+            # 082:RF-137: la concordancia mide las variantes aunque «Con proyecto» ya cumpla con sus obras.
+            **({'solo_medir': True} if solo_medir else {}),
             'tipo_cambio': tipo_cambio,
             **({'alternativas': p.alternativas,                                       # 042:RF-55, RF-105
                 # 098:RF-37: la de corto plazo aguanta del año 0 al del periodo (4); el resto lo plantea el PIDE.
@@ -13283,7 +13292,15 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
         if not suyas:
             por_alimentador[f] = 'sin cargas nuevas: el oráculo no juzga ninguna variante'
             continue
-        seleccion = _seleccion_por_oraculo(ws, ctx, project, [f], suyas, opciones, memo)
+        # Chincha (CA105, 2026-12-16): con sus obras, «Con proyecto» ya cumplía y el guion no medía ninguna variante
+        # («ya cumple: sorteos 100 %»): un sistema cerrado no da filas. Las variantes se miden como en «Cargas nuevas»:
+        # las obras de la escalera del alimentador se apartan durante la medida y vuelven al terminar, con lo que abrieron
+        # o cerraron (098:RF-36); las del operador no se tocan. Sin huella, para que no se «conserve sin medir». El
+        # oráculo juzga sin ellas también (`comparar`, 087:RF-74): si no, compararía su red con obras con la de
+        # DIgSILENT sin obras, y cada desacuerdo sería de la medida, no suyo.
+        vieja = _obras_a_comparar(ws, ctx, project, [f]).get(f)
+        seleccion = _seleccion_por_oraculo(ws, ctx, project, [f], suyas, opciones, memo,
+                                           comparar={f: vieja} if vieja else None)
         e_or = (seleccion.get('alimentadores') or {}).get(f) if isinstance(seleccion, dict) else None
         orden = list((e_or or {}).get('orden') or [])
         if not orden:
@@ -13309,12 +13326,17 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
                     f'{repetidas} iguales a otra ya medida.')
         kw_f = sum(float(c.get('kw') or 0) for c in suyas)
         de_f = 0
+        de_eval = ({'apartar_obras': {f: list(vieja['variaciones'])}, 'conservar': {f: {**vieja, 'huella': None}}}
+                   if vieja else {})
+        if vieja:
+            ctx.log(f"{f}: se miden sin sus obras ({', '.join(vieja['variaciones'])}), apartadas y devueltas al terminar.")
         for tanda in oo.tandas(candidatas, max(1, int(seleccion.get('tanda') or 1))):
             if ahora >= objetivo:
                 break
             ctx.check_cancel()
             r = obras_escalera(ws, ctx, project, [f], cargas_activas=activas, aplicar=False, basta_una=False,
-                               memo=memo, por_alternativas=True, variantes_de={f: tanda}, **opciones)
+                               memo=memo, por_alternativas=True, variantes_de={f: tanda}, solo_medir=True,
+                               **de_eval, **opciones)
             fila = next(iter(r.get('alimentadores') or []), {})
             nuevas = _variantes_medidas(project, f, fila, tanda, e_or, kw_f, getattr(p, 'cumplimiento', None))
             mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)              # 087:RF-75
@@ -19088,6 +19110,8 @@ def cargas_apartadas(ws: Workspace, project: str) -> set[str]:
 
     Usuario (Chincha, 2026-12-14): «desactiva Tierra Larga, no se conecta ahí, se conecta en otro punto de diseño». La
     carga sigue en el libro, pero hasta que llegue su punto nuevo no entra en «Cargas nuevas» ni en las obras."""
+    if getattr(ws, 'root', None) is None:       # un espacio sin carpeta (la preparación común de las pruebas) no aparta nada
+        return set()
     ruta = ws.root / CARGAS_APARTADAS
     try:
         datos = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
@@ -19096,7 +19120,19 @@ def cargas_apartadas(ws: Workspace, project: str) -> set[str]:
     return {str(x).strip() for x in (datos.get(project.strip()) or []) if str(x).strip()}
 
 
-def _cargas_nuevas_aplicadas(ws: Workspace, project: str) -> list[dict]:
+def _variaciones_apartadas(ws: Workspace, project: str) -> set[str]:
+    """042:RF-201: las variaciones de DIgSILENT de las cargas que el operador apartó, por su variación, SED o cliente; la
+    escalera las desactiva mientras mide (``apartar_variaciones``) y las devuelve como estaban."""
+    apartadas = cargas_apartadas(ws, project)
+    if not apartadas:
+        return set()
+    todas = _cargas_nuevas_aplicadas(ws, project, con_apartadas=True)
+    return {str(x) for x in apartadas if str(x).startswith('Carga_')} | {
+        str(c['variacion']) for c in todas if c.get('variacion')
+        and apartadas & {str(c.get('variacion') or ''), str(c.get('sed') or ''), str(c.get('cliente') or '')}}
+
+
+def _cargas_nuevas_aplicadas(ws: Workspace, project: str, *, con_apartadas: bool = False) -> list[dict]:
     """Las cargas nuevas que dejó en DIgSILENT la aplicación del paso 3 (spec 007), la
     última de cada una, con su kW y kvar del plan y si se ingresó sola o en bloque.
 
@@ -19166,7 +19202,7 @@ def _cargas_nuevas_aplicadas(ws: Workspace, project: str) -> list[dict]:
         # 2026-12-14). Una carga de TM105 de 1750 kW quedaba fuera de los dos casos y la escalera no le buscaba solución.
         vistas = {k: (v if v.get('variacion') in en_cargas_nuevas else {**v, 'no_cabe_en_cargas_nuevas': True})
                   for k, v in vistas.items()}
-    if apartadas := cargas_apartadas(ws, project):                                   # 042:RF-201
+    if not con_apartadas and (apartadas := cargas_apartadas(ws, project)):           # 042:RF-201
         vistas = {k: v for k, v in vistas.items()
                   if not apartadas & {str(v.get('variacion') or ''), str(v.get('sed') or ''), str(v.get('cliente') or '')}}
     # 017:RF-124: el punto de diseño confirmado en DIgSILENT manda sobre la barra de la aplicación.

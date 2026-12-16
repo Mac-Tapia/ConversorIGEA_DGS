@@ -206,6 +206,9 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k "rf59 or rf60"` en verde. Hecho el 2026-12-12:
       `otro_nis_de_la_fija`, `texto_de_la_fija_en_cero`, `maximo_siguiente` y `maximo_siguiente_del_anio` en
       `aplicacion/demanda_medida.py`.
-- [ ] T40. [DIgSILENT] En una recalibración real, cada fija en 0 dice su otro NIS o su máximo siguiente. (RF-59, RF-60)
+- [x] T40. [DIgSILENT] En una recalibración real, cada fija en 0 dice su otro NIS o su máximo siguiente. (RF-59, RF-60)
       Hecho cuando: el registro de la recalibración de un sistema dice, por cada fija en 0, el NIS hallado o «no
       consume», y las que vuelven a consumir quedan con su máximo siguiente y su mes.
+      Cerrada el 2026-12-16 con la evidencia existente: la recalibración de LL202 del 14-12 por la web dice de su
+      única fija en 0 que ningún otro NIS suyo consume y que queda en 0 (no vuelve a consumir en el año), y cuadra.
+      Ninguna fija de esa corrida volvió a consumir, así que la rama del máximo siguiente no se usó.

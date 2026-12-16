@@ -75,6 +75,23 @@ def test_118_rf12_lote_igual_que_uno_a_uno(semilla):
         assert a['perdidas_kw'] == pytest.approx(b['perdidas_kw'], rel=1e-9, abs=1e-9)
 
 
+@pytest.mark.parametrize('semilla', [3, 11])
+def test_118_rf12_lote_con_factores_por_alimentador(semilla):
+    """118:RF-12 — con el factor de cada sorteo por alimentador (un ``dict``, como los pasa la web), el lote no confunde
+    ese ``dict`` con los argumentos por nombre y dice lo mismo que ``evaluar``. Chincha (2026-12-16): «_pedido() got an
+    unexpected keyword argument 'CA101'» en cada «Con proyecto» con la búsqueda en sombra."""
+    rng = random.Random(semilla)
+    grafo, nueva = _grafo(rng)
+    factores = [{'CA101': rng.uniform(0.4, 1.0), 'CA105': rng.uniform(0.4, 1.0)} for _ in range(3)]
+    p = _p()
+    uno = [oo.Oraculo(grafo, [nueva]).evaluar(v, 1, p, factores=factores) for v in VARIANTES]
+    lote = oo.Oraculo(grafo, [nueva]).evaluar_lote(VARIANTES, 1, p, factores=factores)
+    for a, b in zip(uno, lote, strict=True):
+        assert a['maxima'] == b['maxima'] and (a['fraccion'] is None) == (b['fraccion'] is None)
+        if a['fraccion'] is not None:
+            assert a['fraccion'] == pytest.approx(b['fraccion'])
+
+
 def test_118_rf12_lote_vacio():
     """118:RF-12 — sin variantes, sin flujos."""
     grafo, nueva = _grafo(random.Random(2))

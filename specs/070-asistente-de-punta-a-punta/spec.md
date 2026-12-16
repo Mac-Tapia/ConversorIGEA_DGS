@@ -1,6 +1,6 @@
 # Spec 070 — El asistente opera el conversor de punta a punta
 
-Estado: aprobada (2026-11-19: RF-90 y RF-91, contexto defensivo frente a instrucciones escondidas en documentos, T26; 2026-11-18: RF-87, esperas finitas del asistente, T23; 2026-11-16: RF-79 a RF-86, el asistente cubre las specs 107 a 112, T16 a T22; 2026-11-15: 070:RF-78 v2, T14 por grupos de módulos; antes implementada)
+Estado: implementada (2026-12-16: T28 cerrada con la corrida de Colab de la segunda vuelta; falta T11, de DIgSILENT. 2026-11-19: RF-90 y RF-91, contexto defensivo frente a instrucciones escondidas en documentos, T26; 2026-11-18: RF-87, esperas finitas del asistente, T23; 2026-11-16: RF-79 a RF-86, el asistente cubre las specs 107 a 112, T16 a T22; 2026-11-15: 070:RF-78 v2, T14 por grupos de módulos; antes implementada)
 
 Rama de trabajo: `asistente/070`.
 Cita: 026 (asistente), 027 (RF-19, RF-43, RF-44, RF-65), 028 (RF-21 a RF-31), 046 (RF-20 a RF-24), 047 (RF-11),

@@ -387,6 +387,12 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
 - Aclaración de RF-137 (Chincha, CA101, 2026-12-16: 27 variantes medidas y 0 contadas): no se miden las dudosas
   (RF-135), que no cuentan en la concordancia, ni una variante con los mismos rasgos que otra ya medida de esa versión
   en el mismo alimentador; el registro dice cuántas de cada una se saltaron.
+- Aclaración de RF-137 (usuario, 2026-12-16: «mide en cargas nuevas y sube main»; Chincha, CA105: con sus obras «Con
+  proyecto» ya cumplía y no se medía ninguna variante): las variantes se miden como en «Cargas nuevas», con las obras
+  de la escalera del alimentador apartadas durante la medida y devueltas al terminar; las del operador no se tocan. El
+  oráculo las juzga sin esas mismas obras, para que los dos lados midan la misma red. La comprobación previa de «ya
+  cumple con sus obras» (042:RF-149) no corta la medida de la concordancia, y una carga nueva que el operador apartó
+  (042:RF-201) queda desactivada en DIgSILENT mientras se mide, como ya lo está en el oráculo.
 
 ## Fuera de alcance
 
