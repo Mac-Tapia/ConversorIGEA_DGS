@@ -1180,7 +1180,10 @@ def test_central_descarta_los_registros_raros_de_aguas_arriba():
     r = dm.demanda_con_central(cab, gen, lle, sal)
     assert r.descartados == 5
     # 021:RF-90: la máxima de la cabecera entre los registros que valen; la transferencia no lo es.
-    raros = {cab[i][0] for i in range(len(cab)) if cab[i][1] == max(x[1] for x in cab)}
+    # Los raros, por su salto aguas arriba (cabecera + llegada = aguas arriba, > 6 MW solo en ellos), no por ser la mayor
+    # cabecera: con una generación alta, la mayor cabecera es a veces un registro normal (fallaba con 27 de 400 semillas).
+    raros = {cab[i][0] for i in range(len(cab)) if cab[i][1] + lle[i][1] > 6000.0}
+    assert len(raros) == 5
     assert r.fecha not in {x.isoformat(sep=' ') for x in raros}
 
 

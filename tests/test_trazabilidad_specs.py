@@ -197,7 +197,8 @@ FEAT_HISTORICOS = {
     'b168d033': 'cuerpo con sus RF: 002:RF-46 a RF-49, 028:RF-52, 051:RF-9, 086:RF-174, 089:RF-131 y otros',
     # 11-12: el lote de la rama de cargas por año entró con un asunto sin spec; su cuerpo cita los RF de la 021, 028,
     # 039, 042, 087, 091, 107, 114 y 116.
-    '2e4334ad': 'cuerpo con sus RF: 021, 028, 039, 042, 087, 091, 107, 114, 116 y 117',
+    'c374b294': 'cuerpo con sus RF: 022 T68, 042 RF-195 a RF-201, 073 RF-43 y RF-44, 087 RF-111 a RF-113',
+    '2e4334ad':'cuerpo con sus RF: 021, 028, 039, 042, 087, 091, 107, 114, 116 y 117',
 }
 
 

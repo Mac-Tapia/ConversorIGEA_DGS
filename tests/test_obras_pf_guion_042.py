@@ -331,7 +331,8 @@ def test_reponer_cargas_activa_solo_las_pedidas():
     activas = []
 
     def variacion(nombre):
-        return N(loc_name=nombre, Activate=lambda: activas.append(v[nombre]))
+        # GetContents: la variación sin etapas (118:RF-53 mira en ellas la línea propia de la carga).
+        return N(loc_name=nombre, Activate=lambda: activas.append(v[nombre]), GetContents=lambda *_a: [])
 
     v = {n: variacion(n) for n in ('Carga_A', 'Carga_B', 'Otra')}
     activas.append(v['Carga_B'])

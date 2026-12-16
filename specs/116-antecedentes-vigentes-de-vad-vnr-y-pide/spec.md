@@ -130,6 +130,14 @@ que leen los antecedentes con su cita; el revisor que coteja un estudio nuevo co
 - RF-27: CUANDO se prepare un paquete de los agentes con el coordinador, EL SISTEMA pasará antes al almacén de los
   agentes las carteras de PIDE registradas en el espacio (116:RF-15), sin repetir las ya guardadas, y dirá en el registro
   cuántas entraron y qué fichero ya no está en su ruta.
+- RF-28: CUANDO construya el dataset de RF-18 con las siglas del corpus regulatorio, EL SISTEMA unirá cada escritura de
+  una empresa en los informes (su sigla, su razón social o su nombre anterior) en una sola empresa con un solo seudónimo.
+  (Usuario, 2026-12-15: «¿están bien estructurados, limpios, guardados de forma correcta para aprender?». Los informes
+  escribían 25 concesionarias de 30 maneras y una misma podía quedar en entrenamiento y en validación.)
+- RF-29: EL SISTEMA guardará una sola fila por cada factor de frenaje de una misma empresa y corte, y dirá en el resumen
+  cuántos repetidos quitó.
+- RF-30: CUANDO las siglas del corpus nombren empresas de prueba, EL SISTEMA las pondrá en la partición de prueba, y SI
+  ninguna empresa queda en ella, ENTONCES lo avisará al construir.
 
 ## Requisitos no funcionales
 

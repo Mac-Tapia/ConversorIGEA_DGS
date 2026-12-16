@@ -319,11 +319,14 @@ def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, Any]:
         oficiales, avisos = services.costos_osinergmin_de_la_escalera(getattr(ws, 'root', None), perfil, pc.moneda)
         for a in avisos:
             log(f'Costos del agente: {a}')
+    # 118:RF-47, RF-48: los agentes costean por la misma vía que la escalera y el oráculo: la base de obras.
+    from ...aplicacion import catalogo_obras
+    empresa = catalogo_obras.empresa_del_perfil(perfil)
     try:
-        costos = eo.costos_de_alternativas(capex, pc, oficiales)
+        costos = catalogo_obras.costos_de_la_base(capex, pc, oficiales, empresa=empresa)
     except eo.EscaleraError as exc:
         log(f'Costos del agente: el libro CAPEX {libro} no se usa ({exc}).')
-        costos = eo.costos_de_alternativas({}, pc, oficiales)
+        costos = catalogo_obras.costos_de_la_base({}, pc, oficiales, empresa=empresa)
     salida: dict[str, Any] = {}
     origenes: dict[str, str] = {}
     for clave, escalon, unidad in COSTOS_DE_ESCALON:
@@ -334,7 +337,8 @@ def costos_de_red(ws: Any, log=lambda _m: None) -> dict[str, Any]:
             valor = None
         salida[clave] = float(valor) if valor else None
         origen = str(c.get('origen') or '')
-        origenes[clave] = f'libro CAPEX {libro}' if origen == 'capex' and libro else origen
+        # Desde la base, el origen es «catálogo (capex, fecha)»: el libro se nombra igual.
+        origenes[clave] = f'libro CAPEX {libro}' if origen.startswith('catálogo (capex') and libro else origen
     log('Costos del agente: ' + '; '.join(
         f"{escalon} {f'{salida[clave]:g} ({origenes[clave]})' if salida[clave] else 'sin costo: no se ofrece'}"
         for clave, escalon, _u in COSTOS_DE_ESCALON) + '.')
@@ -360,13 +364,18 @@ def pide_banco(project: str) -> bool:
 
     La e2e F14 lo halló: sin él, la propuesta caía con «Indique el tamaño del banco» y la tarjeta no tenía dónde
     escribirlo. Sin red guardada o sin perfil legible no se pide: la propuesta dirá lo que falta al pedirla."""
+    import sqlite3
+
     from ...adaptadores.madrl_obras import kv_comun_de
+    from ...aplicacion import catalogo_obras
     from ...dominio.perfil_empresa import PerfilError, bancos_kvar_por_tension, datos_perfil
 
     try:
         grafo = red_del_proyecto(project, 'sin_proyecto', [])
-        por_tension = bancos_kvar_por_tension(datos_perfil())
-    except (UserError, PerfilError, OSError, ValueError):
+        perfil = datos_perfil()
+        por_tension = catalogo_obras.bancos_de_la_base(bancos_kvar_por_tension(perfil),          # 118:RF-48
+                                                       empresa=catalogo_obras.empresa_del_perfil(perfil))
+    except (UserError, PerfilError, OSError, ValueError, sqlite3.Error):
         return False
     return banco_de_tension(por_tension, kv_comun_de(grafo)) is None
 
@@ -381,6 +390,7 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
     """
     from ...adaptadores.madrl_obras import ParametrosObras, kv_comun_de
     from ...adaptadores.masac_entorno import ParametrosAgente
+    from ...aplicacion import catalogo_obras
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion.estudios_pf import EstudiosError, limites_de_perfil
     from ...dominio.perfil_empresa import (
@@ -392,7 +402,9 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
     try:
         limites = limites_de_perfil()
         perfil = datos_perfil()
-        por_tension = bancos_kvar_por_tension(perfil)
+        # 118:RF-48: el módulo de cada tensión, el de la base de esta empresa (el del perfil entra antes en ella).
+        por_tension = catalogo_obras.bancos_de_la_base(bancos_kvar_por_tension(perfil),
+                                                       empresa=catalogo_obras.empresa_del_perfil(perfil))
         reglas = eo.reglas_de_obras(perfil)
     except (EstudiosError, PerfilError, eo.EscaleraError) as exc:
         raise UserError(str(exc)) from exc

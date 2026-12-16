@@ -514,10 +514,7 @@ BORRADOS = {
         'src/convertersmartgrid/adaptadores/carpeta_pf.py::eliminar_versiones_anteriores',
         'tools/ajuste_cabecera_pf.py::_limpiar_etapa_de_la_central', 'tools/casos_pf.py::_escenario_renovado',
         'tools/confiabilidad_pf.py::escribir_modelos', 'tools/confiabilidad_pf.py::aplicar_datos',
-        'tools/pide_pf.py::casos_del_anio', 'tools/obras_pf.py::_proyecto_biblioteca',
-        # 107:RF-47, RF-50 (T64): el caso y el escenario de cada año en su carpeta «PIT/Año NN», por su nombre, para
-        # copiarlos otra vez de su origen sin duplicar (como los del PIDE, 030:RF-5).
-        'tools/pit_pf.py::casos_por_anios',
+        'tools/obras_pf.py::_proyecto_biblioteca',
         'tools/obras_pf.py::retirar_obras',
         # 098:RF-36: las variaciones de obra por su nombre exacto: la vieja tras comprobar la nueva, o la nueva al deshacer.
         'tools/obras_pf.py::_borrar_variaciones',

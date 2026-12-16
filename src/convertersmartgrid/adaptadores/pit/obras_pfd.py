@@ -34,7 +34,9 @@ from typing import Any
 from ...dominio.pit import PitError
 from ...dominio.util import nombre_seguro, publicar_duradero
 
-__all__ = ['CONVENCION_FECHA', 'carpeta_pit_digsilent', 'cargas_por_anio', 'escribir_tabla', 'instante_de_activacion',
+from ..carpeta_pf import carpeta_de_la_empresa  # noqa: F401 - 118:RF-25: la regla vive con la de las fuentes
+
+__all__ = ['CONVENCION_FECHA', 'carpeta_de_la_empresa', 'carpeta_pit_digsilent', 'cargas_por_anio', 'escribir_tabla', 'instante_de_activacion',
            'obras_del_pfd', 'plan_de_obras', 'plan_del_guion', 'tabla_de_obras']
 
 #: 107:RF-166: lo que dice cada fila de la tabla sobre su fecha (ni el F-305 ni la norma fijan el día).
@@ -65,12 +67,19 @@ def _nombre(texto: str) -> str:
 
 
 def carpeta_pit_digsilent(perfil: Mapping[str, Any]) -> str:
-    """107:RF-164: la carpeta de DIgSILENT de los modelos del PIT, la del perfil (``pit.carpeta_digsilent``). Sin ella
-    no se supone ninguna: el error dice cómo declararla."""
-    valor = str(((perfil or {}).get('pit') or {}).get('carpeta_digsilent') or '').strip()
+    """107:RF-164: la carpeta de DIgSILENT de los modelos del PIT, la del perfil. Sin ella no se supone ninguna: el error
+    dice cómo declararla.
+
+    118:RF-25: una sola clave para el PIT, ``pit.digsilent.carpeta`` (la de ``pit/motores.py``), con
+    ``pit.carpeta_digsilent`` leída como alias (``carpetas_estudio.carpeta_proyectos_pit``): antes eran dos claves y un
+    perfil con una sola dejaba al otro flujo sin carpeta."""
+    from ...dominio.carpetas_estudio import carpeta_proyectos_pit
+
+    valor = carpeta_proyectos_pit(perfil)
     if not valor:
-        raise PitError('pit.carpeta_digsilent: el perfil de la empresa no declara la carpeta de DIgSILENT de los modelos '
-                       'del PIT; póngala en config/perfil_empresa.json, en «pit»: {"carpeta_digsilent": "…"}')
+        raise PitError('pit.digsilent.carpeta (o su alias pit.carpeta_digsilent): el perfil de la empresa no declara la '
+                       'carpeta de DIgSILENT de los modelos del PIT; póngala en config/perfil_empresa.json, en «pit»: '
+                       '{"digsilent": {"carpeta": "…"}}')
     return valor
 
 

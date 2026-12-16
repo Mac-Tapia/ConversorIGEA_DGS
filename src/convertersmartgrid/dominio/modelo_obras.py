@@ -131,7 +131,8 @@ def sin_exito_en_similares(filas: Iterable[Mapping[str, Any]], escalon: int, pro
 def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: bool, *, elegida: bool = False,
                 motivo_oraculo: Any = (), motivo_digsilent: Any = (), medido: Mapping[str, Any] | None = None,
                 version_oraculo: str | None = None, fecha: str | None = None, escalon: int | None = None,
-                problema: Mapping[str, float] | None = None) -> dict[str, Any]:
+                problema: Mapping[str, float] | None = None,
+                oraculo: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """087:RF-17: una variante medida en DIgSILENT: ``grupo`` es su alimentador dentro de esa evaluación.
 
     087:RF-62, RF-64: ``cumple`` es si DIgSILENT la dio por factible (``etiqueta``); ``elegida``, si fue la que se
@@ -157,6 +158,11 @@ def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: b
         fila['escalon'] = int(escalon)
     if problema:
         fila['problema'] = {k: float(v) for k, v in problema.items()}
+    # 082:RF-135: si el oráculo la dio por dudosa y su carga máxima, aparte de los rasgos: los rasgos son la entrada del
+    # modelo de obras (087:RF-17) y una columna nueva cambiaría la de los modelos ya entrenados.
+    if oraculo is not None:
+        fila['oraculo'] = {'dudosa': bool(oraculo.get('dudosa')),
+                           'carga_max_pct': _numero(oraculo.get('carga_max_pct'), 1)}
     return fila
 
 

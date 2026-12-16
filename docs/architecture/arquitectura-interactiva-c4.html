@@ -193,7 +193,7 @@
 
   <h2 class="c4-heading">Arquitectura C4 - ConverterSmartGrid</h2>
   <p class="c4-subtitle">Reproduce el flujo, selecciona una flecha o abre una caja para ver su acceso directo. Debajo, el pseudocódigo del flujo de cada vista.</p>
-  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 28, 31, 87, 107, 112, 113). 618 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
+  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 28, 31, 87, 107, 112, 113). 626 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
 
   <div class="c4-toolbar">
     <div class="nav nav-pills c4-view-tabs" role="tablist" aria-label="Vista de arquitectura">
@@ -765,7 +765,7 @@ validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma po
         // Contenedores
         frontend: { label: 'Interfaz web', tech: 'React + TypeScript', path: 'frontend/src', kind: 'web', detail: 'Selección, seguimiento, confirmación y descarga; compilada en frontend/dist.' },
         security: { label: 'Puerta de seguridad', tech: 'Middleware ASGI', path: 'src/convertersmartgrid/presentacion/web/seguridad.py', kind: 'engine', detail: 'Host, Origin, token de sesión, política de contenido, edición y salidas a la red.' },
-        api: { label: 'API web', tech: 'FastAPI, 306 + 13 rutas', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'engine', detail: 'REST y WebSocket; valida pedidos y coordina trabajos. La web no calcula: llama al motor o lanza un guion.' },
+        api: { label: 'API web', tech: 'FastAPI, 308 + 13 rutas', path: 'src/convertersmartgrid/presentacion/web/app.py', kind: 'engine', detail: 'REST y WebSocket; valida pedidos y coordina trabajos. La web no calcula: llama al motor o lanza un guion.' },
         jobs: { label: 'Colas de trabajo', tech: 'Un hilo por carril', path: 'src/convertersmartgrid/presentacion/web/jobs.py', kind: 'store', detail: 'Carriles conversion, digsilent, demanda, calibracion, recalibracion, cargas, obras, abierto, planeamiento, gemelo, agentes, asistente, aprendizaje, correo, red, control y datos; un hilo por carril; el de PowerFactory va en serie y el de control solo cancela.' },
         custody: { label: 'Custodia de fuentes', tech: 'Copias fijas + SHA-256', path: 'src/convertersmartgrid/presentacion/web/source_runs.py', kind: 'store', detail: 'Fija una ejecución fuente inmutable con su alcance y sus huellas, sin mezclar fuentes.' },
         workspace: { label: 'Espacios de trabajo', tech: 'Ficheros por espacio', path: 'output/web', kind: 'store', detail: 'Entradas, opciones, ejecuciones, DGS, planes, informes y descargas de cada espacio.' },
@@ -839,10 +839,10 @@ validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma po
         cModelo: { label: 'Modelo y reglas', tech: '9 ficheros', path: 'src/convertersmartgrid/dominio/model.py', kind: 'engine', detail: 'FeederModel, reglas comunes, puentes, fases y capacidades.' },
         cConversion: { label: 'Conversión, red unida y oráculo', tech: '8 ficheros', path: 'src/convertersmartgrid/aplicacion/batch.py', kind: 'engine', detail: 'Lote, red unida, enlaces, estructura y oráculo de convergencia.' },
         cSalida: { label: 'Salida y módulos enchufables', tech: '22 ficheros', path: 'src/convertersmartgrid/adaptadores/dgs.py', kind: 'engine', detail: 'Esquemas versionados, escritor DGS, validación y módulos enchufables.' },
-        cEnlace: { label: 'Enlace con DIgSILENT', tech: '9 ficheros', path: 'src/convertersmartgrid/adaptadores/pf_arnes.py', kind: 'native', detail: 'Arnés de turno exclusivo, entorno, metadatos y vínculo fuente-proyecto.' },
-        cGuiones: { label: 'Guiones de DIgSILENT', tech: '50 ficheros', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importan, verifican, calibran, insertan cargas, aplican obras y corren estudios.' },
+        cEnlace: { label: 'Enlace con DIgSILENT', tech: '10 ficheros', path: 'src/convertersmartgrid/adaptadores/pf_arnes.py', kind: 'native', detail: 'Arnés de turno exclusivo, entorno, metadatos y vínculo fuente-proyecto.' },
+        cGuiones: { label: 'Guiones de DIgSILENT', tech: '51 ficheros', path: 'tools/powerfactory_acceptance.py', kind: 'native', detail: 'Importan, verifican, calibran, insertan cargas, aplican obras y corren estudios.' },
         cDemanda: { label: 'Demanda y calibración', tech: '24 ficheros', path: 'src/convertersmartgrid/aplicacion/demanda_medida.py', kind: 'engine', detail: 'Libros por año y libros nuevos, cabecera, cargas y reparto.' },
-        cObras: { label: 'Obras y optimización', tech: '46 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
+        cObras: { label: 'Obras y optimización', tech: '50 ficheros', path: 'src/convertersmartgrid/aplicacion/obras_pf.py', kind: 'ai', detail: 'Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización.' },
         cEstudios: { label: 'Estudios', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/estudios_pf.py', kind: 'engine', detail: 'Estudios de red, protecciones y transferencia.' },
         cInformes: { label: 'Informes', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Word, libros, mapas del informe y mapa de cargas.' },
         cNormativa: { label: 'Biblioteca normativa y fuentes de la empresa', tech: '5 ficheros', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Registro normativo con esquema, huellas de términos, fuentes de la empresa y vínculos del .pfd.' },
@@ -850,7 +850,7 @@ validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma po
         cPit: { label: 'PIT', tech: '67 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
         cVad: { label: 'VAD', tech: '32 ficheros', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'Caracterización, dimensionamiento con pandapower, costos, COyM, modelos urbano y rural, formatos y entregables.' },
         cVnrGuia: { label: 'VNR de la Guía', tech: '10 ficheros', path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Zonificación, equivalencias del Anexo 6, adaptación de la red MT, BT y SED, estudio y formatos del VNR.' },
-        cMotoresAbiertos: { label: 'Motores abiertos', tech: '27 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
+        cMotoresAbiertos: { label: 'Motores abiertos', tech: '30 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
         cGemelo: { label: 'Gemelo digital', tech: '34 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin', kind: 'ai', detail: 'Episodios, búfer, captura, oráculos, temporal, pronóstico y evolutivos.' },
         cBench: { label: 'Benchmarks anonimizados', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/benchmarks', kind: 'ai', detail: 'Seudónimos, geometría pública, cohortes, series, control de reidentificación y reproducción.' },
         cAsisNucleo: { label: 'Núcleo y operación', tech: '19 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/tareas.py', kind: 'ai', detail: 'Tareas, intérprete, plan, planes guardados, ejecutor y orquestador.' },

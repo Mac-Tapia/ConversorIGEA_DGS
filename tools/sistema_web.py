@@ -1746,6 +1746,14 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
     for clave in ('zonas', 'expresos', 'set_nueva', 'aplicadas'):
         if resultado.get(clave):
             print(f'  {clave}: {json.dumps(resultado[clave], ensure_ascii=False, default=str)[:600]}', flush=True)
+    # 118:RF-20, RF-21 (usuario, Chincha 2026-12-15: «si en un par de alimentadores se está demorando, cómo demoraría
+    # una empresa entera»): el tiempo del trabajo y el de cada guion de DIgSILENT, y lo que pasa del presupuesto del
+    # perfil; antes solo se veía en las horas de las líneas del registro.
+    from convertersmartgrid.aplicacion import tiempos_etapa as te
+    crono = te.Cronometro()
+    alcance = ', '.join(feeders) if len(feeders) <= 3 else f'{len(feeders)} alimentadores'
+    if estado.get('started_at') and estado.get('finished_at'):
+        crono.anotar('trabajo «Con proyecto»', float(estado['finished_at']) - float(estado['started_at']), alcance)
     try:
         from convertersmartgrid.dominio import estadistica_ordenes as eo
         from convertersmartgrid.adaptadores import pf_arnes
@@ -1754,8 +1762,17 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
         for r in eo.descriptiva(ordenes):
             print(f"  DIgSILENT {r['guion']}: {r['n']} órdenes, {r['tasa_fallos']:.0%} fallidas, {r['horas']:.2f} h, "
                   f"mediana {r['mediana_s']:.0f} s", flush=True)
+            crono.anotar(f"DIgSILENT {r['guion']}", float(r['horas']) * 3600.0, alcance)
     except Exception as exc:  # noqa: BLE001 - la estadística no decide el resultado
         print(f'  sin estadística de órdenes: {exc}', flush=True)
+    print(f'  {te.frase(crono)}', flush=True)
+    try:
+        from convertersmartgrid.dominio.perfil_empresa import completar_planeamiento, datos_perfil
+        presupuesto = (completar_planeamiento(datos_perfil())[0].get('escalera') or {}).get('presupuesto_s')
+        for aviso in te.excedidos(crono, presupuesto):
+            print(f'  aviso: {aviso}', flush=True)
+    except Exception as exc:  # noqa: BLE001 - el presupuesto informa, no decide el resultado
+        print(f'  sin presupuesto de tiempos del perfil: {exc}', flush=True)
     _fusionar_resumen(json.loads(json.dumps({'trabajo': estado['id'], 'estado': estado['status'],
                                              'resultado': resultado}, default=str)))
     if estado['status'] != 'done':
@@ -1767,9 +1784,22 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
         CADENA.error('escalera fallida en ' + ', '.join(fallidos))
         return 1
     CADENA.anotar('con_proyecto', 'hecho', trabajo=estado['id'], alimentadores=list(feeders),
-                  huella_obras=huella_del_plan({'aplicadas': resultado.get('aplicadas'),
-                                                'elegidas': [(f.get('alimentador'), f.get('elegida')) for f in filas]}))
+                  huella_obras=huella_obras_de(estado, resultado, filas))
     return 0
+
+
+def huella_obras_de(estado: dict, resultado: dict, filas: list) -> str:
+    """091:RF-37, 118:RF-54: la huella de lo que deja «Con proyecto», para no repetir los estudios con las mismas obras.
+
+    Lleva las aplicadas y las elegidas de la escalera, lo que dejó la zona (expreso o SET nueva, con sus variaciones) y
+    el trabajo que lo hizo. TM102 de Chincha (2026-12-15): el expreso que dejaba TM102 en norma no entraba en la huella,
+    los estudios se tomaban de la corrida de la SET nueva retirada, el cierre decía «no cumple» y la vuelta siguiente
+    retiraba el expreso."""
+    zona = resultado.get('set_nueva') or {}
+    return huella_del_plan({'aplicadas': resultado.get('aplicadas'),
+                            'elegidas': [(f.get('alimentador'), f.get('elegida')) for f in filas],
+                            'zona': [zona.get('solucion'), sorted(str(o.get('variacion')) for o in zona.get('obras') or [])],
+                            'trabajo': estado.get('id')})
 
 
 #: 091:RF-41: el estudio con que termina toda orden si no pide otros: el flujo, que da la cabecera y las violaciones.

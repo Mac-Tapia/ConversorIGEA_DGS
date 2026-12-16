@@ -958,7 +958,9 @@ def test_lo_medido_se_guarda_sin_nombres(monkeypatch, tmp_path):
     # 087:RF-62, RF-64: la etiqueta, si fue la elegida y los motivos en clases; ningún nombre. 082:RF-112: y lo que midió
     # DIgSILENT (solo números), la versión del oráculo y la fecha.
     # 087:RF-102: el escalón (un número) y, si el oráculo da margen, el problema (números): ningún nombre.
-    assert all(set(f) - {'problema'} == {'sistema', 'grupo', 'rasgos', 'cumple', 'etiqueta', 'elegida', 'motivo_oraculo',
+    # 082:RF-135: lo que el oráculo vio de la variante (si era dudosa y su carga máxima), solo números y un booleano.
+    assert all(set(f.get('oraculo') or {}) <= {'dudosa', 'carga_max_pct'} for f in filas)
+    assert all(set(f) - {'problema', 'oraculo'} == {'sistema', 'grupo', 'rasgos', 'cumple', 'etiqueta', 'elegida', 'motivo_oraculo',
                                          'motivo_digsilent', 'digsilent', 'version_oraculo', 'fecha', 'escalon',
                                          # 082:RF-130, RF-131: la factible y la definitiva aparte, y el primer motivo
                                          'factible', 'definitiva', 'primer_motivo'}

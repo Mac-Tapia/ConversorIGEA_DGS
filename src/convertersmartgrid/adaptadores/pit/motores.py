@@ -104,7 +104,15 @@ def plan_pf(perfil: Mapping[str, Any], area: Any, anios: Iterable[int], *, proye
 
     Vienen del pedido o del perfil (``pit.digsilent``, o ``pit.digsilent.areas.<área>`` para un área concreta); nada
     se supone: sin proyecto o sin el caso de un año, el error lo dice antes de encolar.
+
+    118:RF-25: la carpeta, la del pedido o la del perfil con una sola regla (``carpetas_estudio.carpeta_proyectos_pit``:
+    ``pit.digsilent.carpeta`` y su alias ``pit.carpeta_digsilent``). Sin ninguna, la de la empresa titular del área
+    con la regla de las fuentes (``carpeta_pf.decidir_carpeta``): antes iba ``None`` y el guion caía en la del perfil
+    (``nombre_de_perfil``) aunque el proyecto fuera de otra empresa.
     """
+    from ...dominio.carpetas_estudio import carpeta_proyectos_pit
+    from ..carpeta_pf import carpeta_de_la_empresa
+
     cfg = dict((perfil.get('pit') or {}).get('digsilent') or {})
     cfg.update(((cfg.pop('areas', None) or {}).get(area.codigo)) or {})
     proyecto = proyecto or cfg.get('proyecto')
@@ -117,8 +125,10 @@ def plan_pf(perfil: Mapping[str, Any], area: Any, anios: Iterable[int], *, proye
     if faltan:
         raise PitError(f'DIgSILENT: falta el caso de estudio de los años {", ".join(faltan)} '
                        '(pit.digsilent.casos: año → caso del proyecto)')
-    return {'project': str(proyecto), 'folder': carpeta or cfg.get('carpeta'), 'area': area.codigo,
-            'titular': (list(area.titulares) or [''])[0], 'anios': {a: todos[a] for a in anios}}
+    titular = (list(area.titulares) or [''])[0]
+    carpeta = carpeta or carpeta_proyectos_pit(perfil, area.codigo) or carpeta_de_la_empresa(perfil, titular)
+    return {'project': str(proyecto), 'folder': carpeta, 'area': area.codigo,
+            'titular': titular, 'anios': {a: todos[a] for a in anios}}
 
 
 def leer_informe_pf(informe: Mapping[str, Any], rc: int | None,

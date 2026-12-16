@@ -283,3 +283,11 @@ def test_el_registro_se_escribe_de_una_vez_y_vacio_se_borra(tmp_path):
     ruta.write_text('{roto', encoding='utf-8')
     assert op.leer_aperturas(ruta) == []
     assert op.fichero_aperturas({'project': 'A/B', 'folder': 'X'}) != op.fichero_aperturas({'project': 'A/B', 'folder': 'Y'})
+
+
+def test_el_expreso_guarda_el_escenario_con_sus_aperturas():
+    """118:RF-33, 042:RF-19 — abrir la entrada del expreso es del escenario: se guarda al construirlo, como en la
+    transferencia, salvo al evaluar. En TM105 (2026-12-15) el escenario se guardó a mano para conservar la apertura."""
+    for constructor in (guion.construir_expreso, guion.construir_maniobra):
+        cuerpo = inspect.getsource(constructor)
+        assert 'escenario.Save()' in cuerpo and "not ctx.plan.get('evaluando')" in cuerpo, constructor.__name__

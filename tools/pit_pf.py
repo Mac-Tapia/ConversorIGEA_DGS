@@ -697,11 +697,18 @@ def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[s
     ``plan['por_anios']`` es ``por_anio.plan_digsilent_por_anios``: cada año copia el caso de su demanda; «Cargas
     nuevas» y «Con proyecto» llevan las variaciones de las cargas nuevas que entraron hasta él, y «Con proyecto» además
     las de las obras heredadas (la regla de la 030 con la retirada del PIT, ``variaciones_del_anio``); «Sin proyecto»,
-    ninguna. Un año que ya estaba se renueva sin duplicar. Los estudios del plan corren en los tres casos; al terminar,
-    el caso que estaba activo vuelve a estarlo y nada de la demanda queda cambiado."""
+    ninguna. Los estudios del plan corren en los tres casos; al terminar, el caso que estaba activo vuelve a estarlo y
+    nada de la demanda queda cambiado.
+
+    118:RF-25: la carpeta de cada año es la de ``carpetas_estudio`` («PIT/Año NN», la misma que da ``por_anio``). Un
+    caso o escenario del mismo nombre que dejó el conversor para ese año (su marca) se reutiliza, sin rehacerlo ni
+    duplicarlo; uno sin la marca es del operador: no se borra, y el estudio se para y lo dice. Antes se borraba todo lo
+    que se llamara igual."""
+    from casos_pf import _marcar, rol_de
     from convertersmartgrid.adaptadores.pit.por_anio import variaciones_del_anio
     from convertersmartgrid.aplicacion.estudios_red_pf import cambios_de_estado
     from convertersmartgrid.aplicacion.pide_corto_plazo import obras_hasta
+    from convertersmartgrid.dominio.carpetas_estudio import carpeta_estudio, marca_del_caso, reutilizacion
 
     por = plan['por_anios']
     pedidos = list(plan.get('estudios') or ())
@@ -734,38 +741,62 @@ def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[s
                 informe['por_anios'].append({'anio': fila['anio'], 'error': f'el proyecto no tiene el caso '
                                                                             f'{fila["origen"]!r}'})
                 continue
-            en_casos = _ruta_de_carpetas(estudios, fila['carpeta'])
-            en_esc = _ruta_de_carpetas(escenarios, fila['carpeta']) if escenarios is not None else None
+            # 118:RF-25: la carpeta del año, de la regla única; la del plan solo si no trae el año relativo.
+            destino = carpeta_estudio('pit', 'por_anios', fila['relativo']) if fila.get('relativo') is not None \
+                else None
+            carpeta = destino.ruta_casos if destino is not None else fila['carpeta']
+            en_casos = _ruta_de_carpetas(estudios, carpeta)
+            en_esc = _ruta_de_carpetas(escenarios, carpeta) if escenarios is not None else None
             de_cargas = set(obras_hasta(nuevas, fila['anio']))
             vinc = vinculantes & set(del_plan)
             quiere = {'sin': set(vinc), 'cargas': de_cargas | vinc,
                       'con': de_cargas | vinc | set(variaciones_del_anio(obras, fila['anio']))}
+            relativo = int(fila['relativo'] if fila.get('relativo') is not None else fila['anio'])
+            # Qué hay ya en la carpeta del año, decidido para los tres casos antes de crear ninguno.
+            previos = {}
+            for rol, nombre in por['casos'].items():
+                marca = marca_del_caso('pit', 'por_anios', relativo, rol)
+                existente = next((x for x in en_casos.GetContents('*.IntCase') if x.loc_name == nombre), None)
+                esc_existente = next((x for x in en_esc.GetContents('*.IntScenario') if x.loc_name == nombre),
+                                     None) if en_esc is not None else None
+                if reutilizacion(rol_de(existente) if existente is not None else None, marca,
+                                 existe=existente is not None) == 'del_operador':
+                    raise _DelOperador(f'el caso «{carpeta}/{nombre}» ya existe y no lleva la marca del conversor: es '
+                                       'del operador y no se borra; renómbrelo o muévalo y vuelva a lanzar')
+                if reutilizacion(rol_de(esc_existente) if esc_existente is not None else None, marca,
+                                 existe=esc_existente is not None) == 'del_operador':
+                    raise _DelOperador(f'el escenario «{carpeta}/{nombre}» ya existe y no lleva la marca del '
+                                       'conversor: es del operador y no se borra; renómbrelo o muévalo y vuelva a '
+                                       'lanzar')
+                previos[rol] = (marca, existente, esc_existente)
             casos = {}
             for rol, nombre in por['casos'].items():
-                for x in en_casos.GetContents('*.IntCase'):
-                    if x.loc_name == nombre:
-                        x.Delete()                                  # se renueva, sin duplicar (030:RF-5)
+                marca, existente, esc_existente = previos[rol]
                 origen.Activate()
                 esc_origen = app.GetActiveScenario()
-                caso = en_casos.AddCopy(origen, nombre)
+                # Del conversor y ya hecho: se reutiliza, sin duplicar (030:RF-5); si no, copia del caso de la demanda.
+                caso = existente if existente is not None else en_casos.AddCopy(origen, nombre)
+                _marcar(caso, marca)
                 caso.Activate()
                 if fila.get('instante') is not None:
                     # 107:RF-169: la hora del caso es el 1 de enero de su año: ve las etapas que entran hasta ese año
                     # (las del .pfd y las del plan, por su fecha) y ninguna posterior.
                     caso.iStudyTime = int(fila['instante'])
                 aplicadas, sin_aplicar = _variaciones_del_caso(app, del_plan, quiere[rol])
-                ruta = f'{fila["carpeta"]}/{nombre}'
+                ruta = f'{carpeta}/{nombre}'
                 d = {'caso': ruta, 'escenario': None, 'variaciones': aplicadas, 'sin_aplicar': sin_aplicar,
-                     'obras': sorted(o['obra'] for o in obras if o['variacion'] in aplicadas)}
+                     'obras': sorted(o['obra'] for o in obras if o['variacion'] in aplicadas),
+                     'reutilizado': existente is not None}
                 if en_esc is not None:
-                    for x in en_esc.GetContents('*.IntScenario'):
-                        if x.loc_name == nombre:
-                            x.Delete()
                     actual = app.GetActiveScenario()
                     if actual is not None:
                         actual.Deactivate()
-                    esc = en_esc.AddCopy(esc_origen, nombre) if esc_origen is not None \
-                        else en_esc.CreateObject('IntScenario', nombre)
+                    if esc_existente is not None:
+                        esc = esc_existente
+                    else:
+                        esc = en_esc.AddCopy(esc_origen, nombre) if esc_origen is not None \
+                            else en_esc.CreateObject('IntScenario', nombre)
+                    _marcar(esc, marca)
                     esc.Activate()
                     if fila.get('cargas'):
                         d['demanda'] = _demanda_en_el_escenario(app, fila['cargas'])        # 107:RF-169
@@ -778,15 +809,22 @@ def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[s
                     d['estudios'] = [_ejecutar(app, e) for e in pedidos]
                 casos[rol] = d
             informe['por_anios'].append({'anio': fila['anio'], 'relativo': fila['relativo'],
-                                         'carpeta': fila['carpeta'], 'origen': fila['origen'], 'casos': casos})
+                                         'carpeta': carpeta, 'origen': fila['origen'], 'casos': casos})
+    except _DelOperador as exc:
+        informe['error'] = str(exc)
     finally:
         if previo is not None:
             previo.Activate()
         informe['cambios'] = cambios_de_estado(antes, estado(app))
     if informe['cambios']:
-        informe['error'] = 'el estudio dejó cambiado: ' + ', '.join(informe['cambios'])
+        informe['error'] = '; '.join(x for x in (informe.get('error'),
+                                                 'el estudio dejó cambiado: ' + ', '.join(informe['cambios'])) if x)
         return informe, 2
-    return informe, 2 if informe.get('cancelado') else 0
+    return informe, 2 if informe.get('cancelado') or informe.get('error') else 0
+
+
+class _DelOperador(Exception):
+    """118:RF-25: en la carpeta del año hay un caso o escenario del operador con el nombre de uno del conversor."""
 
 
 # --------------------------------------------------------------------------- 107:RF-161 a RF-176: el PIT sobre un .pfd

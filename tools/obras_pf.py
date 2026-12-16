@@ -306,12 +306,12 @@ def bibliotecas(app, plan: dict) -> tuple[dict, int]:
 
         filas = filas_de_conductores(catalogo_del_proyecto())
         conductores = [t for c in plan['secciones_nuevas'] for kv in tensiones if (t := tipo_de_ficha(c, kv, filas)) is not None]
-        informe['conductores_creados'] = crear_tipos_conductor(app, conductores, informe['avisos'])
+        informe['conductores_creados'] = crear_tipos_conductor(app, conductores, informe['avisos'], plan.get('folder'))
         if app.GetActiveProject() is not proyecto:
             proyecto.Activate()
     if plan.get('crear_reguladores') and tensiones:
         # 042:RF-34: sin esto, todas las variantes con regulador fallaban por el tipo que faltaba.
-        reguladores, _codigo = crear_tipos_regulador(app, {'tensiones_kv': tensiones})
+        reguladores, _codigo = crear_tipos_regulador(app, {'tensiones_kv': tensiones, 'folder': plan.get('folder')})
         informe['avisos'] += list(reguladores.get('avisos') or []) + ([reguladores['error']] if reguladores.get('error') else [])
         informe['reguladores_creados'] = [r['nombre'] for r in reguladores.get('creados') or []]
         if app.GetActiveProject() is not proyecto:
@@ -344,12 +344,23 @@ def bibliotecas(app, plan: dict) -> tuple[dict, int]:
 BIBLIOTECA_TIPOS = 'CSG_Biblioteca_tipos'
 
 
-def _proyecto_biblioteca(app, nombre: str, avisos: list[str]):
-    """El proyecto biblioteca y su carpeta de tipos; se crean si faltan."""
+def _proyecto_biblioteca(app, nombre: str, avisos: list[str], carpeta: str | None = None):
+    """El proyecto biblioteca y su carpeta de tipos; se crean si faltan.
+
+    118:RF-25: con ``carpeta`` (la de la empresa del plan, donde está su proyecto), se busca primero en ella y después
+    en la raíz del usuario, para usar la que ya existe y no duplicarla; una nueva se crea en la carpeta de la empresa.
+    Antes se creaba siempre en la raíz del usuario, mezclada con los proyectos hechos a mano y con los de otras
+    empresas."""
+    from convertersmartgrid.adaptadores.carpeta_pf import buscar_carpeta
     from convertersmartgrid.dominio.util import NOMBRES_ANTERIORES_PF
 
     usuario = app.GetCurrentUser()
-    proyectos = usuario.GetContents('*.IntPrj') or []
+    destino = buscar_carpeta(usuario, carpeta) if carpeta else None
+    if carpeta and destino is None:
+        avisos.append(f'La carpeta {carpeta!r} no está en DIgSILENT: la biblioteca de tipos se busca en la raíz del '
+                      'usuario.')
+    proyectos = [*(destino.GetContents('*.IntPrj') or [] if destino is not None else []),
+                 *(usuario.GetContents('*.IntPrj') or [])]
     proyecto = next((p for p in proyectos if p.loc_name == nombre), None)
     if proyecto is None and nombre in NOMBRES_ANTERIORES_PF:
         # La biblioteca de antes del cambio de nombre, con los tipos que ya usan las obras.
@@ -360,16 +371,18 @@ def _proyecto_biblioteca(app, nombre: str, avisos: list[str]):
         proyecto.Delete()
         proyecto = None
     if proyecto is None:
+        padre = destino if destino is not None else usuario
         if hasattr(app, 'CreateProject'):
-            proyecto = app.CreateProject(nombre, 'Red')
+            proyecto = _crear_proyecto_en(app, nombre, destino)
         else:
-            proyecto = usuario.CreateObject('IntPrj', nombre)
+            proyecto = padre.CreateObject('IntPrj', nombre)
             lib = proyecto.CreateObject('IntPrjfolder', 'Library')
             lib.iopt_typ = 'lib'
             lib.CreateObject('IntPrjfolder', 'Equipment Type Library').iopt_typ = 'equip'
+        donde = f'la carpeta {carpeta!r}' if destino is not None else 'la carpeta del usuario'
         if proyecto is None:
-            raise RuntimeError(f'DIgSILENT no dejó crear el proyecto {nombre!r} en la carpeta del usuario')
-        avisos.append(f'Se creó el proyecto {nombre!r} en la carpeta del usuario para los tipos de catálogo.')
+            raise RuntimeError(f'DIgSILENT no dejó crear el proyecto {nombre!r} en {donde}')
+        avisos.append(f'Se creó el proyecto {nombre!r} en {donde} para los tipos de catálogo.')
     equip = biblioteca_de_otro(proyecto)
     if equip is None:
         proyecto.Activate()
@@ -379,17 +392,32 @@ def _proyecto_biblioteca(app, nombre: str, avisos: list[str]):
     return proyecto, equip
 
 
+def _crear_proyecto_en(app, nombre: str, destino):
+    """``app.CreateProject`` con su carpeta (118:RF-25). La API de PowerFactory admite la carpeta padre como tercer
+    argumento; si esta versión no la admite, se crea en la raíz y se mueve a ``destino`` (``Move`` devuelve 0)."""
+    if destino is None:
+        return app.CreateProject(nombre, 'Red')
+    try:
+        return app.CreateProject(nombre, 'Red', destino)
+    except TypeError:
+        proyecto = app.CreateProject(nombre, 'Red')
+        if proyecto is not None and destino.Move(proyecto) != 0:
+            raise RuntimeError(f'DIgSILENT creó {nombre!r} en la raíz del usuario y no dejó moverlo a su carpeta')
+        return proyecto
+
+
 def _iguales(leidos: dict, pedidos: dict) -> bool:
     """DIgSILENT guarda en coma flotante simple: 22,9/√3 vuelve como 13,2213…"""
     return all(isinstance(leidos.get(k), (int, float)) and math.isclose(float(leidos[k]), float(v), rel_tol=1e-5)
                for k, v in pedidos.items())
 
 
-def crear_tipos_conductor(app, conductores: list[dict], avisos: list[str]) -> list[str]:
+def crear_tipos_conductor(app, conductores: list[dict], avisos: list[str], carpeta: str | None = None) -> list[str]:
     """042:RF-30: un ``TypLne`` en el proyecto biblioteca por cada conductor que no tiene ningún tipo de su código a
-    su tensión (±10 %) en el proyecto, la biblioteca global o la de tipos. Devuelve los nombres creados."""
+    su tensión (±10 %) en el proyecto, la biblioteca global o la de tipos. Devuelve los nombres creados. ``carpeta``:
+    la de la empresa del plan, donde va la biblioteca (118:RF-25)."""
     try:
-        _p, equip = _proyecto_biblioteca(app, BIBLIOTECA_TIPOS, avisos)
+        _p, equip = _proyecto_biblioteca(app, BIBLIOTECA_TIPOS, avisos, carpeta)
     except RuntimeError as exc:
         avisos.append(f'No se crearon los conductores normalizados: {exc}')
         return []
@@ -437,7 +465,7 @@ def crear_tipos_regulador(app, plan: dict) -> tuple[dict, int]:
     informe: dict[str, Any] = {'biblioteca': nombre, 'fabricante': FABRICANTE,
                                'creados': [], 'existentes': [], 'avisos': []}
     try:
-        _proyecto, equip = _proyecto_biblioteca(app, nombre, informe['avisos'])
+        _proyecto, equip = _proyecto_biblioteca(app, nombre, informe['avisos'], plan.get('folder'))   # 118:RF-25
     except RuntimeError as exc:
         return {**informe, 'error': str(exc)}, 2
     existentes = {o.loc_name.lower() for o in _tipos_en(equip, 'TypVoltreg')}
@@ -1907,6 +1935,53 @@ def construir_salida_set_existente(app, proyecto, origen, destino, tipo, nombre,
             'objetos_creados': [clave_pf(o) for o in (linea, *cubiculos, feeder)]}
 
 
+#: 118:RF-51: vueltas de refuerzo por carga; cada una mide otra vez, porque al repartir la corriente cambia el flujo.
+VUELTAS_REFUERZO = 3
+
+
+def circuitos_para_carga(carga_pct: float, circuitos: int, limite_pct: float) -> int:
+    """118:RF-51: los circuitos en paralelo que dejan un tramo en su límite de carga.
+
+    La corriente se reparte por igual entre circuitos iguales, así que la carga de cada uno es la del tramo por
+    ``circuitos / n``. TM102 de Chincha (2026-12-15): la SET nueva para una carga de 6,9 MW salía con un solo circuito
+    del conductor de la troncal, al 110 %, y la escalera la proponía igual en cada vuelta."""
+    n = max(int(circuitos or 1), 1)
+    if not limite_pct or carga_pct <= limite_pct:
+        return n
+    return max(n + 1, math.ceil(n * float(carga_pct) / float(limite_pct)))
+
+
+def _reforzar_por_carga(app, lineas_set, limite_pct: float, fila: dict) -> list[dict]:
+    """118:RF-51: los tramos de la SET nueva y de la rama que pasa a ella que quedan sobre el límite, con los circuitos
+    que piden, medidos otra vez; antes la SET solo se juzgaba por la tensión y quedaba sobrecargada."""
+    hechos: dict[str, dict] = {}
+    for _ in range(VUELTAS_REFUERZO):
+        flujo = flujo_de_carga(app)
+        if not flujo.get('converged'):
+            break
+        cambio = False
+        for ln in lineas_set:
+            carga = _resultado(ln, 'c:loading')
+            antes = int(getattr(ln, 'nlnum', 1) or 1)
+            n = circuitos_para_carga(carga or 0.0, antes, limite_pct)
+            if n != antes:
+                ln.nlnum = n
+                cambio = True
+                previo = hechos.get(ln.loc_name, {'circuitos_antes': antes, 'carga_antes_pct': round(float(carga), 1)})
+                hechos[ln.loc_name] = {**previo, 'circuitos': n}
+        if not cambio:
+            break
+    if hechos:
+        flujo_de_carga(app)
+        for nombre, h in hechos.items():
+            ln = next(x for x in lineas_set if x.loc_name == nombre)
+            h['carga_pct'] = _resultado(ln, 'c:loading')
+        fila['avisos'].append('Tramos de la SET nueva reforzados por carga: ' + '; '.join(
+            f"{k} de {h['circuitos_antes']} a {h['circuitos']} circuitos ({h['carga_antes_pct']:.1f} % antes)"
+            for k, h in hechos.items()) + '.')
+    return [{'tramo': k, **h} for k, h in hechos.items()]
+
+
 def construir_set_nueva(ctx) -> None:
     """SET nueva con su transformador y las ramas que pasan a ella (042:RF-5, RF-6, RF-10, RF-11).
 
@@ -2047,8 +2122,12 @@ def construir_set_nueva(ctx) -> None:
         interruptor.aUsage, interruptor.on_off = 'cbk', 1
         nuevo = red.CreateObject('ElmFeeder', nombre_libre(red, 'ElmFeeder', nombre_pf(f'SETN_{alim}_{nodo}')))
         nuevo.obj_id, nuevo.iorient = salida, 0
+        # 118:RF-51: los tramos de la rama que pasa a la SET, para vigilar su carga con la SET puesta.
+        dentro = set(parte.barras)
+        rama = [lineas_f[t.nombre] for t in rama_red.topologia.tramos or ()
+                if t.nombre in lineas_f and t.desde in dentro and t.hasta in dentro]
         lineas.append({'linea': linea, 'nodo': barras[nodo], 'alimentador': alim, 'entrada': parte.entrada,
-                       'feeder': nuevo.loc_name})
+                       'feeder': nuevo.loc_name, 'rama': rama})
 
     def situar(p: tuple[float, float]) -> None:
         for b in (at, *medias.values()):
@@ -2140,6 +2219,8 @@ def construir_set_nueva(ctx) -> None:
         situar(punto)
         tr.nntap = elegido['toma']
         flujo_de_carga(app)
+    reforzadas = _reforzar_por_carga(app, [ln for x in lineas for ln in (x['linea'], *x['rama'])],
+                                     float(limites.cargabilidad_max_pct), fila)          # 118:RF-51
     flujos_finales = _ambos_flujos(app)                                               # 084:RF-8
     sitio = sitio_set.revisar(punto, trazados, cfg_sitio)
     sitio.update(movido=not sitio_set.mismo_punto(punto, punto_inicial),
@@ -2162,7 +2243,7 @@ def construir_set_nueva(ctx) -> None:
                          'flujos_en_punto': {'lat': punto[0], 'lon': punto[1], **flujos_finales},
                          'intentos': intentos, 'transformador': tr.loc_name, 'tipo_transformador': tipo_tr.loc_name,
                          'uk_pct': tipo_tr.uktr, 'red_externa': xnet.loc_name, 'copiado_de': fuentes[0].loc_name,
-                         'niveles': niveles,
+                         'niveles': niveles, 'reforzadas': reforzadas,                       # 118:RF-51
                          'atributos_copiados': copiados,
                          'alimentadores_nuevos': [{k: x[k] for k in ('alimentador', 'entrada', 'feeder', 'largo_m')}
                                                   | {'linea': x['linea'].loc_name, 'nodo': x['nodo'].loc_name}
@@ -2320,6 +2401,12 @@ def construir_expreso(ctx) -> None:
                        'salida_gps': list(inicio) if inicio else None, 'llegada_gps': list(fin) if fin else None,
                        'trazado': [list(q) for q in ruta.puntos] if inicio and fin else []})
     ctx.fila['expreso'] = {'alimentadores_nuevos': hechos}
+    # 042:RF-19, 118:RF-33: abrir la entrada y las uniones es del escenario, como en la transferencia: sin guardarlo, al
+    # reactivar el caso la rama volvía a estar unida al alimentador viejo. TM105 (2026-12-15): el escenario se tuvo que
+    # guardar a mano para conservar la apertura de la entrada de la troncal en 22,9 kV.
+    escenario = ctx.app.GetActiveScenario() if hasattr(ctx.app, 'GetActiveScenario') else None
+    if escenario is not None and not ctx.plan.get('evaluando'):
+        escenario.Save()
 
 
 def _barra_del_lado(obj, lado: str):
@@ -4605,12 +4692,31 @@ def reponer_cargas(app, plan: dict) -> tuple[dict, int]:
         # 042:RF-200: la carga que no dejó converger «Cargas nuevas» queda allí desactivada y el caso convergido; en «Con
         # proyecto» se activa, porque las obras son las que la resuelven (la de 1750 kW de TM105).
         _activar_variaciones_en_con(app, casos['con'], set(plan.get('variaciones') or ()) - apartar, informe)
+        _lineas_de_carga_a_su_demanda(app, set(plan.get('variaciones') or ()) - apartar, plan, informe)  # 118:RF-53
         if informe['repuestas']:
             informe['avisos'].append(f"Activadas en «{casos['con'].loc_name}» para resolverlas con obras (en «{nuevas.loc_name}» "
                                      f"no dejaron converger): {', '.join(informe['repuestas'])}.")
         return informe, 0
     _activar_variaciones_en_con(app, casos['con'], set(plan.get('variaciones') or ()), informe)
+    _lineas_de_carga_a_su_demanda(app, set(plan.get('variaciones') or ()), plan, informe)    # 118:RF-53
     return informe, 0
+
+
+def _lineas_de_carga_a_su_demanda(app, nombres: set[str], plan: dict, informe: dict) -> None:
+    """118:RF-53: la línea propia de cada carga del bloque, con los circuitos que pide su demanda, en su variación; lo
+    cambiado va al informe. Va aquí porque ninguna obra puede tocarla: se graban con las cargas apartadas."""
+    from cargas_pf import linea_a_su_demanda
+
+    carpeta = app.GetProjectFolder('scheme')
+    limite = float(_limites(plan).cargabilidad_max_pct or 100.0)
+    for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta is not None else []) or []:
+        if v.loc_name not in nombres:
+            continue
+        cambio = linea_a_su_demanda(v, limite)
+        if cambio:
+            informe.setdefault('lineas_corregidas', []).append(cambio)
+            informe['avisos'].append(f"{cambio['linea']} ({v.loc_name}): no lleva sus {cambio['corriente_a']:.0f} A; pasa "
+                                     f"de {cambio['circuitos_antes']} a {cambio['circuitos']} circuitos.")
 
 
 def _activar_variaciones_en_con(app, con, nombres: set[str], informe: dict) -> None:
@@ -5321,6 +5427,22 @@ def datos_escalera(app, plan: dict) -> tuple[dict, int]:
     return informe, 0
 
 
+def barras_media_de_todos(app) -> dict[str, list[str]]:
+    """118:RF-52: las barras de media de cada alimentador del proyecto, solo sus nombres y sin flujos.
+
+    El grafo del oráculo es el sistema entero, pero ``barras_media`` llegaba solo de los alimentadores del plan, y el
+    oráculo juzga siempre la barra que no está en ningún alimentador del mapa (082:RF-116). TM102 de Chincha
+    (2026-12-15): el expreso desde su celda se rechazaba por 12032 y 12034 de CA101 (0,946 p.u., con y sin la obra) y
+    por una barra a 0,831 de otra SET, que DIgSILENT no mide para TM102; quedaba la SET nueva, y la escalera se repetía."""
+    out: dict[str, list[str]] = {}
+    for fdr in app.GetCalcRelevantObjects('*.ElmFeeder') or []:
+        barras = sorted(b.loc_name for b in fdr.GetObjs('ElmTerm') or []
+                        if float(getattr(b, 'uknom', 0) or 0) >= 1.0)
+        if barras:
+            out.setdefault(fdr.loc_name, barras)
+    return out
+
+
 def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
     """Lo de ``datos_escalera`` y, en la misma lectura, el grafo eléctrico de «Con proyecto» con
     todas las cargas nuevas del plan activas y, por cada una, su nodo, su P y su Q (052:RF-1).
@@ -5372,6 +5494,7 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
             flujo_de_carga(app)
         raiz = snap.clave_pf(proyecto)
         grafo = snap.grafo(app, proyecto, raiz, list(plan.get('feeders') or []))
+        informe['barras_media_sistema'] = barras_media_de_todos(app)                       # 118:RF-52
         # El largo de cada tramo, para el cambio de sección (052:RF-2).
         largos = {snap._id(ln, raiz): float(getattr(ln, 'dline', 0.0) or 0.0)
                   for ln in app.GetCalcRelevantObjects('*.ElmLne')}

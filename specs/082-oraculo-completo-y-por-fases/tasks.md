@@ -380,3 +380,12 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       `tests/test_seleccion_por_oraculo.py` y `tests/test_pinn_subred.py`.
       Hecho el 2026-12-13: en verde; el segundo alimentador de la SET no repite el flujo del sistema y da la misma
       tensión.
+- [ ] T43. El oráculo juzga lo que cumple en el peor caso de su error y lo marca «dudosa»; el regulador, con su carga; la
+      fila medida guarda la duda y la concordancia la cuenta aparte. `VERSION_ORACULO` pasa a `2026-12-15.1`.
+      (RF-133, RF-134, RF-135, RF-136)
+      Hecho cuando: `pytest -q tests/test_oraculo_dudosa_082.py` pasa, con las de `tests/test_optimizacion_oraculo.py`,
+      `tests/test_seleccion_por_oraculo.py` y `tests/test_concordancia_oraculo.py`.
+- [ ] T44. [DIgSILENT] Una escalera por la web con la versión `2026-12-15.1` mide sus variantes y la concordancia de RF-18,
+      sin las dudosas, no tiene falsos factibles; se anota la tasa de dudosas. (RF-133 a RF-136)
+      Hecho cuando: `concordancia_oraculo.por_version_y_motivo` sobre `variantes_medidas.jsonl` da para `2026-12-15.1`
+      cero falsos factibles entre las decididas.

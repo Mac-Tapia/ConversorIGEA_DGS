@@ -56,7 +56,9 @@ KV_MEDIA_MIN = 1.0
 #: de dos etapas de DIgSILENT (RF-127).
 #: 2026-12-13.2: con la parada bayesiana (RF-128) y el ``objetivo_absoluto`` (RF-129) del plan de DIgSILENT; las filas
 #: medidas guardan ``cumple`` con el criterio de hoy, sin el costo (RF-130).
-VERSION_ORACULO = '2026-12-13.2'
+#: 2026-12-15.1: lo que cumple se juzga también con el error del oráculo y, si no cumple en ese peor caso, es «dudosa»
+#: y la decide DIgSILENT (RF-133 a RF-135); el regulador se juzga con su carga, como el ElmVoltreg (RF-136).
+VERSION_ORACULO = '2026-12-15.1'
 
 #: 082:RF-110: el prefijo de la barra que crea la variación de una carga nueva al conectarse partiendo un tramo
 #: (``cargas_pf``); el mismo que reconocen ``escalera_optima`` y ``obras_integrales``.
@@ -713,6 +715,11 @@ class Oraculo:
                     carga[corto] = float(100.0 * corriente[e] / m.inom[e]) * self.correccion_corriente.get(corto, 1.0)   # 087:RF-68
                 elif m.inom[e] > 0 and m.ramas[e] in trafos:                                    # 087:RF-87
                     carga_trafos[nombre_corto(m.ramas[e])] = float(100.0 * corriente[e] / m.inom[e])
+            for o in obras:                                                                     # 082:RF-136
+                if o.get('clase') == 'regulador':
+                    x = self._carga_regulador(o, m, corriente)
+                    if x is not None:
+                        carga[f"regulador en {o.get('tramo')}"] = x
         return Medida(True, u, carga, sol.perdidas_pu * S_BASE * 1000.0,
                       float(v[energ].min()) if energ.any() else None, aproximada, oraculo, motor=sol.motor,
                       carga_trafos=carga_trafos)
@@ -730,6 +737,26 @@ class Oraculo:
         if not all(n in indice for n in m.ids):
             return v, 'fisica'
         return np.array([float(pred['v'][indice[n]]) for n in m.ids]), 'pinn'
+
+    def _carga_regulador(self, o: Mapping[str, Any], m, corriente: np.ndarray) -> float | None:
+        """082:RF-136: la carga del regulador (%), la corriente de su tramo frente a la nominal de su unidad.
+
+        AL209 (Pisco, 2026-12-10): DIgSILENT rechazó tres variantes con regulador por una carga de 1 535 a 1 673 % y el
+        oráculo, que solo juzgaba líneas, las daba por buenas."""
+        amperios = amperios_de_regulador(o)
+        i = self.rama_de.get(str(o.get('tramo')))
+        if not amperios or i is None:
+            return None
+        r = self._ramas[i]
+        try:
+            e = list(m.ramas).index(str(r.get('id')))
+        except ValueError:
+            return None
+        kv = float((self._nodos.get(r.get('desde')) or {}).get('kv') or 0.0)
+        if kv <= 0 or not math.isfinite(float(corriente[e])):
+            return None
+        i_base_ka = S_BASE / (math.sqrt(3) * kv)          # la base de ``muestra_radial``: la corriente va en p.u.
+        return float(100.0 * float(corriente[e]) * i_base_ka * 1000.0 / amperios)
 
     def _regulador(self, o: Mapping[str, Any], m, v: np.ndarray) -> bool:
         """Aguas abajo del tramo, la tensión llevada a la consigna dentro del rango (RF-2).
@@ -825,85 +852,6 @@ class Oraculo:
                     if i is not None and float(self._nodos[i].get('kv') or 0.0) > 1.0:
                         out.append(propia)
         return list(dict.fromkeys(out))
-
-    def _fuera_de_lo_medido(self, obras: Sequence[Mapping[str, Any]], k: int,
-                            alimentador: str | None) -> set[str] | None:
-        """082:RF-116: las barras que DIgSILENT no mide al evaluar la variante (``obras_pf.medida_para_criterio`` mide el
-        alimentador, los vecinos de sus maniobras y las cargas nuevas): las de los demás alimentadores del mapa, salvo
-        las del alimentador, de los vecinos de sus maniobras, de los alimentadores de sus obras y de las k cargas nuevas.
-        Una barra que no está en el mapa se juzga siempre: las que crea la variación de una carga nueva al conectarse
-        (``NODE_SEN0001`` y la de su SED en LL202, 2026-11-27) no están en ``barras_media`` y DIgSILENT las mide.
-        ``None`` (la red entera) sin el mapa, sin alimentador o si alguno de los suyos no está en el mapa: nunca se
-        juzga menos de lo que mide DIgSILENT."""
-        mapa = self.barras_alimentador
-        if not mapa or alimentador is None:
-            return None
-        suyos = {str(alimentador)} | {str(o.get(x)) for o in obras for x in ('vecino', 'alimentador') if o.get(x)}
-        if any(f not in mapa for f in suyos):
-            return None
-        medidas = {str(b) for f in suyos for b in mapa[f] or ()}
-        for c in self.activas(k):
-            medidas.add(nombre_corto(str(c['nodo'])))
-            if c.get('barra'):
-                medidas.add(str(c['barra']))
-        return {str(b) for f, bs in mapa.items() if f not in suyos for b in bs or ()} - medidas
-
-    def _creadas_por_cargas(self) -> set[str]:
-        """082:RF-117: las barras que crea la variación de cada carga nueva al conectarse (su ramal y su SED, del nodo de
-        la carga hasta su barra de media, sin ella): en DIgSILENT no existen en «Sin proyecto».
-
-        LL202 (2026-11-27), AL105 (2026-12-03), CA101 y CHN102 (2026-11-05): el oráculo las tenía, sin carga, en su «sin»
-        y daba «NODE_SEN0001 sale de los límites: 0,993 → 0,940» donde DIgSILENT, que no las tiene sin la carga, aceptaba
-        la variante. Si desde el nodo se llega a una fuente o a más de ``MAX_BARRAS_DE_CARGA`` barras sin pasar por la de
-        media, el ramal no es solo de la carga y no se cuenta."""
-        if getattr(self, '_creadas', None) is not None:
-            return self._creadas
-        vecinos: dict[str, list[str]] = {}
-        for r in self._ramas:
-            a, b = str(r.get('desde')), str(r.get('hasta'))
-            vecinos.setdefault(a, []).append(b)
-            vecinos.setdefault(b, []).append(a)
-        creadas: set[str] = set()
-        for c in self.nuevas:
-            # La barra de media que crea la carga al partir un tramo tampoco existe sin ella: la de su alimentador se
-            # juzga como barra de la carga y la de otro alimentador, en DIgSILENT, no se juzga (AL105, Pisco 2026-12-03:
-            # «NODE_T_… sale de los límites: 1,016 → 0,887», la barra que creó la carga de SI112).
-            if str(c.get('barra') or '').startswith(PREFIJO_BARRA_DE_CARGA):
-                creadas.add(str(c['barra']))
-            inicio, media = str(c.get('nodo')), self.nodo_de.get(str(c.get('barra') or ''))
-            if media is None or inicio == media or inicio not in self._nodos:
-                continue
-            vistos, pila, propio = {inicio}, [inicio], True
-            while pila:
-                u = pila.pop()
-                if self._nodos.get(u, {}).get('fuente') or len(vistos) > MAX_BARRAS_DE_CARGA:
-                    propio = False
-                    break
-                for w in vecinos.get(u, []):
-                    if w != media and w not in vistos:
-                        vistos.add(w)
-                        pila.append(w)
-            if propio:
-                creadas |= {nombre_corto(n) for n in vistos}
-        self._creadas = creadas
-        return creadas
-
-    def _sin_lo_creado(self, sin: Mapping[str, Any]) -> dict[str, Any]:
-        """082:RF-117: el «sin» del criterio sin las barras ni los tramos que crean las cargas nuevas."""
-        creadas = self._creadas_por_cargas()
-        if not creadas:
-            return dict(sin)
-        return {**sin, 'u': {b: x for b, x in (sin.get('u') or {}).items() if b not in creadas},
-                'carga': {t: x for t, x in (sin.get('carga') or {}).items()
-                          if not (self._extremos.get(t, set()) & creadas)}}
-
-    def _solo(self, medida: Mapping[str, Any], fuera: set[str] | None) -> dict[str, Any]:
-        """082:RF-116: la medida sin las barras ``fuera`` ni los tramos con sus dos extremos en ellas; ``None``, entera."""
-        if not fuera:
-            return dict(medida)
-        return {**medida, 'u': {b: x for b, x in (medida.get('u') or {}).items() if b not in fuera},
-                'carga': {t: x for t, x in (medida.get('carga') or {}).items()
-                          if not (self._extremos.get(t) and self._extremos[t] <= fuera)}}
 
     def _fuera_de_lo_medido(self, obras: Sequence[Mapping[str, Any]], k: int,
                             alimentador: str | None) -> set[str] | None:
@@ -1098,20 +1046,35 @@ class Oraculo:
         sin = self.medir([], 0)
         juzgadas = self._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
 
-        def juzgar(s: Medida, c: Medida) -> tuple[bool, list[str]]:
+        def criterios(s: Medida, c: Medida) -> tuple[dict[str, Any], dict[str, Any]]:
             # 082:RF-117: sin las barras que crean las cargas nuevas, que en DIgSILENT no existen en «Sin proyecto»;
             # 042:RF-191, 082:RF-126: la barra de baja de una carga nueva, con la de media de su SED.
-            return cumple(self._solo(self._sin_lo_creado(self._con_barras_de_carga(s.para_criterio(), barras)), juzgadas),
-                          self._solo(self._con_barras_de_carga(c.para_criterio(), barras), juzgadas), barras, p,
-                          absoluto=absoluto)                                                    # 082:RF-129
+            return (self._solo(self._sin_lo_creado(self._con_barras_de_carga(s.para_criterio(), barras)), juzgadas),
+                    self._solo(self._con_barras_de_carga(c.para_criterio(), barras), juzgadas))
+
+        def juzgar(s: Medida, c: Medida) -> tuple[bool, list[str]]:
+            return cumple(*criterios(s, c), barras, p, absoluto=absoluto)                       # 082:RF-129
+
+        def seguro(s: Medida, c: Medida) -> bool:
+            return cumple_con_margen(*criterios(s, c), barras, p, absoluto=absoluto)            # 082:RF-133
 
         ok, motivos = juzgar(sin, con)
+        dudosa = ok and not seguro(sin, con)
         # 082:RF-111: lo que el oráculo no pudo aplicar no se mide como DIgSILENT: la falta de un dato no es un «cumple».
         faltan = self.no_modelado(obras)
         if faltan:
             ok, motivos = False, [f'el oráculo no puede modelar la variante: {faltan[0]}', *motivos][:5]
         fraccion, medidos, fallidos = None, None, []
-        if ok and factores:
+        if ok and factores and all(isinstance(f, Mapping) for f in factores):
+            # 118:RF-2: los sorteos con el factor de cada alimentador del plan, como ``obras_pf._Sorteo.escalar``; los
+            # demás en su máxima. El 15-12, 39 falsos factibles por «sorteos» venían de escalar toda la red con un
+            # factor del sorteo y no solo los alimentadores que DIgSILENT escala.
+            plan = sorted({str(x) for f in factores for x in f})
+            j = sorteos_como_digsilent(self, obras, k, p, [{'factores': dict(f)} for f in factores], plan,
+                                       alimentador, bayesiana=bayesiana)
+            fraccion, medidos = j['fraccion'], j['sorteos_usados']
+            fallidos = [{'sorteo': i, 'factores': dict(factores[i]), 'motivos': []} for i in j['fallidos']]
+        elif ok and factores:
             # 082:RF-125: cada sorteo con el factor de cada alimentador que se mide, como ``obras_pf._Sorteo.escalar``,
             # el mismo en «sin» y en «con».
             suyos = self._suyos(obras, alimentador)
@@ -1130,15 +1093,72 @@ class Oraculo:
             # 082:RF-127: la fracción con la regla de dos etapas de DIgSILENT (042:RF-87), no la de todos los sorteos.
             fraccion, medidos = fraccion_por_etapas(resultados, p, bayesiana=bayesiana)                # 082:RF-128
             fallidos = [x for x in fallidos if x['sorteo'] < medidos]
+            if not dudosa and fraccion >= p.cumplimiento:
+                # 082:RF-133: la fracción también en el peor caso; solo se juzga lo que ya cumple, sin flujos nuevos.
+                # PE104 (2026-12-15): el oráculo cumplía en sus sorteos y DIgSILENT en el 91 %, por sorteos al borde.
+                seguros = [bien and seguro(medidas[2 * i + 1], medidas[2 * i]) for i, bien in enumerate(resultados)]
+                dudosa = fraccion_por_etapas(seguros, p, bayesiana=bayesiana)[0] < p.cumplimiento
         # 087:RF-69: Pisco (2026-12-03), la ``v_min`` guardada era la de todo el sistema y no explicaba el rechazo: el
         # criterio juzga las barras de las cargas nuevas, y su mínima va aparte.
         u_con = self._con_barras_de_carga(con.para_criterio(), barras)['u']
         juzgadas = [u_con[b] for b in barras if b in u_con]
         return {'maxima': ok, 'fraccion': fraccion, 'motivos': motivos,
                 'sorteos_medidos': medidos, 'sorteos_fallidos': fallidos,                              # 082:RF-127
+                'dudosa': bool(dudosa),                                                                # 082:RF-133
+                'carga_max': max(con.carga.values(), default=None),                                    # 082:RF-135
                 'perdidas_kw': con.perdidas_kw, 'v_min': con.v_min, 'aproximada': con.aproximada,
                 'v_min_juzgadas': min(juzgadas) if juzgadas else None,
                 **self.en_valle(obras, k, p, valle, alimentador, absoluto=absoluto)}
+
+    def evaluar_lote(self, variantes: Sequence[Sequence[Mapping[str, Any]]], k: int, p: Parametros,
+                     factores: Sequence[float] = (), alimentador: str | None = None,
+                     valle: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+        """118:RF-12: lo de :meth:`evaluar` para todas las variantes de una generación de la búsqueda global.
+
+        La máxima de todas va en un ``medir_lote`` y los sorteos de las que cumplen en otro: las variantes que solo
+        difieren en bancos son la misma red con otra demanda (el banco va en ``s``) y power-grid-model las resuelve de una
+        vez; las de sección o terna son otra red cada una y se agrupan solas por red. El juicio es el mismo de
+        :meth:`evaluar`, variante a variante, para que la búsqueda y la escalera digan lo mismo de una misma variante.
+        """
+        variantes = [list(v) for v in variantes]
+        if not variantes:
+            return []
+        barras = self.barras_de(k, alimentador)
+        sin = self.medir([], 0)
+        base_sin = self._sin_lo_creado(sin.para_criterio())
+        cons = self.medir_lote([(v, k, 1.0, alimentador) for v in variantes])
+        juicio = []
+        for obras, con in zip(variantes, cons, strict=True):
+            juzgadas = self._fuera_de_lo_medido(obras, k, alimentador)
+            ok, motivos = cumple(self._solo(base_sin, juzgadas), self._solo(con.para_criterio(), juzgadas), barras, p)
+            faltan = self.no_modelado(obras)
+            if faltan:
+                ok, motivos = False, [f'el oráculo no puede modelar la variante: {faltan[0]}', *motivos][:5]
+            juicio.append((juzgadas, ok, motivos))
+        fracciones: list[float | None] = [None] * len(variantes)
+        if factores:
+            pedidos, de_quien = [], []
+            for i, (obras, (_, ok, _)) in enumerate(zip(variantes, juicio, strict=True)):
+                if ok:
+                    pedidos += [x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f))]
+                    de_quien.append(i)
+            medidas = self.medir_lote(pedidos) if pedidos else []
+            n = len(factores)
+            for j, i in enumerate(de_quien):
+                juzgadas = juicio[i][0]
+                bloque = medidas[2 * n * j: 2 * n * (j + 1)]
+                buenos = sum(cumple(self._solo(self._sin_lo_creado(bloque[2 * s + 1].para_criterio()), juzgadas),
+                                    self._solo(bloque[2 * s].para_criterio(), juzgadas), barras, p)[0]
+                             for s in range(n))
+                fracciones[i] = buenos / n
+        out = []
+        for obras, con, (_, ok, motivos), fraccion in zip(variantes, cons, juicio, fracciones, strict=True):
+            vj = [con.u[b] for b in barras if b in con.u]
+            out.append({'maxima': ok, 'fraccion': fraccion, 'motivos': motivos,
+                        'perdidas_kw': con.perdidas_kw, 'v_min': con.v_min, 'aproximada': con.aproximada,
+                        'v_min_juzgadas': min(vj) if vj else None,
+                        **self.en_valle(obras, k, p, valle, alimentador)})
+        return out
 
 
 #: 082:RF-24: las demandas cuya tensión de la SET se guarda por alimentador (la máxima, los sorteos y el valle, con y sin
@@ -1321,14 +1341,49 @@ def _aguas_abajo(m, a: int, b: int) -> np.ndarray:
 
 
 # =========================================================================== RF-14: Markov
+def _uniformes(n: int, semilla: int, secuencia: str) -> Callable[[], float]:
+    """118:RF-17: los números en [0, 1) que mueven la cadena, en el orden en que se piden.
+
+    «sobol»: una secuencia de Sobol aleatorizada de dos dimensiones (la transición y el instante de cada sorteo), con la
+    semilla del trabajo; cubre el año con menos huecos que los sorteos simples para el mismo número de sorteos (QMC
+    dirigida por una sucesión completamente uniforme, como en Owen y Tribble para cadenas de Markov). «aleatorio»: los de
+    siempre, para reproducir lo ya medido."""
+    if secuencia == 'sobol':
+        from scipy.stats import qmc
+
+        # Una potencia de 2 de puntos (la que conserva las propiedades de Sobol) que alcance para n + 1 sorteos de dos
+        # números; el arranque de la cadena gasta uno más.
+        m = max(1, math.ceil(math.log2(max(int(n), 1) + 1)))
+        puntos = iter(qmc.Sobol(d=2, scramble=True, seed=int(semilla)).random_base2(m).ravel().tolist())
+        resto = random.Random(semilla)                # nunca se agota antes, pero sin excepción si cambia n
+
+        def siguiente() -> float:
+            u = next(puntos, None)
+            return resto.random() if u is None else u
+        return siguiente
+    return random.Random(semilla).random
+
+
+def _elegir(u: float, pesos: Sequence[float]) -> int:
+    """El índice cuyo tramo acumulado contiene ``u``, como ``random.choices`` con un uniforme dado."""
+    total = float(sum(pesos)) or 1.0
+    acum = 0.0
+    for i, w in enumerate(pesos):
+        acum += float(w) / total
+        if u < acum:
+            return i
+    return len(pesos) - 1
+
+
 def sorteos_markov(curva: Sequence[tuple[Any, Mapping[str, float]]], maximas: Mapping[str, float],
-                   n: int, semilla: int, niveles: int = NIVELES_MARKOV) -> dict[str, Any]:
+                   n: int, semilla: int, niveles: int = NIVELES_MARKOV, secuencia: str = 'aleatorio') -> dict[str, Any]:
     """``n`` instantes de una cadena de Markov de la curva de cabecera del año (RF-14).
 
     Los estados son niveles de la demanda total (por cuantiles), la transición se cuenta entre
     instantes consecutivos y la cadena arranca de su distribución estacionaria. Cada sorteo es
     un instante real de su nivel, con el factor de cada alimentador como en
-    ``escalera_optima.sorteos``. Con la misma semilla, lo mismo.
+    ``escalera_optima.sorteos``. Con la misma semilla, lo mismo. ``secuencia`` «sobol» (118:RF-17) mueve la misma
+    cadena con una secuencia de baja discrepancia.
     """
     puntos = [(t, {f: float(kw) / float(maximas[f]) for f, kw in por.items()
                    if f in maximas and maximas[f] and kw is not None and math.isfinite(float(kw))})
@@ -1348,14 +1403,26 @@ def sorteos_markov(curva: Sequence[tuple[Any, Mapping[str, float]]], maximas: Ma
     valores, vectores = np.linalg.eig(p.T)
     pi = np.real(vectores[:, int(np.argmin(np.abs(valores - 1.0)))])
     pi = np.abs(pi) / np.abs(pi).sum()
-    rng = random.Random(semilla)
     por_estado = {i: [j for j, e in enumerate(estado) if e == i] for i in range(niveles)}
-    e = rng.choices(range(niveles), weights=pi.tolist())[0]
     out = []
-    for _ in range(int(n)):
-        j = rng.choice(por_estado[e]) if por_estado[e] else rng.randrange(len(puntos))
-        out.append({'instante': str(puntos[j][0]), 'factores': puntos[j][1], 'nivel': int(e)})
-        e = rng.choices(range(niveles), weights=p[e].tolist())[0]
+    if secuencia == 'sobol':
+        # El arranque sale aparte para que cada punto de Sobol sea un sorteo entero: su primera dimensión elige el
+        # instante dentro del nivel y la segunda la transición; así la pareja conserva la baja discrepancia.
+        u = _uniformes(n, semilla, 'sobol')
+        e = _elegir(random.Random(semilla).random(), pi.tolist())
+        for _ in range(int(n)):
+            lista = por_estado[e] or list(range(len(puntos)))
+            j = lista[min(int(u() * len(lista)), len(lista) - 1)]
+            out.append({'instante': str(puntos[j][0]), 'factores': puntos[j][1], 'nivel': int(e)})
+            e = _elegir(u(), p[e].tolist())
+    else:
+        # «aleatorio» queda como estaba: lo ya medido en DIgSILENT con una semilla se reproduce igual.
+        rng = random.Random(semilla)
+        e = rng.choices(range(niveles), weights=pi.tolist())[0]
+        for _ in range(int(n)):
+            j = rng.choice(por_estado[e]) if por_estado[e] else rng.randrange(len(puntos))
+            out.append({'instante': str(puntos[j][0]), 'factores': puntos[j][1], 'nivel': int(e)})
+            e = rng.choices(range(niveles), weights=p[e].tolist())[0]
     return {'sorteos': out, 'transicion': p.round(6).tolist(),
             'estacionaria': [float(x) for x in pi.round(6)], 'niveles': niveles}
 
@@ -1622,6 +1689,34 @@ def fraccion_por_etapas(resultados: Sequence[bool], p: Parametros, *, bayesiana:
         return fraccion, seg.medidos
     fraccion, seg = sortear(en_primera, n, round((1 - fraccion) * en_primera))
     return fraccion, seg.medidos
+
+
+def amperios_de_regulador(o: Mapping[str, Any]) -> float | None:
+    """082:RF-136: la corriente nominal (A) de la unidad de una obra de regulador: ``corriente_a`` o la del nombre de su
+    tipo de catálogo (``VR32_…_{A}A``, ``catalogo_reguladores.UnidadRegulador.nombre``)."""
+    if o.get('corriente_a'):
+        return float(o['corriente_a'])
+    tipo = o.get('tipo')
+    nombre = str(tipo.get('nombre') if isinstance(tipo, Mapping) else tipo or '')
+    hallado = re.search(r'_(\d+(?:\.\d+)?)A$', nombre)
+    return float(hallado.group(1)) if hallado else None
+
+
+def peores_casos(con: Mapping[str, Any], p: Parametros) -> list[dict[str, Any]]:
+    """082:RF-133: el flujo con la variante movido por el error del oráculo: la tensión de media más baja y más alta en
+    ``p.margen_oraculo_pu`` y la carga más alta en ``p.margen_oraculo_carga_pct``."""
+    d, dc = float(p.margen_oraculo_pu), float(p.margen_oraculo_carga_pct)
+    u = con.get('u') or {}
+    carga = {e: x + dc for e, x in (con.get('carga') or {}).items()}
+    return [{**con, 'u': {b: x - d for b, x in u.items()}, 'carga': carga},
+            {**con, 'u': {b: x + d for b, x in u.items()}, 'carga': carga}]
+
+
+def cumple_con_margen(sin: Mapping[str, Any], con: Mapping[str, Any], barras: Sequence[str], p: Parametros, *,
+                      absoluto: bool = False) -> bool:
+    """082:RF-133: si la variante cumple también en los dos peores casos del error del oráculo. Lo que cumple en el valor
+    del oráculo y no en su peor caso es «dudosa»: DIgSILENT la decide (RF-134)."""
+    return all(cumple(sin, x, barras, p, absoluto=absoluto)[0] for x in peores_casos(con, p))
 
 
 def _cumple_en(e: Mapping[str, Any], p: Parametros) -> bool:
@@ -2306,7 +2401,8 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
     criterio = {'absoluto': absoluto, 'bayesiana': bayesiana}
     campos = ('maxima', 'fraccion', 'motivos', 'perdidas_kw', 'v_min', 'aproximada', 'valle', 'valle_motivos',
               'valle_u_max', 'valle_nodo', 'valle_fecha', 'valle_sin_comprobar', 'valle_casos',   # 073:RF-30
-              'v_min_juzgadas')                                                                    # 087:RF-69
+              'v_min_juzgadas',                                                                    # 087:RF-69
+              'dudosa', 'carga_max')                                                               # 082:RF-133, RF-135
     # Explorar (bayesiana, frente, Shapley) con el flujo físico, en milisegundos; el PINN juzga solo
     # las candidatas (RF-17). Con el PINN en cada combinación, NA293 + NA295 (2026-11-01) pasaba de 7 min.
     rapido = _con_solo(oraculo, frozenset(str(c.get('variacion')) for c in oraculo.nuevas))
@@ -2630,3 +2726,76 @@ def refuerzo_hasta_cumplir(ora: 'Oraculo', obras: Sequence[Mapping[str, Any]], p
     km = sum(largo_de_rama(ora._ramas[ora.rama_de[t]]) or 0.0 for o in juntas for t in o.get('tramos') or ()
              if t in ora.rama_de)
     return {**e, 'obras': juntas, 'km': km}
+
+
+# =========================================================================== 118:RF-2: sorteos como DIgSILENT
+def alimentador_de_cada_nodo(oraculo: Oraculo) -> dict[str, str]:
+    """118:RF-2: el alimentador de cada nodo del grafo, para escalar su demanda con el factor del suyo.
+
+    ``barras_alimentador`` solo trae las barras de media; las cargas cuelgan de la barra de baja de cada SED. Cada corte
+    del grafo (``digital_twin.subred.cortes``, lo que cuelga de una cabecera) es del alimentador con más barras de media
+    en él, y todos sus nodos van con su factor. Un nodo fuera de todo corte (la barra de la SET) no lleva factor."""
+    de_barra = {str(b): str(f) for f, bs in (oraculo.barras_alimentador or {}).items() for b in bs or ()}
+    out: dict[str, str] = {}
+    if not de_barra:
+        return out
+    from collections import Counter
+
+    for c in _cortes_o_ninguno(oraculo):
+        votos = Counter(de_barra[nombre_corto(n)] for n in c.nodos if nombre_corto(n) in de_barra)
+        if votos:
+            f = votos.most_common(1)[0][0]
+            out.update({str(n): f for n in c.nodos})
+    return out
+
+
+def medir_con_demanda(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int, demanda: Mapping[str, float],
+                      alimentador: str | None = None, *, alimentador_de: Mapping[str, str] | None = None) -> Medida:
+    """118:RF-2: el flujo con cada alimentador del plan en su factor y los demás en su máxima (``obras_pf._Sorteo``).
+
+    Como :meth:`Oraculo.medir` con ``factor`` 1, pero la demanda existente de cada nodo por el factor de su alimentador
+    (``sorteos_criterio.factor_de_nodo``; P y Q por igual, como ``scale0``) y las cargas nuevas sin escalar. Siempre con
+    el sistema entero: la tensión de la SET depende de lo que pida cada alimentador, y la subred (082:RF-24) la toma de
+    un flujo con un solo factor para todos."""
+    from ..dominio.sorteos_criterio import factor_de_nodo
+
+    base = getattr(oraculo, '_padre', oraculo)
+    de = alimentador_de_cada_nodo(base) if alimentador_de is None else alimentador_de
+    m, sis, ramas, s, existente = base._pedido(obras, k, 1.0, alimentador)
+    escala = np.array([factor_de_nodo(str(n), de, demanda) for n in m.ids])
+    escalada = existente * escala
+    s = s + escalada - existente
+    base._contar()
+    sol = resolver_red(sis, s, exponente=base.exponente, s_patron=escalada, motor=base.motor_fases)
+    return base._medida(obras, m, ramas, s, sol)
+
+
+def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros,
+                           sorteos: Sequence[Mapping[str, Any]], alimentadores: Sequence[str],
+                           alimentador: str | None = None, *, bayesiana: bool = True,
+                           sin_de: dict[int, Medida] | None = None) -> dict[str, Any]:
+    """118:RF-2: los sorteos de una variante juzgados como en DIgSILENT: los mismos instantes (los ``sorteos`` del plan,
+    ``escalera_optima.sorteos_o_maxima``), la misma demanda de cada uno (:func:`medir_con_demanda` con los
+    ``alimentadores`` del plan: el evaluado y los vecinos de sus maniobras), las mismas barras (las de las cargas nuevas y
+    lo que mide ``obras_pf.medida_para_criterio``, 082:RF-116, RF-117) y la misma regla por etapas y con la parada
+    bayesiana (``sorteos_criterio.juzgar_sorteos``).
+
+    ``sin_de``: lo medido sin obras en cada sorteo, que no cambia entre variantes (DIgSILENT también lo mide una vez,
+    087:RF-28); se rellena al pedirlo."""
+    from ..dominio import sorteos_criterio as sc
+
+    base = getattr(oraculo, '_padre', oraculo)
+    de = alimentador_de_cada_nodo(base)
+    barras = oraculo.barras_de(k, alimentador)
+    juzgadas = oraculo._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
+    sin_de = {} if sin_de is None else sin_de
+
+    def cumple_en(i: int) -> bool:
+        demanda = sc.demanda_del_sorteo(sorteos[i], alimentadores)
+        if i not in sin_de:
+            sin_de[i] = medir_con_demanda(base, [], 0, demanda, alimentador_de=de)
+        con = medir_con_demanda(base, obras, k, demanda, alimentador, alimentador_de=de)
+        return cumple(oraculo._solo(oraculo._sin_lo_creado(sin_de[i].para_criterio()), juzgadas),
+                      oraculo._solo(con.para_criterio(), juzgadas), barras, p)[0]
+
+    return sc.juzgar_sorteos(cumple_en, len(sorteos), sc.CriterioSorteos.de_parametros(p, bayesiana=bayesiana))

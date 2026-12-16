@@ -855,3 +855,21 @@ def test_086_rf135_el_espacio_dice_que_curvas_de_maxima_tiene_en_memoria(client)
     assert client.get(f'/api/workspaces/{wid}').json()['curvas_cabecera'] == ['job_ultimo']
     r = client.get(f'/api/workspaces/{wid}/demanda/cabecera/job_anterior/curva', params={'medidor': 'M1'})
     assert r.status_code == 404, 'una máxima que no está en memoria se sigue diciendo con 404, no con datos viejos'
+
+
+def test_catalogo_de_obras_en_la_web_y_en_excel(client, tmp_path):
+    """118:RF-37 — la web da el resumen y los once tipos de la base de obras, y el libro Excel con una hoja por tabla."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    r = client.get('/api/obras/catalogo')
+    assert r.status_code == 200
+    datos = r.json()
+    assert len(datos['tipos']) == 11 and datos['tipos'][-1]['tipo'] == 'set_nueva'
+    assert datos['resumen']['tipos_de_obra'] == 11
+    r = client.get('/api/obras/catalogo.xlsx')
+    assert r.status_code == 200
+    libro = load_workbook(BytesIO(r.content))
+    assert libro.sheetnames == ['Tipos de obra', 'Conductores', 'Obras posibles', 'Aplicadas', 'Cartera']
+    assert libro['Tipos de obra'].max_row == 12

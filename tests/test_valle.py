@@ -1439,7 +1439,7 @@ def test_la_evaluacion_proyecta_con_la_tasa_de_largo_plazo_y_dice_la_medida(tmp_
 
     services, ws, ctx, planes, _aplicadas, _apartadas = _escalera(tmp_path, monkeypatch, evaluar)
     monkeypatch.setattr(vl, 'curvas_medidas', lambda *_a, **_k: (_curva_de_servicio(), []))
-    monkeypatch.setattr(services, '_tasa_del_alimentador', lambda *_a: 0.165)
+    monkeypatch.setattr(services, '_tasa_del_alimentador', lambda *_a, **_k: 0.165)   # 118:RF-18: con la vegetativa
     r = services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, aplicar=False, basta_una=True, por_alternativas=True)
     (_a, ev), = [x for x in planes if '--evaluar' in x[0]]
     assert ev['horizonte']['tasa'] < 0.1

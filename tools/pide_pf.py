@@ -4,7 +4,8 @@
 Para cada año pedido escala la demanda con el factor de escala de cargas del ``ComLdf``
 ((1 + tasa)^año), ejecuta el flujo en el caso pedido y diagnostica con la norma del perfil
 (``convertersmartgrid.aplicacion.pide``). Al terminar devuelve el factor a su valor. Con
-``casos_por_anio`` conserva casos/escenarios propios; ``modo=anual`` continúa las
+``casos_por_anio`` conserva casos/escenarios propios, en la carpeta de su tipo de estudio (118:RF-25:
+``tipo_estudio`` ``pide`` o ``largo_plazo``; con ``corto_plazo``, el corto plazo por años, en la del PIDE); ``modo=anual`` continúa las
 copias del corto plazo, con una proyección anual aceptada y obras físicas declaradas:
 en el año que falla prueba, encima de las acumuladas, las obras candidatas en el orden de
 la escalera (``alternativa``) y se queda con la primera que cumple (072 T14). Nunca cambia los casos
@@ -45,6 +46,7 @@ from casos_pf import (
     es_de_carga_nueva,
     nombre_cargas_nuevas,
     objetos_de_variacion,
+    rol_de,
 )
 from casos_pf import caso as caso_del_sistema
 from digital_twin_snapshot_pf import CASOS, _caso, resultados
@@ -55,6 +57,7 @@ from convertersmartgrid.dominio.native_action import native_action_block_report
 from convertersmartgrid.aplicacion.pide import PideError, diagnosticar, leer_json_con_huella, leer_proyeccion_anual
 from convertersmartgrid.aplicacion.pide_corto_plazo import fraccion_acumulada, resumen_por_anio
 from convertersmartgrid.dominio.comprobacion_flujo import comprobar_tras_flujo, texto_tras_flujo, UMBRAL_PU, UMBRAL_MW
+from convertersmartgrid.dominio.carpetas_estudio import carpeta_estudio, marca_del_caso, reutilizacion, tipo_del_plan_pide
 
 
 #: Los casos de cada año del PIDE, con su papel y su nombre (030:RF-1).
@@ -65,6 +68,20 @@ def _carpeta(padre, nombre: str):
     """La subcarpeta ``nombre`` de ``padre``, creada si falta."""
     return next((x for x in padre.GetContents('*.IntFolder') if x.loc_name == nombre), None) \
         or padre.CreateObject('IntFolder', nombre)
+
+
+def _ruta(padre, partes):
+    """La carpeta de ``partes`` bajo ``padre`` (118:RF-25, ``carpetas_estudio``), creando las que falten."""
+    for parte in partes:
+        padre = _carpeta(padre, parte)
+    return padre
+
+
+def _del_operador(ruta: str, clase: str) -> PideError:
+    """118:RF-25: lo que se llama igual y no lleva la marca del conversor es del operador: se dice y se para."""
+    que = 'el caso' if clase == 'IntCase' else 'el escenario'
+    return PideError(f'{que} «{ruta}» ya existe y no lleva la marca del conversor: es del operador y no se borra ni se '
+                     'renombra. Renómbrelo o muévalo a otra carpeta y vuelva a lanzar el estudio.')
 
 
 def origenes_del_pide(app, plan: dict) -> dict:
@@ -126,30 +143,61 @@ def _comprobar_copia_activa(app, caso, escenario):
 
 def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None = None,
                    nuevas: dict[str, list] | None = None, *, estudio_id: str | None = None,
-                   factor_de_carga=None) -> dict:
-    """«PIDE/Año NN» en casos y en escenarios, con un caso y un escenario por papel; la demanda de
+                   factor_de_carga=None, modulo: str = 'pide', tipo: str | None = None) -> dict:
+    """«<carpeta del estudio>/Año NN» en casos y en escenarios, con un caso y un escenario por papel; la demanda de
     cada carga, por el factor de su alimentador (030:RF-1 a RF-3, RF-5, RF-8). ``factor_de(elm)``:
     el factor del año del ``ElmFeeder``; ``base``: el ``scale0`` de cada carga antes del PIDE, sobre
     el que se aplica, para que un año nunca escale el de otro. ``factor_de_carga(c)``, si lo hay, da el factor propio
-    de una carga (``None``: el de su alimentador): 030:RF-26, los clientes fijos con su propia proyección."""
+    de una carga (``None``: el de su alimentador): 030:RF-26, los clientes fijos con su propia proyección.
+
+    118:RF-25: la carpeta es la de ``modulo``/``tipo`` (``carpetas_estudio``): el PIDE y el corto plazo por años en
+    «PIDE», el largo plazo en «Largo plazo». Un caso o escenario del mismo nombre que dejó el conversor para este estudio
+    y año (su marca) se reutiliza, sin borrarlo ni duplicarlo; uno sin la marca es del operador y se para antes de crear
+    nada del año. Antes se borraba (``Delete``) todo lo que se llamara igual: el largo plazo pisaba al PIDE."""
     base = base if base is not None else {}
     nuevas = nuevas or {}
     if estudio_id:
         for origen in origenes.values():
             if origen.Activate() != 0 or clave_pf(app.GetActiveStudyCase()) != clave_pf(origen):
                 raise PideError('no se activó el origen de la copia anual')
-    etiqueta = f'Año {anio:02d}'
-    raiz_casos = _carpeta(app.GetProjectFolder('study'), 'PIDE')
-    raiz_escenarios = _carpeta(app.GetProjectFolder('scen', 1), 'PIDE')
-    if estudio_id:
-        raiz_casos, raiz_escenarios = _carpeta(raiz_casos, estudio_id), _carpeta(raiz_escenarios, estudio_id)
-    casos = _carpeta(raiz_casos, etiqueta)
-    escenarios = _carpeta(raiz_escenarios, etiqueta)
+    destino = carpeta_estudio(modulo, tipo, anio, estudio_id)
+    casos = _ruta(app.GetProjectFolder('study'), destino.casos)
+    escenarios = _ruta(app.GetProjectFolder('scen', 1), destino.escenarios)
+    # 118:RF-25: qué hay ya en la carpeta del año, decidido para todos los papeles antes de crear ninguno, para no dejar
+    # el año a medias si uno de sus casos es del operador.
+    previos = {}
+    for rol, nombre in CASOS_DEL_ANIO:
+        if origenes.get(rol) is None:
+            continue
+        existente = next((x for x in casos.GetContents('*.IntCase') if x.loc_name == nombre), None)
+        esc_existente = next((x for x in escenarios.GetContents('*.IntScenario') if x.loc_name == nombre), None)
+        if estudio_id:
+            if existente is not None:
+                raise PideError('la copia anual ya existe; no se sobrescribe')
+            if esc_existente is not None:
+                raise PideError('el escenario anual ya existe; no se sobrescribe')
+            previos[rol] = (None, None)
+            continue
+        marca = marca_del_caso(modulo, tipo, anio, rol)
+        ruta = f'{destino.ruta_casos}/{nombre}'
+        que_caso = reutilizacion(rol_de(existente) if existente is not None else None, marca,
+                                 existe=existente is not None)
+        if que_caso == 'del_operador':
+            raise _del_operador(ruta, 'IntCase')
+        marca_esc = rol_de(esc_existente) if esc_existente is not None else None
+        if esc_existente is not None and marca_esc is None and que_caso == 'reutilizar':
+            # Los escenarios del PIDE de antes de la 118 no llevaban marca: el del mismo nombre junto a su caso marcado
+            # es el que dejó el conversor con él.
+            marca_esc = marca
+        if reutilizacion(marca_esc, marca, existe=esc_existente is not None) == 'del_operador':
+            raise _del_operador(ruta, 'IntScenario')
+        previos[rol] = (existente, esc_existente)
     out = {}
     for rol, nombre in CASOS_DEL_ANIO:
         origen = origenes.get(rol)
         if origen is None:
             continue
+        existente, esc_existente = previos[rol]
         esc_origen = None if estudio_id else _escenario_de(app, origen)
         rc_origen = origen.Activate()           # el de una corrida anterior no puede estar activo
         if estudio_id and (rc_origen != 0 or clave_pf(app.GetActiveStudyCase()) != clave_pf(origen)):
@@ -158,32 +206,28 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
             esc_origen = app.GetActiveScenario()
             if esc_origen is None:
                 raise PideError('el origen anual no tiene escenario identificado')
-        for x in casos.GetContents('*.IntCase'):
-            if x.loc_name == nombre:
-                if estudio_id:
-                    raise PideError('la copia anual ya existe; no se sobrescribe')
-                x.Delete()                      # RF-5: se renueva, sin duplicar
-        for x in escenarios.GetContents('*.IntScenario'):
-            if x.loc_name == nombre:
-                if estudio_id:
-                    raise PideError('el escenario anual ya existe; no se sobrescribe')
-                x.Delete()
-        caso = casos.AddCopy(origen, nombre)
+        # RF-5 y 118:RF-25: el del conversor se reutiliza (sin duplicar); si no hay, copia del origen.
+        caso = existente if existente is not None else casos.AddCopy(origen, nombre)
         if estudio_id:
             _exigir_destino_anual(caso, origen, casos, nombre, 'IntCase')
         rc_caso = caso.Activate()
         if estudio_id and (rc_caso != 0 or clave_pf(app.GetActiveStudyCase()) != clave_pf(caso)):
             raise PideError('no se activó la nueva copia anual')
-        _marcar(caso, f'pide_{anio:02d}_{rol}')                              # RF-8
+        _marcar(caso, marca_del_caso(modulo, tipo, anio, rol))                   # RF-8
         actual = app.GetActiveScenario()
         if actual is not None:
             rc_esc = actual.Deactivate(0)
             if estudio_id and (rc_esc != 0 or app.GetActiveScenario() is not None):
                 raise PideError('no se apartó el escenario antes de crear la copia anual')
-        esc = escenarios.AddCopy(esc_origen, nombre) if esc_origen is not None \
-            else escenarios.CreateObject('IntScenario', nombre)
+        if esc_existente is not None:
+            esc = esc_existente
+        else:
+            esc = escenarios.AddCopy(esc_origen, nombre) if esc_origen is not None \
+                else escenarios.CreateObject('IntScenario', nombre)
         if estudio_id:
             _exigir_destino_anual(esc, esc_origen, escenarios, nombre, 'IntScenario')
+        else:
+            _marcar(esc, marca_del_caso(modulo, tipo, anio, rol))               # 118:RF-25: reconocible la próxima vez
         rc_esc = esc.Activate()
         if estudio_id:
             if rc_esc != 0:
@@ -214,7 +258,7 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
             _comprobar_copia_activa(app, caso, esc)
         if esc.Save() != 0:
             raise PideError(f'no se guardó el escenario {clave_pf(esc)}')
-        ruta = '/'.join(['PIDE', *([estudio_id] if estudio_id else []), etiqueta, nombre])
+        ruta = f'{destino.ruta_casos}/{nombre}'
         out[rol] = {'caso': ruta, 'escenario': ruta, 'objeto': caso}
         if estudio_id:
             out[rol]['objeto_escenario'] = esc
@@ -592,9 +636,12 @@ def _ejecutar_anual_en_activo(app, plan: dict, *, cancelado=None) -> tuple[dict,
         if proyecto is None:
             raise PideError('no existe el proyecto anual solicitado')
         fechas_etapas = [(s, getattr(s, 'tAcTime', None)) for s in app.GetProjectFolder('scheme').GetContents('*.IntSstage', 1)]
+        # 118:RF-25: el PIDE anual en «PIDE/<estudio>», el de largo plazo en «Largo plazo/<estudio>».
+        modulo, tipo = tipo_del_plan_pide({k: v for k, v in plan.items() if k != 'corto_plazo'})
+        raiz_estudio = carpeta_estudio(modulo, tipo).casos[0]
         for folder in (app.GetProjectFolder('study'), app.GetProjectFolder('scen', 1)):
             for pide in folder.GetContents('*.IntFolder'):
-                if pide.loc_name == 'PIDE' and any(x.loc_name == estudio for x in pide.GetContents('*.IntFolder')):
+                if pide.loc_name == raiz_estudio and any(x.loc_name == estudio for x in pide.GetContents('*.IntFolder')):
                     raise PideError(f'el estudio {estudio} ya existe; no se sobrescribe')
         corto = plan['corto_plazo']
         evidencia = leer_json_con_huella(corto['evidencia'], 'aceptación del corto plazo')
@@ -693,7 +740,8 @@ def _ejecutar_anual_en_activo(app, plan: dict, *, cancelado=None) -> tuple[dict,
         for anio, filas in datos['por_anio'].items():
             comprobar_cancelacion()
             origen = previo
-            casos = casos_del_anio(app, {'sin': origen, 'con': origen}, anio, lambda _f: None, estudio_id=estudio)
+            casos = casos_del_anio(app, {'sin': origen, 'con': origen}, anio, lambda _f: None, estudio_id=estudio,
+                                   modulo=modulo, tipo=tipo)
             for rol in ('sin', 'con'):
                 comprobar_cancelacion()
                 caso = casos[rol]['objeto']
@@ -892,8 +940,11 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
     # factor del flujo queda en 1; al terminar, cada carga vuelve a su valor.
     por_alim = {str(a): float(x) for a, x in (plan.get('tasa_por_alimentador') or {}).items()}
     if plan.get('casos_por_anio') or plan.get('corto_plazo'):
-        return _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_nombre, float(tasa or 0.0),
-                          por_alim, cancelado=cancelado)
+        try:
+            return _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_nombre,
+                              float(tasa or 0.0), por_alim, cancelado=cancelado)
+        except PideError as exc:            # 118:RF-25: un caso del operador en la carpeta del año: se dice y se para
+            return {**informe, 'error': str(exc)}, 2
     cargas = {a: list(elms[a].GetObjs('ElmLod')) for a in por_alim if a in elms}
     base_scale = {clave_pf(c): float(getattr(c, 'scale0', 1.0) or 1.0) for cs in cargas.values() for c in cs}
     try:
@@ -1368,6 +1419,11 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
     """030:RF-1 a RF-7: cada año en su carpeta, con sus casos y escenarios, y su diagnóstico en el
     «Sin proyecto» del año. El caso que estaba activo vuelve a estarlo al terminar (RF-6)."""
     inicial = app.GetActiveStudyCase()
+    # 118:RF-25: el PIDE y el corto plazo por años en «PIDE/Año NN» (la misma cadena de años); el largo plazo, aparte.
+    try:
+        modulo, tipo = tipo_del_plan_pide(plan)
+    except ValueError as exc:
+        return {**informe, 'error': str(exc)}, 2
     origenes = origenes_del_pide(app, plan)
     if 'sin' not in origenes:
         return {**informe, 'error': 'el proyecto no tiene «Sin proyecto» para copiar a los años del PIDE'}, 2
@@ -1412,7 +1468,8 @@ def _por_anios(app, plan, informe, proyecto, raiz, lim, barras, de_linea, por_no
                 return (1 + por_alim.get(elm.loc_name, tasa)) ** int(anio)
 
             casos = casos_del_anio(app, origenes, int(anio), factor_de, base, nuevas,
-                                   factor_de_carga=factor_de_carga if por_carga else None)
+                                   factor_de_carga=factor_de_carga if por_carga else None,
+                                   modulo=modulo, tipo=tipo)                                 # 118:RF-25
             casos['sin']['objeto'].Activate()
             flujo = flujo_de_carga(app)
             fila = {'anio': int(anio), 'factor': (1 + tasa) ** int(anio), 'converge': flujo['converged'],

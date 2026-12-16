@@ -33,6 +33,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument('--destino', type=Path, required=True, help='carpeta nueva del dataset (con seudónimos)')
     ap.add_argument('--prueba', nargs='*', default=[], help='empresas que solo examinan, fuera del entrenamiento')
     ap.add_argument('--alias', nargs='*', default=[], help='NOMBRE=CANONICO: dos escrituras de una misma empresa')
+    ap.add_argument('--siglas', type=Path,
+                    help='siglas.json del corpus regulatorio: une las escrituras de cada empresa y da «prueba» (116:RF-28)')
     ap.add_argument('--elementos', type=Path, help='lista JSON de registros por elemento del PIT')
     ap.add_argument('--sanciones', type=Path, help='lista JSON de las sanciones con su multa en UIT')
     ap.add_argument('--output-json', type=Path, help='informe local con lo leído y lo descartado')
@@ -67,10 +69,19 @@ def main(argv: list[str] | None = None) -> int:
             informes.append(leer_pdf(ruta))
         except Exception as exc:  # noqa: BLE001 - un PDF dañado se anota y se sigue con los demás
             print(f'  no se leyó {ruta.name}: {exc}', file=sys.stderr)
+    prueba = list(a.prueba)
+    if a.siglas:
+        # 116:RF-28, RF-30: las siglas del corpus unen las escrituras de cada empresa; su «prueba», las que solo examinan.
+        from convertersmartgrid.adaptadores.entrada import catalogo_regulador as cg
+        datos_siglas = json.loads(a.siglas.read_text(encoding='utf-8'))
+        siglas = cg.leer_siglas(datos_siglas)
+        nombres = {f.empresa for i in informes for f in i.filas} | {fr['empresa'] for i in informes for fr in i.frenaje}
+        alias = {**dr.alias_de_siglas(nombres, lambda n: cg._sigla(n, siglas)), **alias}
+        prueba = prueba or [str(x) for x in datos_siglas.get('prueba') or []]
     try:
         registros = {campo: json.loads(ruta.read_text(encoding='utf-8')) if ruta else []
                      for campo, ruta in (('elementos', a.elementos), ('sanciones', a.sanciones))}
-        dataset = dr.construir(informes, sal=sal_colab(), prueba=a.prueba, alias=alias, **registros)
+        dataset = dr.construir(informes, sal=sal_colab(), prueba=prueba, alias=alias, **registros)
         manifiesto = dr.escribir(dataset, a.destino)
     except (OSError, ValueError) as exc:
         print(f'No se construyó el dataset: {exc}', file=sys.stderr)
@@ -83,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         from convertersmartgrid.dominio.util import publicar_duradero
         publicar_duradero(a.output_json, json.dumps(informe, ensure_ascii=False, indent=2, default=str))
     print(json.dumps(manifiesto['resumen'], ensure_ascii=False, indent=2))
+    if not (manifiesto['resumen'].get('empresas_por_particion') or {}).get('prueba'):
+        # 116:RF-30: sin una empresa de prueba nada mide lo aprendido con una empresa que el modelo no vio.
+        print('Aviso: ninguna empresa en la partición de prueba; dé --prueba o «prueba» en las siglas.', file=sys.stderr)
     return 0 if dataset['cumplimiento'] or dataset['elementos'] else 2
 
 

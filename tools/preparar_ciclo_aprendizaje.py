@@ -549,7 +549,10 @@ def _parametros_bancos(e, escalera: dict, limites, perfil: dict) -> tuple[dict |
     if not candidatos:
         return None, 'ninguna barra de banco_en de la escalera está en el grafo del episodio'
     tensiones = {nodos[n].get('kv') for n in candidatos}
-    modulos = bancos_kvar_por_tension(perfil) or {}
+    from convertersmartgrid.aplicacion import catalogo_obras
+    # 118:RF-47, RF-48: el ciclo de aprendizaje toma los bancos de la misma base de obras que la escalera y el oráculo.
+    modulos = catalogo_obras.bancos_de_la_base(bancos_kvar_por_tension(perfil),
+                                               empresa=catalogo_obras.empresa_del_perfil(perfil)) or {}
     if len(tensiones) != 1 or next(iter(tensiones)) not in modulos:
         return None, f'el perfil no da un único módulo de banco para las tensiones {sorted(map(str, tensiones))}'
     costo = ((perfil.get('escalera') or {}).get('costos_unitarios') or {}).get('bancos')

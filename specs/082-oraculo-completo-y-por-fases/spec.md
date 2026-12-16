@@ -364,6 +364,22 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   tomará del flujo del sistema entero que otro alimentador ya pidió con esa misma demanda y esas cargas nuevas, y cada
   flujo del sistema guardará la tensión de todas las barras de SET. (Chincha, 2026-12-13: 1292 flujos en 953 s; cada
   alimentador repetía el mismo flujo del sistema, de 0,6 s, por cada demanda sorteada.)
+- RF-133: CUANDO el oráculo dé por cumplida una variante, EL SISTEMA la juzgará también en el peor caso de su error
+  frente a DIgSILENT (la tensión de media más baja y más alta en `escalera.margen_oraculo_pu` y la carga más alta en
+  `escalera.margen_oraculo_carga_pct`, del perfil; sin ellos, 0,005 p.u. y 2 %), con la máxima y con sus sorteos, y la
+  marcará «dudosa» si en ese peor caso no cumple. (Usuario, 2026-12-15: «para pasar de 77 % al 100 %». De los 64 falsos
+  factibles de la versión 2026-12-09.5, LL204 quedó en DIgSILENT a 0,9493 p.u. con 0,9501 del oráculo, NA205 e IN113 al
+  101-102 % de carga con el oráculo bajo el 100 %, y PE104 con la 2026-12-13.2 cumplió en el 91 % de los sorteos de
+  DIgSILENT y en todos los del oráculo.)
+- RF-134: MIENTRAS una variante sea dudosa, EL SISTEMA la mantendrá en el orden por costo de las que cumplen, para que
+  DIgSILENT la confirme o la rechace, sin darla por segura.
+- RF-135: CUANDO la escalera guarde una variante medida, EL SISTEMA guardará si el oráculo la dio por dudosa y la carga
+  máxima que calculó, fuera de los rasgos del modelo de obras, y la concordancia de RF-18 contará las dudosas aparte, sin
+  aciertos ni fallos, con su número y su tasa.
+- RF-136: CUANDO una variante lleve un regulador, EL SISTEMA (oráculo) juzgará su carga como la de un elemento más: la
+  corriente de su tramo frente a la corriente nominal de su unidad. (AL209, Pisco, 2026-12-10: DIgSILENT rechazó tres
+  variantes con regulador por una carga de 1 535 a 1 673 % y el oráculo, que solo juzgaba las líneas, las daba por
+  buenas.)
 
 ## Fuera de alcance
 

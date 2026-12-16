@@ -54,6 +54,9 @@ def fila(f: Mapping[str, Any]) -> dict[str, Any] | None:
     # 082:RF-112: la versión del oráculo que juzgó, si la fila la trae; las de antes quedan como estaban (y su huella).
     if f.get('version_oraculo'):
         out['version_oraculo'] = str(f['version_oraculo'])
+    # 082:RF-135: la que el oráculo dejó a DIgSILENT por su error no es un acierto ni un fallo suyo.
+    if (f.get('oraculo') or {}).get('dudosa'):
+        out['dudosa'] = True
     return out
 
 
@@ -87,6 +90,9 @@ def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         grupos[f"{f['sistema']}/{f['alimentador']}"].append(f)
 
     def medir(fs: list[Mapping[str, Any]]) -> dict[str, Any]:
+        # 082:RF-135: las dudosas las decide DIgSILENT: se cuentan aparte y no entran en la concordancia.
+        dudosas = sum(bool(f.get('dudosa')) for f in fs)
+        fs = [f for f in fs if not f.get('dudosa')]
         n = len(fs)
         aciertos = sum(f['oraculo'] == f['digsilent'] for f in fs)
         falsos_factibles = sum(f['oraculo'] and not f['digsilent'] for f in fs)
@@ -94,7 +100,8 @@ def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         return {'n': n, 'aciertos': aciertos, 'concordancia': aciertos / n if n else None,
                 'wilson_inferior': wilson_inferior(aciertos, n), 'falsos_factibles': falsos_factibles,
                 'falsos_infactibles': sum(f['digsilent'] and not f['oraculo'] for f in fs),
-                'tasa_falsos_factibles': falsos_factibles / rechazadas if rechazadas else None}
+                'tasa_falsos_factibles': falsos_factibles / rechazadas if rechazadas else None,
+                'dudosas': dudosas, 'tasa_dudosas': dudosas / (n + dudosas) if n + dudosas else None}
 
     versiones: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for f in todas:
@@ -102,6 +109,44 @@ def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     # 082:RF-112: por versión del oráculo, para ver si una corrección sube la concordancia sin mezclarla con lo de antes.
     return {**medir(todas), 'por_alimentador': {g: medir(fs) for g, fs in sorted(grupos.items())},
             'por_version': {v: medir(fs) for v, fs in sorted(versiones.items())}}
+
+
+#: 118:RF-1: la clase que se cuenta cuando DIgSILENT rechazó sin decir por qué (filas de antes de 087:RF-64).
+SIN_MOTIVO = 'sin motivo'
+
+
+def por_version_y_motivo(filas: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """118:RF-1: la concordancia por versión del oráculo, con los motivos de DIgSILENT de sus falsos factibles.
+
+    ``filas`` son las de ``variantes_medidas.jsonl`` (``modelo_obras.fila_medida``); las que no traen los dos veredictos
+    no cuentan. Por versión: ``n``, ``aciertos``, ``concordancia``, ``wilson_inferior``, ``falsos_factibles``,
+    ``falsos_infactibles`` y ``motivos_falsos_factibles`` (clase → cuántos; una fila con dos clases cuenta en las dos).
+
+    El 2026-12-15, de 842 variantes medidas el oráculo acertó el 65 %, y en la versión 09-12.5 casi dos tercios de sus
+    falsos factibles los rechazó DIgSILENT por sus sorteos y no por la tensión: sin el motivo, una corrección de la
+    tensión (118:RF-3) parecería la solución de todo.
+    """
+    versiones: dict[str, list[tuple[dict[str, Any], Mapping[str, Any]]]] = defaultdict(list)
+    for f in filas:
+        x = fila(f)
+        if x is not None:
+            versiones[str(f.get('version_oraculo') or SIN_VERSION)].append((x, f))
+    out: dict[str, dict[str, Any]] = {}
+    for version, pares in sorted(versiones.items()):
+        n = len(pares)
+        aciertos = sum(x['oraculo'] == x['digsilent'] for x, _ in pares)
+        motivos: dict[str, int] = defaultdict(int)
+        falsos_factibles = 0
+        for x, f in pares:
+            if x['oraculo'] and not x['digsilent']:
+                falsos_factibles += 1
+                for clase in (f.get('motivo_digsilent') or [SIN_MOTIVO]):
+                    motivos[str(clase)] += 1
+        out[version] = {'n': n, 'aciertos': aciertos, 'concordancia': aciertos / n if n else None,
+                        'wilson_inferior': wilson_inferior(aciertos, n), 'falsos_factibles': falsos_factibles,
+                        'falsos_infactibles': sum(x['digsilent'] and not x['oraculo'] for x, _ in pares),
+                        'motivos_falsos_factibles': dict(sorted(motivos.items(), key=lambda kv: (-kv[1], kv[0])))}
+    return out
 
 
 def juicio_vigente(resultado: Mapping[str, Any], version: str, minimo: int = FILAS_MINIMAS_VIGENTE,

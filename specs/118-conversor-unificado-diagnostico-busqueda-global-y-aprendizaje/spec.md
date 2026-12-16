@@ -225,6 +225,31 @@ DIgSILENT.
 
 ### Universal
 
+- RF-54: (TM102 de Chincha, 2026-12-15: el diagnóstico se tomó de la corrida de la SET nueva ya retirada y la vuelta
+  siguiente quitó el expreso que dejaba TM102 en norma) CUANDO «Con proyecto» termine con otro expreso, otra SET nueva o en
+  otro trabajo, EL SISTEMA correrá los estudios otra vez en vez de tomar los de la corrida anterior.
+- RF-53: (TM102 de Chincha, 2026-12-15: la carga de 6,9 MW colgaba de un solo circuito de su línea propia, al 120 %, y
+  ninguna obra podía reforzarlo) CUANDO reponga en «Con proyecto» o reutilice una carga del bloque con línea propia que
+  no lleve su demanda, EL SISTEMA le pondrá, en su variación y con el mismo conductor, los circuitos en paralelo que la
+  dejan bajo el límite de carga, y lo dirá en los avisos.
+- RF-52: (TM102 de Chincha, 2026-12-15: el expreso desde su celda se rechazaba por barras de CA101 y de otra SET que
+  DIgSILENT no mide para TM102) CUANDO el oráculo lea la red, EL SISTEMA le dará las barras de media de todos los
+  alimentadores del proyecto, y el oráculo juzgará de cada alimentador solo lo que DIgSILENT mide de él.
+- RF-51: (TM102 de Chincha, 2026-12-15: la SET nueva para una carga de 6,9 MW quedó con su línea y el tramo de la carga
+  al 110 %, y la escalera la repetía igual) CUANDO construya una SET nueva, EL SISTEMA medirá la carga de sus líneas y de
+  los tramos de la rama que pasa a ella y pondrá a cada uno que pase del límite los circuitos en paralelo que lo dejan
+  en él, medidos otra vez en DIgSILENT y dichos en los avisos de la obra.
+- RF-50: (usuario, 2026-12-15: «TM105 ya debió cerrar si ya cumple, ¿para qué sigue saliendo que falta?») CUANDO
+  el flujo de «Con proyecto» en DIgSILENT deje un alimentador convergido y sin ninguna violación, con obras suyas activas
+  en ese caso, y su escalera guardada no terminara en «cumple», EL SISTEMA guardará su escalera como «cumple», con la
+  corrida que lo midió, y la orden siguiente no la volverá a evaluar.
+- RF-49: (usuario, 2026-12-15: «¿están bien estructurados, limpios, guardados de forma correcta para aprender?»)
+  CUANDO exporte la base de obras para el entrenamiento, EL SISTEMA dejará solo las obras que son una acción del
+  entorno, una vez cada una, y guardará junto a ellas cuántas no entran por cada motivo (programa sin acción de red, tipo
+  que el contrato de acciones aún no tiene, repetida); el paquete de MADRL de Colab llevará esa exportación.
+- Aclaración de RF-49: la cartera del PIT (transmisión) no se filtra por acción, porque se exporta aparte (RF-42); una
+  base sin ninguna obra no sale en el paquete y el registro lo dice; cada aplicada entra con la tensión nominal de su
+  alimentador, tomada del inventario del espacio.
 - RF-48: (usuario, 2026-12-15: «usa algoritmos avanzados o genéticos de optimización» y «ahora solo debe trabajar con
   la base de datos el oráculo») EL SISTEMA buscará las obras de «Con proyecto» con la búsqueda global (NSGA-II con
   búsqueda local, RF-10 a RF-13) sobre las familias que pide el diagnóstico de los dos casos (RF-43), con candidatas

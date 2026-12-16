@@ -625,6 +625,10 @@ def web_colab(tmp_path, monkeypatch):
     # entraba y el paquete pasaba de 2 a 7 ficheros; aquí se prueba sin él, y con él en test_dataset_regulatorio_colab.
     monkeypatch.delenv(dr.VARIABLE, raising=False)
     monkeypatch.delenv(dr.VARIABLE_FUENTES, raising=False)
+    # 118:RF-49: la base de obras de la sesión la llenan otras pruebas (la escalera guarda su elegida); con obras, el
+    # paquete lleva su carpeta y pasaba de 2 a 6 ficheros según el orden. Aquí, vacía; con obras, en su prueba.
+    from convertersmartgrid.aplicacion import catalogo_obras
+    monkeypatch.setattr(catalogo_obras, 'ruta_catalogo', lambda: tmp_path / 'base_obras_vacia.sqlite')
     with _web(tmp_path, monkeypatch) as c:
         monkeypatch.setenv(er.VARIABLE_DRIVE, str(tmp_path / 'drive'))
         wid = c.post('/api/workspaces', json={'name': 'colab'}).json()['id']
@@ -1782,3 +1786,27 @@ def test_113_rf119_el_candidato_con_otras_reglas_dice_cuales_cambiaron(tmp_path,
     assert f"cambiadas: {primera['id']}" in motivo and rc.huella() in motivo
     assert rc.cambios_desde(None)['cambiadas'] == sorted(r.id for r in rc.REGLAS)
     assert rc.cambios_desde(rc.lista()) == {'nuevas': [], 'retiradas': [], 'cambiadas': []}
+
+
+def test_118_rf49_el_paquete_lleva_la_base_de_obras_con_su_resumen(tmp_path, monkeypatch):
+    """118:RF-49 — con obras en la base, el paquete de Colab lleva su carpeta con el resumen de lo que entra y lo que no;
+    con la base vacía no sale nada y se dice por qué."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion import catalogo_obras as co
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+
+    base = tmp_path / 'catalogo_obras.sqlite'
+    monkeypatch.setattr(co, 'ruta_catalogo', lambda: base)
+    lineas: list[str] = []
+    ctx = SimpleNamespace(log=lineas.append)
+    assert ec._base_obras_en(ctx, tmp_path / 'vacia') == {'incluida': False, 'motivo': 'la base de obras está vacía'}
+    assert not (tmp_path / 'vacia').exists()
+    co.ampliar_cartera([{'fuente': 'a', 'codigo': '1', 'tipo': 'seccion_superior', 'clase': 'seccion',
+                         'entregable': 'pide'},
+                        {'fuente': 'b', 'codigo': '2', 'clase': 'proteccion', 'entregable': 'pide'}], base)
+    hecho = ec._base_obras_en(ctx, tmp_path / 'llena')
+    assert hecho['incluida'] and hecho['entran'] == 1 and hecho['motivos'][co.FUERA_PROGRAMA] == 1
+    assert {f.name for f in (tmp_path / 'llena').iterdir()} == {
+        'parametros_catalogo.json', 'prior_acciones.json', 'ejemplos.jsonl', 'resumen.json'}
+    assert 'no entran 1 por programa' in lineas[-1]

@@ -2132,6 +2132,45 @@ def transformador_a_su_demanda(app, variacion, plan: dict | None) -> dict | None
             'kva': float(ficha['kva']), 'unidades': int(ficha['unidades']), 'demanda_kva': math.hypot(kw, kvar)}
 
 
+def circuitos_por_demanda(corriente_a: float, nominal_a: float, actuales: int, limite_pct: float) -> int:
+    """118:RF-53: los circuitos iguales en paralelo que llevan ``corriente_a`` sin pasar de ``limite_pct`` de su
+    corriente nominal; nunca menos de los que ya tiene."""
+    n = max(int(actuales or 1), 1)
+    if nominal_a <= 0 or limite_pct <= 0:
+        return n
+    return max(n, math.ceil(corriente_a / (nominal_a * limite_pct / 100.0)))
+
+
+def linea_a_su_demanda(variacion, limite_pct: float = 100.0) -> dict | None:
+    """118:RF-53: la línea propia de una carga del bloque ya creada (``LNE_<SED>``, del nodo de la red a su SED) con los
+    circuitos en paralelo que pide su demanda, con el mismo conductor y en el mismo objeto de su variación, como su
+    transformador (004:RF-150). Sin línea propia, sin conductor con corriente nominal o si ya la lleva, nada.
+
+    TM102 de Chincha (2026-12-15): la carga de 6,9 MW a 10 kV colgaba de 0,2 km de un solo circuito, al 120 %; ninguna
+    obra de la red podía reforzarlo, porque las obras se graban con las variaciones de las cargas apartadas, y la escalera
+    terminaba en una SET nueva que dejaba ese mismo tramo sobrecargado."""
+    objetos = [o for e in variacion.GetContents('*.IntSstage', 1) for o in e.GetContents()]
+    lineas = [o for o in objetos if o.GetClassName() == 'ElmLne' and o.loc_name.startswith('LNE_')]
+    cargas = [o for o in objetos if o.GetClassName() == 'ElmLod']
+    if len(lineas) != 1 or not cargas:
+        return None
+    ln, tipo = lineas[0], lineas[0].typ_id
+    nominal_a = float(getattr(tipo, 'sline', 0) or 0) * 1000.0 if tipo is not None else 0.0
+    kv = float(getattr(tipo, 'uline', 0) or 0) if tipo is not None else 0.0
+    if nominal_a <= 0 or kv <= 0:
+        return None
+    kw = sum(float(getattr(c, 'plini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1) for c in cargas) * 1000.0
+    kvar = sum(float(getattr(c, 'qlini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1) for c in cargas) * 1000.0
+    corriente = math.hypot(kw, kvar) / (math.sqrt(3) * kv)
+    antes = max(int(getattr(ln, 'nlnum', 1) or 1), 1)
+    n = circuitos_por_demanda(corriente, nominal_a, antes, limite_pct)
+    if n <= antes:
+        return None
+    ln.nlnum = n
+    return {'variacion': variacion.loc_name, 'linea': ln.loc_name, 'circuitos_antes': antes, 'circuitos': n,
+            'corriente_a': round(corriente, 1), 'nominal_a': round(nominal_a, 1)}
+
+
 def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> dict:
     """Crea la carga resuelta en la etapa que graba. Devuelve lo creado (RF-14).
 
@@ -3523,6 +3562,12 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                 informe['avisos'].append(
                     f"{x['sed']}: su transformador de {cambio['antes_kva']:g} kVA no lleva sus "
                     f"{cambio['demanda_kva']:.0f} kVA; pasa a {cambio['unidades']} × {cambio['kva']:g} kVA de la ficha.")
+            linea = linea_a_su_demanda(v, float((plan.get('limites') or {}).get('cargabilidad_max_pct') or 100.0)) \
+                if v is not None else None                                               # 118:RF-53
+            if linea:
+                informe.setdefault('lineas_corregidas', []).append({**linea, 'sed': x['sed']})
+                informe['avisos'].append(f"{x['sed']}: su línea {linea['linea']} no lleva sus {linea['corriente_a']:.0f} A; "
+                                         f"pasa de {linea['circuitos_antes']} a {linea['circuitos']} circuitos.")
     carpeta = app.GetProjectFolder('scheme')
     stamp = plan.get('stamp') or ''
     nombre_demandas = plan.get('variacion_demandas') or plan.get('variacion') or f'Demandas_{stamp}'

@@ -570,7 +570,34 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
         salen = [p for p in (proyecto, *otros) if not reservado or p != reservado['proyecto']]
         detalle['pide'] = _pide_para_los_agentes(ctx, datos, sal, salen)
     detalle['regulatorio'] = _regulatorio_en(ctx, datos / 'regulatorio')        # 113:RF-133
+    detalle['base_obras'] = _base_obras_en(ctx, datos / 'base_obras')            # 118:RF-49
     return datos, detalle
+
+
+def _base_obras_en(ctx: Any, destino: Path) -> dict[str, Any]:
+    """118:RF-45, RF-49: la base de obras (``catalogo_obras.exportar_para_colab``) en ``destino``: el catálogo de
+    parámetros, el prior de acciones y los ejemplos que el entorno puede aprender, con el resumen de lo que no entra.
+
+    Usuario, 2026-12-15: «cada obra nueva se guarda en la base y alimenta el entrenamiento del MADRL». Sin base, o con
+    una que no se lee, el paquete sale igual, sin ella, y se dice por qué."""
+    import sqlite3
+    from ...aplicacion import catalogo_obras
+    try:
+        rutas = catalogo_obras.exportar_para_colab(destino)
+        resumen = json.loads(rutas['resumen.json'].read_text(encoding='utf-8'))
+    except (catalogo_obras.CatalogoError, sqlite3.Error, OSError, ValueError) as exc:
+        shutil.rmtree(destino, ignore_errors=True)
+        ctx.log(f'Colab: la base de obras no sale ({exc}); la política se entrena sin ella.')
+        return {'incluida': False, 'motivo': str(exc)}
+    if not resumen.get('leidas'):
+        # Una instalación nueva tiene la base vacía: cuatro ficheros sin ninguna obra solo engordan el paquete.
+        shutil.rmtree(destino, ignore_errors=True)
+        ctx.log('Colab: la base de obras aún no tiene obras; la política se entrena sin ella.')
+        return {'incluida': False, 'motivo': 'la base de obras está vacía'}
+    fuera = ', '.join(f'{n} por {m}' for m, n in (resumen.get('motivos') or {}).items() if n)
+    ctx.log(f"Colab: la base de obras con {cuenta(int(resumen.get('entran') or 0), 'ejemplo', 'ejemplos')}"
+            + (f'; no entran {fuera}.' if fuera else '.'))
+    return {'incluida': True, **resumen}
 
 
 def _regulatorio_en(ctx: Any, destino: Path) -> dict[str, Any]:
@@ -643,6 +670,22 @@ def informes_de_supervision(environ: Any = None) -> Path | None:
     return next((c for c in candidatas if c.is_dir() and any(c.rglob('*.pdf'))), None)
 
 
+#: 116:RF-28: el fichero de siglas del corpus regulatorio (``corpus_regulatorio.py --siglas``).
+SIGLAS_CORPUS = Path('_catalogo_regulador') / 'siglas.json'
+VARIABLE_SIGLAS = 'CSG_SIGLAS_CORPUS'
+
+
+def siglas_del_corpus(informes: Path, environ: Any = None) -> Path | None:
+    """116:RF-28: las siglas del corpus: las de ``CSG_SIGLAS_CORPUS`` o las del corpus donde están los informes."""
+    import os
+    env = os.environ if environ is None else environ
+    texto = (env.get(VARIABLE_SIGLAS) or '').strip()
+    for c in ([Path(texto)] if texto else []) + [informes.parent / SIGLAS_CORPUS, informes / SIGLAS_CORPUS]:
+        if c.is_file():
+            return c
+    return None
+
+
 def construir_dataset_regulatorio(ctx: Any, environ: Any = None) -> dict[str, Any]:
     """113:RF-163: construye el dataset regulatorio con ``tools/dataset_regulatorio.py`` desde los informes de la
     supervisión del PIT, en una carpeta nueva junto a los anteriores (nunca pisa uno): el más reciente íntegro es el
@@ -661,8 +704,14 @@ def construir_dataset_regulatorio(ctx: Any, environ: Any = None) -> dict[str, An
     destino = raiz / f'{dr.PREFIJO}{datetime.now():%Y%m%d_%H%M%S}'
     informe = raiz / f'{destino.name}_informe.json'
     ctx.log(f'Dataset regulatorio: leyendo los informes de la supervisión del PIT ({informes.name}).')
-    codigo = ctx.run_process([sys.executable, str(tools_dir() / 'dataset_regulatorio.py'), '--informes', str(informes),
-                              '--destino', str(destino), '--output-json', str(informe)], cwd=str(project_root()))
+    orden = [sys.executable, str(tools_dir() / 'dataset_regulatorio.py'), '--informes', str(informes),
+             '--destino', str(destino), '--output-json', str(informe)]
+    siglas = siglas_del_corpus(informes, env)
+    if siglas is not None:                                                                     # 116:RF-28
+        orden += ['--siglas', str(siglas)]
+    else:
+        ctx.log('Dataset regulatorio: sin las siglas del corpus, cada escritura de una empresa cuenta como otra.')
+    codigo = ctx.run_process(orden, cwd=str(project_root()))
     if codigo != 0:
         raise UserError(f'El dataset regulatorio no se construyó (código {codigo}): el Registro dice por qué.')
     ctx.log(f'Dataset regulatorio listo en {destino.name}: el paquete de Colab lo lleva.')

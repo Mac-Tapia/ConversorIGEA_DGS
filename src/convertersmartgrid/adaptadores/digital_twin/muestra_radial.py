@@ -65,6 +65,7 @@ class Muestra:
     alimentador: str = ''                 # 082:RF-56: la cabecera de la subred de la que sale la muestra
     v_fases: np.ndarray | None = None     # 082:RF-71: nodos × 3, la tensión medida de cada fase (``nan`` sin medida)
     base_fases: tuple | None = None       # 082:RF-69: (exponente, V y θ de cada fase de la base), de ``pinn_fases``
+    equilibrado: bool = False             # 118:RF-29: el proyecto calcula equilibrado (``iopt_net`` = 0 en su ComLdf)
 
 
 def _factor_toma(toma: Mapping[str, Any] | None) -> tuple[float, int]:
@@ -187,7 +188,19 @@ def muestra(grafo: Mapping[str, Any], tensiones: Mapping[str, float] | None = No
                    fases=datos_de_fases(grafo, ids, usadas) if tiene_letras(grafo) else None,
                    aviso_fases=aviso_sin_letras(grafo), fases_rama=np.array(fases_rama, dtype=float),
                    b_rama=np.array(b_rama, dtype=float), seds=seds,
-                   volt_var=int(grafo['volt_var']) if 'volt_var' in grafo else controles_volt_var(grafo))
+                   volt_var=int(grafo['volt_var']) if 'volt_var' in grafo else controles_volt_var(grafo),
+                   equilibrado=_calcula_equilibrado(grafo))
+
+
+def _calcula_equilibrado(grafo: Mapping[str, Any]) -> bool:
+    """Si el ComLdf del proyecto leído calcula equilibrado (118:RF-29). Solo un ``iopt_net`` leído y igual a 0 lo dice:
+    sin el dato, el modo de siempre (por fases si el grafo trae sus letras). Por qué: el oráculo juzgaba por fases las
+    redes con letras aunque el proyecto calculara equilibrado, y su veredicto no era el de DIgSILENT."""
+    valor = ((grafo.get('controles') or {}).get('comldf') or {}).get('iopt_net')
+    try:
+        return valor is not None and int(valor) == 0
+    except (TypeError, ValueError):
+        return False
 
 
 def cargabilidad_de_flujo(flujo: Mapping[str, Any] | None) -> dict[str, float] | None:
@@ -362,7 +375,9 @@ def sistema_de(m: Muestra):
         from .flujo import SistemaMallado
 
         m.sistema = SistemaMallado(m.aristas, m.z, m.fuente, m.x[:, 4], m.alimentado, m.ru, m.rw, m.s_shunt)
-        m.sistema.fases = m.fases                     # 082:RF-21: ``flujo_fases.resolver_red`` la resuelve por fases
+        # 082:RF-21: ``flujo_fases.resolver_red`` la resuelve por fases; 118:RF-29: solo si el proyecto calcula
+        # desequilibrado, como DIgSILENT (con ``iopt_net`` = 0, el Z-bus equilibrado).
+        m.sistema.fases = None if m.equilibrado else m.fases
     return m.sistema
 
 

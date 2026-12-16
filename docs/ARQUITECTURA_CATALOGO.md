@@ -8,16 +8,16 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 631 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 639 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 165 |
+| Herramientas y guiones | `tools/` | 166 |
 | Interfaz | `frontend/src/` | 147 |
 | Pruebas de la interfaz | `frontend/test/` | 89 |
-| Pruebas | `tests/` | 876 |
+| Pruebas | `tests/` | 891 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 22895 líneas y 733 funciones, pendiente de partir (002).
+`web/services.py` tiene 23116 líneas y 737 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 17 |
 | retirada | 1 |
 
-118 specs con 5842 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5855 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
 | adaptadores | Ada | 287 |
-| aplicacion | Apl | 173 |
-| dominio | Dom | 95 |
+| aplicacion | Apl | 177 |
+| dominio | Dom | 99 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-618 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+626 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -74,7 +74,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-198 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+200 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -104,6 +104,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `runs` | espacio | 2 |
 | `source-scope` | espacio | 2 |
 | `vnr` | espacio | 2 |
+| `obras` | general | 2 |
 | `perfil` | general | 2 |
 | `salidas` | general | 2 |
 | `workspaces` | general | 2 |
@@ -373,7 +374,10 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/digital_twin/fases_del_dgs.py` | Ada | 082, 114 | Las letras de fase de un grafo del gemelo leído sin ellas, sacadas del DGS de la conversión con que se importó su proyecto (barras por `phtech`,… |
 | `dominio/fases_grafo.py` | Dom | 082 | Letras de fase de las barras y ramas del grafo del gemelo, deducidas desde las barras trifásicas por los `it2p` de cada cubículo, y la potencia de… |
 | `dominio/lectura_fases_pf.py` | Dom | 082 | La tensión de una barra que leen los guiones de DIgSILENT: la de su peor fase (`m:u:A/B/C`) y `m:u` sin fases, también de los atributos ya guardados. |
-| `dominio/concordancia_oraculo.py` | Dom | 082 | Concordancia del veredicto del oráculo de obras con DIgSILENT: conjunto congelado de las variantes medidas, límite inferior de Wilson y falsos… |
+| `dominio/concordancia_oraculo.py` | Dom | 082, 118 | Concordancia del veredicto del oráculo de obras con DIgSILENT: conjunto congelado de las variantes medidas, límite inferior de Wilson y falsos… |
+| `dominio/correccion_oraculo.py` | Dom | 118 | Corrección aprendida del oráculo con lo medido en DIgSILENT: sesgo y margen del 95 % por clase de obra, validada dejando fuera cada sistema y por… |
+| `dominio/diagnostico_obras.py` | Dom | 118 | Diagnóstico por alimentador (no converge, reactivo, caída en la troncal, sobrecargas, transferencia, carga lejana) y las familias de obra que le… |
+| `dominio/sorteos_criterio.py` | Dom | 118 | Los sorteos del oráculo con el criterio de DIgSILENT: la demanda de cada sorteo por alimentador del plan, las etapas y la parada bayesiana de… |
 | `adaptadores/pit/red_pandapower.py` | Ada | 107, 109 | De RedArea a pandapower (dos y tres devanados, compensación, acoplamientos de barras y redes externas PQ o PV con su consigna) y flujo del motor… |
 | `adaptadores/pit/motores.py` | Ada | 107 | Matriz estudio × motor (abierto por defecto, DIgSILENT con licencia). |
 | `adaptadores/pit/procedimiento.py` | Ada | 107 | El procedimiento del PIT desde la Norma Tarifas de la biblioteca normativa: áreas del catálogo (y la deducida del F-100), periodos y años de la… |
@@ -433,6 +437,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/powerfactory_binding.py` | Ada | 004, 006, 011, 015, 078 | Vínculo auditable entre ejecución fuente, DGS, inventario releído y proyecto nativo aceptado, con el estado del «Caso base» de cada alimentador. |
 | `dominio/native_action.py` | Dom | 004, 006, 011 | Contexto firmado fuente–proyecto–alimentadores y vocabulario común de resultados para toda acción nativa. |
 | `adaptadores/carpeta_pf.py` | Ada | 005, 011 | Carpeta de DIgSILENT donde quedan los proyectos importados. |
+| `dominio/carpetas_estudio.py` | Dom | 118 | La carpeta de casos y escenarios de cada módulo y tipo de estudio en un proyecto existente de DIgSILENT (PIDE, largo plazo, corto plazo por años,… |
 | `aplicacion/studies.py` | Apl | 034, 012, 056 | Qué estudios de PowerFactory se pueden correr y qué dato falta para cada uno. |
 | `dominio/estadistica_ordenes.py` | Dom | 081 | Estadística de las órdenes de DIgSILENT: registro por orden, descriptiva con IC 95 %, contraste de versiones (Mann-Whitney, Fisher) y fallos que se… |
 
@@ -472,6 +477,10 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/obras_pf.py` | Apl | 011, 016, 042, 048, 098 | Obras de mejora sin DIgSILENT: modelo y validación de cada obra (lo de «Sin proyecto» pasa a «Con proyecto». |
 | `dominio/troncal.py` | Dom | 016 | Troncal de las obras sin DIgSILENT: camino continuo más largo desde la cabecera sobre el árbol de caminos más cortos en metros (anillos cerrados… |
 | `aplicacion/escalera_optima.py` | Apl | 025, 073, 098 | Escalera optimizada de obras: variantes en el orden bancos, regulador, terna y sección con sus combinaciones, criterio de «no empeorar» por sorteo,… |
+| `aplicacion/busqueda_global_obras.py` | Apl | 118 | Búsqueda global de obras de todos los alimentadores (NSGA-II de pymoo con reparación, evaluación en lote y refinado local), con la forma de la… |
+| `aplicacion/catalogo_obras.py` | Apl | 118 | Base de datos única de obras del conversor (SQLite fuera de git): los 11 tipos de obra con su escalón del MADRL, conductores, bancos, reguladores y… |
+| `aplicacion/tiempos_etapa.py` | Apl | 118 | Tiempo por etapa y por alimentador de una corrida, con el presupuesto del perfil. |
+| `aplicacion/crecimiento_existente.py` | Apl | 118 | Crecimiento de cada alimentador de un proyecto existente: tasa manual, proyección, cabecera neta de lo que entró en bloque o vegetativa, con su banda… |
 | `aplicacion/modulos_estandar.py` | Apl | 114 | Catálogo de módulos estándar por clase de obra desde el perfil y las tablas de costos oficiales: rechaza lo que no está en su tabla, costea con… |
 | `adaptadores/optimizacion_oraculo.py` | Ada | 052, 073, 098 | «Con proyecto» optimizado con el flujo del gemelo: obras sobre el grafo, búsqueda bayesiana (Optuna), frente de Pareto (NSGA-II), sorteos de Markov y… |
 | `adaptadores/revision_fisica.py` | Ada | 087 | Revisión física del grafo que lee el oráculo de «Con proyecto», elemento por elemento: tramos con largo sin impedancia o sin capacidad,… |
@@ -1062,6 +1071,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `auditar_red_pf.py` | — | 022, 128 | Guion de DIgSILENT, solo lectura: el inventario del «Caso base» de un proyecto (barras con GPS, tramos, SED, fuentes, seccionadores, bancos,… |
 | `entradas_calibracion.py` | — | 006 | Rehace el libro de entradas de la calibración de un proyecto ya calibrado, con los ajustes de todos los espacios o de los que se indiquen. |
 | `cargas_pf.py` | — | 004, 007, 008, 011, 016, 022, 035, 040, 054, 099 | Guion de DIgSILENT: demandas y cargas nuevas en un proyecto existente. |
+| `catalogo_obras.py` | — | 118 | El catálogo de obras desde la línea de órdenes: resumen, importar las aplicadas de los espacios, la cartera de los CSV del PIDE y de los F-305 de los… |
 | `obras_pf.py` | — | 011, 103, 016, 042, 048, 073, 098 | Guion de DIgSILENT de las obras de mejora: con `--bibliotecas`, alimentadores y tipos de las tres bibliotecas. |
 | `estudios_pf.py` | — | 011, 017, 130, 131, 135, 012, 037 | Guion de DIgSILENT: un estudio en un caso, sin escalado por alimentador y sin aplicar lo que proponen los optimizadores. |
 | `capacidad_pf.py` | — | 012 | Guion de DIgSILENT de la capacidad de alojamiento nodo a nodo y conjunta (`ComHostcap`), las curvas PV por alimentador con o sin contingencias… |

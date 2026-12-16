@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..dominio.util import NOMBRES_ANTERIORES_PF
 
@@ -409,3 +410,21 @@ def activar_proyecto(app, ruta: str, carpeta: str):
         return proyecto
     proyecto.Activate()
     return proyecto
+
+
+def carpeta_de_la_empresa(perfil: Mapping[str, Any], empresa: str | None) -> str:
+    """118:RF-25: la carpeta de DIgSILENT de ``empresa`` con la regla única de las fuentes
+    (``carpeta_pf.decidir_carpeta``, 081:RF-50 a RF-55): la suya, la del perfil (``carpeta_proyectos_pf``); otra
+    empresa, la de su nombre; sin empresa, la del perfil como supuesto o la neutra. Lee el perfil que se le da, no el
+    fichero: la web ya lo tiene cargado.
+
+    Vive aquí y no en ``pit.obras_pfd``: ``pit.motores`` la necesita y desde allí cerraba un ciclo de importación
+    (motores → obras_pfd → por_anio → alternativas → motores)."""
+    datos = dict(perfil or {})
+
+    def del_perfil() -> str:
+        nombre = datos.get(CLAVE_PERFIL)
+        return NOMBRE_POR_DEFECTO if nombre is None else validar_nombre(nombre)
+
+    propias = (datos.get('codigo_empresa'), datos.get('nombre_empresa'), datos.get('empresa'))
+    return decidir_carpeta(empresa, None, propias, del_perfil, hay_perfil=bool(datos)).carpeta

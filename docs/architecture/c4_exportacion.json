@@ -1,5 +1,5 @@
 {
-  "huella": "c0825a4fd47da177140c713da31abdcafccfc53d15663b634968521a8ae4d55b",
+  "huella": "0b39c95304c5a752a66015e85caff295846df0f962bfac1f9bcd7ea309b03870",
   "vistas": {
     "context": {
       "png": "c4_vista_context.png",
@@ -8,22 +8,22 @@
     },
     "containers": {
       "png": "c4_vista_containers.png",
-      "sha256": "23fc611aedeb61214d7d3c50771a9b2dbfd3a7e0ee554e3b53bf79597e9f73cd",
+      "sha256": "174866a0afc6106d3ce027a81a650fe6f527145831aaaed16c8620755337b829",
       "fallos": []
     },
     "components": {
       "png": "c4_vista_components.png",
-      "sha256": "6460567b9bc0704309db81a135cca4af8c44982e10d49691d03a6c4d2a188d7a",
+      "sha256": "c11c81a2c5f94e6b3957064881a60b61ef486d837455a55a34eef85f47086099",
       "fallos": []
     },
     "conversion": {
       "png": "c4_vista_conversion.png",
-      "sha256": "092d4d60ac7f099ea0a94c815997dd4ad3ca2b8b66900647e4eb806c197c3d59",
+      "sha256": "106a3d06027e30571ea617e7e657093e080dd67d6d9a970c8b8954b89bf776a3",
       "fallos": []
     },
     "powerfactory": {
       "png": "c4_vista_powerfactory.png",
-      "sha256": "94dd4ea333d7504d5900b5409fe4aa1d22fdfe41854e335ed3e55ca1e25baea3",
+      "sha256": "1eaf19132c8405d2ebfd3b833c435ba3184050a4b0ee41a811d7d4bcc9eafd3d",
       "fallos": []
     },
     "intelligence": {
@@ -38,7 +38,7 @@
     },
     "lanes": {
       "png": "c4_vista_lanes.png",
-      "sha256": "48001d543ec5b4b52c103051757aa3858391d3d918f8e765774bdf76c5f3a0b8",
+      "sha256": "ad83771bc4bf19c7e7636c35f9ffa95486d04047ba72a022270daa3e36ae3252",
       "fallos": []
     },
     "engines": {
@@ -64,7 +64,7 @@
   },
   "pdf": {
     "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
-    "sha256": "da0021077068ee299bb5f8cbbd47a379071a46246aba086a6306848ed971f054",
+    "sha256": "d4eca10915dd87f3a0ca2157398607f5cb410ba7aa2e46360cf0c654d5512514",
     "paginas": 31
   }
 }

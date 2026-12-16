@@ -34,7 +34,8 @@
 - [x] T9. Sorteos del oráculo con el criterio de DIgSILENT. (RF-2) (15-12: `tests/test_sorteos_criterio_118.py`, 8 pasan;
       la diferencia de regla e instantes explica 0,34 de los 39 falsos factibles por «sorteos»: el resto es la demanda
       de cada sorteo, que el oráculo escalaba con la media de todos los alimentadores, y los sorteos que no se armaban;
-      se conecta en T10)
+      se conecta en T10; 15-12 noche: `Oraculo.evaluar` ya juzga con `sorteos_como_digsilent` los sorteos con el
+      factor de cada alimentador)
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k rf2` en verde y la concordancia de la versión
       nueva, recalculada con las variantes congeladas, sin falsos factibles por «sorteos».
 - [ ] T10. La corrección y la búsqueda en el flujo: en sombra hasta el 95 %, DIgSILENT solo la élite. (RF-5, RF-15, RF-16)
@@ -140,3 +141,30 @@
       ``busqueda_global_obras.buscar``; ``preparar`` devuelve solo lo de la base, con costos y bancos de la misma
       empresa. (RF-43, RF-44, RF-46, RF-48)
       Hecho cuando: ``tests/test_catalogo_obras.py`` y ``tests/test_diagnostico_obras_118.py`` en verde.
+- [ ] T45. La base de obras sale a Colab solo con lo que el entorno aprende, sin repetidas y con el resumen de lo que no
+      entra, en el paquete de MADRL. (RF-49)
+      Hecho cuando: ``pytest -q tests/test_catalogo_obras.py -k rf49`` y ``tests/test_entrenamiento_remoto.py`` en verde,
+      y la exportación de la base real dice cuántas entran y por qué no las demás.
+- [x] T46. Lo medido en «Con proyecto» cierra la escalera que no cumplía, si el alimentador queda en norma con sus obras.
+      (RF-50)
+      Hecho cuando: ``pytest -q tests/test_escalera_cumple_medido_118.py`` en verde.
+- [x] T47. [DIgSILENT] El flujo de «Con proyecto» de Chincha deja TM105 resuelto sin volver a evaluarlo. (RF-50)
+      Hecho cuando: tras el estudio de flujo, la escalera de TM105 dice «cumple» con su corrida.
+      (15-12 20:37: corrida 50ba68c97173 de Chincha; TM105 pasó de «a_set_nueva» a «cumple»)
+- [x] T48. La SET nueva refuerza por carga sus tramos y los de la rama que pasa a ella, y lo mide otra vez. (RF-51)
+      (15-12: 3 pasan)
+      Hecho cuando: `pytest -q tests/test_escalera_cumple_medido_118.py -k rf51` en verde.
+- [ ] T49. [DIgSILENT] TM102 de Chincha con la SET nueva en norma por carga en «Con proyecto». (RF-51)
+      Hecho cuando: el diagnóstico de «Con proyecto» de TM102 sale sin sobrecargas.
+- [x] T50. El oráculo recibe las barras de media de todos los alimentadores y no juzga las de otro. (RF-52) (15-12: 3 pasan)
+      Hecho cuando: `pytest -q tests/test_escalera_cumple_medido_118.py -k rf52` en verde.
+- [x] T51. [DIgSILENT] El expreso de TM102 juzgado por el oráculo solo con las barras de TM102. (RF-52)
+      Hecho cuando: el registro del expreso de TM102 no cita barras de otro alimentador.
+      (15-12 22:10: las troncales AA120 y AA240 de TM102 «cumple» en el oráculo, sin barras de CA101)
+- [x] T52. La línea propia de la carga del bloque lleva su demanda, en su variación. (RF-53) (15-12: 3 pasan)
+      Hecho cuando: `pytest -q tests/test_escalera_cumple_medido_118.py -k rf53` en verde.
+- [x] T53. [DIgSILENT] La línea propia de la carga de TM102 con sus circuitos y TM102 en norma en «Con proyecto». (RF-53)
+      Hecho cuando: el diagnóstico de «Con proyecto» de TM102 sale sin sobrecargas.
+      (15-12 23:25: LNE de la carga de 1 a 2 circuitos, expreso AA240; corrida 5ba44b6f45bc: «TM102: en norma»)
+- [x] T54. La huella de los estudios lleva el expreso o la SET nueva de la zona y el trabajo de «Con proyecto». (RF-54)
+      Hecho cuando: `pytest -q tests/test_escalera_cumple_medido_118.py -k rf54` en verde.

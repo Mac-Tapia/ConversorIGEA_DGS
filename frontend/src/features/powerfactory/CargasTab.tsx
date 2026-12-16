@@ -893,6 +893,9 @@ function CargasTabCuerpo({ modulo }: { modulo?: ClaveTipoAnalisis }) {
                 <button type="button" className="btn btn-sm" onClick={() => document.getElementById(pref + DESTINO.obrasAutomaticas)
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Ir a «Proponer obras automáticamente»</button>
                 {' '}4.1 es para añadir una obra a mano.</p>)}
+            {/* 118:RF-37: la base de obras común a todos los sistemas, con lo aplicado y la cartera, en Excel. */}
+            <p className="small"><a className="link" href="/api/obras/catalogo.xlsx" download="catalogo_obras.xlsx">
+              Descargar la base de obras (Excel)</a></p>
             <h4>4.1 · Obras de mejora</h4>
             <AvisosTrabajo paso="pf-obras" />
             <ObrasPF project={estudio.proyecto} feeders={estudio.feeders} />

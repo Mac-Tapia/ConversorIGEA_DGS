@@ -49,6 +49,7 @@ DESARROLLO: dict[str, str] = {
     'build_input_catalog.py': 'línea de órdenes del desarrollador: Genera en ``input/`` la tabla de parámetros eléctricos y audita los alimentadores.',
     'build_interactive_architecture.py': 'gobierno del repositorio: Genera la página distribuible de la arquitectura C4 interactiva desde su fuente en git.',
     'cabecera_ancha.py': 'línea de órdenes del desarrollador: Pasa la medición de cabecera «a lo ancho» al formato que lee la calibración (spec 051).',
+    'catalogo_obras.py': 'datos y modelos del desarrollador: El catálogo único de obras desde la línea de órdenes; la web lo alimenta sola al aplicar obras y este guion importa carteras del PIDE y prepara los parámetros de los MADRL para Colab (118:RF-37 a RF-41).',
     'cobertura_normativa.py': 'gobierno del repositorio: Cobertura normativa: cada unidad de la norma, con el requisito, el código y la prueba que la cumplen (072:RF-121, 107:RF-66, 108:RF-81).',
     'comparar_motores_fases.py': 'modelos y corpus: consola del desarrollador o Colab: Compara los dos motores del flujo por fases del gemelo sobre la misma red y la misma demanda (spec 082, RF-104).',
     'comparar_suite_repartida.py': 'gobierno del repositorio: La suite entera con N = 1, 2 y 3 procesos sobre el MISMO árbol, y la comparación prueba a prueba (102:RF-5, T20).',

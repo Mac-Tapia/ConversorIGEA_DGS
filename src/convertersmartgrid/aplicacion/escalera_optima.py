@@ -134,6 +134,13 @@ class EscaleraError(ValueError):
 
 #: 042:RF-117: margen de seguridad de las obras de línea, si el perfil no da ``escalera.factor_seguridad_obras``.
 FACTOR_SEGURIDAD_OBRAS = 1.2
+#: 082:RF-133: el error del oráculo frente a DIgSILENT con que se juzga el peor caso, si el perfil no da
+#: ``escalera.margen_oraculo_pu`` ni ``escalera.margen_oraculo_carga_pct``. Medido el 2026-12-15 en
+#: ``variantes_medidas.jsonl``: con la versión 2026-12-13.2 la tensión mínima difiere a lo sumo 0,0017 p.u. (11 variantes),
+#: pero LL204 quedó a 0,9493 con 0,9501 del oráculo, NA205 tenía un sesgo de 0,0065 p.u. en sus sorteos y NA205 e IN113
+#: llegaron al 101-102 % de carga en DIgSILENT con el oráculo por debajo del 100 %.
+MARGEN_ORACULO_PU = 0.005
+MARGEN_ORACULO_CARGA_PCT = 2.0
 
 
 @dataclass(frozen=True)
@@ -181,6 +188,9 @@ class Parametros:
     #: corriente que le toca. Usuario (2026-11-30): «cambio de sección, nueva terna, nuevo alimentador deben tener un
     #: margen de seguridad de 20 %»; el cumplimiento de la red se sigue midiendo con ``cargabilidad_max_pct``.
     factor_seguridad_obras: float = FACTOR_SEGURIDAD_OBRAS
+    #: 082:RF-133: el error del oráculo con que se juzga el peor caso de lo que cumple.
+    margen_oraculo_pu: float = MARGEN_ORACULO_PU
+    margen_oraculo_carga_pct: float = MARGEN_ORACULO_CARGA_PCT
 
     @property
     def limite_obras_pct(self) -> float:
@@ -319,6 +329,10 @@ def parametros(perfil: Mapping[str, Any], tipo_cambio: float | None = None) -> P
         coym_pct_anual=_opcional(esc.get('coym_pct_anual')), moneda=moneda,
         costos_unitarios={k: float(v) for k, v in (esc.get('costos_unitarios') or {}).items() if v is not None},
         factor_terna_sin_capex=_factor_terna(esc.get('factor_terna_sin_capex')),
+        margen_oraculo_pu=float(MARGEN_ORACULO_PU if esc.get('margen_oraculo_pu') is None
+                                else esc['margen_oraculo_pu']),                                   # 082:RF-133
+        margen_oraculo_carga_pct=float(MARGEN_ORACULO_CARGA_PCT if esc.get('margen_oraculo_carga_pct') is None
+                                       else esc['margen_oraculo_carga_pct']),
         escala_capex=_opcional(esc.get('escala_capex')), con_regulador=bool(esc.get('con_regulador', True)),
         modulos_max=None if esc.get('modulos_max') is None else int(esc['modulos_max']),
         ternas=dict(plan.get('ternas_subterraneas') or {}),

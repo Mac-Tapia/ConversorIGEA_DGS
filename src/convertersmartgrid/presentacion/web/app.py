@@ -3530,6 +3530,27 @@ def create_app(
     def obras_bibliotecas_leidas(wid: str) -> dict:
         return dict(ws_or_404(wid).pf_bibliotecas)
 
+    @app.get('/api/obras/catalogo')
+    def catalogo_de_obras() -> dict:
+        """118:RF-37: la base de obras común a todos los sistemas: cuánto hay por tabla y los tipos de obra."""
+        from ...aplicacion import catalogo_obras
+        try:
+            return {'resumen': catalogo_obras.resumen(), 'tipos': catalogo_obras.tipos_de_obra()}
+        except catalogo_obras.CatalogoError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.get('/api/obras/catalogo.xlsx', response_class=FileResponse)   # 002:RF-38: un libro, no JSON
+    def catalogo_de_obras_excel() -> FileResponse:
+        """118:RF-37: el catálogo como libro Excel, una hoja por tabla."""
+        from ...aplicacion import catalogo_obras
+        from ...dominio.runtime_paths import ruta_datos
+        try:
+            path = catalogo_obras.exportar_excel(ruta_datos('tmp', 'catalogo_obras.xlsx'))
+        except catalogo_obras.CatalogoError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return FileResponse(path, filename='catalogo_obras.xlsx',
+                            media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
     def _obras_job(wid: str, body: ObrasIn, simular: bool) -> dict:
         ws = ws_or_404(wid)
         verbo = 'Simular' if simular else 'Aplicar'

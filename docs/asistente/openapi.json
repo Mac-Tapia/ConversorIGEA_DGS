@@ -19312,6 +19312,39 @@
         "summary": "Nube Proveedores"
       }
     },
+    "/api/obras/catalogo": {
+      "get": {
+        "description": "118:RF-37: la base de obras común a todos los sistemas: cuánto hay por tabla y los tipos de obra.",
+        "operationId": "catalogo_de_obras_api_obras_catalogo_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalogo De Obras Api Obras Catalogo Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalogo De Obras"
+      }
+    },
+    "/api/obras/catalogo.xlsx": {
+      "get": {
+        "description": "118:RF-37: el catálogo como libro Excel, una hoja por tabla.",
+        "operationId": "catalogo_de_obras_excel_api_obras_catalogo_xlsx_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalogo De Obras Excel"
+      }
+    },
     "/api/perfil": {
       "get": {
         "description": "086:RF-56: el perfil activo de la empresa, validado.",

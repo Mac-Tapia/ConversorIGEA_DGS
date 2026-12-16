@@ -211,6 +211,16 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
     for f in frenaje:
         f['factor'] = factor_sin_nombres(f['factor'], claves, sal)
     frenaje = [f for f in frenaje if f['factor']]
+    # 116:RF-29: un factor repetido para la misma empresa y corte (dos elementos con la misma causa en un informe, o la
+    # reedición del mismo informe) es una sola fila: 222 de 1 162 se repetían el 2026-12-15 y pesaban doble.
+    vistos_frenaje: set[tuple[str, str, str]] = set()
+    unicos = []
+    for f in frenaje:
+        clave = (f['empresa'], f['corte'], f['factor'])
+        if clave not in vistos_frenaje:
+            vistos_frenaje.add(clave)
+            unicos.append(f)
+    repetidos, frenaje = len(frenaje) - len(unicos), unicos
     cumplimiento = sorted(filas.values(), key=lambda r: (r['empresa'], r['periodo'], r['corte'],
                                                           r['anio_previsto'] or 0))
     todas = cumplimiento + frenaje + filas_e + filas_s
@@ -223,10 +233,26 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
                         'empresas_por_particion': {p: len({r['empresa'] for r in todas if r['particion'] == p})
                                                    for p in PARTICIONES},
                         'filas_por_particion': {p: por_particion.get(p, 0) for p in PARTICIONES},
-                        'factores_frenaje': len(frenaje), 'lineas_descartadas': len(descartadas),
+                        'factores_frenaje': len(frenaje), 'frenaje_repetido': repetidos,          # 116:RF-29
+                        'lineas_descartadas': len(descartadas),
                         'elementos': len(filas_e), 'sanciones': len(filas_s),
                         'registros_descartados': len(descartadas_e),
                         'cortes': sorted({r['corte'] for r in cumplimiento if r['corte']})}}
+
+
+def alias_de_siglas(nombres: Iterable[str], sigla_de) -> dict[str, str]:
+    """116:RF-28: nombre del informe → sigla de su empresa, para los nombres cuya sigla no es su propio nombre.
+
+    ``sigla_de`` da la sigla de un nombre (``catalogo_regulador._sigla`` con las siglas del corpus). El 2026-12-15 los
+    informes de la supervisión escribían 25 concesionarias de 30 maneras (la sigla y la razón social, o el nombre de
+    antes y el de ahora): cada escritura era otra empresa, con su seudónimo, y una misma podía quedar en entrenamiento y
+    en validación a la vez."""
+    out = {}
+    for n in nombres:
+        s = sigla_de(n)
+        if s and clave_empresa(s) != clave_empresa(n):
+            out[n] = s
+    return out
 
 
 def escribir(dataset: dict, destino: Path | str) -> dict:
