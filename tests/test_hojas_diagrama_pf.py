@@ -149,6 +149,26 @@ def test_022_rf144_sin_hoja_propia_se_dice(hojas, app):
     assert not cambio['corregido'] and cambio['motivo'] and d.cDrawFormat == antes
 
 
+def test_022_rf145_la_hoja_que_falta_se_recrea_con_su_tamano(hojas, app):
+    """022:RF-145 — la hoja que el diagrama nombra y no existe se crea con el tamaño de ese nombre; si los
+    gráficos no caben en él, no se crea ninguna."""
+    d = _diagrama(app, 'SET 35 Ocas', 19856, 13835, random.Random(SEMILLA), orientacion=hojas.HORIZONTAL)
+    tam = [(f.iSizeX, f.iSizeY) for f in app.proyecto.GetContents('*.SetFormat', 1)]
+    for f in app.proyecto.GetContents('*.SetFormat', 1):
+        f.Delete()
+    app.proyecto.CreateObject('SetFoldpage', 'Page Formats')
+    nombre = d.cDrawFormat
+    d.cDrawFormat = 'SET 35 Ocas (100x50)'
+    cambio, = hojas.corregir(app, app.proyecto)
+    assert not cambio['corregido'] and not app.proyecto.GetContents('*.SetFormat', 1)
+
+    d.cDrawFormat = nombre
+    cambio, = hojas.corregir(app, app.proyecto)
+    assert cambio['corregido'], cambio
+    assert [(f.iSizeX, f.iSizeY) for f in app.proyecto.GetContents('*.SetFormat', 1)] == tam
+    assert d.cDrawOrient == hojas.HORIZONTAL and hojas.corregir(app, app.proyecto) == []
+
+
 def test_022_rf144_no_se_escribe_con_una_etapa_grabando(hojas, app, monkeypatch):
     """022:RF-144 — con una etapa grabando el cambio quedaría solo en esa variación: no se escribe."""
     d = _diagrama(app, 'Sistema SET 22 Nombre Largo', 25000, 48000, random.Random(SEMILLA),

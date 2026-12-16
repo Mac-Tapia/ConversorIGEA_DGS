@@ -446,3 +446,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]` y pa
 - [ ] T71. [DIgSILENT] Una importación nueva con un nombre de SET largo queda con su hoja sin pedirlo. (RF-144)
       Hecho cuando: tras importar cualquier sistema con una SET cuyo nombre de hoja pase de 40 caracteres, la
       herramienta da todas sus hojas con los gráficos dentro (código 0) sin `--corregir`.
+- [x] T72. La hoja que falta, recreada con el tamaño que el diagrama nombra. (RF-145)
+      Hecho cuando: `pytest -q tests/test_hojas_diagrama_pf.py` en verde y, en el proyecto de Pisco, otra conexión lee
+      los dos diagramas de Pampa de Ocas con una hoja que existe y todos sus gráficos dentro.
+      Hecho el 2026-12-16 en 20261201-204727: las dos hojas, 20850x14440 horizontales, existen y sus gráficos caen dentro.

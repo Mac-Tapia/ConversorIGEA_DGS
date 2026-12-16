@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -167,6 +168,29 @@ def _hoja_propia(diagrama, caja, hojas: list):
     return hojas[i], orientacion
 
 
+def _recrear_hoja(proyecto, diagrama, caja, usados: set[str]):
+    """La hoja que el diagrama nombra y no existe, creada con el tamaño que dice ese nombre, o ``None``.
+
+    Pisco (2026-12-16): las dos hojas de Pampa de Ocas, «(20850x14440)», no estaban en el proyecto y no
+    había ninguna que tomar. Solo con el tamaño declarado y si en él caben los gráficos: no se calcula otro.
+    """
+    m = re.search(r'\((\d+)x(\d+)\)$', str(_valor(diagrama, 'cDrawFormat') or ''))
+    carpeta = next(iter(proyecto.GetContents('*.SetFoldpage', 1) or []), None)
+    if m is None or carpeta is None:
+        return None
+    tam = (float(m.group(1)), float(m.group(2)))
+    actual = orientacion_de(diagrama)
+    for orientacion in (actual, VERTICAL if actual == HORIZONTAL else HORIZONTAL):
+        if _cabe(caja, hoja_efectiva(tam, orientacion)):
+            hoja = carpeta.CreateObject('SetFormat', nombre_que_cabe(diagrama.loc_name, tam, usados))
+            if hoja is None:
+                return None
+            hoja.SetAttribute('iSizeX', int(tam[0]))
+            hoja.SetAttribute('iSizeY', int(tam[1]))
+            return hoja, orientacion
+    return None
+
+
 def corregir(app, proyecto) -> list[dict]:
     """RF-144: cada diagrama cuya hoja no existe, o deja fuera sus gráficos, toma la hoja hecha para él.
 
@@ -188,6 +212,10 @@ def corregir(app, proyecto) -> list[dict]:
             raise RuntimeError('hay una etapa de expansión grabando: no se cambia ninguna hoja')
         for d in pendientes:
             propia = _hoja_propia(d, recuadro(d), hojas)
+            if propia is None and str(_valor(d, 'cDrawFormat') or '') not in formatos:
+                propia = _recrear_hoja(proyecto, d, recuadro(d), set(formatos))
+                if propia is not None:
+                    nombradas.add(propia[0].loc_name)
             if propia is None:
                 # SET 25 de Chincha (2026-12-16): su hoja está bien y el trazo de una carga nueva se sale de ella.
                 suya = str(_valor(d, 'cDrawFormat') or '')

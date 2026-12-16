@@ -759,6 +759,9 @@ es SEIN (RF-46).
   diagrama cuya hoja no exista o deje fuera sus gráficos la hoja hecha para él, con un nombre de hasta 40 caracteres
   que conserve su tamaño y en la orientación en que quepan; no cambiará símbolos, escala, red, cargas ni obras; no
   escribirá con una etapa de expansión grabando; y SI el proyecto no tiene esa hoja, ENTONCES lo dirá sin inventarla.
+- RF-145: (Pisco, 2026-12-16: las hojas de los dos diagramas de Pampa de Ocas no estaban en el proyecto) SI la hoja
+  que un diagrama nombra no existe y no hay otra hecha para él, ENTONCES EL SISTEMA la creará con el tamaño que dice
+  ese nombre cuando en él quepan sus gráficos; si no caben o el nombre no dice tamaño, lo dirá sin crear ninguna.
 - Aclaración de RF-93 (2026-12-16): la herramienta solo lee salvo que se pida la corrección de RF-144, y el tamaño
   sale de la hoja que existe, no del «(ancho×alto)» del nombre, que daba «todo dentro» a una hoja que no estaba.
 
