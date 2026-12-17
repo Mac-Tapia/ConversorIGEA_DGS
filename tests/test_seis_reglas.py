@@ -533,6 +533,8 @@ BORRADOS = {
         # 022:RF-132: el cubículo de más (o huérfano) que una etapa de una variación del conversor (SED_NTP_, Fichas_)
         # añadió a un elemento que ya tiene todos sus extremos; se borra desde esa etapa y nunca de otra.
         'tools/cargas_pf.py::cubiculos_sueltos_reparados',
+        # 118:RF-62: los símbolos que se quedan sin elemento al retirar una obra; los que ya estaban sueltos, no.
+        'tools/obras_pf.py::_quitar_simbolos_sin_objeto',
         # 022:RF-133: los proyectos temporales del conversor que dejó una orden cortada, reconocidos por su nombre
         # (``es_temporal_del_conversor``) en la carpeta de los proyectos; ninguno del operador.
         'tools/actualizar_red_pf.py::borrar_temporales_viejos',

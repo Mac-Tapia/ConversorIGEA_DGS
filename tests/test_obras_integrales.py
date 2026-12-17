@@ -251,7 +251,8 @@ def test_ninguna_variante_deja_barras_aisladas():
     assert eo.cumple(sin, dict(sin), [], P)[0]
     import inspect
 
-    fuente = inspect.getsource(cargar_herramienta('obras_pf.py', 'obras_rf42', tools_en_path=True).medida_para_criterio)
+    guion = cargar_herramienta('obras_pf.py', 'obras_rf42', tools_en_path=True)
+    fuente = inspect.getsource(guion.medida_para_criterio) + inspect.getsource(guion.barras_sin_servicio)
     assert 'IsEnergized()' in fuente and "out['aisladas']" in fuente
 
 
@@ -606,7 +607,7 @@ def test_042_rf141_el_expreso_y_la_set_nueva_quedan_con_el_origen_de_la_escalera
     import inspect
     import textwrap
 
-    for funcion in (services.set_nueva_proponer, services._con_proyecto_optimizar):
+    for funcion in (services.set_nueva_proponer, services._con_proyecto_por_la_escalera):
         arbol = ast.parse(textwrap.dedent(inspect.getsource(funcion)))
         llamadas = [n for n in ast.walk(arbol) if isinstance(n, ast.Call)
                     and getattr(n.func, 'id', None) == 'obras_ejecutar']
@@ -707,3 +708,11 @@ def test_087_rf112_sin_tope_entran_todos_los_vecinos_con_margen():
     con_tope, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=2)
     todos, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=None)
     assert reciben(con_tope) == ['A', 'B'] and reciben(todos) == ['A', 'B', 'C']
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

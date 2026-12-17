@@ -251,8 +251,80 @@ def test_cable_hasta_la_carga_solo_a_mas_de_25_m(guion, dlat, cable):
     _ver(app, creada['variacion'])
     assert ('LNE_N1' in _lineas(app)) is cable
     nodo = _barra(app, 'NODE_N1' if cable else 'NODE_T_N1')
-    seccionador = [c.obj_id for c in nodo.GetContents('*.StaCubic') if c.loc_name == 'Cub1_SW_N1']
-    assert [s.loc_name for s in seccionador] == ['SW_N1']
+    if cable:                                  # 118:RF-65: el cable entra en la barra de media de la SED, sin acoplador
+        assert nodo.GetParent().GetClassName() == 'ElmSubstat' and nodo.GetParent().loc_name == 'N1'
+        (cub,) = [c for c in nodo.GetContents('*.StaCubic') if c.obj_id.loc_name == 'LNE_N1']
+        assert [(s.loc_name, s.on_off) for s in cub.GetContents('*.StaSwitch')] == [('SW_N1', 1)]
+        assert sorted(c.obj_id.GetClassName() for c in nodo.GetContents('*.StaCubic')) == ['ElmLne', 'ElmTr2']
+        assert not nodo.GetParent().GetContents('*.ElmCoup')
+    else:
+        seccionador = [c.obj_id for c in nodo.GetContents('*.StaCubic') if c.loc_name == 'Cub1_SW_N1']
+        assert [s.loc_name for s in seccionador] == ['SW_N1']
+
+
+@pytest.mark.parametrize('dlat', [0.0005, 0.0001])
+def test_118_rf66_el_simbolo_de_la_sed_toca_su_cable_o_su_nodo(guion, dlat):
+    """118:RF-66 — con cable, el símbolo está en el final de su cable; sin él, sobre su nodo. Movido, vuelve."""
+    app = _app(alimentadores=('F1',))
+    informe, rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('N1', alimentador='F1', **_centro_de_l2(dlat))]),
+                                 simular=False)
+    assert rc == 0, informe
+    _ver(app, informe['feeders'][0]['creadas'][0]['variacion'])
+    guion.completar_diagrama(app, app.proyecto)
+
+    def simbolo(nombre):
+        (g,) = [g for g in app.proyecto.GetContents('*.IntGrf', 1) if g.pDataObj is not None and g.pDataObj.loc_name == nombre]
+        return g
+
+    sed = next(g for g in app.proyecto.GetContents('*.IntGrf', 1) if g.sSymNam == 'SecSubProd'
+               and g.pDataObj.loc_name == 'N1')
+    if dlat == 0.0005:
+        con = next(c for c in simbolo('LNE_N1').GetContents('*.IntGrfcon') if c.iDatConNr == 1)
+        fin = [[v for v in con.GetAttribute(e) if v != -1.0][-1] for e in ('rX', 'rY')]
+        assert (sed.rCenterX, sed.rCenterY) == pytest.approx(tuple(fin))
+        assert not [g for g in app.proyecto.GetContents('*.IntGrf', 1) if g.loc_name == 'G_NODE_N1']
+    else:
+        nodo = simbolo('NODE_T_N1')
+        assert (sed.rCenterX, sed.rCenterY) == pytest.approx((nodo.rCenterX, nodo.rCenterY))
+        sed.rCenterX += 40.0
+        assert guion.completar_diagrama(app, app.proyecto)['sed_juntas'] == ['N1']
+        assert sed.rCenterX == pytest.approx(nodo.rCenterX)
+
+
+@pytest.mark.parametrize('ajena', [False, True])
+def test_118_rf67_la_sed_ya_creada_pasa_a_la_conexion_del_dgs(guion, ajena):
+    """118:RF-67 — la SED con nodo y acoplador aparte pasa a tener el cable en su barra de media; si del nodo cuelga algo
+    más, no se toca y se dice. Repetirlo no cambia nada."""
+    app = _app(alimentadores=('F1',))
+    informe, _rc = guion.ejecutar(app, _plan(['F1'], nuevas=[_nueva('N1', alimentador='F1', **_centro_de_l2(0.0005))]),
+                                  simular=False)
+    nombre = informe['feeders'][0]['creadas'][0]['variacion']
+    _ver(app, nombre)
+    v = next(x for x in app.carpetas['scheme'].GetContents('*.IntScheme') if x.loc_name == nombre)
+    assert guion.sed_a_su_cable(app, app.proyecto, v) is None
+    # Como se creaban antes: el cable en un nodo de fuera y el acoplador hasta la SED.
+    v.GetContents('*.IntSstage')[0].Activate(1)
+    dentro = _barra(app, 'NODE_N1')
+    sub, linea = dentro.GetParent(), next(o for o in app.GetCalcRelevantObjects('*.ElmLne') if o.loc_name == 'LNE_N1')
+    next(c for c in dentro.GetContents('*.StaCubic') if c.obj_id is linea).Delete()
+    dentro.loc_name = 'N1_MT'
+    nodo = sub.GetParent().CreateObject('ElmTerm', 'NODE_N1')
+    nodo.uknom, nodo.GPSlat, nodo.GPSlon = dentro.uknom, sub.GPSlat, sub.GPSlon
+    sw = sub.CreateObject('ElmCoup', 'SW_N1')
+    for term, elem, lado in ((nodo, linea, 1), (nodo, sw, 0), (dentro, sw, 1)):
+        cub = term.CreateObject('StaCubic', f'C_{elem.loc_name}_{lado}')
+        cub.obj_id, cub.obj_bus = elem, lado
+    if ajena:
+        banco = nodo.GetParent().CreateObject('ElmShnt', 'BANCO')
+        nodo.CreateObject('StaCubic', 'C_B').obj_id = banco
+    hecho = guion.sed_a_su_cable(app, app.proyecto, v)
+    if ajena:
+        assert 'BANCO' in hecho['omitida'] and sub.GetContents('*.ElmCoup')
+        return
+    assert hecho['unida'] and (hecho['sed'], hecho['linea'], hecho['barra']) == ('N1', 'LNE_N1', 'NODE_N1')
+    nodos = [b for b in app.GetCalcRelevantObjects('*.ElmTerm') if b.loc_name == 'NODE_N1']
+    assert [b.GetParent().loc_name for b in nodos] == ['N1'] and not sub.GetContents('*.ElmCoup')
+    assert guion.flujo_de_carga(app)['converged'] and guion.sed_a_su_cable(app, app.proyecto, v) is None
 
 
 def test_lo_que_parte_la_carga_queda_dibujado(guion):
@@ -304,7 +376,8 @@ def test_022_rf146_la_sed_y_el_banco_sin_simbolo_se_dibujan(guion):
     assert sed.sSymNam == 'SecSubProd'
     banco, = de('Banco_F1_B2', 'ElmShnt')
     assert banco.sSymNam == 'd_shunt' and len(banco.GetContents('*.IntGrfcon')) == 1
-    assert guion.completar_diagrama(app, app.proyecto) == {'barras': [], 'lineas': [], 'sed': [], 'bancos': []}
+    assert guion.completar_diagrama(app, app.proyecto) == {'barras': [], 'lineas': [], 'sed': [], 'bancos': [],
+                                                             'sed_juntas': []}
 
 
 def test_lo_nuevo_se_situa_con_las_barras_de_su_diagrama(guion):

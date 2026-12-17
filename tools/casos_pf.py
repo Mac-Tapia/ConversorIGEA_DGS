@@ -218,6 +218,34 @@ def clasificar(variaciones, feeders: list[str], base: list[str], demandas: str |
     return out
 
 
+def cambios_a_mano(app, casos: dict, feeders, alims, registradas=()) -> tuple[dict[str, list[str]], list[str]]:
+    """118:RF-74: ``{alimentador: [variación]}`` de lo que el operador puso a mano en «Con proyecto» y lo que no toca
+    ninguno de ``feeders``. Deja activo «Con proyecto» con sus etapas como están; no escribe.
+
+    El alimentador se sabe por los elementos que graba la variación, no por su nombre: el operador la llama como quiere."""
+    from convertersmartgrid.aplicacion.obras_pf import variaciones_a_mano
+    from convertersmartgrid.dominio.naming import feeder_short_name
+
+    casos['sin'].Activate()
+    en_sin = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
+    casos['con'].Activate()
+    activas = {v.loc_name: v for v in app.GetActiveNetworkVariations() or []}
+    todos = {feeder_short_name(n) for n in alims.elm}
+    suyas = variaciones_a_mano(activas, en_sin, {*todos, *feeders}, registradas)
+    objetos = {n: {nombre for _clase, nombre in objetos_de_variacion(activas[n])} for n in suyas}
+    por_alim: dict[str, list[str]] = {}
+    for f in feeders if suyas else ():
+        elm = alims.elm.get(f)
+        if elm is None:
+            continue
+        # Del ``ElmFeeder`` en el momento, sin caché: la obra añade tramos que no estaban con otro caso activo.
+        en_red = {o.loc_name for k in ('ElmLne', 'ElmTr2', 'ElmShnt', 'ElmLod', 'ElmVoltreg', 'ElmTerm')
+                  for o in elm.GetObjs(k) or []}
+        if propias := [n for n in suyas if objetos[n] & en_red]:
+            por_alim[f] = propias
+    return por_alim, sorted(set(suyas) - {n for v in por_alim.values() for n in v})
+
+
 def obras_del_con_proyecto_sin_anio(app) -> list:
     """Las obras activas en «Con proyecto» sin año: ni cargas nuevas ni ajustes puros (025:RF-42).
 

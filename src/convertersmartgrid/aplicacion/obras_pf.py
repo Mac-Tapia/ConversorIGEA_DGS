@@ -227,6 +227,10 @@ class Obra:
     unidades: int | None = None
     #: Nombre de la SET nueva que da el operador (052:RF-19), p. ej. «SET <sitio>».
     nombre_set: str = ''
+    #: 118:RF-57: el punto de la SET nueva es el del operador (su terreno): no se acerca a la red ni se aparta de ella.
+    punto_fijo: bool = False
+    #: 118:RF-58: lo más que se deja cargar el transformador de la SET nueva (%); lo demás sigue en sus alimentadores.
+    carga_max_pct: float | None = None
     #: Terna subterránea: «ducto», «triangular» o «rectangular» (084:RF-12); sin ella, la del perfil.
     configuracion: str = ''
     #: 098:RF-21: transferencia por un enlace que ya existe: el vecino que recibe, la maniobra que se abre (con su rama
@@ -400,6 +404,17 @@ def _validar_consigna(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra
 #: Clase de obra → su validación, para las que no están en ``validar_obra`` (019:RF-11):
 #: una clase nueva se añade aquí, en ``_PLANES`` y en ``CONSTRUCTORES`` del guion, sin
 #: tocar la lógica común de variaciones, casos y flujos.
+def rama_de_set(texto: str) -> tuple[str, str, str]:
+    """``(alimentador, nodo, conexión)`` de ``ALIMENTADOR/NODO`` o ``ALIMENTADOR/NODO@BARRA`` (042:RF-6, 118:RF-59).
+
+    En el nodo se abre la rama que pasa a la SET nueva; la línea llega a la barra de conexión, que sin dato es el nodo.
+    La SET que el operador ordenó el 2026-12-16 está a 78 m de la troncal de un alimentador y la rama que le toca se
+    abre 3 km antes: hasta el nodo serían 3 km de línea nueva en paralelo con la troncal que ya hay."""
+    alim, _, resto = str(texto).partition('/')
+    nodo, arroba, conexion = resto.partition('@')
+    return alim.strip(), nodo.strip(), conexion.strip() if arroba else nodo.strip()
+
+
 def _validar_set_nueva(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra:
     """SET nueva con su punto, sus ramas, su potencia y su tensión de alta (042:RF-5, RF-6, RF-11)."""
     destino = str(datos.get('destino') or '').strip()
@@ -409,16 +424,18 @@ def _validar_set_nueva(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obr
     if not ramas:
         raise ObrasError('La SET nueva necesita al menos una rama que pase a ella (ALIMENTADOR/NODO).')
     for r in ramas:
-        alim, _, nodo = r.partition('/')
-        if not alim.strip() or not nodo.strip():
-            raise ObrasError(f'La rama {r!r} tiene que ser ALIMENTADOR/NODO.')
+        alim, nodo, conexion = rama_de_set(r)
+        if not alim or not nodo or not conexion:
+            raise ObrasError(f'La rama {r!r} tiene que ser ALIMENTADOR/NODO o ALIMENTADOR/NODO@BARRA.')
     return Obra(**comunes, destino=destino, ramas=ramas,
                 mva=_numero(datos, 'mva', 'la potencia del transformador de la SET nueva (MVA)'),
                 kv_alta=_numero(datos, 'kv_alta', 'la tensión de alta de la SET nueva (kV)'),
                 unidades=_numero(datos, 'unidades', 'los transformadores en paralelo de la SET nueva',
                                  entero=True, requerido=False),
                 tipo=_tipo_ref(datos.get('tipo'), 'set_nueva', requerido=False),
-                nombre_set=str(datos.get('nombre_set') or '').strip())
+                nombre_set=str(datos.get('nombre_set') or '').strip(),
+                punto_fijo=bool(datos.get('punto_fijo')),                                        # 118:RF-57
+                carga_max_pct=_decimal(datos, 'carga_max_pct', 'la carga máxima del transformador de la SET nueva (%)'))
 
 
 def _validar_expreso(comunes: dict[str, Any], datos: Mapping[str, Any]) -> Obra:
@@ -1249,8 +1266,8 @@ def _set_nueva(p: _Plan) -> None:
     o = p.obra
     ramas = []
     for texto in o.ramas:
-        alim, _, nodo = texto.partition('/')
-        red = p.redes.get(alim.strip())
+        alim, nodo, conexion = rama_de_set(texto)
+        red = p.redes.get(alim)
         if red is None:
             raise ObrasError(f'El alimentador {alim!r} de la rama {texto!r} no está en el proyecto leído.')
         if red.topologia is None or not red.cabecera:
@@ -1258,13 +1275,15 @@ def _set_nueva(p: _Plan) -> None:
         if nodo == red.cabecera:
             raise ObrasError(f'El nodo {nodo} es la cabecera de {alim}: no puede pasar a otra SET.')
         try:
-            parte = aguas_abajo(red.topologia, red.cabecera, nodo.strip())
+            parte = aguas_abajo(red.topologia, red.cabecera, nodo)
         except TroncalError as exc:
             raise ObrasError(f'El nodo {nodo} no es del alimentador {alim}: {exc}.') from None
-        ramas.append({'alimentador': alim.strip(), 'nodo': nodo.strip(), 'entrada': parte.entrada,
+        if conexion != nodo and conexion not in parte.barras:                                    # 118:RF-59
+            raise ObrasError(f'La barra {conexion} no está en la rama de {nodo} de {alim}: la SET nueva no la alimentaría.')
+        ramas.append({'alimentador': alim, 'nodo': nodo, 'conexion': conexion, 'entrada': parte.entrada,
                       'barras': len(parte.barras)})
-        p.elemento(f'Alimentador nuevo hasta {nodo}', 'ElmLne',
-                   f'nuevo, desde la barra de media de la SET nueva hasta {nodo} de {alim}')
+        p.elemento(f'Alimentador nuevo hasta {conexion}', 'ElmLne',
+                   f'nuevo, desde la barra de media de la SET nueva hasta {conexion} de {alim}')
         p.elemento(parte.entrada or nodo, 'ElmLne', f'se abre: la rama de {nodo} pasa a la SET nueva')
     kv_mt = p.estado.kv
     p.elemento('SET nueva', 'ElmTerm', f'barras de {o.kv_alta:g} y {kv_mt:g} kV en {o.destino}')
@@ -1677,6 +1696,28 @@ def obras_apagadas(del_proyecto: Iterable[str], activas: Iterable[str], alimenta
     alims = [str(a) for a in alimentadores]
     return sorted({str(n) for n in del_proyecto
                    if str(n) not in activas and any(es_obra_de(str(n), a) for a in alims)})
+
+
+#: 118:RF-74: variaciones que el conversor crea con un nombre que no lleva el alimentador al final.
+PREFIJOS_SIN_ALIMENTADOR = ('Obra_set_nueva_', 'Obra_operacion_SET_', 'Obra_salida_SET_')
+
+
+def variaciones_a_mano(en_con: Iterable[str], en_sin: Iterable[str], alimentadores: Iterable[str],
+                       registradas: Iterable[str] = ()) -> list[str]:
+    """118:RF-74: las variaciones activas en «Con proyecto» que puso el operador en DIgSILENT: ni están en «Sin proyecto»
+    (lo de allí es la red de partida), ni las aplicó el conversor (``registradas``), ni llevan uno de sus nombres.
+    ``alimentadores``: todos los del proyecto.
+
+    Chincha (2026-12-17): ``Obra_seccion_120mm2_F1`` y ``Obra_banco_450kvar_F1`` se parecen a las del conversor, pero las
+    del conversor son ``Obra_<clase>_<alimentador>``, con una de sus clases. La terna que él mismo aplicó no cuenta."""
+    from .escaneo import PREFIJOS_PROPIOS
+
+    propios = tuple(p for p, _que in PREFIJOS_PROPIOS if p != PREFIJO_VARIACION) + PREFIJOS_SIN_ALIMENTADOR
+    ajenas = {str(v) for v in en_sin} | {str(v) for v in registradas}
+    alims = [str(a) for a in alimentadores]
+    clases = tuple(f'{PREFIJO_VARIACION}{k}_' for k in (*CLASES, 'banco_fuera'))
+    return sorted({str(n) for n in en_con if str(n) not in ajenas and not str(n).startswith(propios)
+                   and not (str(n).startswith(clases) and any(es_obra_de(str(n), a) for a in alims))})
 
 
 def reparto_del_bloque(variaciones: Iterable[str], alimentadores: Iterable[str]) -> dict[str, Any]:

@@ -93,6 +93,16 @@ def nombre_pf(texto: str) -> str:
     return re.sub(r'[^A-Za-z0-9_\-]', '_', texto)[:MAX_NOMBRE]
 
 
+def carpeta_de_alimentadores(app, red):
+    """115:RF-4, 118:RF-60: los alimentadores van en la carpeta de alimentadores del proyecto
+    (``GetDataFolder('ElmFeeder', 1)``, que la crea si falta; UserManual §14.6), no dentro de una red ni de una SET: allí
+    ``GetObjs`` los da vacíos (los de la SET nueva de Nasca, 2026-12-16). Solo si DIgSILENT no la da, en la red."""
+    try:
+        return app.GetDataFolder('ElmFeeder', 1) or red
+    except Exception:  # noqa: BLE001 - una versión sin la función (103)
+        return red
+
+
 def nombre_libre(folder, clase: str, base: str) -> str:
     """``base`` o, si ya existe, ``base_2``, ``base_3``… sin pasar de 40 caracteres (RF-4).
 
@@ -2193,11 +2203,15 @@ def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> 
         p['barra_nueva'] = barra
         partido = {'tramo': p['tramo'], 'fraccion': round(p.get('fraccion_tramo', p['fraccion']), 4)}
     mt, bt = r['tension_mt_kv'], r['tension_bt_kv']
-    enganche, linea, nueva_barra = barra, None, None
+    linea, nueva_barra = None, None
     tipo_linea, tipo_linea_nuevo = r['tipo'], False
+    sub = contenedor.CreateObject('ElmSubstat', nombre_pf(sed))
     if con_cable(r['distancia_m']):                                      # 016:RF-88
-        nueva_barra = contenedor.CreateObject('ElmTerm', nombre_pf(f'NODE_{sed}'))
-        nueva_barra.uknom, nueva_barra.iUsage, nueva_barra.outserv = mt, 1, 0
+        # 118:RF-65: el cable termina en la barra de media de dentro de la SED, con su interruptor en el cubículo, como en
+        # el DGS. Con un nodo aparte y un acoplador entre los dos, en el diagrama el cable acababa en el nodo y el símbolo
+        # de la SED quedaba suelto (usuario, 2026-12-16: «deben ser iguales a las que vienen del DGS, unidas a los cables»).
+        nueva_barra = sub.CreateObject('ElmTerm', nombre_pf(f'NODE_{sed}'))
+        nueva_barra.uknom, nueva_barra.iUsage, nueva_barra.outserv = mt, 0, 0
         nueva_barra.GPSlat, nueva_barra.GPSlon = float(fila['lat']), float(fila['lon'])
         poner_fases(fases, nueva_barra)                                  # 081:RF-65
         linea = contenedor.CreateObject('ElmLne', nombre_pf(f'LNE_{sed}'))
@@ -2212,18 +2226,20 @@ def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> 
         for extremo, (term, lado) in enumerate(((barra, 0), (nueva_barra, 1)), start=1):
             cub = term.CreateObject('StaCubic', nombre_pf(f'Cub{extremo}_LNE_{sed}'))
             cub.obj_id, cub.obj_bus = linea, lado
-        enganche = nueva_barra
+        interruptor = cub.CreateObject('StaSwitch', nombre_pf(f'SW_{sed}'))
+        interruptor.on_off, interruptor.aUsage = 1, 'cbk'
     # 004:RF-68, RF-69: con fichas en el perfil, el transformador y su tipo salen de ellas.
     ficha, sin_ficha = transformador_de_ficha(plan, fila, mt, fases)
     unidades = int(ficha['unidades']) if ficha else 1
     kva_tr = float(ficha['kva']) if ficha else float(fila['kva_instalado'])
-    sub = contenedor.CreateObject('ElmSubstat', nombre_pf(sed))
     sub.sShort, sub.sType = 'T', (f'{unidades} × {kva_tr:g} kVA' if unidades > 1 else f'{kva_tr:g} kVA')
     # 004:RF-123: la barra de media con su sufijo, como la de baja. Pisco(1) (10-12): con el nombre de la SED, DIgSILENT
     # no admitió otro objeto igual en la misma carpeta y las 22 cargas quedaron «FE_SI213_27(1)»: la carga, no la barra,
     # es la que lleva el nombre de la carga nueva.
-    b_mt = sub.CreateObject('ElmTerm', nombre_pf(f'{sed}_MT'))
-    b_mt.uknom, b_mt.iUsage = mt, 0
+    b_mt = nueva_barra
+    if b_mt is None:
+        b_mt = sub.CreateObject('ElmTerm', nombre_pf(f'{sed}_MT'))
+        b_mt.uknom, b_mt.iUsage = mt, 0
     b_bt = sub.CreateObject('ElmTerm', nombre_pf(f'{sed}_BT'))
     b_bt.uknom, b_bt.iUsage = bt, 0
     poner_fases(fases, b_mt, b_bt)                                       # 081:RF-65; 054:RF-4: BT 1PH
@@ -2241,11 +2257,12 @@ def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> 
     for term, lado, nombre in ((b_mt, 0, 'Cub1_TR'), (b_bt, 1, 'Cub2_TR')):
         cub = term.CreateObject('StaCubic', nombre_pf(f'{nombre}_{sed}'))
         cub.obj_id, cub.obj_bus = tr, lado
-    sw = sub.CreateObject('ElmCoup', nombre_pf(f'SW_{sed}'))
-    sw.on_off, sw.aUsage, sw.nphase = 1, 'cbk', fases
-    for term, lado, nombre in ((enganche, 0, 'Cub1_SW'), (b_mt, 1, 'Cub2_SW')):
-        cub = term.CreateObject('StaCubic', nombre_pf(f'{nombre}_{sed}'))
-        cub.obj_id, cub.obj_bus = sw, lado
+    if nueva_barra is None:              # sin cable: el interruptor une la SED a su nodo
+        sw = sub.CreateObject('ElmCoup', nombre_pf(f'SW_{sed}'))
+        sw.on_off, sw.aUsage, sw.nphase = 1, 'cbk', fases
+        for term, lado, nombre in ((barra, 0, 'Cub1_SW'), (b_mt, 1, 'Cub2_SW')):
+            cub = term.CreateObject('StaCubic', nombre_pf(f'{nombre}_{sed}'))
+            cub.obj_id, cub.obj_bus = sw, lado
     carga = sub.CreateObject('ElmLod', nombre_pf(sed))
     carga.mode_inp, carga.i_sym, carga.outserv = 'PC', 0, 0
     escribir_carga(carga, float(fila['plini_mw']), float(fila['qlini_mvar']))
@@ -2285,6 +2302,89 @@ def crear_carga(alims, proyecto, typ_folder, diagrama, feeder, r, plan=None) -> 
         'tramo_partido': partido, 'cable': con_cable(r['distancia_m']),
         **_ubicacion_y_linea(r),                                                       # 004:RF-72, RF-78
     }
+
+
+def cubiculos_de(proyecto, elemento) -> list:
+    """Los cubículos de los dos extremos de ``elemento``, con el caso activo."""
+    if hasattr(elemento, 'bus1'):
+        return [c for c in (getattr(elemento, 'bus1', None), getattr(elemento, 'bus2', None)) if c is not None]
+    clave = clave_pf(elemento)               # el doble de las pruebas: los cubículos del proyecto que lo apuntan
+    return [c for c in proyecto.GetContents('*.StaCubic', 1)
+            if getattr(c, 'obj_id', None) is not None and clave_pf(c.obj_id) == clave]
+
+
+def _grabar_en(app, etapa) -> bool:
+    """Deja grabando ``etapa``; si otras de la misma fecha lo impiden, con las demás apartadas un momento."""
+    etapa.Activate(1)
+    if not _misma(app.GetRecordingStage(), etapa):
+        propia = etapa.GetParent()
+        otras = [v for v in (app.GetActiveNetworkVariations() or []) if not _misma(v, propia)]
+        for v in otras:
+            v.Deactivate()
+        etapa.Activate(1)
+        for v in otras:
+            v.Activate()
+    return _misma(app.GetRecordingStage(), etapa)
+
+
+def sed_a_su_cable(app, proyecto, variacion) -> dict | None:
+    """118:RF-67: la SED de una carga nueva ya creada, con la conexión del DGS (RF-65), en su misma variación.
+
+    Antes el cable ``LNE_<SED>`` terminaba en un nodo ``NODE_<SED>`` de fuera y un acoplador lo unía con la SED. Se pasa el
+    cable a la barra de media de la SED, que toma el nombre del nodo, y se quitan el nodo y el acoplador, que son de la misma
+    variación. Solo si del nodo no cuelga nada más: lo del operador o de una obra no se toca y se dice. ``None`` si ya está
+    así o si la carga no lleva cable. Con la variación activa; deja grabando la etapa que grababa."""
+    etapas = variacion.GetContents('*.IntSstage') or []
+    propias = {o.loc_name for e in etapas for o in e.GetContents() or [] if o.GetClassName() == 'ElmSubstat'}
+    for sub in app.GetCalcRelevantObjects('*.ElmSubstat') or []:
+        if sub.loc_name not in propias:
+            continue
+        for sw in sub.GetContents('*.ElmCoup') or []:
+            cubs = cubiculos_de(proyecto, sw)
+            fuera = [c for c in cubs if clave_pf(c.GetParent().GetParent()) != clave_pf(sub)]
+            dentro = [c for c in cubs if clave_pf(c.GetParent().GetParent()) == clave_pf(sub)]
+            if len(fuera) != 1 or len(dentro) != 1:
+                continue
+            nodo, barra = fuera[0].GetParent(), dentro[0].GetParent()
+            nombre = nodo.loc_name
+            if not nombre.startswith('NODE_') or nombre.startswith('NODE_T_') or _en_sed(nodo):
+                continue
+            ramas = [c for c in nodo.GetContents('*.StaCubic') or [] if getattr(c, 'obj_id', None) is not None
+                     and clave_pf(c.obj_id) != clave_pf(sw)]
+            if len(ramas) != 1 or not ramas[0].obj_id.loc_name.startswith('LNE_'):
+                return {'variacion': variacion.loc_name, 'sed': sub.loc_name, 'omitida': 'del nodo cuelga algo más: '
+                        + (', '.join(sorted(c.obj_id.loc_name for c in ramas)) or 'nada')}
+            linea, lado, cubiculo = ramas[0].obj_id, ramas[0].obj_bus, ramas[0].loc_name
+            # Chincha (2026-12-16): el cable de una carga lo había vuelto a conectar el operador con la variación de otra
+            # grabando; rehacerlo aquí dejaría dos cubículos en el mismo extremo.
+            ajenas = sorted({v.loc_name for v in app.GetActiveNetworkVariations() or [] if not _misma(v, variacion)
+                             for e in v.GetContents('*.IntSstage') or [] for o in e.GetContents() or []
+                             if o.GetClassName() == 'StaCubic' and getattr(o, 'obj_id', None) is not None
+                             and clave_pf(o.obj_id) == clave_pf(linea)})
+            if ajenas:
+                return {'variacion': variacion.loc_name, 'sed': sub.loc_name,
+                        'omitida': f'su cable está reconectado en {", ".join(ajenas)}'}
+            previa = app.GetRecordingStage()
+            etapa = max(etapas, key=lambda s: int(getattr(s, 'tAcTime', 0) or 0))
+            if not _grabar_en(app, etapa):
+                return {'variacion': variacion.loc_name, 'sed': sub.loc_name, 'omitida': 'su etapa no quedó grabando'}
+            try:
+                simbolos = [g for g in proyecto.GetContents('*.IntGrf', 1) or []
+                            if getattr(g, 'pDataObj', None) is not None and clave_pf(g.pDataObj) == clave_pf(nodo)]
+                for o in (ramas[0], dentro[0], sw, nodo, *simbolos):
+                    borrar_en_su_proyecto(o, proyecto)                                # 084:RF-26
+                barra.loc_name = nombre
+                cub = barra.CreateObject('StaCubic', cubiculo)
+                cub.obj_id, cub.obj_bus = linea, lado
+                interruptor = cub.CreateObject('StaSwitch', nombre_pf(f'SW_{sub.loc_name}'))
+                interruptor.on_off, interruptor.aUsage = 1, 'cbk'
+            finally:
+                if previa is not None and not _misma(app.GetRecordingStage(), previa):
+                    _grabar_en(app, previa)
+            unida = any(clave_pf(c.GetParent()) == clave_pf(barra) for c in cubiculos_de(proyecto, linea))
+            return {'variacion': variacion.loc_name, 'sed': sub.loc_name, 'linea': linea.loc_name, 'barra': barra.loc_name,
+                    'unida': unida}
+    return None
 
 
 # =========================================================================== dibujo
@@ -2355,8 +2455,9 @@ class Diagrama:
         if ancla is None:
             return {'dibujada': False, 'motivo': f"{r['barra'].loc_name} no está en ningún diagrama"}
         fila = r['fila']
-        destino = None
-        if fila.get('lat') is not None:
+        # 118:RF-66: sin cable, encima de su nodo, como el DGS; por sus coordenadas quedaba hasta a 25 m del cable.
+        destino = None if nueva_barra is not None else ancla
+        if destino is None and fila.get('lat') is not None:
             escala = self._escala((fila['lat'], fila['lon']), grfnet)
             if escala is not None:
                 destino = escala(0.0, 0.0)
@@ -2364,7 +2465,6 @@ class Diagrama:
             paso = 3 * self.tamanos.get('SecSubProd', (1.0, 1.0))[0]
             destino = (ancla[0] + paso, ancla[1] - paso)
         if nueva_barra is not None and linea is not None:
-            self._simbolo(grfnet, f"G_{nueva_barra.loc_name}", 'PointTerm', nueva_barra, destino)
             centro = ((ancla[0] + destino[0]) / 2, (ancla[1] + destino[1]) / 2)
             rot = round(math.degrees(math.atan2(destino[1] - ancla[1], destino[0] - ancla[0]))) % 360
             g = self._simbolo(grfnet, f'G_{linea.loc_name}', 'd_lin', linea, centro, rot)
@@ -2392,24 +2492,29 @@ class Diagrama:
         nuevas colgaban de un nodo que ``SplitLine`` acababa de crear, todavía sin símbolo: :meth:`dibujar` las
         dejaba («no está en ningún diagrama») y esta pasada ponía su nodo y su línea, pero no la SED.
         """
-        hechos = {'barras': [], 'lineas': [], 'sed': [], 'bancos': []}
+        hechos = {'barras': [], 'lineas': [], 'sed': [], 'bancos': [], 'sed_juntas': []}
         for b in sorted(app.GetCalcRelevantObjects('*.ElmTerm') or [], key=lambda o: o.loc_name):
             if clave_pf(b) in self.por_obj or _en_sed(b) or gps_de(b) is None:
                 continue
             if simular or self._barra(b):
                 hechos['barras'].append(b.loc_name)
+        for s in sorted(app.GetCalcRelevantObjects('*.ElmSubstat') or [], key=lambda o: o.loc_name):
+            # Con transformador y carga: la barra de una SET ya tiene su propio símbolo. 118:RF-60: salvo la SET nueva,
+            # con su red externa y ninguna barra dibujada: sus líneas salían de un punto sin nada.
+            if not simular and self._juntar_sed(s):                                     # 118:RF-66
+                hechos['sed_juntas'].append(s.loc_name)
+            if clave_pf(s) in self.por_obj or gps_de(s) is None or not s.GetContents('*.ElmTr2'):
+                continue
+            if not s.GetContents('*.ElmLod') and (not s.GetContents('*.ElmXnet') or any(
+                    clave_pf(b) in self.por_obj for b in s.GetContents('*.ElmTerm'))):
+                continue
+            if simular or self._sed(s):
+                hechos['sed'].append(s.loc_name)
         for ln in sorted(app.GetCalcRelevantObjects('*.ElmLne') or [], key=lambda o: o.loc_name):
             if clave_pf(ln) in self.por_obj or float(getattr(ln, 'dline', 0) or 0) * 1000.0 <= 1.0:
                 continue
             if simular or self._linea(ln):
                 hechos['lineas'].append(ln.loc_name)
-        for s in sorted(app.GetCalcRelevantObjects('*.ElmSubstat') or [], key=lambda o: o.loc_name):
-            # Con transformador y carga: la barra de una SET ya tiene su propio símbolo.
-            if (clave_pf(s) in self.por_obj or gps_de(s) is None
-                    or not s.GetContents('*.ElmTr2') or not s.GetContents('*.ElmLod')):
-                continue
-            if simular or self._sed(s):
-                hechos['sed'].append(s.loc_name)
         for b in sorted(app.GetCalcRelevantObjects('*.ElmShnt') or [], key=lambda o: o.loc_name):
             # También los de la calibración. Usuario (2026-12-16): «todo tiene que tener su símbolo, deben ser visibles en
             # los grid, como los bancos».
@@ -2453,7 +2558,41 @@ class Diagrama:
         self._registrar(grf, net, barra)
         return True
 
+    def _nodo_de_sed(self, sub):
+        """118:RF-66: dónde va el símbolo de una SED unida a la red por su propio interruptor (la carga nueva sin cable): en
+        el de su nodo. Si el nodo está dentro de otra SED, al lado de esa, tocándola. ``(None, None)`` si no es el caso."""
+        for sw in sub.GetContents('*.ElmCoup') or []:
+            for cub in cubiculos_de(self.proyecto, sw):
+                barra = getattr(cub, 'cterm', None) or cub.GetParent()
+                padre = barra.GetParent()
+                if clave_pf(padre) == clave_pf(sub):
+                    continue
+                pos, net = self._pos(barra)
+                if pos is not None:
+                    return pos, net
+                pos, net = self._pos(padre)
+                if pos is not None:
+                    return (pos[0] + self.tamanos.get('SecSubProd', (1.0, 1.0))[0], pos[1]), net
+        return None, None
+
+    def _juntar_sed(self, sub) -> bool:
+        """118:RF-66: el símbolo ya dibujado lejos de su nodo pasa a él. Cuatro proyectos, 2026-12-16: 8 SED de cargas nuevas
+        a entre 4 y 44 unidades de su cable."""
+        hallado = self.por_obj.get(clave_pf(sub))
+        if hallado is None:
+            return False
+        pos, net = self._nodo_de_sed(sub)
+        grf = hallado[0]
+        if pos is None or clave_pf(net) != clave_pf(hallado[1]) or math.dist(pos, (grf.rCenterX, grf.rCenterY)) <= 0.5:
+            return False
+        grf.rCenterX, grf.rCenterY = float(pos[0]), float(pos[1])
+        return True
+
     def _sed(self, sub) -> bool:
+        pos, net = self._nodo_de_sed(sub)
+        if pos is not None:
+            self._registrar(self._simbolo(net, f'gnoT {sub.loc_name}', 'SecSubProd', sub, pos), net, sub)
+            return True
         punto = gps_de(sub)
         mapa, net = self._al_diagrama(punto)
         if mapa is None:
@@ -2504,7 +2643,9 @@ class Diagrama:
             return False
         camino = [mapa(q) for q in trazado]
         # Los extremos, en el símbolo de cada barra; el trazado puede ir de bus2 a bus1.
-        pos = [self._pos(b)[0] or mapa(gps_de(b) or trazado[0]) for b in extremos]
+        # 118:RF-65: la barra de dentro de una SED no tiene símbolo; su cable termina en el de la SED.
+        pos = [self._pos(b)[0] or (self._pos(b.GetParent())[0] if _en_sed(b) else None)
+               or mapa(gps_de(b) or trazado[0]) for b in extremos]
         def d2(a, b):
             return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
         if d2(camino[0], pos[0]) + d2(camino[-1], pos[1]) > d2(camino[0], pos[1]) + d2(camino[-1], pos[0]):
@@ -2669,16 +2810,19 @@ def etapas_al_dia(app) -> list[str]:
     carpeta = app.GetProjectFolder('scheme')
     movidas = []
     tope = limite_de_etapas_del_sistema(app, hora)                                  # 081:RF-100
-    for v in list(app.GetActiveNetworkVariations() or []):
-        tarde = [s for s in v.GetContents('*.IntSstage') or []
-                 if hora < int(getattr(s, 'tAcTime', 0) or 0) <= tope]
-        for s in sorted(tarde, key=lambda s: int(s.tAcTime)):
-            s.tAcTime = fecha_de_etapa_nueva(carpeta, hora)
-        if tarde:
-            # Desactivar y volver a activar hace que DIgSILENT vuelva a mirar sus etapas.
-            v.Deactivate()
-            v.Activate()
+    # 118:RF-70: todas juntas y por su fecha, no variación por variación: manda la última que graba un objeto. Chincha
+    # (2026-12-16): las 40 variaciones se adelantaron en el orden de la lista, las cargas nuevas quedaron después de las
+    # obras que pasan su alimentador a 22,9 kV y devolvieron diez tramos a 10 kV; «Con proyecto» dejó de calcular.
+    tarde = [(int(s.tAcTime), v, s) for v in list(app.GetActiveNetworkVariations() or [])
+             for s in v.GetContents('*.IntSstage') or [] if hora < int(getattr(s, 'tAcTime', 0) or 0) <= tope]
+    for _t, v, s in sorted(tarde, key=lambda x: x[0]):
+        s.tAcTime = fecha_de_etapa_nueva(carpeta, hora)
+        if v.loc_name not in movidas:
             movidas.append(v.loc_name)
+    for v in {v.loc_name: v for _t, v, _s in tarde}.values():
+        # Desactivar y volver a activar hace que DIgSILENT vuelva a mirar sus etapas.
+        v.Deactivate()
+        v.Activate()
     # 022:RF-132: con las etapas en su orden, un elemento con cubículos de más o un cubículo sin elemento impide calcular
     # el caso; se quitan de la etapa del conversor que los añadió y se dice lo hecho.
     reparados = cubiculos_sueltos_reparados(app)
@@ -2935,7 +3079,7 @@ def flujo_con_mensajes(app) -> tuple[bool, list[str]]:
     return bool(flujo['converged']), list(flujo.get('mensajes') or [])
 
 
-def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
+def verificar_con_proyecto(app, caso_con, alimentadores, alims=None, a_mano=()) -> dict:
     """042:RF-152: «Con proyecto» con sus obras como están y el bloque de cargas nuevas recién aplicado: si converge (con
     lo que dice DIgSILENT si no) y qué obras tiene cada alimentador marcado. No escribe nada en el proyecto y deja
     activo el caso que estaba.
@@ -2945,7 +3089,10 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
 
     042:RF-154: si converge y llegan los alimentadores del proyecto (``alims``), también qué alimentadores con obras
     quedan fuera de la norma (``fuera_de_norma``, con su motivo). Nasca (2026-12-07): NA205 tenía obras, convergía y se
-    quedó con una sobrecarga del 248 % porque solo se miraba la convergencia."""
+    quedó con una sobrecarga del 248 % porque solo se miraba la convergencia.
+
+    118:RF-74: en los alimentadores de ``a_mano`` (los que el operador cambió en «Con proyecto») ni se reactiva una obra
+    apagada ni se saca un banco de servicio: lo dejó así el operador."""
     from convertersmartgrid.aplicacion.obras_pf import obras_apagadas, reparto_del_bloque
 
     previo = app.GetActiveStudyCase()
@@ -2957,7 +3104,7 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
         # 042:RF-173: las obras que ya existen y quedaron apagadas se reactivan; no se rehacen ni se duplican.
         carpeta = app.GetProjectFolder('scheme') if hasattr(app, 'GetProjectFolder') else None
         todas = {v.loc_name: v for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else [])}
-        for nombre in obras_apagadas(todas, variaciones_activas(app), alimentadores):
+        for nombre in obras_apagadas(todas, variaciones_activas(app), [f for f in alimentadores if f not in a_mano]):
             if todas[nombre].Activate() == 0:
                 reactivadas.append(nombre)
         reparto = reparto_del_bloque(variaciones_activas(app), alimentadores)
@@ -2969,7 +3116,7 @@ def verificar_con_proyecto(app, caso_con, alimentadores, alims=None) -> dict:
             norma = _norma_tras_bloque(alims, list(alimentadores))
             # 042:RF-176: el que solo queda fuera por sobretensión prueba con sus bancos fuera de servicio; si cumple, se
             # cierra ahí y no sube la escalera.
-            bancos_fuera = bancos_fuera_por_sobretension(app, alims, norma)
+            bancos_fuera = bancos_fuera_por_sobretension(app, alims, norma, a_mano)
             if bancos_fuera:
                 reparto = reparto_del_bloque(variaciones_activas(app), alimentadores)
     finally:
@@ -2992,7 +3139,7 @@ def bancos_en_servicio(elm) -> list:
     return out
 
 
-def bancos_fuera_por_sobretension(app, alims, norma: dict) -> dict[str, list[str]]:
+def bancos_fuera_por_sobretension(app, alims, norma: dict, a_mano=()) -> dict[str, list[str]]:
     """042:RF-176: en «Con proyecto» (el caso activo), cada alimentador fuera de norma solo por sobretensión deja sus
     bancos fuera de servicio en su variación (``Obra_banco_fuera_<alimentador>``), corre el flujo y, si cumple la norma,
     se queda así y sale de ``fuera_de_norma``; si no, los bancos vuelven a servicio y la variación recién creada se
@@ -3011,7 +3158,7 @@ def bancos_fuera_por_sobretension(app, alims, norma: dict) -> dict[str, list[str
     apagados: dict[str, list[str]] = {}
     for f in list(fuera):
         elm = alims.elm.get(f)
-        if elm is None or not solo_sobretension(estados.get(f) or {}, *limites):
+        if elm is None or f in a_mano or not solo_sobretension(estados.get(f) or {}, *limites):
             continue
         bancos = bancos_en_servicio(elm)
         if not bancos:
@@ -3884,6 +4031,8 @@ def ejecutar(app, plan: dict, *, simular: bool, cancelado=lambda: False) -> tupl
                 for v in reutilizadas:
                     v.Activate()
             if informe['cargas'] or reutilizadas:
+                informe['sed_a_su_cable'] = [x for v in app.GetActiveNetworkVariations() or [] if c011.es_de_carga_nueva(v)
+                                             for x in [sed_a_su_cable(app, proyecto, v)] if x]           # 118:RF-67
                 informe['dibujo'] = completar_diagrama(app, proyecto)       # 016:RF-89
                 # 025:RF-43: si no converge con todas, qué cargas no caben juntas. 042:RF-194: en el proyecto nuevo no se
                 # busca en «Con proyecto», que solo recibe obras: lo que no cabe lo dice el oráculo antes de la escalera.
@@ -3927,8 +4076,18 @@ def _verificar_bloque(app, casos, alimentadores, informe, alims=None) -> None:
     if casos.get('con') is None:
         return
     try:
+        a_mano: dict = {}
+        if alims is not None and casos.get('sin') is not None:
+            from casos_pf import cambios_a_mano
+
+            inicial = app.GetActiveStudyCase()
+            try:
+                a_mano, _otras = cambios_a_mano(app, casos, list(alimentadores), alims)         # 118:RF-74
+            finally:
+                if inicial is not None:
+                    inicial.Activate()
         informe['con_proyecto_verificado'] = verificar_con_proyecto(app, casos['con'], list(alimentadores),
-                                                                    alims)                    # 042:RF-154
+                                                                    alims, a_mano=a_mano)     # 042:RF-154
     except Exception as exc:  # noqa: BLE001 - sin verificación, el flujo de siempre; se dice
         informe['avisos'].append(f'«Con proyecto» no se pudo verificar: {type(exc).__name__}: {exc}.')
 
@@ -4181,10 +4340,15 @@ def deshacer(app, plan: dict, aplicado: dict, *, simular: bool, cancelado=lambda
 
 
 def error_inesperado(plan: dict, simular: bool, exc: BaseException) -> dict:
-    """Informe de un guion que revienta: el error con su tipo, para que la web lo muestre."""
+    """Informe de un guion que revienta: el error con su tipo y dónde ocurrió (118:RF-71), para que la web lo muestre.
+
+    Chincha (2026-12-16): la escalera se cortó con «'NoneType' object has no attribute 'Activate'» y, con 100 llamadas
+    iguales en el guion y la salida de la orden ya borrada, no se pudo saber cuál."""
+    pila = traceback.extract_tb(exc.__traceback__)
+    donde = f' [{Path(pila[-1].filename).name}:{pila[-1].lineno}]' if pila else ''
     informe = {'project': plan.get('project'), 'modo': 'simular' if simular else 'aplicar',
                'avisos': [], 'cancelado': False,
-               'error': f'error inesperado del guion: {type(exc).__name__}: {exc}'}
+               'error': f'error inesperado del guion: {type(exc).__name__}: {exc}{donde}'}
     if plan.get('feeder'):
         informe['feeder'] = plan['feeder']
     return informe

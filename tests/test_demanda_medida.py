@@ -1141,35 +1141,42 @@ def test_central_sin_balance_no_calibra():
     assert r.desbalance_mediana_kw > 0.05 * r.generacion_max_kw
 
 
-def test_021_rf90_con_central_el_objetivo_es_el_registro_de_la_maxima_de_su_cabecera():
-    """021:RF-90 — con la fecha de la máxima de la cabecera, el objetivo es ese registro, con la central como medía
-    entonces, y no el de mayor demanda (RF-33): NA205 se calibraba con la central generando 9,6 MW en otro instante.
-    Sin esa fecha, el de mayor demanda; con un instante pedido, manda el pedido."""
+def test_021_rf95_con_central_el_objetivo_es_la_mayor_demanda_con_la_central_despachando():
+    """021:RF-95, 021:RF-90 — el objetivo es el registro de mayor demanda con la central despachando, con los cuatro
+    medidores de ese instante, aunque la búsqueda dé la fecha de la máxima de la cabecera: NA205 quedaba con la central
+    parada en todos los casos. Si no despachó en ningún registro, el de la máxima de la cabecera; con un instante
+    pedido, manda el pedido."""
     rng = random.Random(SEMILLA)
     cab, gen, lle, sal, esp = _central(rng, signo_llegada=-1)
-    i = next(k for k, p in enumerate(cab) if p[0] == esp['fecha'])
-    # Como en NA205, la central genera fuerte en el registro de mayor demanda: su cabecera baja y la máxima de la
-    # cabecera es otro registro. Con algunas semillas la central generaba poco allí y los dos coincidían (puerta del
-    # 10-12, CSG_SCALE_SEED al azar). Se sube su generación conservando el balance de la barra.
-    t, g, qg = gen[i]
-    g2 = g + 6000.0
-    gen[i] = (t, g2, qg)
-    lle[i] = (lle[i][0], lle[i][1] - 6000.0, lle[i][2])          # la llegada se exporta con signo -1
-    cab[i] = (t, cab[i][1] - 6000.0, cab[i][2])
+    tope = max(g for _t, g, _q in gen)
+    demanda = {c[0]: c[1] - ll[1] + s[1] for c, ll, s in zip(cab, lle, sal, strict=True)}     # llegada con signo -1
+    esperado = max((t for t, g, _q in gen if g >= dm.CENTRAL_DESPACHA * tope), key=demanda.get)
     pico = max(cab, key=lambda p: (p[1], -p[0].timestamp()))
-    assert pico[0] != esp['fecha']                         # la mayor demanda es otro registro
     r = dm.demanda_con_central(cab, gen, lle, sal, de_cabecera=pico[0])
     assert r.error is None, r
-    assert r.fecha == pico[0].isoformat(sep=' ') and not r.coincidente
-    assert r.cabecera_kw == pytest.approx(pico[1])
-    assert r.generacion_kw == pytest.approx(next(g for t, g, _q in gen if t == pico[0]))
-    # Sin la fecha de la búsqueda, su mayor registro de cabecera; ninguno lo es por ser de mayor demanda.
-    sin_fecha = dm.demanda_con_central(cab, gen, lle, sal)
-    assert sin_fecha.fecha == pico[0].isoformat(sep=' ') and sin_fecha.fecha != esp['fecha'].isoformat(sep=' ')
+    assert r.fecha == esperado.isoformat(sep=' ') and not r.coincidente
+    assert r.demanda_kw == pytest.approx(demanda[esperado])
+    assert r.generacion_kw == next(g for t, g, _q in gen if t == esperado) >= dm.CENTRAL_DESPACHA * tope
+    assert r.cabecera_kw == pytest.approx(next(kw for t, kw, _q in cab if t == esperado))
     otro = cab[3][0]
     assert dm.demanda_con_central(cab, gen, lle, sal, None, otro, de_cabecera=pico[0]).fecha == otro.isoformat(sep=' ')
     puntos, info = dm.curva_de_demanda(cab, gen, lle, sal, de_cabecera=pico[0])
-    assert puntos and info.fecha == pico[0].isoformat(sep=' ')
+    assert puntos and info.fecha == r.fecha
+
+    # Parada todo el mes elegido: despacha solo en el primer registro, que es del mes anterior.
+    mes = datetime(2026, 9, 1)
+    salto = mes - cab[1][0]
+    def mover(curva, kw):
+        return [curva[0]] + [(t + salto, kw(i, v), q) for i, (t, v, q) in enumerate(curva) if i]
+    gen2 = mover(gen, lambda _i, _v: -110.0)
+    lle2 = mover(lle, lambda i, _v: -(-110.0 - sal[i][1]))
+    cab2 = mover(cab, lambda i, v: v - lle[i][1] + (-(110.0 + sal[i][1])) * -1)
+    sal2 = mover(sal, lambda _i, v: v)
+    pico2 = max(cab2[1:], key=lambda p: (p[1], -p[0].timestamp()))
+    parada = dm.demanda_con_central(cab2, gen2, lle2, sal2, '2026-09', de_cabecera=pico2[0])
+    assert parada.error is None, parada
+    assert parada.fecha == pico2[0].isoformat(sep=' ') and parada.generacion_kw == -110.0
+    assert dm.demanda_con_central(cab2, gen2, lle2, sal2, '2026-09').fecha == parada.fecha
 
 
 def test_central_descarta_los_registros_raros_de_aguas_arriba():
@@ -1179,7 +1186,7 @@ def test_central_descarta_los_registros_raros_de_aguas_arriba():
     cab, gen, lle, sal, esp = _central(rng, raros=5)
     r = dm.demanda_con_central(cab, gen, lle, sal)
     assert r.descartados == 5
-    # 021:RF-90: la máxima de la cabecera entre los registros que valen; la transferencia no lo es.
+    # 021:RF-95: la mayor demanda entre los registros que valen; la transferencia no lo es.
     # Los raros, por su salto aguas arriba (cabecera + llegada = aguas arriba, > 6 MW solo en ellos), no por ser la mayor
     # cabecera: con una generación alta, la mayor cabecera es a veces un registro normal (fallaba con 27 de 400 semillas).
     raros = {cab[i][0] for i in range(len(cab)) if cab[i][1] + lle[i][1] > 6000.0}
@@ -1198,10 +1205,9 @@ def test_central_solo_con_los_registros_comunes():
 
 @real
 def test_real_na295_con_su_central():
-    """021:RF-28, 021:RF-29, 021:RF-30, 021:RF-31, 021:RF-32, 021:RF-34, 021:RF-90 — NA295 con la central de Nasca: CT_BH4 NA
-    (generación), CTNA_BH2 (llegada desde la SET) y CTNA_BH1 (salida a la carga). El objetivo es el registro de la
-    máxima de su cabecera, con la central como medía entonces; ya no el de mayor demanda (el 2026-08-20 16:45, con la
-    central generando, RF-33 retirado).
+    """021:RF-28, 021:RF-29, 021:RF-30, 021:RF-31, 021:RF-32, 021:RF-34, 021:RF-95 — NA295 con la central de Nasca: CT_BH4 NA
+    (generación), CTNA_BH2 (llegada desde la SET) y CTNA_BH1 (salida a la carga). El objetivo es el registro de mayor
+    demanda con la central despachando, el 2026-08-20 16:45.
 
     Con el mes de la medición (2026-08), como la web (013:RF-11): sin él, la máxima salía de
     todos los libros y cambió el 2026-10-27, cuando entraron los de octubre de 2026."""
@@ -1212,11 +1218,11 @@ def test_real_na295_con_su_central():
                                curvas['CTNA_BH1'], periodo='2026-08')
     assert r.error is None, r
     assert (r.signo_llegada, r.signo_salida) == (1, 1)
-    assert r.fecha != '2026-08-20 16:45:00' and r.fecha.startswith('2026-08')
+    assert r.fecha == '2026-08-20 16:45:00'
     cabecera = {f.isoformat(sep=' '): kw for f, kw, *_ in curvas[alimentador]}
     generacion = {f.isoformat(sep=' '): kw for f, kw, *_ in curvas['CT_BH4 NA']}
-    assert r.cabecera_kw == cabecera[r.fecha] > cabecera['2026-08-20 16:45:00']
-    assert r.generacion_kw == generacion[r.fecha]
+    assert r.cabecera_kw == cabecera[r.fecha]
+    assert r.generacion_kw == generacion[r.fecha] >= dm.CENTRAL_DESPACHA * r.generacion_max_kw
     assert r.descartados > 0 and r.demanda_kw == pytest.approx(r.arriba_kw + r.abajo_kw)
 
 

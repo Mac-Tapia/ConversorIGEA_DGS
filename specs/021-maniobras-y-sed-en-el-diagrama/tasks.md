@@ -348,7 +348,15 @@ Añadido el 2026-10-17 (calibrar NA293 y NA295 con su central en julio y a la ve
       al reactivar las obras. (RF-92, RF-93, RF-94)
       Hecho cuando: `pytest -q tests/test_ajuste_central_guion.py -k "rf92 or rf93 or rf94"` en verde. Hecho el
       2026-12-12: `tools/ajuste_cabecera_pf.py` (`generador_de_la_central`, `apartar_centrales_del_conversor`).
-- [ ] T35. [DIgSILENT] NA205 recalibrado con una sola central activa en cada caso y su generador en servicio. (RF-92,
+- [x] T35. [DIgSILENT] NA205 recalibrado con una sola central activa en cada caso y su generador en servicio. (RF-92,
       RF-93, RF-94)
       Hecho cuando: la relectura de NA205 tras recalibrar da el generador del operador en servicio y ninguna
       ``Central_NA205*`` del conversor activa en «Sin proyecto», «Cargas nuevas» ni «Con proyecto».
+      Hecho el 2026-12-16: el generador del operador en servicio con 9,627 MW en los tres casos y ninguna otra activa.
+- [x] T36. El alimentador con central se calibra en su mayor demanda con la central despachando. (RF-95)
+      Hecho cuando: `pytest -q tests/test_demanda_medida.py -k rf95` y `tests/test_demanda_medida_web.py -k central` en
+      verde. Hecho el 2026-12-16: `demanda_con_central` (`CENTRAL_DESPACHA`).
+- [x] T37. [DIgSILENT] La central de NA205 despachando en «Sin proyecto», «Cargas nuevas» y «Con proyecto». (RF-95)
+      Hecho cuando: la relectura de los tres casos da el generador con la P y la Q del registro y los tres convergen.
+      Hecho el 2026-12-16 en 20261201-185159 (Nasca): 9,627 MW y −0,608 Mvar en los tres, guardado en su escenario; los
+      tres convergen y «Caso base» no cambió.

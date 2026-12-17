@@ -822,17 +822,17 @@ def _recibido(client, wid, token):
 
 
 def test_el_plan_lleva_la_central_y_su_maxima_de_demanda(client):
-    """021:RF-25, 021:RF-35, 021:RF-90 — con la central declarada, el plan lleva su barra, sus medidores y el
-    registro de la máxima de la cabecera (02:15) con sus zonas y la central como medía entonces (parada)."""
+    """021:RF-25, 021:RF-35, 021:RF-95 — con la central declarada, el plan lleva su barra, sus medidores y el
+    registro de mayor demanda con la central despachando (02:45), con sus zonas y lo que generaba entonces."""
     wid, job = _maxima_con_central(client)
     r = _plan(client, wid, job, medidores=['M1'], centrales={'A1': CENTRAL})
     assert r.status_code == 200, r.text
     plan = _recibido(client, wid, r.json()['token'])
     c = plan['central']
     assert c['nodo'] == 'B5' and c['medidores'] == {'generacion': 'CG', 'llegada': 'CL', 'salida': 'CS'}
-    assert c['maxima']['fecha'] == '2026-07-01 02:15:00'
-    assert (c['maxima']['arriba_kw'], c['maxima']['abajo_kw']) == (809.0, 5900.0)
-    assert c['maxima']['generacion_kw'] == 0.0
+    assert c['maxima']['fecha'] == '2026-07-01 02:45:00'
+    assert (c['maxima']['arriba_kw'], c['maxima']['abajo_kw']) == (811.0, 6100.0)
+    assert c['maxima']['generacion_kw'] == 6000.0
 
 
 def test_sin_la_barra_de_la_central_se_calibra_sin_ella(client):

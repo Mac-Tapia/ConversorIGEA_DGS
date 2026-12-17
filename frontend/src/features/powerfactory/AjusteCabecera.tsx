@@ -82,7 +82,7 @@ export function AjusteCabecera({ project, maxima, feeders, desconectados, centra
   // RF-13: con varios medidores en un alimentador hay que elegir el de su cabecera.
   const medidores = grupos.map((g) => (g.filas.length === 1 ? g.filas[0].medidor : elegido[g.alimentador] ?? ''));
   const sinElegir = grupos.filter((_g, i) => !medidores[i]).map((g) => g.alimentador || '—');
-  // Spec 021, RF-34 y RF-90: con central, el registro de la máxima de la cabecera de cada alimentador, de las
+  // Spec 021, RF-34 y RF-95: con central, el registro de mayor demanda con la central despachando, de las
   // curvas que ya leyó la máxima (memoria del servidor, sin volver a abrir los libros).
   const [conCentral, setConCentral] = useState<Record<string, MaximaConCentral | string>>({});
   const firmaCentrales = JSON.stringify(centrales);

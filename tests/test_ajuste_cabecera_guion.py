@@ -2953,3 +2953,26 @@ def test_081_rf100_la_etapa_de_otro_caso_del_sistema_se_adelanta_aunque_pase_la_
     etapa = carga.GetContents('*.IntSstage')[0]
     assert etapa.tAcTime < hora and app.caso.iStudyTime == hora
     assert pide.GetContents('*.IntSstage')[0].tAcTime == hora + 2 * cargas_pf.UN_ANIO_S
+
+
+def test_118_rf70_las_etapas_adelantadas_conservan_su_orden(guion):
+    """118:RF-70 — Chincha (2026-12-16): las obras que pasan un alimentador a 22,9 kV iban después de sus cargas nuevas; al
+    adelantarlas en el orden de la lista de variaciones, las cargas quedaron las últimas y devolvieron sus tramos a 10 kV."""
+    import random
+
+    import cargas_pf
+
+    app = _app()
+    app.caso.iStudyTime = hora = 5_000_000
+    nombres = [f'Carga_{i}' for i in range(random.randint(3, 8))] + [f'Obra_{i}' for i in range(random.randint(2, 6))]
+    creadas = {}
+    for i, n in enumerate(nombres):
+        creadas[n] = app.carpetas['scheme'].CreateObject('IntScheme', n)
+        creadas[n].NewStage(f'Etapa_{n}', hora + 1 + i, 1)
+    app.grabando = None
+    app.caso.iStudyTime = hora
+    random.shuffle(app.variaciones_activas)
+    assert cargas_pf.etapas_al_dia(app) == sorted(nombres)
+    fecha = {n: v.GetContents('*.IntSstage')[0].tAcTime for n, v in creadas.items()}
+    assert sorted(nombres, key=fecha.get) == nombres and len(set(fecha.values())) == len(nombres)
+    assert max(fecha.values()) < hora

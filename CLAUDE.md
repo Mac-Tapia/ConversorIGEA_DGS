@@ -47,7 +47,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 018 Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo | cumplida |  |
   | 019 Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida |  |
   | 020 SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | — |
-  | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | implementada | falta T35 (DIgSILENT) |
+  | 021 Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | cumplida | — |
   | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT), T71 (DIgSILENT) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
@@ -144,7 +144,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 115 Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | implementada | falta T7 (DIgSILENT: Pisco actualizado con el catálogo); T4 cerrada (09-12, NA203 importado con el código actual lleva `chr_name` y `dat_src`); T1, T2 y T5 cerradas (05-12) |
   | 116 Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | T5 cerrada (09-12: CF, VADMT, VADBT y VADSED del VAD vigente emparejados con su causa); falta T7b (el corpus real, con permiso para descargar; T7 cerrada el 09-12 con su índice reanudable) y T8 (08-12: la tabla de cumplimiento del PIT y los factores de frenaje de todas las concesionarias hechas; falta el detalle por elemento y la sanción) |
   | 117 Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | implementada | falta T12 y T16 (DIgSILENT: Pisco con los dos motores y la paridad de lo que reciben los agentes); T13 cerrada (09-12: la web sin DIgSILENT, con `CSG_SIN_DIGSILENT=1`, convierte, calibra con el motor abierto y estudia Pisco en el navegador); T3 a T11, T14 y T15 cerradas (09-12: caso abierto por año, flujo, cortocircuito IEC 60909, N-1 y apertura, balance y condensadores, series, PV y alojamiento, fiabilidad, calibración abierta, despacho en paralelo en la web e informes con el motor de cada tabla, y lo que piden los agentes de la 114) |
-  | 118 Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 15-12: la base de obras en SQLite como única vía del oráculo y la búsqueda global (NSGA-II) en sombra, en integración desde `wt_1512_unificado`; faltan T8, T10, T12 a T16, T18 a T21, T23, T24, T28 y T30 a T44 |
+  | 118 Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 15-12: la base de obras en SQLite como única vía del oráculo y la búsqueda global (NSGA-II) en sombra, en integración desde `wt_1512_unificado`; faltan T8, T10, T12 a T14, T16, T18 a T21, T23, T24, T30, T33, T37, T40 y T49; T58, T62 y T67 cerradas (16 y 17-12, en DIgSILENT) |
 
   Las convenciones de cada empresa (CRS de origen, patrón de SED de medición, escala,
   carpeta de DIgSILENT) van en `config/perfil_empresa.json`, local y fuera de git, que

@@ -6,6 +6,8 @@ rompía. Las pruebas usan dobles de DIgSILENT y nombres sintéticos.
 """
 from __future__ import annotations
 
+import pytest
+
 import json
 import random
 from types import SimpleNamespace
@@ -270,3 +272,11 @@ def test_rf73_sistema_web_pide_solo_la_conjunta_tras_aplicar_el_libro(tmp_path, 
     assert hechos[0] == ('cargas', 'P')
     (_post, ruta, cuerpo), = [h for h in hechos if h[0] == 'post']
     assert ruta == '/pf/obras/con-proyecto' and cuerpo['solo_conjunto'] is True and cuerpo['feeders'] == ['F1', 'F2']
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

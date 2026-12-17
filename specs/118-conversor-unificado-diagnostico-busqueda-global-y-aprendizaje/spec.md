@@ -246,6 +246,52 @@ DIgSILENT.
   al 110 %, y la escalera la repetía igual) CUANDO construya una SET nueva, EL SISTEMA medirá la carga de sus líneas y de
   los tramos de la rama que pasa a ella y pondrá a cada uno que pase del límite los circuitos en paralelo que lo dejan
   en él, medidos otra vez en DIgSILENT y dichos en los avisos de la obra.
+- RF-57: (usuario, 2026-12-16: «en las coordenadas que te dije ahí irá una nueva SET») DONDE el operador dé el punto de la
+  SET nueva como fijo, EL SISTEMA la creará y la medirá solo en esas coordenadas, sin acercarla a las cargas ni apartarla
+  de la red; las barras que queden fuera de los límites se dirán.
+- RF-58: (usuario, 2026-12-16: «se debe dejar como máximo al 80 % de cargabilidad, lo demás debe seguir asumiendo los
+  alimentadores de la zona») DONDE el operador dé la carga máxima del transformador de la SET nueva, EL SISTEMA comparará
+  con ella la carga medida en DIgSILENT con el caso completo, cargas nuevas incluidas, y, si la supera, dirá cuánto y no dará la obra por cumplida.
+- RF-59: DONDE la rama que pasa a la SET nueva se dé como ALIMENTADOR/NODO@BARRA, EL SISTEMA abrirá la entrada del nodo y
+  llevará la línea nueva a la barra, que tiene que estar en esa rama. (La SET del 2026-12-16 está a 78 m de una troncal
+  cuya rama se abre 3 km antes: hasta el nodo se tendería una línea en paralelo con la que ya hay.)
+- RF-60: CUANDO cree una SET nueva o un alimentador expreso, EL SISTEMA pondrá sus alimentadores en la carpeta de
+  alimentadores del proyecto y la SET nueva como una subestación propia de la red, en su punto y con su símbolo en el
+  diagrama. (Nasca, 2026-12-16: quedaban dentro de la SET existente, los alimentadores sin ningún elemento y la SET sin
+  símbolo.)
+- RF-61: DONDE la SET nueva no traiga conductor, EL SISTEMA dará a cada línea el del tramo de entrada de su rama, que ya
+  llevaba esa carga, y solo si no es una línea trifásica el de la troncal. (NA203, 2026-12-16: 70 mm² al 114 %.)
+- RF-62: CUANDO se retire una obra, EL SISTEMA quitará de los diagramas los símbolos que se queden sin su elemento, y
+  ninguno que ya estuviera suelto.
+- RF-63: MIENTRAS la descripción de la variación de una obra diga que se apartó en un replanteo, EL SISTEMA la conservará
+  en el proyecto y no la reactivará en «Con proyecto». (Nasca, 2026-12-16: «replantea las obras considerando la SET»;
+  sobraban refuerzos que 042:RF-173 habría vuelto a activar.)
+- RF-64: SI la variación de una obra guarda elementos que no son de esa obra, ENTONCES EL SISTEMA lo dirá en el informe
+  con la variación y los elementos. (Usuario, 2026-12-16: «cada obra siempre en su variación»; en Nasca, la obra de un
+  transformador guardaba el acoplador de otro alimentador y una terna, 319 cargas.)
+- RF-65: CUANDO cree una carga nueva con cable, EL SISTEMA terminará el cable en la barra de media de dentro de su SED, con
+  el interruptor en ese cubículo, como en las SED del DGS. (Usuario, 2026-12-16: «deben ser iguales las conexiones como lo
+  que ya viene del DGS, unido a los cables».)
+- RF-66: EL SISTEMA pondrá el símbolo de la SED de una carga nueva al final de su cable o, sin cable, sobre su nodo, y
+  llevará allí el que ya esté dibujado aparte.
+- RF-67: CUANDO aplique cargas en un proyecto con cargas nuevas ya creadas con un nodo y un acoplador aparte, EL SISTEMA
+  las pasará a la conexión de RF-65 en su misma variación, salvo que de ese nodo cuelgue algo más, que lo dirá.
+- RF-68: CUANDO actualice la red de un proyecto, EL SISTEMA llevará la cabecera de cada alimentador a la barra de SET del
+  archivo en la red base, sin escribir en la variación de otra obra, con la consigna de su fuente en cada caso, y dejará fuera de servicio la fuente que ya no alimente nada.
+  (Usuario, 2026-12-16, un alimentador añadido en Pisco: «debe ser igual que el TXT y tiene su fuente».)
+- RF-69: CUANDO actualice la red de un proyecto, EL SISTEMA pondrá las barras de esos alimentadores en la red de sus tramos
+  y asignará a cada red su diagrama.
+- RF-72: CUANDO la evaluación de una obra copie el escenario de operación de un caso, EL SISTEMA guardará antes sus
+  cambios, no lo desactivará sin tener la copia y guardará en él lo que restituya al retirar la obra. (Chincha,
+  2026-12-16: DIgSILENT no copia un escenario con cambios sin guardar; al probar una transferencia, «Con proyecto» quedó
+  con la cabecera abierta y 79 cargas sin servicio.)
+- RF-73: SI «Con proyecto» tiene barras de media sin servicio que «Sin proyecto» no tiene antes de probar ninguna obra,
+  ENTONCES EL SISTEMA dirá cuáles y no medirá ninguna obra sobre esa red.
+- RF-70: CUANDO adelante las etapas fechadas después de la hora de un caso, EL SISTEMA conservará entre ellas el orden que
+  tenían. (Chincha, 2026-12-16: las cargas nuevas quedaron después de las obras que cambian su tensión y «Con proyecto» dejó
+  de calcular.)
+- RF-71: SI un guion de DIgSILENT se corta con un error inesperado, ENTONCES EL SISTEMA dirá el fichero y la línea donde
+  ocurrió.
 - RF-50: (usuario, 2026-12-15: «TM105 ya debió cerrar si ya cumple, ¿para qué sigue saliendo que falta?») CUANDO
   el flujo de «Con proyecto» en DIgSILENT deje un alimentador convergido y sin ninguna violación, con obras suyas activas
   en ese caso, y su escalera guardada no terminara en «cumple», EL SISTEMA guardará su escalera como «cumple», con la
@@ -262,6 +308,14 @@ DIgSILENT.
   búsqueda local, RF-10 a RF-13) sobre las familias que pide el diagnóstico de los dos casos (RF-43), con candidatas
   tomadas solo de la base, de la más barata a la más cara, sembrada con la más barata de cada familia y con los
   precedentes que cumplieron (RF-39), y con la SET nueva solo si ninguna otra combinación cumple.
+- RF-74: (usuario, 2026-12-17: «cuando hay cambios manuales en físico en DIgSILENT, el conversor solo debe correr los
+  flujos; no le interesa si las obras puestas cuestan más o menos, solo ver si están dentro de normativa y punto») DONDE
+  «Con proyecto» tenga variaciones puestas a mano por el operador en un alimentador, EL SISTEMA correrá el flujo y dirá
+  si el alimentador cumple la norma, sin proponer, costear, cambiar ni retirar ninguna obra suya, salvo que el operador
+  pida rehacer las obras, una carga por su nombre o la SET nueva. Lo que está también en «Sin proyecto» es la red de
+  partida y no cuenta; lo que aplicó el conversor, tampoco.
+- RF-75: SI DIgSILENT no puede leer lo puesto a mano, ENTONCES EL SISTEMA parará el trabajo con su motivo, sin abrir la
+  escalera.
 - RF-23: EL SISTEMA aplicará todo lo anterior a cualquier red, sistema o empresa, sin nombres de alimentadores,
   sistemas ni empresas en el código ni en las pruebas.
 

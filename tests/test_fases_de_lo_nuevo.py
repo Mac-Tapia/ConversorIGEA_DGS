@@ -84,9 +84,8 @@ def test_sin_barra_trifasica_la_sed_nueva_se_crea_con_las_fases_de_la_barra(guio
     for v in app.carpetas['scheme'].GetContents('*.IntScheme'):
         v.Activate()
     from convertersmartgrid.adaptadores.dgs import PHTECH_POR_FASES
-    for nombre in ('N1_MT', 'N1_BT', 'NODE_N1'):   # 004:RF-123
+    for nombre in ('N1_BT', 'NODE_N1'):   # 004:RF-123, 118:RF-65
         assert _objeto(app, 'ElmTerm', nombre).phtech == PHTECH_POR_FASES[fases], nombre
-    assert _objeto(app, 'ElmCoup', 'SW_N1').nphase == fases
     tr = _objeto(app, 'ElmTr2', 'TR_N1').typ_id
     assert tr.nt2ph == fases and (tr.tr2cn_h, tr.tr2cn_l) == ('D', 'D') and tr.loc_name.endswith(f'_{fases}F')
     assert _objeto(app, 'ElmLne', 'LNE_N1').typ_id.nlnph == fases
@@ -136,7 +135,7 @@ def test_bancos_de_la_calibracion_sin_barras_trifasicas(ajuste, k):
 @pytest.mark.parametrize('k', range(3))
 def test_004_rf123_la_carga_nueva_conserva_su_nombre_con_nombres_unicos(guion, k):
     """004:RF-123 — DIgSILENT renombra con «(1)» un objeto cuyo nombre ya está en la carpeta, sea de la clase que sea
-    (Pisco(1), 2026-12-10: las 22 cargas del bloque quedaron «FE_SI213_27(1)»). La barra de media va como «<SED>_MT»
+    (Pisco(1), 2026-12-10: las 22 cargas del bloque quedaron «FE_SI213_27(1)»). La barra de media no lleva el nombre de la SED
     y la carga lleva el nombre de la carga nueva, sin sufijo."""
     rnd, alims, n, _ = _sorteo(k + 10)
     app = _app(alimentadores=alims, n=n)
@@ -153,4 +152,4 @@ def test_004_rf123_la_carga_nueva_conserva_su_nombre_con_nombres_unicos(guion, k
     cargas = [o.loc_name for o in app.proyecto.GetContents('*.ElmLod', 1) if o.loc_name.startswith(nombre)]
     assert cargas == [nombre], (SEMILLA, cargas)
     sub = _objeto(app, 'ElmSubstat', nombre)
-    assert sorted(h.loc_name for h in sub.GetContents('*.ElmTerm')) == [f'{nombre}_BT', f'{nombre}_MT'], SEMILLA
+    assert sorted(h.loc_name for h in sub.GetContents('*.ElmTerm')) == [f'{nombre}_BT', f'NODE_{nombre}'], SEMILLA

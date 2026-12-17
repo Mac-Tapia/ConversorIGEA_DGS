@@ -4119,7 +4119,8 @@ def demanda_medidores_externos(ws: Workspace, red: list[str]) -> dict:
 
 
 def _fecha_de_su_maxima(curvas: Mapping[str, Mapping], cabecera: str) -> datetime | None:
-    """021:RF-90: el instante de la máxima de la cabecera del alimentador, el que dio su búsqueda; None si no consta."""
+    """021:RF-90: el instante de la máxima de la cabecera del alimentador, el que dio su búsqueda; None si no consta.
+    Es el objetivo solo si la central no despachó en el periodo (021:RF-95)."""
     from ...aplicacion.demanda_medida import clave_codigo
 
     nombre = next((m for m in curvas if clave_codigo(m) == clave_codigo(cabecera)), None)
@@ -16483,6 +16484,40 @@ def _retirar_planes_de_zona(ws: Workspace, ctx: JobContext, project: str, feeder
     return propias
 
 
+def verificar_lo_puesto_a_mano(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
+                               anio_casos: int | None) -> dict[str, dict]:
+    """118:RF-74: de ``feeders``, los que el operador cambió a mano en «Con proyecto», con su veredicto de norma
+    (``cumple`` es ``None`` si no se pudo medir). La escalera no los toca: lo del operador es dado.
+
+    Si DIgSILENT no puede leerlo, el trabajo para: seguir sería rehacer lo que el operador dejó."""
+    _rc, informe, _rep = _guion_pf(ws, ctx, 'obras_pf.py', {
+        'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': anio_casos, 'feeders': list(feeders),
+        'registradas': sorted({str(a['variacion']) for a in ws.obras_aplicadas or []
+                               if a.get('project') == project.strip() and a.get('variacion')}),
+        'native_action_context': native_action_context(ws, project, list(feeders), 'obras')},
+        nombre='verificar_manuales', args=('--verificar-manuales',))
+    if informe.get('error'):
+        raise UserError(informe['error'])
+    for aviso in informe.get('avisos') or []:
+        ctx.log(aviso)
+    fuera, estados = informe.get('fuera_de_norma') or {}, informe.get('estados') or {}
+    out: dict[str, dict] = {}
+    for f, variaciones in (informe.get('manuales') or {}).items():
+        if not informe.get('converge'):
+            cumple, motivo = False, 'el flujo no converge: ' + ('; '.join(map(str, informe.get('mensajes') or []))
+                                                                or 'sin mensajes de DIgSILENT')
+        elif f not in estados:
+            cumple, motivo = None, f"no se pudo medir: {informe.get('norma_error') or 'sin resultados'}"
+        else:
+            cumple, motivo = f not in fuera, fuera.get(f)
+        out[f] = {'variaciones': list(variaciones), 'cumple': cumple, 'motivo': motivo, 'estado': estados.get(f)}
+        ctx.log(f"{f}: con sus cambios hechos a mano ({', '.join(variaciones)}) "
+                + ('está dentro de la norma' if cumple else 'queda sin veredicto' if cumple is None
+                   else 'está fuera de la norma') + (f' ({motivo})' if motivo else '')
+                + '. No se proponen ni se cambian obras.')
+    return out
+
+
 def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                            anio_casos: int | None = None, tipo_cambio: float | None = None,
                            capex: str | None = None, alimentadores_nuevos: int = 4,
@@ -16516,6 +16551,30 @@ def _con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeder
                             cargas: list[str] | None = None, escalera_primero: bool = False,
                             rehacer_obras: bool = False, solo_conjunto: bool = False,
                             desde_sus_obras: bool = False) -> dict:
+    # 118:RF-74: lo que el operador cambió a mano solo se verifica; la escalera sigue con los demás. Con «rehacer obras»,
+    # que lo pide él, o con cargas o una SET nueva pedidas por su nombre, se hace lo que pide.
+    a_mano: dict[str, dict] = {}
+    if not (rehacer_obras or cargas or directo_set_nueva):
+        a_mano = verificar_lo_puesto_a_mano(ws, ctx, project, list(feeders), anio_casos)
+        feeders = [f for f in feeders if f not in a_mano]
+        if not feeders:
+            return {'project': project.strip(), 'verificados_a_mano': a_mano, 'set_nueva': {'avisos': []},
+                    'escalera_por_cargas': {'project': project.strip(), 'caben': 0, 'orden': [], 'pruebas': [],
+                                            'escalera': None, 'a_set_nueva': []}}
+    resultado = _con_proyecto_por_la_escalera(
+        ws, ctx, project, feeders, anio_casos=anio_casos, tipo_cambio=tipo_cambio, capex=capex,
+        alimentadores_nuevos=alimentadores_nuevos, set_nueva_nombre=set_nueva_nombre,
+        directo_set_nueva=directo_set_nueva, cargas=cargas, escalera_primero=escalera_primero,
+        rehacer_obras=rehacer_obras, solo_conjunto=solo_conjunto, desde_sus_obras=desde_sus_obras)
+    return {**resultado, 'verificados_a_mano': a_mano} if a_mano else resultado
+
+
+def _con_proyecto_por_la_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
+                                  anio_casos: int | None, tipo_cambio: float | None, capex: str | None,
+                                  alimentadores_nuevos: int, set_nueva_nombre: str, directo_set_nueva: bool,
+                                  cargas: list[str] | None, escalera_primero: bool, rehacer_obras: bool,
+                                  solo_conjunto: bool, desde_sus_obras: bool) -> dict:
+    """042:RF-24: las obras de los alimentadores que el operador no cambió a mano."""
     from ...aplicacion.demanda_medida import clave_codigo
     from ...aplicacion.escalera_optima import BIBLIOTECA_TIPOS
     from ...dominio.perfil_empresa import datos_perfil

@@ -22,12 +22,6 @@
     "id": "T23"
    }
   ],
-  "021": [
-   {
-    "digsilent": true,
-    "id": "T35"
-   }
-  ],
   "022": [
    {
     "digsilent": true,
@@ -628,7 +622,7 @@
   "018": "cumplida",
   "019": "cumplida",
   "020": "cumplida",
-  "021": "implementada",
+  "021": "cumplida",
   "022": "implementada",
   "023": "cumplida",
   "024": "cumplida",
@@ -727,6 +721,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "83c31eaa9ee734262ce2057513bd541d81751770cbfa4192d86c2e2dfd6d4599",
+ "huella_readme": "ad474cb54ce324ce37c7a03d39d1f0ad2b9572a78f410d67064e92a9512e1765",
  "version": 1
 }

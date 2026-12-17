@@ -437,3 +437,11 @@ def test_042_rf176_el_guion_apaga_los_bancos_y_se_queda_solo_si_cumple(monkeypat
     norma = {'fuera_de_norma': {'F1': 'tensión 1.063'}, 'estados': {'F1': dict(alta)}, 'limites': lim}
     assert guion.bancos_fuera_por_sobretension(None, alims, norma) == {}
     assert banco.outserv == 0 and 'F1' in norma['fuera_de_norma'] and Variacion.borrada
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

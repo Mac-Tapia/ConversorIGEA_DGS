@@ -559,9 +559,9 @@ def test_115_rf4_el_alimentador_nuevo_va_en_la_carpeta_de_alimentadores():
             pedidos.append((clase, crear))
             return carpeta
 
-    assert guion._carpeta_de_alimentadores(App(), red) is carpeta and pedidos == [('ElmFeeder', 1)]
+    assert guion.carpeta_de_alimentadores(App(), red) is carpeta and pedidos == [('ElmFeeder', 1)]
     sin = type('A', (), {'GetDataFolder': lambda self, c, i=0: None})()
-    assert guion._carpeta_de_alimentadores(sin, red) is red
+    assert guion.carpeta_de_alimentadores(sin, red) is red
 
 
 def test_115_rf5_lo_que_tapa_una_etapa_se_dice_con_la_etapa_y_su_variacion():
@@ -1019,3 +1019,92 @@ def test_022_rf133_solo_se_borra_el_temporal_del_conversor():
     assert guion.es_temporal_del_conversor('TMP_ACT_20261212104500')
     for otro in ('TMP_ACT_', 'TMP_ACT_copia', '20261201-185159_CSG_TXT_SISTEMA_X', 'TMP_ACT_20261212104500(1)'):
         assert not guion.es_temporal_del_conversor(otro)
+
+
+def test_118_rf68_rf69_la_cabecera_pasa_a_la_set_del_archivo_con_su_fuente(monkeypatch):
+    """118:RF-68, RF-69 — la cabecera en la barra de la SET del archivo, con la consigna de cada caso; la fuente antigua,
+    fuera de servicio; las barras, en la red de sus tramos, y la hoja, en su red. Repetido, nada."""
+    from types import SimpleNamespace as N
+
+    guion = _guion()
+
+    class O:
+        def __init__(self, nombre, clase, padre=None, **k):
+            self.loc_name, self.clase, self.padre, self.hijos = nombre, clase, padre, []
+            self.__dict__.update(k)
+            if padre is not None:
+                padre.hijos.append(self)
+
+        def SetAttribute(self, nombre, valor):
+            setattr(self, nombre, valor)
+
+        def GetClassName(self):
+            return self.clase
+
+        def GetParent(self):
+            return self.padre
+
+        def GetFullName(self):
+            return (self.padre.GetFullName() if self.padre else '') + f'\\{self.loc_name}.{self.clase}'
+
+        def GetContents(self, patron='*', rec=0):
+            out = []
+            for h in self.hijos:
+                out += [h] if patron in ('*', f'*.{h.clase}') else []
+                out += h.GetContents(patron, 1) if rec else []
+            return out
+
+        def Move(self, o):
+            o.padre.hijos.remove(o)
+            o.padre = self
+            self.hijos.append(o)
+            return 0
+
+    def montar():
+        raiz = O('netdat', 'IntPrjfolder')
+        vieja, nueva, vecina = (O(n, 'ElmNet', raiz, pDiagram=None) for n in ('SET VIEJA', 'SET 35', 'SET 33'))
+        bv, bn = O('B_VIEJA', 'ElmTerm', vieja, uknom=10.0), O('B_35', 'ElmTerm', nueva, uknom=10.0)
+        xv = O('XV', 'ElmXnet', vieja, usetp=1.03, phiini=0.0, outserv=0)
+        xn = O('XN', 'ElmXnet', nueva, usetp=1.0, phiini=0.0, outserv=0)
+        cab, linea = O('CAB_A1', 'ElmCoup', nueva), O('L1', 'ElmLne', nueva)
+        O('cv', 'StaCubic', bv, obj_id=xv)
+        O('cn', 'StaCubic', bn, obj_id=xn)
+        cub = O('cc', 'StaCubic', bv, obj_id=cab, obj_bus=0)
+        nodo = O('N1', 'ElmTerm', vecina, uknom=10.0)
+        O('c1', 'StaCubic', nodo, obj_id=linea)
+        elm = O('A1', 'ElmFeeder', raiz, obj_id=cub, GetObjs=lambda _c: [nodo])
+        hoja = O('SET 35', 'IntGrfnet', O('dia', 'IntFolder'), pDataFolder=nueva)
+        for o, x in ((xv, 1.0), (xn, 1.0), (bv, 5.0), (bn, 5.0)):
+            O(f'G_{o.loc_name}', 'IntGrf', hoja, pDataObj=o, rCenterX=x, rCenterY=x, iVis=1)
+        return N(raiz=raiz, nueva=nueva, bn=bn, xv=xv, xn=xn, elm=elm, nodo=nodo, hoja=hoja, bv=bv)
+
+    r, guardados, activo = montar(), [], []
+    casos = [O(n, 'IntCase', Activate=lambda n=n: activo.append(n)) for n in ('Sin proyecto', 'Caso base')]
+    etapa = {'Sin proyecto': 'la de una obra'}
+    app = N(GetProjectFolder=lambda _n: N(GetContents=lambda *_a: casos), GetActiveStudyCase=lambda: next((c for c in casos if activo and c.loc_name == activo[-1]), casos[0]),
+            GetRecordingStage=lambda: etapa.get(activo[-1]),
+            GetActiveScenario=lambda: N(Save=lambda: guardados.append(activo[-1])) if activo[-1] != 'Caso base' else None)
+    avisos = []
+    monkeypatch.setattr(guion, 'casos_del_proyecto', lambda _a: {'base': casos[1], 'sin': casos[0]})
+    todo = guion.cabecera_como_en_el_archivo(app, r.hoja.padre, r.raiz, {'A1': 'B_35', 'OTRO': 'B_35'}, avisos)
+    hecho = todo['cabeceras_a_su_set']
+    assert todo['barras_a_su_red'] == {'A1': 1} and todo['hojas_a_sus_redes'] == ['SET 35']
+    assert activo[-1] == 'Sin proyecto' and todo['simbolos_ocultos'] == 2
+    assert {g.loc_name for g in r.hoja.hijos if not g.iVis} == {'G_XV', 'G_B_VIEJA'}
+    assert hecho == {'A1': {'de': 'B_VIEJA', 'a': 'B_35', 'fuente': 'XN', 'fuente_fuera': True}} and not avisos
+    assert r.elm.obj_id.GetParent() is r.bn and (r.xn.usetp, r.xn.outserv, r.xv.outserv) == (1.03, 0, 1)
+    # Lo que el caso hereda de la red base no se escribe otra vez: iría a la etapa de la obra que esté grabando.
+    assert guardados == []
+    assert guion.cabeceras_a_su_set(app, r.raiz, {'A1': 'B_35'}, avisos) == {}
+    assert r.nodo.padre is r.nueva
+    assert guion.barras_con_sus_tramos(app, r.raiz, 'A1') == []
+    assert r.nueva.pDiagram is r.hoja
+    assert guion.hojas_a_sus_redes(r.hoja.padre, r.raiz) == []
+    otra = montar()
+    otra.bn.uknom = 22.9
+    assert guion.cabeceras_a_su_set(app, otra.raiz, {'A1': 'B_35'}, avisos) == {} and 'A1' in avisos[0]
+    assert otra.elm.obj_id.GetParent() is otra.bv
+    etapa['Caso base'] = 'una etapa'
+    quieta = montar()
+    assert guion.cabecera_como_en_el_archivo(app, quieta.hoja.padre, quieta.raiz, {'A1': 'B_35'}, avisos) == {}
+    assert quieta.elm.obj_id.GetParent() is quieta.bv and 'grabando' in avisos[-1]
