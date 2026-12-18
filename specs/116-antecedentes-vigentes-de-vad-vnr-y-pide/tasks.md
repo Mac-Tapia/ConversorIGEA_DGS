@@ -252,3 +252,7 @@
       Hecho cuando: `pytest -q tests/test_dataset_regulatorio.py -k rf60` en verde con su rojo.
       Hecho (2026-12-18): `tests/test_dataset_regulatorio.py` 5 passed y las del dataset, el corpus y el almacén 52
       passed; rojo: `TypeError: construir() got an unexpected keyword argument 'periodos_prueba'` sobre 208887853.
+- [x] T29. Un carácter que UTF-8 no escribe no aborta la lectura del corpus. (RF-61)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf61` en verde con su rojo.
+      Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 20 passed; rojo, sin la limpieza: `UnicodeEncodeError:
+      'utf-8' codec can't encode character '\ude2f' … surrogates not allowed`, el mismo de la corrida real.

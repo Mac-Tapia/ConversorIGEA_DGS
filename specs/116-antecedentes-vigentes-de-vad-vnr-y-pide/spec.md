@@ -250,6 +250,9 @@ ingresar a los MADRL».
   apartar a ninguna empresa; y `leer` rechazará una fila de ese periodo fuera de la prueba. (Usuario, 2026-12-18: un PIT
   nuevo se propone aprendiendo de los anteriores de las mismas empresas, y el conversor, MADRL, las familias y el RAG
   son universales: no distinguen empresa ni sistema. Aclara RF-19 en ese modo.)
+- RF-61: SI el texto leído de un fichero trae un carácter que UTF-8 no puede escribir, ENTONCES EL SISTEMA guardará su
+  lectura con ese carácter cambiado por «?», en vez de abortar la corrida entera. (2026-12-18: un sustituto suelto en el
+  texto de un PDF del corpus tumbó la lectura de 3 731 ficheros al guardar.)
 
 ## Requisitos no funcionales
 

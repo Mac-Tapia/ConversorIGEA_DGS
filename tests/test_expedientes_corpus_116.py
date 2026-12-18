@@ -461,6 +461,23 @@ def test_116_rf59_las_huellas_se_guardan_mientras_avanza(tmp_path, monkeypatch):
     assert vistas and vistas[0] >= 1 and vistas[-1] > vistas[0] and vistas == sorted(vistas)
 
 
+def test_116_rf61_un_sustituto_suelto_no_tumba_la_corrida(tmp_path, monkeypatch):
+    """116:RF-61 — un texto leído con un sustituto suelto (no se escribe en UTF-8) se guarda con «?» y la corrida sigue."""
+    corpus = _corpus(tmp_path)
+    trabajo = tmp_path / 'trabajo'
+    original = lc.leer_fuente
+
+    def con_sustituto(*a, **k):
+        lectura = original(*a, **k)
+        lectura['roto'] = 'texto \ude2f del pdf'
+        return lectura
+    monkeypatch.setattr(lc, 'leer_fuente', con_sustituto)
+    out = lc.extraer(corpus, trabajo, temporal=tmp_path / 'tmp', siglas=[EMPA, EMPB, EMPZ])
+    assert out['leidos'] and not out['pendientes']
+    lecturas, _ = lc.cargar_lecturas(trabajo)
+    assert lecturas and all(x['roto'] == 'texto ? del pdf' for x in lecturas)
+
+
 def test_116_rf57_el_libro_caido_queda_no_leido_con_su_causa(tmp_path, monkeypatch):
     """116:RF-57 — un libro cuyo lector cae queda registrado como no leído con la causa, y el fichero siguiente se lee."""
     def cae(*_a, **_k):

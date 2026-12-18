@@ -598,6 +598,12 @@ def _cargar_json(ruta: Path, defecto: Any) -> Any:
         return defecto
 
 
+def sin_sustitutos(texto: str) -> str:
+    """116:RF-61: el texto sin sustitutos sueltos, que UTF-8 no puede escribir. El 18-12 un PDF del corpus dejó un
+    «\\ude2f» en su texto extraído y la corrida entera cayó al guardar su lectura; cada uno pasa a «?»."""
+    return texto.encode('utf-8', 'replace').decode('utf-8')
+
+
 def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal: Path | str | None = None,
             siglas: Iterable[str] = (), ocr: Callable[[Path], list[str]] | None = None,
             cancelado: Callable[[], bool] | None = None, progreso: Callable[[str], None] | None = None,
@@ -627,7 +633,7 @@ def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal:
         for f in fuentes:
             sha = '' if f.get('ausente') else huella(carpeta / f['ruta'], f['ruta'], huellas)
             if len(huellas) - calculadas >= GUARDAR_HUELLAS_CADA:                       # RF-59
-                publicar_duradero(trabajo / HUELLAS, json.dumps(huellas, ensure_ascii=False))
+                publicar_duradero(trabajo / HUELLAS, sin_sustitutos(json.dumps(huellas, ensure_ascii=False)))
                 calculadas = len(huellas)
             esperados.append({'ruta': f['ruta'], 'sha256': sha})
             destino = _ruta_lectura(trabajo, f['ruta'], sha)
@@ -649,15 +655,15 @@ def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal:
             finally:
                 shutil.rmtree(caja, ignore_errors=True)                                 # el disco no se llena
             destino.parent.mkdir(parents=True, exist_ok=True)
-            publicar_duradero(destino, json.dumps(lectura, ensure_ascii=False, default=str))
+            publicar_duradero(destino, sin_sustitutos(json.dumps(lectura, ensure_ascii=False, default=str)))
             out['leidos'].append(f['ruta'])
             out['problemas'] += lectura['problemas']
             nuevos += 1
     finally:
         cerrar_aislamiento()
-        publicar_duradero(trabajo / HUELLAS, json.dumps(huellas, ensure_ascii=False))
-    publicar_duradero(trabajo / INVENTARIO, json.dumps({'version': VERSION_LECTOR, 'corpus': str(carpeta),
-                                                        'esperados': esperados}, ensure_ascii=False, indent=1))
+        publicar_duradero(trabajo / HUELLAS, sin_sustitutos(json.dumps(huellas, ensure_ascii=False)))
+    publicar_duradero(trabajo / INVENTARIO, sin_sustitutos(json.dumps({'version': VERSION_LECTOR, 'corpus': str(carpeta),
+                                                        'esperados': esperados}, ensure_ascii=False, indent=1)))
     return out
 
 
