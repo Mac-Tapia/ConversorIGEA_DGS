@@ -397,6 +397,75 @@ def leer_texto(ruta: Path) -> list[dict[str, Any]]:
     return [{'pagina': 1, 'texto': datos.decode('latin-1', errors='replace')}]
 
 
+def leer_libro_y_obras(ruta: Path | str, entregable: str) -> dict[str, Any]:
+    """Las hojas de un libro y sus obras (F-305 del PIT, cartera del PIDE): todo lo que abre calamine."""
+    ruta = Path(ruta)
+    r: dict[str, Any] = {'lector': 'demanda_medida.abrir_libro', 'partes': leer_libro(ruta), 'obras': [],
+                         'avisos': []}
+    hojas = [p['hoja'] for p in r['partes']]
+    if entregable in ('pit', ec.GENERAL) and any(ec.formato_de(h, 'pit') == 'F-305' for h in hojas):
+        obras, avisos = obras_del_pit(ruta, hojas)
+        r['lector'] += ' + pit.obras_aprobadas.leer_obras_del_plan'
+        r['obras'] += obras
+        r['avisos'] += avisos
+    if entregable in ('pide', ec.GENERAL):
+        obras, avisos = obras_de_cartera(ruta)
+        if obras:
+            r['lector'] += ' + antecedentes.leer_cartera'
+        r['obras'] += obras
+        r['avisos'] += avisos
+    return r
+
+
+# ------------------------------------------------------------------- el lector de libros en un proceso aparte (RF-57)
+# Corpus real, 2026-12-18: un libro dentro de «Propuesta completa.rar» de una distribuidora hizo que calamine (Rust)
+# pidiera 18 431 344 640 bytes; la asignación falló, Rust abortó el proceso entero (salida -1073740791) y la lectura
+# del corpus murió sin registrar ese fichero ni los que faltaban. Un aborto nativo no llega a Python como excepción: el
+# único modo de seguir es que el libro se abra en otro proceso y que su caída sea la causa de ese fichero.
+#: Segundos como mucho por libro: un libro que no termina no detiene el corpus.
+PLAZO_LIBRO_S = 900
+_AISLADO: Any = None
+
+
+class LectorCaido(RuntimeError):
+    """El proceso que abría el fichero terminó sin respuesta (un aborto del lector nativo) o no acabó en su plazo."""
+
+
+def _proceso_aislado() -> Any:
+    global _AISLADO
+    if _AISLADO is None:
+        from concurrent.futures import ProcessPoolExecutor
+        _AISLADO = ProcessPoolExecutor(max_workers=1)
+    return _AISLADO
+
+
+def cerrar_aislamiento() -> None:
+    """Termina el proceso de los libros: al acabar una corrida no queda ninguno vivo."""
+    global _AISLADO
+    pool, _AISLADO = _AISLADO, None
+    if pool is not None:
+        for p in list(getattr(pool, '_processes', {}).values()):
+            if p.is_alive():
+                p.kill()
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def en_proceso_aparte(funcion: Callable[..., Any], *args: Any, plazo_s: float = PLAZO_LIBRO_S) -> Any:
+    """``funcion(*args)`` en el proceso de los libros. Si ese proceso muere o no termina en ``plazo_s``, se descarta,
+    el siguiente libro abre uno nuevo y se lanza ``LectorCaido`` con la causa."""
+    from concurrent.futures import TimeoutError as Plazo
+    from concurrent.futures.process import BrokenProcessPool
+    try:
+        return _proceso_aislado().submit(funcion, *args).result(timeout=plazo_s)
+    except BrokenProcessPool as exc:
+        cerrar_aislamiento()
+        raise LectorCaido('el lector nativo terminó el proceso al abrirlo (libro dañado o que pide más memoria de '
+                          'la que hay)') from exc
+    except Plazo as exc:
+        cerrar_aislamiento()
+        raise LectorCaido(f'el lector no terminó en {plazo_s:.0f} s') from exc
+
+
 def leer_fichero(ruta: Path, nombre: str, *, entregable: str,
                  ocr: Callable[[Path], list[str]] | None = None) -> dict[str, Any]:
     """El registro de un fichero que no es un comprimido: ``estado``, ``lector``, ``causa``, ``partes`` (su texto por
@@ -405,20 +474,7 @@ def leer_fichero(ruta: Path, nombre: str, *, entregable: str,
     r: dict[str, Any] = {'estado': 'leido', 'lector': '', 'causa': '', 'partes': [], 'obras': [], 'avisos': []}
     try:
         if ext in LIBROS:
-            r['lector'] = 'demanda_medida.abrir_libro'
-            r['partes'] = leer_libro(ruta)
-            hojas = [p['hoja'] for p in r['partes']]
-            if entregable in ('pit', ec.GENERAL) and any(ec.formato_de(h, 'pit') == 'F-305' for h in hojas):
-                obras, avisos = obras_del_pit(ruta, hojas)
-                r['lector'] += ' + pit.obras_aprobadas.leer_obras_del_plan'
-                r['obras'] += obras
-                r['avisos'] += avisos
-            if entregable in ('pide', ec.GENERAL):
-                obras, avisos = obras_de_cartera(ruta)
-                if obras:
-                    r['lector'] += ' + antecedentes.leer_cartera'
-                r['obras'] += obras
-                r['avisos'] += avisos
+            r.update(en_proceso_aparte(leer_libro_y_obras, str(ruta), entregable))                     # RF-57
             if not any(p['texto'].strip() for p in r['partes']):
                 r.update(estado='no_leido', causa='libro sin datos: todas sus hojas vacías')
         elif ext == '.pdf':
@@ -581,6 +637,7 @@ def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal:
             out['problemas'] += lectura['problemas']
             nuevos += 1
     finally:
+        cerrar_aislamiento()
         publicar_duradero(trabajo / HUELLAS, json.dumps(huellas, ensure_ascii=False))
     publicar_duradero(trabajo / INVENTARIO, json.dumps({'version': VERSION_LECTOR, 'corpus': str(carpeta),
                                                         'esperados': esperados}, ensure_ascii=False, indent=1))

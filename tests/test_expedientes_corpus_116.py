@@ -408,3 +408,34 @@ def test_116_rf37_el_dataset_sin_variable_de_entorno(tmp_path):
     dr.escribir(dr.construir([], sal=SAL), otro)
     assert dr.vigente({'CSG_DATOS': str(tmp_path / 'vacio')}, perfil={dr.CLAVE_PERFIL: str(fuentes)}) == otro
     assert dr.destino_nuevo(env, perfil={dr.CLAVE_PERFIL: str(fuentes)}).parent == fuentes
+
+
+def test_116_rf57_un_lector_que_aborta_no_detiene_el_corpus():
+    """116:RF-57 — el proceso de los libros que muere (como calamine al fallar una asignación de 18 GB) o que no
+    termina en su plazo da ``LectorCaido``, y el siguiente libro se abre en un proceso nuevo."""
+    import os
+    import time
+    try:
+        with pytest.raises(lc.LectorCaido, match='terminó el proceso'):
+            lc.en_proceso_aparte(os._exit, 3)
+        assert lc.en_proceso_aparte(abs, -2) == 2
+        with pytest.raises(lc.LectorCaido, match='no terminó en 2 s'):
+            lc.en_proceso_aparte(time.sleep, 60, plazo_s=2)
+        assert lc.en_proceso_aparte(abs, -5) == 5
+    finally:
+        lc.cerrar_aislamiento()
+
+
+def test_116_rf57_el_libro_caido_queda_no_leido_con_su_causa(tmp_path, monkeypatch):
+    """116:RF-57 — un libro cuyo lector cae queda registrado como no leído con la causa, y el fichero siguiente se lee."""
+    def cae(*_a, **_k):
+        raise lc.LectorCaido('el lector nativo terminó el proceso al abrirlo')
+    libro = tmp_path / 'roto.xlsx'
+    libro.write_bytes(b'x')
+    monkeypatch.setattr(lc, 'en_proceso_aparte', cae)
+    r = lc.leer_fichero(libro, 'roto.xlsx', entregable='pit')
+    assert r['estado'] == 'no_leido'
+    assert 'LectorCaido' in r['causa'] and 'terminó el proceso' in r['causa']
+    texto = tmp_path / 'nota.txt'
+    texto.write_text('sigue', encoding='utf-8')
+    assert lc.leer_fichero(texto, 'nota.txt', entregable='pit')['estado'] == 'leido'

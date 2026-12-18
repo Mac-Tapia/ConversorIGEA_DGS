@@ -229,3 +229,11 @@
       para que entren solos como episodios (hoy los trabajos solo viven en memoria, 086:RF-114). (RF-54, RF-55)
       Hecho cuando: una corrida de la web deja su registro y `tools/dataset_regulatorio.py --espacios` lo lleva a
       `pasos`.
+
+- [x] T25. Cada libro del corpus se abre en un proceso aparte: si su lector aborta o no termina, el fichero queda no
+      leído con su causa y la lectura sigue. (RF-57)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf57` en verde con su rojo.
+      Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 17 passed (las dos de RF-57: `os._exit` en el proceso
+      de los libros y un plazo vencido, y el libro caído registrado con su causa); rojo: `AttributeError: module
+      'lector_corpus' has no attribute 'LectorCaido'` sobre a880fd39e. Motivo: la corrida real del 17-12 murió con
+      «memory allocation of 18431344640 bytes failed» al leer un libro de un comprimido.

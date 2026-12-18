@@ -235,6 +235,10 @@ ingresar a los MADRL».
 - RF-56: Todo texto de un episodio que no sea una categoría del conversor saldrá con seudónimo; y cada fuente de
   episodios que hoy no deja registros en disco quedará declarada (`episodios_conversor.FUENTES_DE_EPISODIOS`), no
   inventada.
+- RF-57: SI el lector de un libro del corpus termina el proceso (un aborto nativo, como una asignación de memoria que
+  falla) o no acaba en su plazo, ENTONCES EL SISTEMA registrará ese fichero como no leído con esa causa y seguirá con
+  el siguiente, en vez de detener la lectura del corpus. (Corpus real, 2026-12-18: un libro dentro de un comprimido
+  pidió 18 GB al lector y la corrida entera murió.)
 
 ## Requisitos no funcionales
 
