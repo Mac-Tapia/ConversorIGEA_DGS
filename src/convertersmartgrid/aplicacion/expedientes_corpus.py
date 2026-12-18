@@ -373,7 +373,7 @@ def _expediente_de(fuente: Mapping[str, Any]) -> str:
 
 
 def tablas_de_expedientes(lecturas: Sequence[Mapping[str, Any]], *, sal: bytes, canon: Mapping[str, str] | None = None,
-                          prueba: Iterable[str] = ()) -> dict[str, Any]:
+                          prueba: Iterable[str] = (), periodos_prueba: Iterable[str] = ()) -> dict[str, Any]:
     """116:RF-32, RF-34, RF-39 a RF-41: las tablas de los expedientes con seudónimos y partición, lo descartado con su
     motivo y el informe de calidad.
 
@@ -416,7 +416,9 @@ def tablas_de_expedientes(lecturas: Sequence[Mapping[str, Any]], *, sal: bytes, 
         if not empresa:
             descartadas.append({'tabla': 'fuente', 'ruta': f.get('ruta'), 'motivo': 'sin empresa'})
             continue
-        emp, part = seudonimo(empresa, sal), particion_de(empresa, prueba=prueba, sal=sal)
+        emp = seudonimo(empresa, sal)
+        part = particion_de(empresa, prueba=prueba, sal=sal, periodo=str(f.get('periodo') or ''),   # 116:RF-60
+                            periodos_prueba=periodos_prueba)
         expediente = _seud('EXP_', sal, empresa, _expediente_de(f))
         for r in l.get('registros') or ():
             orden = orden_de[expediente] = orden_de.get(expediente, 0) + 1
@@ -467,7 +469,8 @@ def tablas_de_expedientes(lecturas: Sequence[Mapping[str, Any]], *, sal: bytes, 
             'costo_primera_etapa': o['costo_primera_etapa'], 'anio_entrada': o['anio_entrada'],
             'estado_regulador': o['estado_regulador'], 'etapa': o['etapa'], 'etapas': o['etapas'],
             'documento': _seud('DOC_', sal, empresa, o['documento']) if o['documento'] else None,
-            'particion': particion_de(empresa, prueba=prueba, sal=sal)})
+            'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=o['periodo'],
+                                      periodos_prueba=periodos_prueba)})
     tablas['documentos'] = documentos
     tablas['estructuras'] = estructuras
     for t, filas in tablas.items():

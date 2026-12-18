@@ -245,6 +245,11 @@ ingresar a los MADRL».
 - RF-59: MIENTRAS se lee el corpus, EL SISTEMA guardará en disco las huellas calculadas cada 25 nuevas, para que una
   corrida cortada sin llegar a su final no obligue a bajar otra vez de la nube todo el corpus. (Corpus real,
   2026-12-18: dos corridas cortadas obligaron a recalcular las huellas de 125 GB.)
+- RF-60: DONDE se dé un periodo de prueba, EL SISTEMA pondrá en la prueba las filas de ese periodo de todas las empresas
+  por igual, y en el entrenamiento o la validación (por bloques empresa-periodo) las de los periodos anteriores, sin
+  apartar a ninguna empresa; y `leer` rechazará una fila de ese periodo fuera de la prueba. (Usuario, 2026-12-18: un PIT
+  nuevo se propone aprendiendo de los anteriores de las mismas empresas, y el conversor, MADRL, las familias y el RAG
+  son universales: no distinguen empresa ni sistema. Aclara RF-19 en ese modo.)
 
 ## Requisitos no funcionales
 

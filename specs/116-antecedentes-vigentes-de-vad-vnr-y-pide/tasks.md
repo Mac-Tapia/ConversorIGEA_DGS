@@ -247,3 +247,8 @@
       Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf59` en verde con su rojo.
       Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 19 passed; rojo: `AttributeError: <module 'lector_corpus'>
       has no attribute 'GUARDAR_HUELLAS_CADA'` sobre 385a0e9ce (las huellas solo se escribían en el `finally`).
+
+- [x] T28. La prueba del dataset por periodo, sin apartar empresas: lo anterior de todas entrena. (RF-60)
+      Hecho cuando: `pytest -q tests/test_dataset_regulatorio.py -k rf60` en verde con su rojo.
+      Hecho (2026-12-18): `tests/test_dataset_regulatorio.py` 5 passed y las del dataset, el corpus y el almacén 52
+      passed; rojo: `TypeError: construir() got an unexpected keyword argument 'periodos_prueba'` sobre 208887853.

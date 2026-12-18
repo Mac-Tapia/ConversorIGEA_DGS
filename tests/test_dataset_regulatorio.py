@@ -141,6 +141,36 @@ def test_116_rf19_las_empresas_de_prueba_no_entrenan_y_ninguna_esta_en_dos_parti
     assert fila['meses_vencido'] == 13 and fila['cumplimiento'] == 1.0      # vencido en diciembre de 2021, corte 2023-01
 
 
+def test_116_rf60_la_prueba_es_un_periodo_y_ninguna_empresa_tiene_trato_aparte(tmp_path, monkeypatch):
+    """116:RF-60 — con el periodo de prueba, la prueba son las filas de ese periodo de todas las empresas; lo anterior de
+    las mismas empresas entrena (o valida en bloques empresa-periodo); ``prueba`` no aparta a ninguna empresa; ``leer``
+    acepta una empresa en varias particiones y rechaza una fila del periodo de prueba fuera de la prueba."""
+    informes = [sp.leer_texto(n, t) for n, t in (('a', INFORME_2017), ('b', INFORME_2021), ('c', INFORME_2023),
+                                                  ('d', INFORME_2026))]
+    ds = dr.construir(informes, sal=SAL, prueba=['Alfa Norte'], periodos_prueba=['2025-2029'])
+    assert ds['resumen']['particion'] == {'modo': 'periodo', 'periodos_prueba': ['2025-2029']}
+    for r in ds['cumplimiento']:
+        assert (r['particion'] == 'prueba') == (r['periodo'] == '2025-2029')
+    alfa = dr.seudonimo('ALFANORTE', SAL)
+    assert {r['particion'] for r in ds['cumplimiento'] if r['empresa'] == alfa} - {'prueba'}   # su historia entra
+    bloques: dict = {}
+    for r in ds['cumplimiento']:
+        if r['particion'] != 'prueba':
+            bloques.setdefault((r['empresa'], r['periodo']), set()).add(r['particion'])
+    assert all(len(p) == 1 for p in bloques.values())                   # la serie de un periodo no se parte
+    dr.escribir(ds, tmp_path / 'ds')
+    datos = dr.leer(tmp_path / 'ds')
+    assert len(datos['cumplimiento']['prueba']) == 2                    # ALFA NORTE y BETA del 2025-2029
+    manifiesto = dr.verificar(tmp_path / 'ds')
+    ruta = tmp_path / 'ds' / 'cumplimiento_entrenamiento.jsonl'
+    filas = [json.loads(l) for l in ruta.read_text(encoding='utf-8').splitlines()]
+    filas[0]['periodo'] = '2025-2029'
+    ruta.write_text(''.join(json.dumps(f) + '\n' for f in filas), encoding='utf-8')
+    monkeypatch.setattr(dr, 'verificar', lambda _c: manifiesto)        # la regla del periodo, no la huella
+    with pytest.raises(dr.DatasetRegulatorioError, match='periodo 2025-2029 en entrenamiento'):
+        dr.leer(tmp_path / 'ds')
+
+
 ELEMENTOS = [
     {'empresa': 'Alfa Norte', 'area': 'AD 91', 'periodo': '2021-2025', 'elemento': 'SE001', 'modulo': 'TP-SINT',
      'anio_previsto': 2022, 'anio_real': 2024, 'estado': 'En servicio', 'corte': '2025-04'},

@@ -34,7 +34,21 @@ def seudonimo(empresa: str, sal: bytes) -> str:
     return 'EMP_' + hashlib.sha256(sal + empresa.encode('utf-8')).hexdigest()[:10]
 
 
-def particion_de(empresa: str, *, prueba: set[str], sal: bytes) -> str:
+def particion_de(empresa: str, *, prueba: set[str], sal: bytes, periodo: str | None = None,
+                 periodos_prueba: Iterable[str] = ()) -> str:
+    """RF-19 (por empresa) o RF-60 (por periodo).
+
+    116:RF-60 (usuario, 2026-12-18: «en esas empresas vamos a trabajar desde cero un nuevo PIT: ¿cómo va a saber
+    proponer obras si no entrena con los datos anteriores de las mismas empresas?»; y después: «el conversor, MADRL, toda
+    la familia y el RAG son universales: no identifican qué empresa o sistema es»). Con ``periodos_prueba``, la prueba
+    es la fila de esos periodos, de cualquier empresa; ninguna empresa tiene trato aparte (``prueba`` no cuenta), y la
+    validación es un bloque empresa-periodo por su huella: la serie de un periodo no se parte entre las dos."""
+    periodos_prueba = set(periodos_prueba)
+    if periodos_prueba:
+        if periodo in periodos_prueba:
+            return 'prueba'
+        huella = int(hashlib.sha256(b'particion' + sal + f'{empresa}|{periodo or ""}'.encode('utf-8')).hexdigest(), 16)
+        return 'validacion' if huella % CADA_VALIDACION == 0 else 'entrenamiento'
     if empresa in prueba:
         return 'prueba'
     huella = int(hashlib.sha256(b'particion' + sal + empresa.encode('utf-8')).hexdigest(), 16)
@@ -119,7 +133,8 @@ def _entero(v: object) -> int | None:
 
 
 def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mapping], *, sal: bytes,
-                        canon: Mapping[str, str], prueba: set[str]) -> tuple[list[dict], list[dict], list[dict]]:
+                        canon: Mapping[str, str], prueba: set[str], periodos_prueba: Iterable[str] = ()
+                        ) -> tuple[list[dict], list[dict], list[dict]]:
     """116:RF-18: (elementos, sanciones, descartadas). Una fila por empresa, área de demanda, periodo y elemento: su
     módulo, año previsto, año real, retraso en meses (al año real o, sin él y sin estar en servicio, al corte), estado y
     la multa en UIT de las sanciones que lo nombran; las sanciones de la empresa y el periodo sin elemento van a su
@@ -145,7 +160,8 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
         filas_s.append({'empresa': seudonimo(empresa, sal), 'periodo': periodo,
                         'elemento': _seudonimo_de('ELE_', empresa, codigo, sal=sal) if codigo else None,
                         'multa_uit': float(multa), 'anio': _entero(r.get('anio')),
-                        'particion': particion_de(empresa, prueba=prueba, sal=sal)})
+                        'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=periodo,
+                                                  periodos_prueba=periodos_prueba)})
     filas_e = []
     for r in elementos:
         empresa, periodo, codigo = empresa_de(r), str(r.get('periodo') or ''), str(r.get('elemento') or '').strip()
@@ -169,7 +185,8 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
                         'modulo': str(r.get('modulo') or '') or None, 'anio_previsto': previsto, 'anio_real': real,
                         'retraso_meses': retraso, 'estado': estado, 'corte': str(r.get('corte') or '') or None,
                         'sancion_uit': multas.get((empresa, periodo, codigo), 0.0),
-                        'particion': particion_de(empresa, prueba=prueba, sal=sal)})
+                        'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=periodo,
+                                                  periodos_prueba=periodos_prueba)})
     filas_e.sort(key=lambda f: (f['empresa'], f['periodo'], f['elemento'], f['corte'] or ''))
     filas_s.sort(key=lambda f: (f['empresa'], f['periodo'], f['elemento'] or '', f['multa_uit']))
     return filas_e, filas_s, descartadas
@@ -177,7 +194,8 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
 
 def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] = (),
               alias: Mapping[str, str] | None = None, elementos: Iterable[Mapping] = (),
-              sanciones: Iterable[Mapping] = (), expedientes: Mapping | None = None) -> dict:
+              sanciones: Iterable[Mapping] = (), expedientes: Mapping | None = None,
+              periodos_prueba: Iterable[str] = ()) -> dict:
     """Las filas de cumplimiento y de frenaje, con seudónimo y partición, y el resumen.
 
     ``alias``: nombre del informe → nombre canónico (p. ej. una concesionaria que un periodo escribe con su sigla y otro
@@ -190,7 +208,12 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
     ``cobertura`` de ``expedientes_corpus.cobertura``: sus tablas por entregable, los documentos y las estructuras entran
     tal cual, ya con seudónimo y partición, y su calidad y su cobertura van al resumen.
     """
-    dataset = _construir(informes, sal=sal, prueba=prueba, alias=alias, elementos=elementos, sanciones=sanciones)
+    periodos_prueba = sorted(set(periodos_prueba))
+    dataset = _construir(informes, sal=sal, prueba=prueba, alias=alias, elementos=elementos, sanciones=sanciones,
+                         periodos_prueba=periodos_prueba)
+    # 116:RF-60: el modo de la partición queda en el manifiesto; `leer` comprueba según él.
+    dataset['resumen']['particion'] = ({'modo': 'periodo', 'periodos_prueba': periodos_prueba} if periodos_prueba
+                                       else {'modo': 'empresa'})
     if expedientes:
         for tabla in TABLAS_EXPEDIENTES:
             dataset[tabla] = list((expedientes.get('tablas') or {}).get(tabla) or [])
@@ -209,10 +232,11 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
 
 
 def _construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str], alias: Mapping[str, str] | None,
-               elementos: Iterable[Mapping], sanciones: Iterable[Mapping]) -> dict:
+               elementos: Iterable[Mapping], sanciones: Iterable[Mapping], periodos_prueba: Iterable[str] = ()) -> dict:
     canon = {clave_empresa(k): clave_empresa(v) for k, v in (alias or {}).items()}
     prueba = {canon.get(clave_empresa(p), clave_empresa(p)) for p in prueba}
-    filas_e, filas_s, descartadas_e = tablas_de_elementos(elementos, sanciones, sal=sal, canon=canon, prueba=prueba)
+    filas_e, filas_s, descartadas_e = tablas_de_elementos(elementos, sanciones, sal=sal, canon=canon, prueba=prueba,
+                                                          periodos_prueba=periodos_prueba)
     filas: dict[tuple, dict] = {}
     frenaje, descartadas, leidos = [], [], 0
     vistas_claves: set[str] = set(canon)
@@ -228,11 +252,13 @@ def _construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str]
                 'concluido_sin_acta': f.concluido_sin_acta,
                 'cumplimiento': round(f.en_servicio / f.previstos, 4) if f.previstos else None,
                 'meses_vencido': _meses_vencido(f.anio, f.corte),
-                'particion': particion_de(empresa, prueba=prueba, sal=sal)}
+                'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=f.periodo,
+                                          periodos_prueba=periodos_prueba)}
         for fr in inf.frenaje:
             empresa = canon.get(fr['empresa'], fr['empresa'])
             frenaje.append({'empresa': seudonimo(empresa, sal), 'corte': fr['corte'], 'factor': fr['factor'],
-                            'particion': particion_de(empresa, prueba=prueba, sal=sal)})
+                            'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=inf.periodo,
+                                                      periodos_prueba=periodos_prueba)})
             vistas_claves.add(fr['empresa'])
         vistas_claves.update(f.empresa for f in inf.filas)
     # 113:RF-136: con todas las concesionarias leídas, el texto libre de cada factor sin sus nombres.
@@ -401,14 +427,15 @@ def propuesta_de_reentreno(raiz: Path | str, familia: str, version_del_modelo: i
             'filas_nuevas': n['nuevas'], 'por_tabla': n['por_tabla']}
 
 
-def documentos_de_estudios(registros: Iterable[Mapping], *, empresa: str, sal: bytes, prueba: Iterable[str] = ()
-                           ) -> list[dict]:
+def documentos_de_estudios(registros: Iterable[Mapping], *, empresa: str, sal: bytes, prueba: Iterable[str] = (),
+                           periodos_prueba: Iterable[str] = ()) -> list[dict]:
     """116:RF-47: los estudios que el conversor elaboró desde la web (``estudios_elaborados.estudios_de``) como filas de
     ``documentos`` con ``origen = conversor``, de la empresa del perfil y con su seudónimo y partición."""
     entregable_de = {'pit': 'pit', 'modulos_pit': 'pit', 'pide': 'pide', 'obras': 'pide', 'capex': 'pide',
                      'sicodi': 'vad'}
     emp = seudonimo(clave_empresa(empresa), sal)
-    particion = particion_de(clave_empresa(empresa), prueba={clave_empresa(p) for p in prueba}, sal=sal)
+    particion = particion_de(clave_empresa(empresa), prueba={clave_empresa(p) for p in prueba}, sal=sal,
+                             periodos_prueba=periodos_prueba)
     out = []
     for r in registros:
         # Los nombres de la distribuidora que el registro declara (``estudios_elaborados._nombres``), con seudónimo.
@@ -637,10 +664,23 @@ def leer(carpeta: Path | str, particiones: Iterable[str] = PARTICIONES, *,
                     raise DatasetRegulatorioError(f"{ruta.name}, fila {i}: campos sin revisar ({', '.join(ajenos)})")
             datos[tabla][p] = filas
     empresas = {p: {f['empresa'] for t in datos.values() for f in t[p]} for p in particiones}
-    for i, a in enumerate(particiones):
-        for b in particiones[i + 1:]:
-            if empresas[a] & empresas[b]:
-                raise DatasetRegulatorioError(f'{len(empresas[a] & empresas[b])} empresas a la vez en {a} y {b}')
+    modo = ((m.get('resumen') or {}).get('particion') or {})
+    if modo.get('modo') == 'periodo':
+        # 116:RF-60: la prueba es un periodo; ninguna fila de entrenamiento o validación es de ese periodo. Una empresa
+        # está en las tres particiones: el modelo es universal y no la distingue.
+        periodos = set(modo.get('periodos_prueba') or ())
+        for p in particiones:
+            for t, por in datos.items():
+                for f in por[p]:
+                    if 'periodo' in f and (f['periodo'] in periodos) != (p == 'prueba'):
+                        raise DatasetRegulatorioError(f'{t}_{p}: una fila del periodo {f["periodo"]} en {p}, con '
+                                                      f'la prueba en {", ".join(sorted(periodos))}')
+        pares = []
+    else:
+        pares = [(a, b) for i, a in enumerate(particiones) for b in particiones[i + 1:]]
+    for a, b in pares:
+        if empresas[a] & empresas[b]:
+            raise DatasetRegulatorioError(f'{len(empresas[a] & empresas[b])} empresas a la vez en {a} y {b}')
     return datos
 
 

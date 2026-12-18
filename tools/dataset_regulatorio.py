@@ -53,6 +53,9 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument('--empresa-propia', default='',
                     help='la empresa de los estudios de la web (por defecto, la del perfil de empresa)')
     ap.add_argument('--prueba', nargs='*', default=[], help='empresas que solo examinan, fuera del entrenamiento')
+    ap.add_argument('--periodo-prueba', nargs='*', default=[],
+                    help='periodos (p. ej. 2025-2029) que solo examinan, de todas las empresas por igual; todo lo '
+                         'anterior entrena (116:RF-60; con él, --prueba no cuenta)')
     ap.add_argument('--alias', nargs='*', default=[], help='NOMBRE=CANONICO: dos escrituras de una misma empresa')
     ap.add_argument('--siglas', type=Path,
                     help='siglas.json del corpus regulatorio: une las escrituras de cada empresa y da «prueba» (116:RF-28)')
@@ -71,7 +74,7 @@ def _empresa_del_perfil() -> str:
     return str(perfil.get('sigla') or perfil.get('empresa') or perfil.get('nombre') or '').strip()
 
 
-def _episodios_de_la_web(espacios: Path, empresa: str, sal: bytes, prueba) -> tuple[list, list]:
+def _episodios_de_la_web(espacios: Path, empresa: str, sal: bytes, prueba, periodos_prueba=()) -> tuple[list, list]:
     """116:RF-54, RF-55: los estudios de los espacios y sus ``variantes_medidas.jsonl`` como episodios del conversor."""
     import hashlib
 
@@ -79,7 +82,8 @@ def _episodios_de_la_web(espacios: Path, empresa: str, sal: bytes, prueba) -> tu
     from convertersmartgrid.aplicacion import dataset_regulatorio as dr
     from convertersmartgrid.dominio import episodios_conversor as ec
     emp = dr.seudonimo(dr.clave_empresa(empresa), sal)
-    particion = dr.particion_de(dr.clave_empresa(empresa), prueba={dr.clave_empresa(p) for p in prueba}, sal=sal)
+    particion = dr.particion_de(dr.clave_empresa(empresa), prueba={dr.clave_empresa(p) for p in prueba}, sal=sal,
+                                periodos_prueba=periodos_prueba)
 
     def alias(texto: str) -> str:
         return 'N_' + hashlib.sha256(sal + texto.encode('utf-8')).hexdigest()[:10]
@@ -162,11 +166,12 @@ def main(argv: list[str] | None = None) -> int:
                 nombres = {str(l['fuente'].get('empresa') or '') for l in lecturas}
                 nombres |= {n for aliases, _s in siglas for n in aliases}
                 alias = {**dr.alias_de_siglas(nombres, lambda n: cg._sigla(n, siglas)), **alias}
-            expedientes = {**ec.tablas_de_expedientes(lecturas, sal=sal_colab(), canon=alias, prueba=prueba),
+            expedientes = {**ec.tablas_de_expedientes(lecturas, sal=sal_colab(), canon=alias, prueba=prueba,
+                                                     periodos_prueba=a.periodo_prueba),
                            'cobertura': cob}
             problemas = [p for l in lecturas for p in l.get('problemas') or ()]
         dataset = dr.construir(informes, sal=sal_colab(), prueba=prueba, alias=alias, expedientes=expedientes,
-                               **registros)
+                               periodos_prueba=a.periodo_prueba, **registros)
         origenes = ['regulador']
         episodios_web: tuple[list, list] = ([], [])
         if a.espacios:
@@ -175,11 +180,12 @@ def main(argv: list[str] | None = None) -> int:
             empresa = a.empresa_propia or _empresa_del_perfil()
             if empresa:
                 dataset['documentos'] = [*(dataset.get('documentos') or ()), *dr.documentos_de_estudios(
-                    estudios_de(a.espacios), empresa=empresa, sal=sal_colab(), prueba=prueba)]
+                    estudios_de(a.espacios), empresa=empresa, sal=sal_colab(), prueba=prueba,
+                    periodos_prueba=a.periodo_prueba)]
                 origenes.append('conversor')
                 # 116:RF-54 a RF-56: los estudios y las variantes medidas de la web como episodios con la tupla del
                 # conversor (114:RF-150), con seudónimo en todo texto que no sea una categoría.
-                episodios_web = _episodios_de_la_web(a.espacios, empresa, sal_colab(), prueba)
+                episodios_web = _episodios_de_la_web(a.espacios, empresa, sal_colab(), prueba, a.periodo_prueba)
             else:
                 print('Aviso: sin --empresa-propia ni perfil de empresa, los estudios de la web no entran.',
                       file=sys.stderr)
