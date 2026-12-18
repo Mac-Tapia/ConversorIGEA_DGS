@@ -239,6 +239,9 @@ ingresar a los MADRL».
   falla) o no acaba en su plazo, ENTONCES EL SISTEMA registrará ese fichero como no leído con esa causa y seguirá con
   el siguiente, en vez de detener la lectura del corpus. (Corpus real, 2026-12-18: un libro dentro de un comprimido
   pidió 18 GB al lector y la corrida entera murió.)
+- RF-58: CUANDO se lea el corpus con OCR, EL SISTEMA reabrirá solo los ficheros cuya lectura guardada tiene un PDF
+  escaneado leído sin OCR, y dará por leídos los demás. (Corpus real, 2026-12-18: con OCR página a página la corrida
+  leía 135 de 3 731 ficheros en 8 horas; se lee primero sin OCR y luego se vuelve solo sobre los escaneados.)
 
 ## Requisitos no funcionales
 

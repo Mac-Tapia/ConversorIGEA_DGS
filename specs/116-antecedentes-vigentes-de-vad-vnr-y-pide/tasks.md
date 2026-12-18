@@ -237,3 +237,8 @@
       de los libros y un plazo vencido, y el libro caído registrado con su causa); rojo: `AttributeError: module
       'lector_corpus' has no attribute 'LectorCaido'` sobre a880fd39e. Motivo: la corrida real del 17-12 murió con
       «memory allocation of 18431344640 bytes failed» al leer un libro de un comprimido.
+
+- [x] T26. La pasada con OCR reabre solo los ficheros con PDF escaneados leídos sin él. (RF-58)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf58` en verde con su rojo.
+      Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 18 passed; rojo: `AttributeError: module
+      'lector_corpus' has no attribute 'pide_ocr'` sobre b07ca6f69.

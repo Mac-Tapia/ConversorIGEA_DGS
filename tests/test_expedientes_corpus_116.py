@@ -426,6 +426,23 @@ def test_116_rf57_un_lector_que_aborta_no_detiene_el_corpus():
         lc.cerrar_aislamiento()
 
 
+def test_116_rf58_la_pasada_con_ocr_reabre_solo_los_escaneados(leido):
+    """116:RF-58 — un PDF escaneado leído sin OCR queda con su causa; la corrida con OCR reabre solo ese fichero (los
+    demás siguen leídos) y lo deja leído con el texto del OCR."""
+    rel = 'empresas/EMPB/PIDE_2042/Propuesta/Plano escaneado.pdf'
+    (leido['corpus'] / rel).write_bytes(_pdf(['']))
+    r = lc.extraer(leido['corpus'], leido['trabajo'], temporal=leido['temporal'])
+    assert r['leidos'] == [rel]
+    lecturas = {l['fuente']['ruta']: l for l in lc.cargar_lecturas(leido['trabajo'])[0]}
+    assert lc.pide_ocr(lecturas[rel]) and not lc.pide_ocr(lecturas['empresas/EMPB/PIDE_2042/Propuesta/Informe PIDE.pdf'])
+    r = lc.extraer(leido['corpus'], leido['trabajo'], temporal=leido['temporal'], ocr=lambda _p: ['texto del OCR'])
+    assert r['leidos'] == [rel]
+    lectura = {l['fuente']['ruta']: l for l in lc.cargar_lecturas(leido['trabajo'])[0]}[rel]
+    assert not lc.pide_ocr(lectura) and lectura['registros'][0]['estado'] == 'leido'
+    r = lc.extraer(leido['corpus'], leido['trabajo'], temporal=leido['temporal'], ocr=lambda _p: ['texto del OCR'])
+    assert r['leidos'] == []
+
+
 def test_116_rf57_el_libro_caido_queda_no_leido_con_su_causa(tmp_path, monkeypatch):
     """116:RF-57 — un libro cuyo lector cae queda registrado como no leído con la causa, y el fichero siguiente se lee."""
     def cae(*_a, **_k):

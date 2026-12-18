@@ -573,6 +573,16 @@ def leer_fuente(ruta: Path, fuente: Mapping[str, Any], temporal: Path, *,
 
 
 # ---------------------------------------------------------------------------------------- el corpus entero
+#: La causa que deja ``leer_pdf`` en un PDF escaneado leído sin OCR.
+CAUSA_SIN_OCR = 'se lee con --ocr'
+
+
+def pide_ocr(lectura: Mapping[str, Any]) -> bool:
+    """116:RF-58: la lectura tiene algún PDF escaneado que se leyó sin OCR (Corpus real, 2026-12-18: el OCR de cada
+    página llevaba la corrida a semanas; se lee primero sin él y se vuelve solo sobre estos)."""
+    return any(CAUSA_SIN_OCR in str(r.get('causa') or '') for r in lectura.get('registros') or ())
+
+
 def _ruta_lectura(trabajo: Path, rel: str, sha: str) -> Path:
     clave = hashlib.sha256(f'{rel}|{sha}|{VERSION_LECTOR}'.encode('utf-8')).hexdigest()
     return trabajo / 'lecturas' / clave[:2] / f'{clave}.json'
@@ -614,7 +624,7 @@ def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal:
             sha = '' if f.get('ausente') else huella(carpeta / f['ruta'], f['ruta'], huellas)
             esperados.append({'ruta': f['ruta'], 'sha256': sha})
             destino = _ruta_lectura(trabajo, f['ruta'], sha)
-            if destino.is_file():                                                       # RF-36: ya leído
+            if destino.is_file() and not (ocr is not None and pide_ocr(_cargar_json(destino, {}))):  # RF-36, RF-58
                 out['ya_leidos'].append(f['ruta'])
                 continue
             if (cancelado is not None and cancelado()) or (limite is not None and nuevos >= limite):
