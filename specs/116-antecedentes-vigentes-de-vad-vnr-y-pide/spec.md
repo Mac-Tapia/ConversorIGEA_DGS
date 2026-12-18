@@ -242,6 +242,9 @@ ingresar a los MADRL».
 - RF-58: CUANDO se lea el corpus con OCR, EL SISTEMA reabrirá solo los ficheros cuya lectura guardada tiene un PDF
   escaneado leído sin OCR, y dará por leídos los demás. (Corpus real, 2026-12-18: con OCR página a página la corrida
   leía 135 de 3 731 ficheros en 8 horas; se lee primero sin OCR y luego se vuelve solo sobre los escaneados.)
+- RF-59: MIENTRAS se lee el corpus, EL SISTEMA guardará en disco las huellas calculadas cada 25 nuevas, para que una
+  corrida cortada sin llegar a su final no obligue a bajar otra vez de la nube todo el corpus. (Corpus real,
+  2026-12-18: dos corridas cortadas obligaron a recalcular las huellas de 125 GB.)
 
 ## Requisitos no funcionales
 

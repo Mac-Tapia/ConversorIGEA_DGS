@@ -242,3 +242,8 @@
       Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf58` en verde con su rojo.
       Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 18 passed; rojo: `AttributeError: module
       'lector_corpus' has no attribute 'pide_ocr'` sobre b07ca6f69.
+
+- [x] T27. Las huellas del corpus se guardan mientras avanza la lectura. (RF-59)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf59` en verde con su rojo.
+      Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 19 passed; rojo: `AttributeError: <module 'lector_corpus'>
+      has no attribute 'GUARDAR_HUELLAS_CADA'` sobre 385a0e9ce (las huellas solo se escribían en el `finally`).

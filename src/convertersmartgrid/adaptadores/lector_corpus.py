@@ -99,6 +99,9 @@ def hay_lecturas(trabajo: Path | str) -> bool:
 
 INVENTARIO = 'inventario.json'
 HUELLAS = 'huellas.json'
+#: 116:RF-59: las huellas se guardan cada tantas nuevas. Corpus real, 2026-12-18: se guardaban solo al acabar; dos
+#: corridas cortadas (un aborto nativo y una parada) obligaron a bajar otra vez de la nube los 125 GB para calcularlas.
+GUARDAR_HUELLAS_CADA = 25
 
 
 def _dentro(a: Path, b: Path) -> bool:
@@ -619,9 +622,13 @@ def extraer(carpeta: Path | str, trabajo: Path | str | None = None, *, temporal:
                            'pendientes': [], 'problemas': []}
     esperados = []
     nuevos = 0
+    calculadas = len(huellas)
     try:
         for f in fuentes:
             sha = '' if f.get('ausente') else huella(carpeta / f['ruta'], f['ruta'], huellas)
+            if len(huellas) - calculadas >= GUARDAR_HUELLAS_CADA:                       # RF-59
+                publicar_duradero(trabajo / HUELLAS, json.dumps(huellas, ensure_ascii=False))
+                calculadas = len(huellas)
             esperados.append({'ruta': f['ruta'], 'sha256': sha})
             destino = _ruta_lectura(trabajo, f['ruta'], sha)
             if destino.is_file() and not (ocr is not None and pide_ocr(_cargar_json(destino, {}))):  # RF-36, RF-58

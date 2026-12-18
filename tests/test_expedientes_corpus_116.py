@@ -443,6 +443,24 @@ def test_116_rf58_la_pasada_con_ocr_reabre_solo_los_escaneados(leido):
     assert r['leidos'] == []
 
 
+def test_116_rf59_las_huellas_se_guardan_mientras_avanza(tmp_path, monkeypatch):
+    """116:RF-59 — las huellas calculadas quedan en disco durante la corrida, no solo al acabar: una corrida que muere
+    sin pasar por su ``finally`` (un aborto nativo, una parada) no obliga a bajar otra vez todo el corpus."""
+    corpus = _corpus(tmp_path)
+    trabajo = tmp_path / 'trabajo'
+    vistas = []
+    original = lc.leer_fuente
+
+    def mirando(*a, **k):
+        guardadas = lc._cargar_json(trabajo / lc.HUELLAS, {})
+        vistas.append(len(guardadas))
+        return original(*a, **k)
+    monkeypatch.setattr(lc, 'GUARDAR_HUELLAS_CADA', 1)
+    monkeypatch.setattr(lc, 'leer_fuente', mirando)
+    lc.extraer(corpus, trabajo, temporal=tmp_path / 'tmp', siglas=[EMPA, EMPB, EMPZ])
+    assert vistas and vistas[0] >= 1 and vistas[-1] > vistas[0] and vistas == sorted(vistas)
+
+
 def test_116_rf57_el_libro_caido_queda_no_leido_con_su_causa(tmp_path, monkeypatch):
     """116:RF-57 — un libro cuyo lector cae queda registrado como no leído con la causa, y el fichero siguiente se lee."""
     def cae(*_a, **_k):
