@@ -59,7 +59,8 @@ KV_MEDIA_MIN = 1.0
 #: 2026-12-15.1: lo que cumple se juzga también con el error del oráculo y, si no cumple en ese peor caso, es «dudosa»
 #: y la decide DIgSILENT (RF-133 a RF-135); el regulador se juzga con su carga, como el ElmVoltreg (RF-136).
 #: 2026-12-16.1: la carga de las líneas nuevas de la obra también se juzga (118:RF-55).
-VERSION_ORACULO = '2026-12-16.1'
+#: 2026-12-17.1: en valle solo se juzgan las variantes con bancos, como en DIgSILENT (RF-138, 042:RF-120).
+VERSION_ORACULO = '2026-12-17.1'
 #: 118:RF-55: el id de una línea nueva de la obra en el grafo del oráculo.
 PREFIJO_LINEA_NUEVA = 'ElmLne:linea_nueva\\'
 
@@ -573,7 +574,8 @@ class Oraculo:
         for indices in grupos.values():
             sis = hechos[indices[0]][1][1]
             sols = resolver_red_lote(sis, [hechos[i][1][3] for i in indices], exponente=self.exponente,
-                                     patrones=[hechos[i][1][4] for i in indices], motor=self.motor_fases)
+                                     patrones=[hechos[i][1][4] for i in indices], motor=self.motor_fases,
+                                     hilos=0 if len(indices) > 1 else -1)              # 082:RF-140
             for i, sol in zip(indices, sols, strict=True):
                 self._contar()
                 obras, (m, _, ramas, s, _) = hechos[i]
@@ -1000,13 +1002,23 @@ class Oraculo:
         return sub
 
     def en_valle(self, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros, valle: Mapping[str, Any] | None,
-                 alimentador: str | None = None, *, absoluto: bool = False) -> dict[str, Any]:
+                 alimentador: str | None = None, *, absoluto: bool = False,
+                 con_bancos: bool | None = None) -> dict[str, Any]:
         """La variante en cada punto de valle, con el criterio de siempre (073:RF-17, RF-23, RF-30).
 
         Sin las cargas nuevas y con ellas (RF-39): pueden ingresar en cualquier momento, y sin ellas es
         el peor caso para la sobretensión. Tiene que cumplir en los dos. Sin puntos, ``valle`` es
         ``None``: no comprobado, nunca «cumple» (RF-24, RF-31). ``absoluto``: ver :meth:`evaluar` (082:RF-129).
+
+        082:RF-138: solo con bancos, como ``obras_pf.con_bancos``; sin ninguna obra se mide la red que hay. ``con_bancos``
+        lo da quien ya los quitó de ``obras`` porque se desconectan en el valle.
         """
+        # 082:RF-138: Chincha (2026-12-17): una terna y dos secciones con regulador cumplían en DIgSILENT, que desde la
+        # 042:RF-120 no las mide en valle, y el oráculo las rechazaba por 1,0506 p.u. en valle.
+        if con_bancos is None:
+            con_bancos = any(o.get('clase') == 'condensador' for o in obras)
+        if obras and not con_bancos:
+            return sin_comprobar(MOTIVO_SIN_BANCOS)
         # 073:RF-43 (usuario, Chincha 2026-12-14): en el alimentador que el perfil pone en ``bancos_automaticos_en_valle``
         # los bancos, los de la calibración y los nuevos, se desconectan en el valle. CA101 quedaba a 1,076 p.u. a demanda
         # media con sus 4 bancos de calibración fijos y la tensión de la máxima en la SET, y el valle rechazaba todo banco y
@@ -1015,7 +1027,8 @@ class Oraculo:
             return sin_comprobar(MOTIVO_SIN_VALLE)
         if alimentador is not None and str(alimentador) in bancos_automaticos_en_valle(self):
             return self._sin_bancos_de(str(alimentador)).en_valle(
-                [o for o in obras if o.get('clase') != 'condensador'], k, p, valle, alimentador, absoluto=absoluto)
+                [o for o in obras if o.get('clase') != 'condensador'], k, p, valle, alimentador, absoluto=absoluto,
+                con_bancos=True)
         out = sin_comprobar((valle or {}).get('motivo'))
         hay_nuevas = bool(self.activas(k, alimentador))
         juzgadas = self._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
@@ -1150,15 +1163,17 @@ class Oraculo:
                     # dejaba ese ``dict`` al final y ``medir_lote`` lo tomaba por los ``kwargs``: «_pedido() got an
                     # unexpected keyword argument 'CA101'», y la búsqueda en sombra caía en cada «Con proyecto». El
                     # alimentador explícito (``None``) cierra el pedido.
-                    pedidos += [x for f in factores for x in ((obras, k, f, alimentador), ([], 0, f, None))]
+                    pedidos += [(obras, k, f, alimentador) for f in factores]
                     de_quien.append(i)
+            # 082:RF-140: sin obras, la misma red en cada sorteo para todas las variantes: se mide una vez.
+            sin_f = self.medir_lote([([], 0, f, None) for f in factores]) if pedidos else []
             medidas = self.medir_lote(pedidos) if pedidos else []
             n = len(factores)
             for j, i in enumerate(de_quien):
                 juzgadas = juicio[i][0]
-                bloque = medidas[2 * n * j: 2 * n * (j + 1)]
-                buenos = sum(cumple(self._solo(self._sin_lo_creado(bloque[2 * s + 1].para_criterio()), juzgadas),
-                                    self._solo(bloque[2 * s].para_criterio(), juzgadas), barras, p)[0]
+                bloque = medidas[n * j: n * (j + 1)]
+                buenos = sum(cumple(self._solo(self._sin_lo_creado(sin_f[s].para_criterio()), juzgadas),
+                                    self._solo(bloque[s].para_criterio(), juzgadas), barras, p)[0]
                              for s in range(n))
                 fracciones[i] = buenos / n
         out = []
@@ -2223,6 +2238,8 @@ def bancos_automaticos_en_valle(oraculo: Oraculo | None = None) -> frozenset[str
 
 
 #: 073:RF-44: lo que dice la fila de valle de un alimentador que el perfil pone en ``sin_valle``.
+#: 082:RF-138: lo que dice la fila de valle de una variante sin bancos.
+MOTIVO_SIN_BANCOS = 'sin bancos, la obra se juzga con la máxima demanda'
 MOTIVO_SIN_VALLE = 'el perfil no juzga el valle de este alimentador'
 
 
@@ -2780,6 +2797,45 @@ def medir_con_demanda(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: i
     return base._medida(obras, m, ramas, s, sol)
 
 
+#: 082:RF-140: los sorteos que se resuelven juntos. Una variante que falla para pronto: un lote mayor calcularía de más.
+SORTEOS_POR_LOTE = 16
+#: 082:RF-140: lo medido sin obras que guarda un oráculo, uno por demanda (los sorteos del plan son 200 como mucho).
+MAX_SIN_OBRAS = 200
+
+
+def _sin_obras_guardado(base: Oraculo) -> OrderedDict:
+    """082:RF-140: lo medido sin obras en cada demanda, del propio oráculo: es la misma red para todas sus variantes.
+
+    Los oráculos derivados copian el ``__dict__``; con otra red no vale lo guardado por el original, así que va con la
+    identidad de quien lo midió."""
+    dueno = (id(base), id(base.pinn))
+    guardado = base.__dict__.get('_sin_obras')
+    if guardado is None or guardado[0] != dueno:
+        guardado = base.__dict__['_sin_obras'] = (dueno, OrderedDict())
+    return guardado[1]
+
+
+def medir_demandas(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int, demandas: Sequence[Mapping[str, float]],
+                   alimentador: str | None = None, *, alimentador_de: Mapping[str, str] | None = None) -> list[Medida]:
+    """082:RF-140: :func:`medir_con_demanda` de muchas demandas sobre la misma red, en un lote y con todos los núcleos."""
+    from ..dominio.sorteos_criterio import factor_de_nodo
+
+    if not demandas:
+        return []
+    base = getattr(oraculo, '_padre', oraculo)
+    de = alimentador_de_cada_nodo(base) if alimentador_de is None else alimentador_de
+    m, sis, ramas, s, existente = base._pedido(obras, k, 1.0, alimentador)
+    escaladas = []
+    for demanda in demandas:
+        escala = np.array([factor_de_nodo(str(n), de, demanda) for n in m.ids])
+        escaladas.append(existente * escala)
+    totales = [s + e - existente for e in escaladas]
+    for _ in demandas:
+        base._contar()
+    sols = resolver_red_lote(sis, totales, exponente=base.exponente, patrones=escaladas, hilos=0, motor=base.motor_fases)
+    return [base._medida(obras, m, ramas, t, sol) for t, sol in zip(totales, sols, strict=True)]
+
+
 def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros,
                            sorteos: Sequence[Mapping[str, Any]], alimentadores: Sequence[str],
                            alimentador: str | None = None, *, bayesiana: bool = True,
@@ -2799,13 +2855,30 @@ def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]],
     barras = oraculo.barras_de(k, alimentador)
     juzgadas = oraculo._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
     sin_de = {} if sin_de is None else sin_de
+    con_de: dict[int, Medida] = {}
+    guardado = _sin_obras_guardado(base)
+
+    def medir_desde(i: int) -> None:
+        # 082:RF-140: Chincha (2026-12-17): cada variante volvía a medir los 50 sorteos de la red sin obras, y todos uno a
+        # uno: 333 de los 755 s de un alimentador.
+        lote = list(range(i, min(i + SORTEOS_POR_LOTE, len(sorteos))))
+        demandas = {j: sc.demanda_del_sorteo(sorteos[j], alimentadores) for j in lote}
+        claves = {j: tuple(sorted(d.items())) for j, d in demandas.items()}
+        faltan = [j for j in lote if j not in sin_de and claves[j] not in guardado]
+        for j, x in zip(faltan, medir_demandas(base, [], 0, [demandas[j] for j in faltan], alimentador_de=de), strict=True):
+            guardado[claves[j]] = x
+        for j in lote:
+            if j not in sin_de:
+                sin_de[j] = guardado[claves[j]]
+        while len(guardado) > MAX_SIN_OBRAS:
+            guardado.popitem(last=False)
+        con_de.update(zip(lote, medir_demandas(base, obras, k, [demandas[j] for j in lote], alimentador, alimentador_de=de),
+                          strict=True))
 
     def cumple_en(i: int) -> bool:
-        demanda = sc.demanda_del_sorteo(sorteos[i], alimentadores)
-        if i not in sin_de:
-            sin_de[i] = medir_con_demanda(base, [], 0, demanda, alimentador_de=de)
-        con = medir_con_demanda(base, obras, k, demanda, alimentador, alimentador_de=de)
+        if i not in con_de:
+            medir_desde(i)
         return cumple(oraculo._solo(oraculo._sin_lo_creado(sin_de[i].para_criterio()), juzgadas),
-                      oraculo._solo(con.para_criterio(), juzgadas), barras, p)[0]
+                      oraculo._solo(con_de.pop(i).para_criterio(), juzgadas), barras, p)[0]
 
     return sc.juzgar_sorteos(cumple_en, len(sorteos), sc.CriterioSorteos.de_parametros(p, bayesiana=bayesiana))

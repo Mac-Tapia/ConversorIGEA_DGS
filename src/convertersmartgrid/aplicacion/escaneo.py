@@ -85,8 +85,13 @@ def revisar_regulador(r: Mapping[str, Any], *, kv_red: float | None, carga_kw: f
             avisos.append(f"{nombre}: su barra del lado {'S' if lado == 'kv_s' else 'L'} es de {kv:g} kV y la red de "
                           f'{kv_red:g} kV.')
     ir = r.get('ir_a')
+    if r.get('control') is not False and carga_kw and carga_kw > 0:
+        # 118:RF-87: en DIgSILENT la potencia es positiva cuando entra al equipo por esa barra. Bien puesto, por L sale
+        # (Nasca, 2026-12-17: -2,41 MW); el del operador en LL203 la recibía por L y no subía la tensión: 0,719 p.u.
+        avisos.append(f'{nombre}: está conectado al revés: la potencia le entra por su lado L, que es el de la carga. '
+                      'Intercambie sus dos barras en DIgSILENT; así no regula la tensión aguas abajo.')
     if ir and kv_red and carga_kw:
-        i_carga = carga_kw / (3 ** 0.5 * kv_red)
+        i_carga = abs(carga_kw) / (3 ** 0.5 * kv_red)
         if ir > VECES_CORRIENTE_REGULADOR * i_carga:
             avisos.append(f'{nombre}: {ir:,.0f} A nominales para unos {i_carga:,.0f} A de carga: está sobredimensionado.')
     if r.get('control') is False:

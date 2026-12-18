@@ -1726,6 +1726,11 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
     filas = escalera.get('alimentadores') or resultado.get('alimentadores') or []
     # 042:RF-165: el costo con su moneda; «284,550 al año» no decía si eran soles o dólares (Pisco, 2026-12-12).
     moneda = escalera.get('moneda') or resultado.get('moneda') or '(en la moneda del perfil)'
+    # 118:RF-74: los que el operador cambió a mano solo se verifican: la web no les subió la escalera.
+    for f, v in (resultado.get('verificados_a_mano') or {}).items():
+        print(f"  {f}: cambiado a mano por el operador, solo se verifica: "
+              + ('dentro de la norma' if v.get('cumple') else 'sin veredicto' if v.get('cumple') is None
+                 else 'fuera de la norma') + (f" ({v['motivo']})" if v.get('motivo') else ''), flush=True)
     for f in filas:
         e = f.get('elegida')
         print(f"  {f.get('alimentador')}: " + ('ya cumple' if f.get('ya_cumple') else
@@ -1784,6 +1789,7 @@ def con_proyecto(web: Web, proyecto: str, feeders: list[str], *, tipo_cambio: fl
         CADENA.error('escalera fallida en ' + ', '.join(fallidos))
         return 1
     CADENA.anotar('con_proyecto', 'hecho', trabajo=estado['id'], alimentadores=list(feeders),
+                  a_mano=sorted(resultado.get('verificados_a_mano') or {}),
                   huella_obras=huella_obras_de(estado, resultado, filas))
     return 0
 
@@ -2461,7 +2467,9 @@ def cierre_del_sistema(web: Web, args: argparse.Namespace, proyecto: str, rc: in
     pendientes = pendientes_del_cierre(CADENA.paso('estudios'), feeders)
     # Sin flujo de «Con proyecto» (fuera de servicio o sin red en ese caso) no lo arregla una escalera: se dice y ya.
     a_obras = sorted(f for f, m in pendientes.items()
-                     if m != 'no cuadra con su máxima' and not m.startswith('sin flujo'))
+                     if m != 'no cuadra con su máxima' and not m.startswith('sin flujo')
+                     # 118:RF-74: el que el operador cambió a mano se dice fuera de norma y no vuelve a la escalera.
+                     and f not in {str(x).upper() for x in CADENA.paso('con_proyecto').get('a_mano') or []})
     if a_obras and not getattr(args, '_cierre_reintentado', False):
         args._cierre_reintentado = True
         print(f"Cierre: {', '.join(a_obras)} no cumplen en «Con proyecto»: vuelven a su escalera desde sus obras.",

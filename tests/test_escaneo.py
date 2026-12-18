@@ -676,7 +676,8 @@ def test_028_rf46_revisa_el_regulador_existente():
     assert any('13.22 kV' in a for a in avisos) and any('sobredimensionado' in a for a in avisos)
     assert any('lado L es de 0.4 kV' in a for a in avisos)
     bien = {**mal, 'ur_unidad_kv': 13.22, 'ir_a': 219.0, 'kv_l': 22.9}
-    assert esc.revisar_regulador(bien, kv_red=22.9, carga_kw=3300.0) == []
+    # 118:RF-87: bien puesto, por su lado L la potencia sale: negativa en DIgSILENT (leído en Nasca, 2026-12-17).
+    assert esc.revisar_regulador(bien, kv_red=22.9, carga_kw=-3300.0) == []
     assert any('no regula' in a for a in esc.revisar_regulador({**bien, 'control': False}, kv_red=22.9))
 
 

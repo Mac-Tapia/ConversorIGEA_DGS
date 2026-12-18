@@ -322,7 +322,8 @@ def test_carga_nueva_escrita_como_demanda_y_dibujada(guion):
     assert creada['dibujo']['dibujada'] is True
     simbolos = {g.sSymNam for g in app.proyecto.GetContents('*.IntGrf', 1)
                 if getattr(g, 'pDataObj', None) is not None and 'N1' in g.pDataObj.loc_name}
-    assert {'PointTerm', 'd_lin', 'SecSubProd'} <= simbolos
+    # 118:RF-65: la barra de media va dentro de la SED y, como en el DGS, no lleva símbolo propio.
+    assert {'d_lin', 'SecSubProd'} <= simbolos and 'PointTerm' not in simbolos
 
 
 def test_carga_nueva_que_ya_existe_no_se_crea(guion):
@@ -598,7 +599,7 @@ def test_ruta_que_no_existe_en_la_carpeta(guion):
 
 
 def test_error_inesperado_deja_informe(guion, tmp_path, monkeypatch):
-    """008:RF-17 — si ``ejecutar`` revienta, ``main`` escribe el informe con el error y su tipo."""
+    """008:RF-17, 118:RF-71 — si ``ejecutar`` revienta, ``main`` escribe el informe con el error, su tipo y dónde fue."""
     import sys
     import types
 
@@ -615,7 +616,9 @@ def test_error_inesperado_deja_informe(guion, tmp_path, monkeypatch):
     rc = guion.main(['--plan', str(plan), '--output-json', str(salida), '--simular'])
     informe = json.loads(salida.read_text(encoding='utf-8'))
     assert rc == 1 and informe['modo'] == 'simular'
-    assert informe['error'] == 'error inesperado del guion: RuntimeError: la etapa de Cargas_F1 no quedó grabando'
+    linea = revienta.__code__.co_firstlineno + 1
+    assert informe['error'] == ('error inesperado del guion: RuntimeError: la etapa de Cargas_F1 no quedó grabando '
+                                f'[test_cargas_pf_guion.py:{linea}]')
 
 
 # =================================================== transformador de ficha (004:RF-68, RF-69)

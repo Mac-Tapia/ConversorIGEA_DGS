@@ -396,3 +396,12 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       leída. (RF-137, RF-118)
       Hecho cuando: `tests/test_concordancia_oraculo.py::test_082_rf18_concordancia_con_la_evidencia_real` pasa con
       `CSG_CONCORDANCIA_OBRAS`, o el informe dice en qué falla el oráculo.
+- [x] T47. El oráculo juzga en el valle solo lo que lleva bancos, con versión nueva, y sus elecciones guardadas caducan con
+      ella. (RF-138)
+      Hecho cuando: `pytest -q tests/test_valle.py tests/test_concordancia_oraculo.py` en verde.
+- [x] T48. Medir para la concordancia no guarda alternativas elegidas. (RF-139)
+      Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k rf139` en verde.
+- [x] T49. Los sorteos del oráculo en lote y la red sin obras medida una vez. (RF-140)
+      Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k rf140` en verde.
+- [x] T50. La medida de la concordancia sin paradas y en órdenes de 15. (RF-141)
+      Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k "rf137 or rf141"` en verde.

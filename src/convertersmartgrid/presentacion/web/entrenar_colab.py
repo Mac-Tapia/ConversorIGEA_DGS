@@ -698,24 +698,35 @@ def construir_dataset_regulatorio(ctx: Any, environ: Any = None) -> dict[str, An
     if informes is None:
         raise UserError('No hay informes de la supervisión del PIT en la carpeta de fuentes normativas: descargue el '
                         'corpus regulatorio y vuelva a intentarlo.')
-    propia = (env.get(dr.VARIABLE) or '').strip()
-    raiz = (Path(propia) if propia and Path(propia).is_dir() and not (Path(propia) / dr.MANIFIESTO).is_file()
-            else Path(env[dr.VARIABLE_FUENTES].strip()))
-    destino = raiz / f'{dr.PREFIJO}{datetime.now():%Y%m%d_%H%M%S}'
-    informe = raiz / f'{destino.name}_informe.json'
+    destino = dr.destino_nuevo(env)                                                            # 116:RF-37
+    informe = destino.parent / f'{destino.name}_informe.json'
     ctx.log(f'Dataset regulatorio: leyendo los informes de la supervisión del PIT ({informes.name}).')
+    # 116:RF-43: la base viva y única en la carpeta del dataset; cada construcción es una versión a su lado.
     orden = [sys.executable, str(tools_dir() / 'dataset_regulatorio.py'), '--informes', str(informes),
-             '--destino', str(destino), '--output-json', str(informe)]
+             '--base', str(destino.parent), '--output-json', str(informe)]
+    from ...dominio.runtime_paths import ruta_datos
+    espacios = ruta_datos('espacios', environ=env)
+    if espacios.is_dir():                                                                      # 116:RF-47
+        orden += ['--espacios', str(espacios)]
     siglas = siglas_del_corpus(informes, env)
     if siglas is not None:                                                                     # 116:RF-28
         orden += ['--siglas', str(siglas)]
     else:
         ctx.log('Dataset regulatorio: sin las siglas del corpus, cada escritura de una empresa cuenta como otra.')
+    # 116:RF-34: los expedientes del corpus ya leídos (``tools/expedientes_corpus.py``) entran con sus tablas por
+    # entregable, sus documentos y sus estructuras; sin lecturas, el dataset sale como antes.
+    from ...adaptadores.lector_corpus import hay_lecturas, trabajo_por_defecto
+    trabajo = trabajo_por_defecto(env)
+    if hay_lecturas(trabajo):
+        orden += ['--expedientes', str(trabajo), '--corpus', str(informes.parent)]
+    else:
+        ctx.log('Dataset regulatorio: los expedientes del corpus aún no se han leído; entran al correr '
+                'tools/expedientes_corpus.py.')
     codigo = ctx.run_process(orden, cwd=str(project_root()))
     if codigo != 0:
         raise UserError(f'El dataset regulatorio no se construyó (código {codigo}): el Registro dice por qué.')
-    ctx.log(f'Dataset regulatorio listo en {destino.name}: el paquete de Colab lo lleva.')
-    return {'destino': destino.name, 'codigo': codigo}
+    ctx.log(f'Dataset regulatorio actualizado en {destino.parent}: el paquete de Colab lleva su última versión.')
+    return {'destino': str(destino.parent), 'codigo': codigo}
 
 
 def _texto_pide(proyectos: Sequence[str]) -> str:

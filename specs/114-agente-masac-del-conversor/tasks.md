@@ -586,6 +586,21 @@
       Hecho el 2026-12-15: `madrl_pide.TIPO_DE_FAMILIA`; las carteras de PIDE 2026 y 2021 registradas en el almacén
       de los agentes con `tools/antecedentes.py --episodios` (255 episodios).
 
+- [x] T73. La tupla del conversor desde el código y su comprobación contra él: agentes de módulo con macroacciones,
+      agentes de operación con primitivas, fallos, norma como C_k, recompensa y las tareas del PIT, los estudios y las
+      transferencias. (RF-150 a RF-153, RF-155)
+      Hecho cuando: `pytest -q tests/test_dec_pomdp_conversor.py -k "rf150 or rf151 or rf152 or rf153 or rf155"` en
+      verde con su rojo.
+      Hecho (2026-12-17): 24 agentes de módulo y 4 de operación, 145 peticiones, sin desfase con el código; rojo: `ImportError: cannot import name 'dec_pomdp_conversor' from 'convertersmartgrid.dominio'` al recoger `tests/test_dec_pomdp_conversor.py` sobre HEAD b168d0339; verde: `tests/test_dec_pomdp_conversor.py` 10 passed; con la lista enfocada (116, inventario, piezas sueltas, trazabilidad, capas, contratos de los módulos y piezas enganchadas) 319 passed y 2 ajenas o por git (`test_commits_feat_nombran_su_spec` y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos).
+
+- [x] T74. Las familias de apoyo y `docs/DEC_POMDP_CONVERSOR.md` generado con sus fuentes. (RF-154, RF-156)
+      Hecho cuando: `pytest -q tests/test_dec_pomdp_conversor.py -k "rf154 or rf156"` en verde con su rojo.
+      Hecho (2026-12-17): `docs/DEC_POMDP_CONVERSOR.md` generado y `--comprobar` en 0; rojo: `ImportError: cannot import name 'dec_pomdp_conversor' from 'convertersmartgrid.dominio'` al recoger `tests/test_dec_pomdp_conversor.py` sobre HEAD b168d0339; verde: `tests/test_dec_pomdp_conversor.py` 10 passed; con la lista enfocada (116, inventario, piezas sueltas, trazabilidad, capas, contratos de los módulos y piezas enganchadas) 319 passed y 2 ajenas o por git (`test_commits_feat_nombran_su_spec` y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos).
+
+- [ ] T75. Los términos pendientes de la recompensa: contar los flujos y el tiempo de DIgSILENT por paso y penalizar
+      medir dos veces lo ya medido (087:RF-48, 098:RF-32). (RF-153)
+      Hecho cuando: los tres términos tienen `en_codigo` en `dec_pomdp_conversor.TERMINOS` y su prueba.
+
 Avance del 2026-12-07 (rama integracion/ia-0712, código y pruebas en CPU; cada tarea sigue abierta hasta su «Hecho cuando»):
 - T48: MotorAbiertoFases con la tensión y la carga de cada fase en MASAC y MAPPO-GAT (gatv2-escalera-fases-v1), reguladores
   y subred por fases (tests/test_masac_fases.py); falta releer el grafo real con sus letras de fase (082:RF-19).

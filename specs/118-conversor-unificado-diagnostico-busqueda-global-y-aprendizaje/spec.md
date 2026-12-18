@@ -246,6 +246,54 @@ DIgSILENT.
   al 110 %, y la escalera la repetía igual) CUANDO construya una SET nueva, EL SISTEMA medirá la carga de sus líneas y de
   los tramos de la rama que pasa a ella y pondrá a cada uno que pase del límite los circuitos en paralelo que lo dejan
   en él, medidos otra vez en DIgSILENT y dichos en los avisos de la obra.
+- RF-57: (usuario, 2026-12-16: «en las coordenadas que te dije ahí irá una nueva SET») DONDE el operador dé el punto de la
+  SET nueva como fijo, EL SISTEMA la creará y la medirá solo en esas coordenadas, sin acercarla a las cargas ni apartarla
+  de la red; las barras que queden fuera de los límites se dirán.
+- RF-58: (usuario, 2026-12-16: «se debe dejar como máximo al 80 % de cargabilidad, lo demás debe seguir asumiendo los
+  alimentadores de la zona») DONDE el operador dé la carga máxima del transformador de la SET nueva, EL SISTEMA comparará
+  con ella la carga medida en DIgSILENT con el caso completo, cargas nuevas incluidas, y, si la supera, dirá cuánto y no dará la obra por cumplida.
+- RF-59: DONDE la rama que pasa a la SET nueva se dé como ALIMENTADOR/NODO@BARRA, EL SISTEMA abrirá la entrada del nodo y
+  llevará la línea nueva a la barra, que tiene que estar en esa rama. (La SET del 2026-12-16 está a 78 m de una troncal
+  cuya rama se abre 3 km antes: hasta el nodo se tendería una línea en paralelo con la que ya hay.)
+- RF-60: CUANDO cree una SET nueva o un alimentador expreso, EL SISTEMA pondrá sus alimentadores en la carpeta de
+  alimentadores del proyecto y la SET nueva como una subestación propia de la red, en su punto y con su símbolo en el
+  diagrama. (Nasca, 2026-12-16: quedaban dentro de la SET existente, los alimentadores sin ningún elemento y la SET sin
+  símbolo.)
+- RF-61: DONDE la SET nueva no traiga conductor, EL SISTEMA dará a cada línea el del tramo de entrada de su rama, que ya
+  llevaba esa carga, y solo si no es una línea trifásica el de la troncal. (NA203, 2026-12-16: 70 mm² al 114 %.)
+- RF-62: CUANDO se retire una obra, EL SISTEMA quitará de los diagramas los símbolos que se queden sin su elemento, y
+  ninguno que ya estuviera suelto.
+- RF-63: MIENTRAS la descripción de la variación de una obra diga que se apartó en un replanteo, EL SISTEMA la conservará
+  en el proyecto y no la reactivará en «Con proyecto». (Nasca, 2026-12-16: «replantea las obras considerando la SET»;
+  sobraban refuerzos que 042:RF-173 habría vuelto a activar.)
+- RF-64: SI la variación de una obra guarda elementos que no son de esa obra, ENTONCES EL SISTEMA lo dirá en el informe
+  con la variación y los elementos. (Usuario, 2026-12-16: «cada obra siempre en su variación»; en Nasca, la obra de un
+  transformador guardaba el acoplador de otro alimentador y una terna, 319 cargas.)
+- RF-65: CUANDO cree una carga nueva con cable, EL SISTEMA terminará el cable en la barra de media de dentro de su SED, con
+  el interruptor en ese cubículo, como en las SED del DGS. (Usuario, 2026-12-16: «deben ser iguales las conexiones como lo
+  que ya viene del DGS, unido a los cables».)
+- RF-66: EL SISTEMA pondrá el símbolo de la SED de una carga nueva al final de su cable o, sin cable, sobre su nodo, y
+  llevará allí el que ya esté dibujado aparte.
+- RF-67: CUANDO aplique cargas en un proyecto con cargas nuevas ya creadas con un nodo y un acoplador aparte, EL SISTEMA
+  las pasará a la conexión de RF-65 en su misma variación, salvo que de ese nodo cuelgue algo más, que lo dirá.
+- RF-68: CUANDO actualice la red de un proyecto, EL SISTEMA llevará la cabecera de cada alimentador a la barra de SET del
+  archivo en la red base, sin escribir en la variación de otra obra, con la consigna de su fuente en cada caso, y dejará fuera de servicio la fuente que ya no alimente nada.
+  (Usuario, 2026-12-16, un alimentador añadido en Pisco: «debe ser igual que el TXT y tiene su fuente».)
+- RF-69: CUANDO actualice la red de un proyecto, EL SISTEMA pondrá las barras de esos alimentadores en la red de sus tramos
+  y asignará a cada red su diagrama.
+- RF-72: CUANDO la evaluación de una obra copie el escenario de operación de un caso, EL SISTEMA guardará antes sus
+  cambios, no lo desactivará sin tener la copia y guardará en él lo que restituya al retirar la obra. (Chincha,
+  2026-12-16: DIgSILENT no copia un escenario con cambios sin guardar; al probar una transferencia, «Con proyecto» quedó
+  con la cabecera abierta y 79 cargas sin servicio.)
+- Aclaración de RF-72 (Chincha, 2026-12-17): un escenario sin cambios pendientes ya está guardado; DIgSILENT responde
+  entonces lo mismo que en un fallo, y no para el trabajo.
+- RF-73: SI «Con proyecto» tiene barras de media sin servicio que «Sin proyecto» no tiene antes de probar ninguna obra,
+  ENTONCES EL SISTEMA dirá cuáles y no medirá ninguna obra sobre esa red.
+- RF-70: CUANDO adelante las etapas fechadas después de la hora de un caso, EL SISTEMA conservará entre ellas el orden que
+  tenían. (Chincha, 2026-12-16: las cargas nuevas quedaron después de las obras que cambian su tensión y «Con proyecto» dejó
+  de calcular.)
+- RF-71: SI un guion de DIgSILENT se corta con un error inesperado, ENTONCES EL SISTEMA dirá el fichero y la línea donde
+  ocurrió.
 - RF-50: (usuario, 2026-12-15: «TM105 ya debió cerrar si ya cumple, ¿para qué sigue saliendo que falta?») CUANDO
   el flujo de «Con proyecto» en DIgSILENT deje un alimentador convergido y sin ninguna violación, con obras suyas activas
   en ese caso, y su escalera guardada no terminara en «cumple», EL SISTEMA guardará su escalera como «cumple», con la
@@ -262,6 +310,62 @@ DIgSILENT.
   búsqueda local, RF-10 a RF-13) sobre las familias que pide el diagnóstico de los dos casos (RF-43), con candidatas
   tomadas solo de la base, de la más barata a la más cara, sembrada con la más barata de cada familia y con los
   precedentes que cumplieron (RF-39), y con la SET nueva solo si ninguna otra combinación cumple.
+- RF-74: (usuario, 2026-12-17: «cuando hay cambios manuales en físico en DIgSILENT, el conversor solo debe correr los
+  flujos; no le interesa si las obras puestas cuestan más o menos, solo ver si están dentro de normativa y punto») DONDE
+  «Con proyecto» tenga variaciones puestas a mano por el operador en un alimentador, EL SISTEMA correrá el flujo y dirá
+  si el alimentador cumple la norma, sin proponer, costear, cambiar ni retirar ninguna obra suya, salvo que el operador
+  pida rehacer las obras, una carga por su nombre o la SET nueva. Lo que está también en «Sin proyecto» es la red de
+  partida y no cuenta; lo que aplicó el conversor, tampoco.
+- RF-75: SI DIgSILENT no puede leer lo puesto a mano, ENTONCES EL SISTEMA parará el trabajo con su motivo, sin abrir la
+  escalera.
+- RF-76: CUANDO se midan variantes para la concordancia del oráculo, EL SISTEMA no probará ninguna obra en un alimentador
+  con variaciones puestas a mano por el operador y lo dirá (medir pone y borra variaciones en «Con proyecto»).
+- RF-77: (usuario, 2026-12-17: «las cargas fijas de la tabla cruzada deben estar cada una en su SED»; cambia 015:RF-74 y
+  deja sin efecto 095:RF-9) EL SISTEMA pondrá la demanda medida de cada cliente fijo entera en la SED que le da la tabla
+  cruzada, a escala 1, dejará en cero sus SED hermanas «<sed>-n» sin cliente propio y comparará esa demanda con los kVA
+  de esa SED, no con los del grupo, para proponer su transformador del catálogo en «Sin proyecto».
+- RF-78: (usuario, 2026-12-17: «que haga lo que has hecho con los archivos; estos archivos serán cargados más adelante
+  para los demás sistemas») CUANDO el operador dé en «Demandas por SED» de la recalibración un archivo o una carpeta con
+  perfiles de medición por SED, EL SISTEMA los guardará por proyecto, en lugar de los anteriores.
+- RF-79: DONDE un registro de los perfiles traiga la lectura del medidor sin sus kW, EL SISTEMA los calculará con el
+  último factor de esa SED.
+- RF-80: CUANDO calibre un alimentador con perfiles, EL SISTEMA pondrá en cada SED medida, por su código, la P y la Q
+  medias de la hora de la máxima de su cabecera, fijas a escala 1, y escalará solo las SED sin medición hasta cuadrar
+  con esa máxima.
+- RF-81: SI una SED medida no tiene registro a esa hora o marca cero, ENTONCES EL SISTEMA pondrá el máximo del mes de la
+  máxima y, si ese mes no se midió, el del último mes medido.
+- RF-82: SI la medición de una SED no es creíble (tres veces sus kVA, un pico suelto, siempre cero o dos archivos que
+  difieren en más del doble), ENTONCES EL SISTEMA la dejará escalada y la nombrará con su motivo.
+- RF-83: EL SISTEMA entregará un libro con el valor puesto en cada SED, su alimentador, su fecha, su archivo y su
+  cargabilidad, y otro con las que quedan por revisar.
+- RF-84: CUANDO cambien las mediciones de alguna SED de un alimentador, EL SISTEMA no lo dará por calibrado aunque su
+  máxima de cabecera sea la misma.
+- RF-85: (usuario, 2026-12-17: «la potencia instalada de las SED escaladas que se están actualizando debe ser la misma
+  de los TXT, sin cambio, para saber la cargabilidad real») EL SISTEMA no propondrá ni pondrá otro transformador en una
+  SED con su propia medición, aunque pase del 100 %.
+- RF-86: (usuario, 2026-12-17: «hay que revisar las potencias instaladas en las SED del TXT de octubre») EL SISTEMA no
+  propondrá ni pondrá otro transformador en una SED escalada: conserva la potencia instalada de su archivo, y su
+  sobrecarga se lista. El de catálogo queda para las fijas. Cambia 032:RF-20 y 101:RF-12 en lo que toca a las escaladas.
+- RF-87: (usuario, 2026-12-17: «revisa ese PIDE porque no converge, hazlo converger») SI la potencia entra a un regulador
+  en automático por su lado de carga, ENTONCES EL SISTEMA dirá al escanear que está conectado al revés.
+- RF-88: CUANDO calibre un caso o prepare el de un año con un regulador en servicio y en automático, EL SISTEMA activará el ajuste de tomas del
+  flujo si estaba apagado, y lo dirá.
+- RF-89: CUANDO reutilice el caso de un año, EL SISTEMA le sumará las variaciones que su caso de origen tenga de más, con
+  una hora de estudio en la que sus etapas se apliquen, y dirá cuáles.
+- RF-90: (usuario, 2026-12-17: «el caso con carga es copia del con proyecto del anterior, y pasa como copia al con
+  proyecto, donde se implementa la obra necesaria; así hasta el horizonte») CUANDO se encadenen los años del PIDE, EL
+  SISTEMA partirá en cada «Cargas nuevas» del «Con proyecto» del año anterior y en cada «Con proyecto» de ella.
+- RF-91: (usuario, 2026-12-17: «solo obras necesarias sobre lo que ya tiene») EL SISTEMA añadirá obras en «Con proyecto»
+- Aclaración de RF-91 (Pisco, 2026-12-17): el alimentador fuera de servicio por no tener medición de cabecera válida (022:RF-112) no sube la escalera ni figura entre los que siguen fuera de norma; se dice aparte, una vez.
+- RF-92: (usuario, 2026-12-17: «si se plantea una obra, ya debería cubrir por lo menos 4 años, a no ser que entre una
+  carga nueva grande que requiera una obra») CUANDO la escalera elija una obra en los casos de un año del PIDE, EL SISTEMA
+  exigirá que aguante los años del periodo de corto plazo que siguen, con el crecimiento de la demanda relativo a ese año
+  y sin las cargas nuevas de años posteriores, y la medirá en la máxima proyectada del año, sin sorteos.
+  Fundamento: la Norma «Criterios y Metodología de Planificación para la Elaboración del Plan de Inversión en Distribución
+  Eléctrica» (prepublicada), Anexo: el diagnóstico es con la máxima demanda de cada año (arts. 7 y 8) y las alternativas
+  se plantean en los cortes de los años 04, 08, 12, 16 y 20 (art. 9), cada una para llegar al corte siguiente. Usuario,
+  2026-12-17: «el PIDE debe seguir su norma y metodología; no hay otra cosa que hacer».
+  de un año solo al alimentador que no cumple la norma, sobre lo existente, sin retirar ni rehacer ninguna obra.
 - RF-23: EL SISTEMA aplicará todo lo anterior a cualquier red, sistema o empresa, sin nombres de alimentadores,
   sistemas ni empresas en el código ni en las pruebas.
 

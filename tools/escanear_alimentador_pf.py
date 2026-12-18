@@ -724,6 +724,12 @@ def ejecutar(app, plan: dict, *, cancelado=lambda: False, previo: dict | None = 
         app.GetFromStudyCase('ComLdf').Execute()
     except Exception as exc:  # noqa: BLE001 - sin flujo se lee lo que haya
         informe['avisos'].append(f'flujo antes de leer: {exc}')
+    from cargas_pf import reguladores_sin_actuar
+
+    parados = reguladores_sin_actuar(app)                                                        # 118:RF-88
+    if parados:
+        informe['avisos'].append(f"El flujo de «{informe.get('caso') or 'el caso activo'}» no mueve las tomas: "
+                                 f"{', '.join(parados)} no regula. La calibración lo activa.")
     informe['variaciones'], de_objeto = _variaciones(app)
     alims = Alimentadores(app, proyecto, feeders)
     ultimas = plan.get('ultima_calibracion') or {}

@@ -201,6 +201,51 @@ def resumen(indice: Mapping[str, Any]) -> dict[str, Any]:
             'clases': _por_clase(ficheros)}
 
 
+#: 116:RF-35: dónde marca el índice lo extraído de los ficheros sueltos (los que están en disco sin URL en el índice).
+SUELTOS_EXTRAIDOS = 'sueltos_extraidos'
+
+
+def marca_de(indice: Mapping[str, Any], ruta: str, url: str = '') -> Mapping[str, Any] | None:
+    """116:RF-36: la marca de extraído de un fichero (por su URL si está en el índice; si no, por su ruta)."""
+    if url and url in (indice.get('ficheros') or {}):
+        return (indice['ficheros'][url] or {}).get('extraido')
+    return (indice.get(SUELTOS_EXTRAIDOS) or {}).get(ruta)
+
+
+def extraido_vigente(indice: Mapping[str, Any], ruta: str, sha256: str, url: str = '') -> bool:
+    """116:RF-36: si el fichero está marcado como extraído con la misma huella que tiene hoy."""
+    marca = marca_de(indice, ruta, url)
+    return bool(marca) and marca.get('sha256') == sha256
+
+
+def marcar_extraidos(carpeta: Path | str, extraidos: Iterable[Mapping[str, str]], huella_dataset: str, *,
+                     ahora: Callable[[], str] = lambda: datetime.now(timezone.utc).isoformat(timespec='seconds')
+                     ) -> int:
+    """116:RF-35: marca en el índice cada fichero cuyas filas están en el dataset verificado ``huella_dataset``: su URL
+    (o su ruta, si es un fichero suelto), la huella del fichero leído y la del dataset. Nunca borra un fichero ni una
+    entrada; una URL cuya huella del índice ya no es la leída no se marca (el fichero cambió después). Devuelve cuántas
+    marcó."""
+    if not huella_dataset:
+        raise CorpusError('sin la huella del dataset no se marca nada')
+    carpeta = Path(carpeta)
+    indice = leer_indice(carpeta)
+    ficheros = indice.setdefault('ficheros', {})
+    sueltos = indice.setdefault(SUELTOS_EXTRAIDOS, {})
+    n = 0
+    for e in extraidos:
+        marca = {'sha256': e['sha256'], 'dataset': huella_dataset, 'fecha': ahora()}
+        url = str(e.get('url') or '')
+        if url and url in ficheros:
+            if ficheros[url].get('sha256') != e['sha256']:
+                continue
+            ficheros[url]['extraido'] = marca
+        else:
+            sueltos[str(e['ruta'])] = marca
+        n += 1
+    _guardar(carpeta, indice)
+    return n
+
+
 def faltan(publicados: Iterable[Publicado], indice: Mapping[str, Any]) -> dict[str, dict[str, list[str]]]:
     """116:RF-18 (T7b): por clase, las empresas y periodos del catálogo de los que el índice no tiene ningún fichero."""
     hay = {(e['clase'], e['empresa'], e['periodo']) for e in (indice.get('ficheros') or {}).values()}

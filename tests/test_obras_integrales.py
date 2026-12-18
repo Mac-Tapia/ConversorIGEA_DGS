@@ -251,7 +251,8 @@ def test_ninguna_variante_deja_barras_aisladas():
     assert eo.cumple(sin, dict(sin), [], P)[0]
     import inspect
 
-    fuente = inspect.getsource(cargar_herramienta('obras_pf.py', 'obras_rf42', tools_en_path=True).medida_para_criterio)
+    guion = cargar_herramienta('obras_pf.py', 'obras_rf42', tools_en_path=True)
+    fuente = inspect.getsource(guion.medida_para_criterio) + inspect.getsource(guion.barras_sin_servicio)
     assert 'IsEnergized()' in fuente and "out['aisladas']" in fuente
 
 
@@ -491,8 +492,66 @@ def test_el_deficit_previo_pasa_por_el_oraculo(monkeypatch):
     vs.append(eo.Variante('paso a 22.9 kV', ('nivel',), [{'clase': 'migracion'}], {}))
     ctx = _Ctx()
     elegidas = services._previas_con_oraculo(object(), ctx, {}, 'F1', vs, ['BAJA'], [], P)
-    assert [v.nombre for v in elegidas] == ['bancos', 'regulador', 'seccion', 'terna', 'bancos2', 'paso a 22.9 kV']
-    assert any('déficit previo' in t and 'mide 6 de 8' in t for t in ctx.textos)
+    # 087:RF-114: con buenas, las cercanas ya no van a DIgSILENT.
+    assert [v.nombre for v in elegidas] == ['seccion', 'terna', 'paso a 22.9 kV']
+    assert any('déficit previo' in t and 'confirma 3 de 8' in t for t in ctx.textos)
+
+
+def test_087_rf114_el_oraculo_elige_y_digsilent_solo_confirma(monkeypatch):
+    """087:RF-114 — de muchas buenas, DIgSILENT solo confirma las que pide la escalera y una tanda de reserva, en el orden
+    de la escalera; sin ninguna buena, una tanda de las más cercanas (CHI201, año 08 del PIDE: 44 de 44 medidas)."""
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, {'grafo': {'nodos': {}, 'ramas': []}}, None))
+
+    class Medida:
+        def __init__(self, u):
+            self.converge, self.u = True, {'BAJA': u}
+
+    nombres = [f'seccion{i:02d}' for i in range(44)]
+    tension = {n: 0.99 for n in nombres}
+
+    class Oraculo:
+        def __init__(self, *a, **k):
+            pass
+
+        def medir(self, obras, k):
+            return Medida(tension[obras[0]['clase']])
+
+    monkeypatch.setattr(oo, 'Oraculo', Oraculo)
+    monkeypatch.setattr(oo, 'MODELADAS', frozenset(nombres))
+    vs = [eo.Variante(n, (n,), [{'clase': n}], {}) for n in nombres]
+    ctx = _Ctx()
+    elegidas = services._previas_con_oraculo(object(), ctx, {}, 'F1', vs, ['BAJA'], [], P)
+    tope = max(1, P.alternativas) + services.TANDA_DIGSILENT
+    assert [v.nombre for v in elegidas] == nombres[:tope]
+    assert any('da 44 de 44 por buenas y elige' in t for t in ctx.textos)
+    # Ninguna buena: solo una tanda de las más cercanas, no las 44.
+    tension.update({n: 0.90 + i / 1000 for i, n in enumerate(nombres)})
+    elegidas = services._previas_con_oraculo(object(), _Ctx(), {}, 'F1', vs, ['BAJA'], [], P)
+    assert len(elegidas) == services.TANDA_DIGSILENT and elegidas[-1].nombre == nombres[-1]
+
+
+def test_el_oraculo_juzga_toda_la_media_como_digsilent(monkeypatch):
+    """087:RF-48, 118:RF-91 — una variante que sube las barras objetivo pero deja otra barra de media bajo el límite no
+    es buena: DIgSILENT la rechaza por la mínima de media (AL209, año 08 del PIDE: 149 de 149 «buenas», todas medidas)."""
+    monkeypatch.setattr(services, '_guion_pf', lambda *a, **k: (0, {'grafo': {'nodos': {}, 'ramas': []}}, None))
+
+    class Medida:
+        def __init__(self, u):
+            self.converge, self.u = True, u
+
+    class Oraculo:
+        def __init__(self, *a, **k):
+            pass
+
+        def medir(self, obras, k):
+            return Medida({'BAJA': 0.99, 'OTRA': 0.935} if obras[0]['clase'] == 'regulador' else {'BAJA': 0.99, 'OTRA': 0.97})
+
+    monkeypatch.setattr(oo, 'Oraculo', Oraculo)
+    monkeypatch.setattr(oo, 'MODELADAS', frozenset({'regulador', 'seccion'}))
+    monkeypatch.setattr(services, 'TANDA_DIGSILENT', 0)
+    vs = [eo.Variante(n, (n,), [{'clase': n}], {}) for n in ('regulador', 'seccion')]
+    ctx = _Ctx()
+    assert [v.nombre for v in services._previas_con_oraculo(object(), ctx, {}, 'F1', vs, ['BAJA'], [], P)] == ['seccion']
 
 
 def test_la_transferencia_sale_de_la_barra_mas_cercana_a_cada_vecino():
@@ -606,7 +665,7 @@ def test_042_rf141_el_expreso_y_la_set_nueva_quedan_con_el_origen_de_la_escalera
     import inspect
     import textwrap
 
-    for funcion in (services.set_nueva_proponer, services._con_proyecto_optimizar):
+    for funcion in (services.set_nueva_proponer, services._con_proyecto_por_la_escalera):
         arbol = ast.parse(textwrap.dedent(inspect.getsource(funcion)))
         llamadas = [n for n in ast.walk(arbol) if isinstance(n, ast.Call)
                     and getattr(n.func, 'id', None) == 'obras_ejecutar']
@@ -707,3 +766,11 @@ def test_087_rf112_sin_tope_entran_todos_los_vecinos_con_margen():
     con_tope, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=2)
     todos, _ = oi.variantes('F1', 10.0, CAMINO, TRONCAL, 'CARGA', vecinos, TIPOS, P, max_vecinos=None)
     assert reciben(con_tope) == ['A', 'B'] and reciben(todos) == ['A', 'B', 'C']
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

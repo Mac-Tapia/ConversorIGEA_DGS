@@ -58,6 +58,7 @@ DESARROLLO: dict[str, str] = {
     'copia_datos.py': 'instalación y datos fuera de la web: Copia y restauración de los datos del conversor, con manifiesto (spec 086, RF-7, RF-10, RF-47).',
     'corpus_redaccion_pide.py': 'modelos y corpus: consola del desarrollador o Colab: Revisión humana del corpus PIDE que enseña al asistente a redactar (spec 072, RF-19, RF-48 a RF-50).',
     'corpus_regulatorio.py': 'modelos y corpus: consola del desarrollador o Colab: Baja el corpus regulatorio público de todas las distribuidoras sin repetir nada (116 T7, RF-18).',
+    'expedientes_corpus.py': 'modelos y corpus: consola del desarrollador o Colab: Lee cada fichero del corpus regulatorio y de sus comprimidos para el dataset, reanudable por huella (116 T12, RF-31 a RF-38).',
     'costos_cruce.py': 'línea de órdenes del desarrollador: Mide cuánto de una red convertida encuentra costo en el SICODI público (spec 072).',
     'digital_twin_auditar.py': 'modelos y corpus: consola del desarrollador o Colab: Audita el dataset de los modelos del agente antes de entrenar (spec 027, T0, RF-29 a RF-34).',
     'digital_twin_buffer.py': 'modelos y corpus: consola del desarrollador o Colab: Consulta y mantiene el búfer de episodios del gemelo digital (spec 024).',
@@ -75,6 +76,7 @@ DESARROLLO: dict[str, str] = {
     'generar_c4.py': 'gobierno del repositorio: Pone al día las cifras del C4 de ``docs/architecture/`` desde el catálogo generado (spec 090, RF-19).',
     'generar_contrato_api.py': 'gobierno del repositorio: Genera o comprueba el contrato TypeScript desde el OpenAPI real de la aplicación.',
     'generar_contratos_modulos.py': 'gobierno del repositorio: Genera y comprueba el contrato de los módulos de la web (spec 002, RF-53 a RF-64).',
+    'generar_dec_pomdp.py': 'gobierno del repositorio: Genera y comprueba el Dec-POMDP del conversor desde el código (spec 114, RF-150 a RF-156).',
     'informe_casos_guardados.py': 'línea de órdenes del desarrollador: Genera Word y evidencia tabular desde los flujos completos guardados por la web.',
     'informe_web.py': 'línea de órdenes del desarrollador: Genera un informe de la spec 017 desde la línea de órdenes, por la web (RF-105).',
     'instalar_candidato.py': 'instalación y datos fuera de la web: Instala, actualiza y vuelve atrás ConverterSmartGrid desde un candidato armado (spec 086, RF-36, RF-38, RF-39).',
@@ -119,6 +121,8 @@ DESARROLLO: dict[str, str] = {
 #: 009:RF-22: los JSON de nombre fijo que no lee otro fichero del conversor, y por qué. Un entregable (se descarga o se
 #: entrega), un formato que lee una biblioteca o Colab, o el estado que relee el propio módulo que lo escribe.
 SIN_LECTOR_DECLARADO: dict[str, str] = {
+    # 118:RF-78: lo escribe y lo relee el mismo módulo (`leer_indice` de perfiles_sed.py).
+    'indice.json': 'estado propio de perfiles_sed: qué piezas tiene cada SED medida, que relee leer_indice',
     'adaptador.json': 'estado del propio adaptador de NeuralForecast: lo relee al cargar el modelo guardado',
     'ajustes.json': 'evidencia del entrenamiento temporal, también del candidato rechazado (046:RF-7)',
     # 117:RF-12: lo escribe y lo relee el mismo módulo (`lista_de_calibraciones` de estudios_abiertos_api.py).

@@ -56,7 +56,7 @@ from .api_contract import (JobRespuesta, HealthRespuesta, EspacioRespuesta, Vers
 from .api_contract import FormatoPeticion, LibrosNuevosRespuesta, RevisarLibrosRespuesta    # specs 089 y 104
 from .api_contract import CorreccionesMedidorRespuesta                                  # 039:RF-23
 from .api_contract import (ProyeccionGenerarPeticion, ProyeccionPorAnioRespuesta,     # 030:RF-21 a RF-25
-                           RecalibrarAniosPeticion)
+                           RecalibrarAniosPeticion, PideEncadenarPeticion)
 from .api_contract import CapexVigenteRespuesta  # 042:RF-113
 from .api_contract import CuadroPerdidasRespuesta  # 017:RF-156
 from .api_contract import TasasDemandaRespuesta, TasasManualesPeticion  # 031:RF-40
@@ -2777,6 +2777,15 @@ def create_app(
         titulo = (f"Recalibrar por año · {seleccion['project']} ({anios[0]}" + (f'–{anios[-1]}' if len(anios) > 1 else '')
                   + f", {cuenta(len(seleccion['alimentadores']), 'alimentador', 'alimentadores')})")
         return submit(ws, 'recalibrar_anios', titulo, lambda ctx: services.recalibrar_por_anios(ws, ctx, seleccion))
+
+    # 118:RF-90: los años del PIDE en cadena, con obras solo donde no se cumple.
+    @app.post('/api/pide/encadenar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
+    def pide_encadenar(body: PideEncadenarPeticion) -> dict:
+        ws = ws_or_404(body.space)
+        return submit(ws, 'pide_encadenado', f'PIDE en cadena · {body.project.strip()}',
+                      lambda ctx: services.pide_encadenado(ws, ctx, body.project, body.anios, body.alimentadores or None,
+                                                           capex=body.capex, tipo_cambio=body.tipo_cambio,
+                                                           desde_anio=body.desde_anio))
 
     def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=()):
         """031:RF-31: al cargar o indexar la medición y al calcular sus máximas, la proyección anual de los proyectos que

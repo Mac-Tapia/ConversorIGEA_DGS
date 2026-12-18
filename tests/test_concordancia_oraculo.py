@@ -101,7 +101,9 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     monkeypatch.setattr(services, '_ruta_de_medicion', lambda nombre: tmp_path / nombre)
     monkeypatch.setattr(services, '_cargas_nuevas_aplicadas',
                         lambda _ws, _p: [{'variacion': 'C1', 'alimentador': 'F1', 'kw': 500.0}])
+    monkeypatch.setattr(services, 'TANDA_CONCORDANCIA', 2)                                # 082:RF-141
     monkeypatch.setattr(services, '_memo_de_medidas', lambda _ws: {})
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *_a, **_k: {})
     variantes = [N(nombre=f'v{i}', escalones=('seccion',)) for i in range(7)]
     # v2 dudosa y v4 igual a v3 (mismos rasgos con otro nombre): ninguna de las dos se mide.
     tabla = [{'nombre': v.nombre, 'cumple': i < 2, 'costo_anual': 10.0 + (3 if i == 4 else i), 'dudosa': i == 2}
@@ -177,3 +179,30 @@ def test_082_rf137_obras_pf_no_se_salta_la_medida_al_medir_la_concordancia():
 
     fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py').read_text(encoding='utf-8')
     assert "if propias and not plan.get('aplicando_elegida') and not plan.get('solo_medir'):" in fuente
+
+
+def test_082_rf141_al_medir_no_se_para_ni_se_deja_de_sortear():
+    """082:RF-141 — con ``solo_medir`` la escalera de DIgSILENT no para por tener bastantes alternativas y sortea todas las
+    que cumplen la máxima: la que se quedaba sin sortear no dejaba fila (Chincha, CA105, 2026-12-17)."""
+    from pathlib import Path
+
+    from convertersmartgrid.presentacion.web import services
+
+    codigo = (Path(__file__).resolve().parents[1] / 'tools' / 'obras_pf.py').read_text(encoding='utf-8')
+    basta = codigo[codigo.index('def ya_basta(resto)'):]
+    assert basta.index("if plan.get('solo_medir'):") < basta.index("n = int(plan['alternativas'])")
+    assert "primera_que_cumple is not None and not plan.get('solo_medir')" in codigo
+    fase2 = codigo[codigo.index("a_sortear = int(plan.get('alternativas') or 1)"):]
+    assert fase2.index('a_sortear = max(len(candidatas), 1)') < fase2.index('if pasan >= a_sortear')
+    assert services.TANDA_CONCORDANCIA > 3
+
+
+def test_082_rf139_medir_no_deja_alternativas_elegidas():
+    """082:RF-139 — con ``solo_medir`` no se guardan alternativas del alimentador ni se vuelve a medir su obra aplicada."""
+    import inspect
+
+    from convertersmartgrid.presentacion.web import services
+
+    fuente = inspect.getsource(services.obras_escalera)
+    assert 'elif por_alternativas and not solo_medir:' in fuente
+    assert 'if vieja and not (solo and f in solo) and not solo_medir:' in fuente

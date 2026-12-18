@@ -104,6 +104,181 @@ def test_set_nueva_regula_la_media_y_queda_en_el_mejor_punto(perfil):
     assert tr.ntrcn == 1 and tr.usetp == pytest.approx(1.02) and tr.nntap == s['toma']
 
 
+@pytest.mark.parametrize('semilla', SEMILLAS)
+def test_118_rf57_la_set_nueva_queda_en_el_punto_del_operador(semilla, perfil, monkeypatch):
+    """118:RF-57 — con el punto fijo la SET se mide solo en las coordenadas dadas, aunque haya barras fuera y el perfil
+    pida retiro; sin él, se acerca como siempre."""
+    for fijo in (True, False):
+        app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+        _con_red_externa(app)
+        monkeypatch.setattr(guion, 'datos_perfil', lambda: {'planificacion': {
+            **PERFIL['planificacion'], 'sitio_set': {'retiro_min_m': 500.0}}})
+        limites = guion._limites
+        monkeypatch.setattr(guion, '_limites', lambda plan, _l=limites: _l({**plan, 'tension_min_pu': 1.2,
+                                                                            'tension_max_pu': 1.3}))
+        informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(punto_fijo=fijo)]))
+        monkeypatch.setattr(guion, '_limites', limites)
+        assert codigo == 0, informe
+        s = informe['obras'][0]['set_nueva']
+        quieto = (s['lat'], s['lon']) == (-14.0005, -75.6995)
+        assert s['punto_fijo'] is fijo and (quieto and len(s['intentos']) == 1) is fijo, s['intentos']
+
+
+def test_118_rf58_la_carga_del_transformador_se_compara_con_el_tope_del_operador(perfil, monkeypatch):
+    """118:RF-58 — el transformador sobre el tope pedido no cumple y se dice; por debajo, sin aviso; un tope que no es
+    un número positivo se rechaza."""
+    propio = guion._resultado
+    monkeypatch.setattr(guion, '_resultado', lambda o, a: 83.4 if a == 'c:loading' and str(
+        getattr(o, 'loc_name', '')).startswith('TR_SET') else propio(o, a))
+    for tope, avisa in ((80, True), (90, False), (None, False)):
+        app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+        _con_red_externa(app)
+        informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(carga_max_pct=tope)]))
+        assert codigo == 0, informe
+        fila = informe['obras'][0]
+        assert fila['set_nueva']['carga_pct'] == pytest.approx(83.4)
+        assert any('sobre el máximo pedido' in a for a in fila['avisos']) is avisa, fila['avisos']
+        assert not (avisa and fila['set_nueva']['cumple'])
+    with pytest.raises(ObrasError):
+        validar_obra(_obra(carga_max_pct=-5))
+
+
+@pytest.mark.parametrize('semilla', SEMILLAS)
+def test_118_rf59_la_set_nueva_se_conecta_en_la_barra_dada_y_abre_en_el_nodo(semilla, perfil):
+    """118:RF-59 — «F1/F1_B1@F1_B2»: se abre la entrada de B1 y la línea llega a B2, dentro de esa rama; una barra de
+    fuera de la rama se rechaza, y una conexión vacía también."""
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(ramas=['F1/F1_B1@F1_B2'])]))
+    assert codigo == 0, informe
+    (x,) = informe['obras'][0]['set_nueva']['alimentadores_nuevos']
+    assert (x['entrada'], x['abre_en'], x['nodo']) == ('F1_L1', 'F1_B1', 'F1_B2')
+    _activas(app, CON)
+    assert _linea(app, 'F1_L1').outserv == 1 and not int(getattr(_linea(app, 'F1_L2'), 'outserv', 0) or 0)
+    assert any(c.obj_id is not None and c.obj_id.loc_name == x['linea'] for c in _barra(app, 'F1_B2').GetContents('*.StaCubic'))
+    with pytest.raises(ObrasError, match='BARRA'):
+        validar_obra(_obra(ramas=['F1/F1_B1@']))
+    app, alims = _calibrada(random.Random(semilla), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(ramas=['F1/F1_B2@F1_B1'])]))
+    assert codigo == 2 and 'F1_B1' in informe['obras'][0]['error']
+
+
+def test_118_rf58_la_carga_de_la_set_se_mide_con_las_cargas_nuevas_puestas(perfil, monkeypatch):
+    """118:RF-58 — la obra se graba con las cargas nuevas apartadas; su carga se mide después, en el caso completo. La de
+    Nasca (2026-12-16) decía 23,9 % y con sus cargas era 68 %."""
+    app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    _activas(app, CON)
+    v = app.carpetas['scheme'].CreateObject('IntScheme', 'Carga_X_F1_1')
+    v.NewStage('E1', 0, 1)
+    app.grabando = None
+    propio = guion._resultado
+
+    def medida(o, a):
+        if a == 'c:loading' and str(getattr(o, 'loc_name', '')).startswith('TR_SET'):
+            return 68.0 if 'Carga_X_F1_1' in {x.loc_name for x in app.GetActiveNetworkVariations()} else 23.9
+        return propio(o, a)
+
+    monkeypatch.setattr(guion, '_resultado', medida)
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(carga_max_pct=60)]))
+    assert codigo == 0, informe
+    s = informe['obras'][0]['set_nueva']
+    assert s['carga_pct'] == 68.0 and s['cumple'] is False
+
+
+@pytest.mark.parametrize('clase', ['set_nueva', 'expreso'])
+def test_118_rf60_los_alimentadores_nuevos_van_en_su_carpeta_y_la_set_es_propia(clase, perfil):
+    """118:RF-60 — el ``ElmFeeder`` nuevo va en la carpeta de alimentadores, donde DIgSILENT lo recorre, y la SET nueva
+    es una subestación propia en su punto, con sus barras, su red externa y su transformador."""
+    app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    carpeta = app.proyecto.CreateObject('IntFeeder', 'Feeders')
+    app.GetDataFolder = lambda c, crear=0: carpeta if c == 'ElmFeeder' else None
+    obra = _obra(nombre_set='SET BOREALIS') if clase == 'set_nueva' else {
+        'clase': 'expreso', 'alimentador': 'F1', 'casos': [CON], 'ramas': ['F1/F1_B2']}
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[obra]))
+    assert codigo == 0, informe
+    _activas(app, CON)
+    nuevos = {o.loc_name for o in carpeta.GetContents('*.ElmFeeder')}
+    assert len(nuevos) == (2 if clase == 'set_nueva' else 1), nuevos
+    if clase == 'set_nueva':
+        sub = next(o for o in app.proyecto.GetContents('*.ElmSubstat', 1) if o.loc_name == 'SET_BOREALIS')
+        s = informe['obras'][0]['set_nueva']
+        assert sub.GetParent().GetClassName() == 'ElmNet' and (sub.GPSlat, sub.GPSlon) == (s['lat'], s['lon'])
+        assert {o.loc_name for o in sub.GetContents('*.ElmTerm')} >= {'SET_BOREALIS_AT', 'SET_BOREALIS_MT'}
+        assert sub.GetContents('*.ElmXnet') and sub.GetContents('*.ElmTr2')
+
+
+def test_118_rf61_la_linea_de_la_set_lleva_el_conductor_de_la_entrada_que_sustituye(perfil):
+    """118:RF-61 — la línea nueva toma el conductor del tramo que se abre, que ya llevaba esa carga, y no el más largo de
+    la troncal."""
+    app, alims = _calibrada(random.Random(31), n_min=2, cargas_min=3)
+    _con_red_externa(app)
+    entrada = _linea(app, 'F1_L2')
+    fino = entrada.typ_id
+    grueso = fino.GetParent().CreateObject('TypLne', 'GRUESO')
+    for a in ('uline', 'sline', 'rline', 'xline', 'nlnph'):
+        if hasattr(fino, a):
+            setattr(grueso, a, getattr(fino, a))
+    entrada.typ_id = grueso
+    informe, codigo = guion.aplicar(app, _plan(alims, obras=[_obra(ramas=['F1/F1_B2'])]))
+    assert codigo == 0, informe
+    _activas(app, CON)
+    (x,) = informe['obras'][0]['set_nueva']['alimentadores_nuevos']
+    assert _linea(app, x['linea']).typ_id.loc_name == 'GRUESO'
+
+
+def test_118_rf62_retirar_la_obra_quita_sus_simbolos_y_ninguno_mas():
+    """118:RF-62 — los símbolos que se quedan sin elemento al retirar la obra se borran; los que ya estaban sueltos y los
+    que siguen con elemento, no."""
+    from types import SimpleNamespace as N
+
+    borrados = []
+
+    def grf(nombre, obj):
+        return N(loc_name=nombre, pDataObj=obj, Delete=lambda: borrados.append(nombre))
+
+    suyo, otro, ajeno, suelto = (grf('suyo', N(IsDeleted=lambda: 0)), grf('otro', object()),
+                                 grf('ajeno', N(IsDeleted=lambda: 0)), grf('suelto', None))
+    antes = guion._simbolos_con_objeto(N(GetContents=lambda *_a: [suyo, otro, ajeno, suelto]))
+    suyo.pDataObj = N(IsDeleted=lambda: 1)          # lo que da DIgSILENT: el elemento, en su papelera
+    otro.pDataObj = None
+    assert guion._quitar_simbolos_sin_objeto(antes) == 2 and borrados == ['suyo', 'otro']
+
+
+def test_118_rf64_la_obra_que_guarda_elementos_de_otra_se_dice():
+    """118:RF-64 — cada obra en su variación: la terna con cargas y el transformador con un acoplador se avisan; la
+    sección con su acoplador, la SET nueva y la carga nueva, no."""
+    from types import SimpleNamespace as N
+
+    def var(nombre, *elementos):
+        etapa = N(GetContents=lambda *_a: [N(loc_name=n, GetClassName=lambda c=c: c) for c, n in elementos])
+        return N(loc_name=nombre, GetContents=lambda *_a: [etapa])
+
+    activas = [var('Obra_terna_A1', ('ElmLne', 'L1'), ('ElmLod', 'C1')), var('Obra_seccion_A1', ('ElmCoup', 'K1')),
+               var('Obra_transformador_A1_S1', ('ElmTr2', 'T1'), ('ElmCoup', 'CAB_A2')),
+               var('Obra_set_nueva_A1', ('ElmCoup', 'K2')), var('Carga_X_A1', ('ElmLod', 'X'))]
+    informe = {'avisos': []}
+    guion._avisar_registros_ajenos(N(GetActiveNetworkVariations=lambda: activas), informe)
+    assert informe['registros_ajenos'] == {'Obra_terna_A1': ['C1'], 'Obra_transformador_A1_S1': ['CAB_A2']}
+    assert len(informe['avisos']) == 1 and 'CAB_A2' in informe['avisos'][0]
+    limpio = {'avisos': []}
+    guion._avisar_registros_ajenos(N(GetActiveNetworkVariations=lambda: activas[1:2]), limpio)
+    assert limpio == {'avisos': []}
+
+
+def test_118_rf63_la_obra_apartada_en_el_replanteo_no_se_reactiva():
+    """118:RF-63 — la marca va en la descripción de la variación, texto o lista de líneas; sin ella, la obra apagada se
+    vuelve a activar como siempre (042:RF-173)."""
+    from types import SimpleNamespace as N
+
+    marca = guion.MARCA_REPLANTEO + ' con la SET nueva'
+    assert guion.apartada_en_replanteo(N(desc=[marca])) and guion.apartada_en_replanteo(N(desc=marca))
+    assert not any(guion.apartada_en_replanteo(N(desc=d)) for d in (None, [], '', ['Terna de la escalera']))
+    assert not guion.apartada_en_replanteo(N())
+
+
 def test_042_rf145_el_enlace_es_obra_de_los_dos_alimentadores():
     """042:RF-145 — Pisco (2026-12-07): ``Obra_enlace_SI213_SI112`` no era «obra de» ninguno de los dos (el otro nombre
     lleva dígitos) y el retiro lo dejaba en el proyecto. Es de los dos; otro alimentador que se parece, no."""
@@ -461,7 +636,7 @@ def test_retirar_obras_solo_las_del_alimentador():
                                 'Carga_F1')]
     caso = N(Activate=lambda: None)
     app = N(GetActiveStudyCase=lambda: caso, GetProjectFolder=lambda _c: N(GetContents=lambda *_a: list(v)))
-    guion.activar_proyecto = lambda *_a: object()
+    guion.activar_proyecto = lambda *_a: __import__('types').SimpleNamespace(GetContents=lambda *_a: [])
     guion.casos_del_proyecto = lambda *_a: {'con': caso}
     # 098:RF-36: por sus nombres exactos; uno de otro alimentador que se le parece no entra aunque se nombre.
     informe, codigo = guion.retirar_obras(app, {'project': 'P', 'feeders': ['F1'], 'variaciones': [

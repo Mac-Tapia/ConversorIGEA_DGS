@@ -22,12 +22,6 @@
     "id": "T23"
    }
   ],
-  "021": [
-   {
-    "digsilent": true,
-    "id": "T35"
-   }
-  ],
   "022": [
    {
     "digsilent": true,
@@ -314,6 +308,10 @@
    {
     "digsilent": true,
     "id": "T66"
+   },
+   {
+    "digsilent": true,
+    "id": "T81"
    }
   ],
   "089": [
@@ -512,6 +510,10 @@
    {
     "digsilent": false,
     "id": "T67"
+   },
+   {
+    "digsilent": false,
+    "id": "T75"
    }
   ],
   "115": [
@@ -524,6 +526,14 @@
    {
     "digsilent": false,
     "id": "T7b"
+   },
+   {
+    "digsilent": false,
+    "id": "T15"
+   },
+   {
+    "digsilent": false,
+    "id": "T24"
    }
   ],
   "117": [
@@ -604,6 +614,14 @@
    {
     "digsilent": true,
     "id": "T49"
+   },
+   {
+    "digsilent": true,
+    "id": "T76"
+   },
+   {
+    "digsilent": true,
+    "id": "T72"
    }
   ]
  },
@@ -628,7 +646,7 @@
   "018": "cumplida",
   "019": "cumplida",
   "020": "cumplida",
-  "021": "implementada",
+  "021": "cumplida",
   "022": "implementada",
   "023": "cumplida",
   "024": "cumplida",
@@ -727,6 +745,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "83c31eaa9ee734262ce2057513bd541d81751770cbfa4192d86c2e2dfd6d4599",
+ "huella_readme": "58f24ae78260d45fb9ef28496ee8657f4b52bcbeb9023e89d7bb3ee84528fa1f",
  "version": 1
 }

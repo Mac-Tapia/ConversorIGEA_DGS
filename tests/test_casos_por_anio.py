@@ -804,6 +804,34 @@ def test_la_escalera_elige_la_mas_barata_que_cumple_y_aplica_solo_esa(tmp_path, 
     assert any(n.startswith('terna') and ('cuesta más' in m or 'escalón anterior' in m) for n, m in motivos.items())   # 042:RF-56, 098:RF-45
 
 
+def test_en_un_anio_del_pide_la_escalera_mide_la_maxima_y_cuatro_anios_mas(tmp_path, monkeypatch):
+    """118:RF-90, RF-92 — en los casos de un año del PIDE la variante se mide en la máxima proyectada del año, sin los sorteos
+    de la curva de la medición (Pisco, año 08: 6 min por variante con 200 sorteos), y tiene que aguantar los 4 años
+    siguientes con la demanda relativa a ese año."""
+    def evaluar(nombre):
+        cumple = nombre.startswith('sección')
+        return {'nombre': nombre, 'maxima': cumple, 'fraccion': 1.0 if cumple else None, 'perdidas_kw': 10.0,
+                'motivos': [] if cumple else ['no converge']}
+
+    services, ws, ctx, planes, _aplicadas, _apartadas = _escalera_falsa(
+        tmp_path, monkeypatch, evaluar, {'bancos': 9000, 'nueva_terna': 40000, 'cambio_seccion': 30000})
+    from convertersmartgrid.adaptadores import proyeccion_anual as pa
+    # 118:RF-92: la demanda de los años 9 a 12 relativa a la del 8 (crece 10 % al año desde el 8).
+    monkeypatch.setattr(pa, 'alcance_anual', lambda _c, _p, _f, periodo, _t: {
+        'factores': {k: (1.1 ** (k - 8) if k >= 8 else 1.0) for k in range(1, periodo + 1)}, 'origen': 'aceptada',
+        'aviso': '', 'tasa': None})
+    marca = services.CASOS_DE_ANIO.set('PIDE/Año 08')
+    try:
+        services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=ANIO, por_alternativas=True)
+    finally:
+        services.CASOS_DE_ANIO.reset(marca)
+    (_args, ev), = [x for x in planes if '--evaluar' in x[0]]
+    assert ev['sorteos'] == [{'instante': 'máxima', 'factores': {}}] and ev['casos_de_anio'] == 'PIDE/Año 08'
+    h = ev['horizonte']
+    assert h['anios'] == [1, 2, 3, 4] and h['desde_el_anio'] == 8 and h['nuevas'] == {str(k): {} for k in range(1, 5)}
+    assert [round(h['factores'][str(k)]['F1'], 4) for k in range(1, 5)] == [1.1, 1.21, 1.331, 1.4641]
+
+
 @pytest.mark.parametrize('bajas, espera, no_dice', [
     ({'previo': [{'barra': 'RAMAL', 'u': 0.9449, 'sin': 0.9452}], 'causado': [], 'sin_comparacion': []},
      ('Déficit previo, fuera de esta obra', 'RAMAL', '0,9449 p.u.'), ('sin comparación',)),

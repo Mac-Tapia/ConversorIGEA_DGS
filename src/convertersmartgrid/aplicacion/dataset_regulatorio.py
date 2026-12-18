@@ -76,7 +76,12 @@ def factor_sin_nombres(texto: str, claves_seudonimo: Mapping[str, str], sal: byt
     Revisión del 2026-12-08: 82 factores del dataset llevaban el nombre de su concesionaria o de otra («… exige firma
     de convenio»), la subestación por su nombre y el resto del cuadro de cumplimiento; las empresas iban con seudónimo
     en su campo, pero no en el texto que el asistente iba a aprender."""
-    texto = _COLA_DEL_CUADRO.sub('', ' '.join(str(texto).split()))
+    return texto_sin_nombres(_COLA_DEL_CUADRO.sub('', ' '.join(str(texto).split())), claves_seudonimo, sal)
+
+
+def texto_sin_nombres(texto: str, claves_seudonimo: Mapping[str, str], sal: bytes) -> str:
+    """113:RF-136, 116:RF-40: cada concesionaria por su seudónimo y cada instalación nombrada por uno suyo, sin tocar
+    nada más del texto (sus líneas siguen: separan las filas de una hoja y los renglones de una página)."""
     for clave in sorted(claves_seudonimo, key=len, reverse=True):
         patron = _patron_de_clave(clave)
         if patron is not None:
@@ -172,7 +177,7 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
 
 def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] = (),
               alias: Mapping[str, str] | None = None, elementos: Iterable[Mapping] = (),
-              sanciones: Iterable[Mapping] = ()) -> dict:
+              sanciones: Iterable[Mapping] = (), expedientes: Mapping | None = None) -> dict:
     """Las filas de cumplimiento y de frenaje, con seudónimo y partición, y el resumen.
 
     ``alias``: nombre del informe → nombre canónico (p. ej. una concesionaria que un periodo escribe con su sigla y otro
@@ -180,7 +185,31 @@ def construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str] 
 
     ``elementos`` y ``sanciones`` (116:RF-18, T8): los registros por elemento del reporte mensual de la supervisión o
     del plan aprobado, y los de las resoluciones de sanción; ver :func:`tablas_de_elementos`.
+
+    ``expedientes`` (116:RF-32 a RF-42): lo que devuelve ``expedientes_corpus.tablas_de_expedientes`` con la
+    ``cobertura`` de ``expedientes_corpus.cobertura``: sus tablas por entregable, los documentos y las estructuras entran
+    tal cual, ya con seudónimo y partición, y su calidad y su cobertura van al resumen.
     """
+    dataset = _construir(informes, sal=sal, prueba=prueba, alias=alias, elementos=elementos, sanciones=sanciones)
+    if expedientes:
+        for tabla in TABLAS_EXPEDIENTES:
+            dataset[tabla] = list((expedientes.get('tablas') or {}).get(tabla) or [])
+        dataset['descartados_expedientes'] = list(expedientes.get('descartadas') or [])
+        todas = [f for t in (*CAMPOS,) for f in dataset.get(t) or ()]
+        r = dataset['resumen']
+        r['empresas'] = len({f['empresa'] for f in todas})
+        r['empresas_por_particion'] = {p: len({f['empresa'] for f in todas if f['particion'] == p})
+                                       for p in PARTICIONES}
+        r['expedientes'] = {'filas': {t: len(dataset[t]) for t in TABLAS_EXPEDIENTES},
+                            'obras_repetidas_enlazadas': int(expedientes.get('repetidas') or 0),     # 116:RF-39
+                            'descartadas': len(dataset['descartados_expedientes']),
+                            'cobertura': expedientes.get('cobertura') or {},                         # 116:RF-38
+                            'calidad': expedientes.get('calidad') or {}}                             # 116:RF-39
+    return dataset
+
+
+def _construir(informes: Iterable[Informe], *, sal: bytes, prueba: Iterable[str], alias: Mapping[str, str] | None,
+               elementos: Iterable[Mapping], sanciones: Iterable[Mapping]) -> dict:
     canon = {clave_empresa(k): clave_empresa(v) for k, v in (alias or {}).items()}
     prueba = {canon.get(clave_empresa(p), clave_empresa(p)) for p in prueba}
     filas_e, filas_s, descartadas_e = tablas_de_elementos(elementos, sanciones, sal=sal, canon=canon, prueba=prueba)
@@ -277,6 +306,128 @@ def escribir(dataset: dict, destino: Path | str) -> dict:
     return manifiesto
 
 
+#: 116:RF-43: la base viva, única, en la carpeta fija del dataset (RF-37); cada versión exporta su carpeta a su lado.
+BASE = 'dataset_regulatorio.sqlite'
+CUARENTENA = 'cuarentena'
+CALIDAD = 'calidad_manifest'
+
+
+def _carpeta_de_version(raiz: Path, version: int) -> Path | None:
+    hechas = sorted(raiz.glob(f'{PREFIJO}v{version:04d}_*'))
+    return hechas[-1] if hechas else None
+
+
+def escribir_version(dataset: dict, raiz: Path | str | None = None, *, fecha=None, descripcion: str = '',
+                     origenes: Iterable[str] = ('regulador',), environ: Mapping[str, str] | None = None) -> dict:
+    """116:RF-43 a RF-52: aplica ``dataset`` a la base viva ``<raiz>/dataset_regulatorio.sqlite`` y exporta su versión.
+
+    1. Calidad (RF-49, RF-50): cada fila pasa el esquema y su rango físico (``calidad_dataset.limpiar``); la que no,
+       queda en la tabla ``cuarentena`` con su causa y no entra a las tablas del entrenamiento.
+    2. Base (RF-43, RF-46 a RF-48): en una transacción, inserta lo nuevo, actualiza lo cambiado y marca de baja lo que
+       ya no trae una tabla que esta construcción trae entera (las tablas de cada origen de ``origenes`` que estén en
+       ``dataset``); nunca borra. Si se corta, la base queda en su versión anterior.
+    3. Exportación (RF-44, RF-45): ``dataset_regulatorio_v<NNNN>_<fecha>/`` con los JSONL de :func:`leer`, el Parquet de
+       cada tabla y partición, el CSV de cada tabla, ``calidad.xlsx`` (solo resúmenes) y el manifiesto con la versión,
+       la huella de la base y la de cada exportación, las estadísticas de normalización de entrenamiento (RF-51) y el
+       informe de calidad con su puerta (RF-52).
+    """
+    from datetime import datetime
+    from . import almacen_dataset as ad
+    from . import calidad_dataset as cd
+    raiz = Path(raiz) if raiz is not None else carpeta_por_defecto(environ)
+    raiz.mkdir(parents=True, exist_ok=True)
+    ahora = fecha or datetime.now()
+    base = raiz / BASE
+    presentes = [t for t in CAMPOS if t in dataset]
+    tablas = {t: [{**f, 'origen': f.get('origen') or 'regulador'} for f in dataset.get(t) or ()] for t in presentes}
+    limpias, cuarentena = cd.limpiar(tablas, {t: set(CAMPOS[t]) | {'origen'} for t in presentes})
+    origenes = tuple(origenes)
+    entrada = {t: (sorted(CAMPOS[t] - {'origen'}), limpias[t]) for t in presentes}
+    entrada[CUARENTENA] = (['tabla', 'causa', 'clave'], cuarentena)
+    suministradas = [(t, o) for t in [*presentes, CUARENTENA] for o in origenes]
+    v = ad.actualizar(base, entrada, suministradas=suministradas, fecha=ahora.isoformat(timespec='seconds'),
+                      descripcion=descripcion)
+    # Las estadísticas y la calidad, con lo que hay en la base después de la actualización (lo que sale a Colab).
+    en_base = {t: ad.filas(base, t) for t in CAMPOS if t in v['conteos']}
+    stats = cd.estadisticas(en_base)
+    previa = _carpeta_de_version(raiz, v['version'] - 1)
+    m_previo: dict = {}
+    if previa is not None:
+        try:
+            m_previo = json.loads((previa / MANIFIESTO).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            m_previo = {}
+    calidad = cd.informe(en_base, cuarentena, anterior=(m_previo.get('version_base') or {}).get('conteos'),
+                         stats_anterior=m_previo.get('estadisticas'), stats=stats)
+    destino = raiz / f'{PREFIJO}v{v["version"]:04d}_{ahora:%Y%m%d_%H%M%S}'
+    if destino.exists() and any(destino.iterdir()):
+        raise ValueError(f'{destino} ya tiene contenido: la versión anterior no se pisa.')
+    destino.mkdir(parents=True, exist_ok=True)
+    jsonl, exportaciones = ad.exportar(base, destino, CAMPOS, PARTICIONES)
+    hojas = {'resumen': (['tabla', *PARTICIONES, 'cuarentena'],
+                         [[t, *(calidad['cobertura'].get(t, {}).get(p, 0) for p in PARTICIONES),
+                           calidad['cuarentena']['por_tabla'].get(t, 0)] for t in sorted(calidad['filas'])]),
+             'cuarentena': (['causa', 'filas'], sorted(calidad['cuarentena']['por_causa'].items())),
+             'nulos': (['tabla', 'campo', 'nulos'], [[t, c, n] for t, por in calidad['nulos'].items()
+                                                     for c, n in por.items()]),
+             'puerta': (['puerta', 'motivo'], [[calidad['puerta'], m] for m in calidad['motivos']]
+                        or [[calidad['puerta'], '']])}
+    ad.escribir_calidad(destino / ad.CALIDAD_XLSX, hojas)
+    exportaciones[ad.CALIDAD_XLSX] = {'filas': None, 'sha256': ad.sha_fichero(destino / ad.CALIDAD_XLSX)}
+    resumen = dict(dataset.get('resumen') or {})
+    manifiesto = {'resumen': resumen, 'ficheros': jsonl,
+                  'sha256': hashlib.sha256(json.dumps(jsonl, sort_keys=True).encode()).hexdigest(),
+                  'frenaje_sin_nombres': dataset.get('frenaje_sin_nombres', 0),
+                  'version': v['version'], 'version_base': {k: v[k] for k in ('fecha', 'huella', 'conteos', 'nuevas',
+                                                                              'cambiadas', 'bajas', 'detalle')},
+                  'exportaciones': exportaciones, 'estadisticas': stats, CALIDAD: calidad}
+    write_json_atomic(destino / MANIFIESTO, manifiesto)
+    return {**manifiesto, 'carpeta': str(destino), 'base': str(base)}
+
+
+def propuesta_de_reentreno(raiz: Path | str, familia: str, version_del_modelo: int, *, hay_modelo_en_uso: bool,
+                           **kw) -> dict:
+    """116:RF-48: si conviene reentrenar ``familia`` con la última versión de la base frente a la versión con la que se
+    entrenó su modelo en uso. Lo decide ``criterios_reentreno.decidir`` (113:RF-95) con las filas nuevas o cambiadas
+    desde esa versión; con ninguna, nunca se propone (reentrenar con el mismo dataset no mejora nada)."""
+    from .almacen_dataset import filas_nuevas_desde
+    from .criterios_reentreno import decidir
+    n = filas_nuevas_desde(Path(raiz) / BASE, int(version_del_modelo))
+    d = decidir(familia, nuevos=n['nuevas'], al_entrenar=n['al_entrenar'], hay_modelo_en_uso=hay_modelo_en_uso, **kw)
+    if not n['nuevas']:
+        d = {**d, 'recomendar': False, 'motivo': f'la versión {n["version"]} no trae filas nuevas desde la '
+                                                 f'{version_del_modelo} del modelo en uso'}
+    return {**d, 'version_base': n['version'], 'version_del_modelo': int(version_del_modelo),
+            'filas_nuevas': n['nuevas'], 'por_tabla': n['por_tabla']}
+
+
+def documentos_de_estudios(registros: Iterable[Mapping], *, empresa: str, sal: bytes, prueba: Iterable[str] = ()
+                           ) -> list[dict]:
+    """116:RF-47: los estudios que el conversor elaboró desde la web (``estudios_elaborados.estudios_de``) como filas de
+    ``documentos`` con ``origen = conversor``, de la empresa del perfil y con su seudónimo y partición."""
+    entregable_de = {'pit': 'pit', 'modulos_pit': 'pit', 'pide': 'pide', 'obras': 'pide', 'capex': 'pide',
+                     'sicodi': 'vad'}
+    emp = seudonimo(clave_empresa(empresa), sal)
+    particion = particion_de(clave_empresa(empresa), prueba={clave_empresa(p) for p in prueba}, sal=sal)
+    out = []
+    for r in registros:
+        # Los nombres de la distribuidora que el registro declara (``estudios_elaborados._nombres``), con seudónimo.
+        nombres = r.get('nombres') if isinstance(r.get('nombres'), Mapping) else {}
+        claves = {str(n): seudonimo(clave_empresa(str(n)), sal) for ns in nombres.values() for n in ns or () if n}
+        claves[empresa] = emp
+        texto = texto_sin_nombres(str(r.get('texto') or ''), claves, sal).strip()
+        if not texto:
+            continue
+        datos = r.get('datos') if isinstance(r.get('datos'), Mapping) else {}
+        out.append({'empresa': emp, 'entregable': entregable_de.get(str(r.get('fuente')), 'general'),
+                    'periodo': str(datos.get('periodo') or datos.get('anio') or ''), 'etapa': 'elaborado',
+                    'tipo_documento': str(r.get('tipo') or r.get('fuente') or 'estudio'),
+                    'documento': _seudonimo_de('DOC_', emp, str(r.get('espacio')), str(r.get('documento')),
+                                               str(r.get('seccion')), sal=sal),
+                    'parte': 0, 'texto': texto, 'origen': 'conversor', 'particion': particion})
+    return out
+
+
 # ------------------------------------------------------------------ 113:RF-133 a RF-136: el dataset en los paquetes
 #: Dónde está el dataset vigente: la carpeta de un dataset o la que guarda varios ``dataset_regulatorio_*``. Sin ella,
 #: la carpeta de fuentes normativas, que es donde ``tools/dataset_regulatorio.py`` los deja en este equipo.
@@ -298,6 +449,28 @@ CAMPOS = {'cumplimiento': frozenset({'empresa', 'periodo', 'corte', 'anio_previs
           'elementos': frozenset({'empresa', 'area', 'periodo', 'elemento', 'modulo', 'anio_previsto', 'anio_real',
                                   'retraso_meses', 'estado', 'corte', 'sancion_uit'}),
           'sanciones': frozenset({'empresa', 'periodo', 'elemento', 'multa_uit', 'anio'})}
+#: 116:RF-34, RF-40, RF-41: las tablas de los expedientes del corpus; sus campos, los de ``expedientes_corpus.CAMPOS``
+#: (se copian aquí para que esta lista siga siendo la única puerta de lo que sale a Colab).
+_CAMPOS_OBRA = frozenset({'empresa', 'periodo', 'obra', 'tipo', 'modulo', 'nivel_tension_kv', 'metrado', 'unidad',
+                          'costo', 'moneda', 'costo_primera_etapa', 'anio_entrada', 'estado_regulador', 'etapa',
+                          'etapas', 'documento', 'origen'})
+CAMPOS.update({'obras_pit': _CAMPOS_OBRA, 'obras_vad': _CAMPOS_OBRA, 'obras_pide': _CAMPOS_OBRA,
+               'elementos_vnr': _CAMPOS_OBRA,
+               # 116:RF-47: ``origen`` dice si lo publicó el regulador o lo elaboró el conversor desde la web.
+               'documentos': frozenset({'empresa', 'entregable', 'periodo', 'etapa', 'tipo_documento', 'documento',
+                                        'parte', 'texto', 'origen'}),
+               'estructuras': frozenset({'empresa', 'entregable', 'periodo', 'etapa', 'expediente', 'orden',
+                                         'tipo_documento', 'formato', 'nombre', 'extension', 'partes', 'estado',
+                                         'origen'}),
+               # 116:RF-53: los episodios de decisión y sus pasos con la tupla de los agentes.
+               'episodios': frozenset({'empresa', 'episodio', 'tarea', 'entregable', 'periodo', 'agente', 'marca',
+                                       'pasos', 'faltantes', 'origen'}),
+               'pasos': frozenset({'empresa', 'episodio', 'paso', 'tarea', 'observacion', 'accion', 'recompensa',
+                                   'recompensa_terminos', 'siguiente', 'hecho', 'faltantes', 'origen'})})
+TABLAS_EXPEDIENTES = ('obras_pit', 'obras_vad', 'obras_pide', 'elementos_vnr', 'documentos', 'estructuras')
+TABLAS_EPISODIOS = ('episodios', 'pasos')
+#: Los campos de texto libre que pueden nombrar a otra concesionaria por su seudónimo (113:RF-136).
+_CAMPOS_DE_TEXTO = ('factor', 'texto', 'nombre')
 _SEUDONIMO = re.compile(r'^EMP_[0-9a-f]{10}$')
 _SEUDONIMO_EN_TEXTO = re.compile(r'EMP_[0-9a-f]{10}')
 SEUDONIMO_AJENO = 'EMP_otra'
@@ -328,10 +501,78 @@ def verificar(carpeta: Path | str) -> dict:
         ruta = carpeta / nombre
         if not ruta.is_file() or _sha_fichero(ruta) != dato.get('sha256'):
             raise DatasetRegulatorioError(f'{carpeta.name}: {nombre} falta o no tiene la huella de su manifiesto')
+    # 116:RF-44: el Parquet, el CSV y el Excel de la versión, con su huella.
+    for nombre, dato in (m.get('exportaciones') or {}).items():
+        ruta = carpeta / nombre
+        if not ruta.is_file() or _sha_fichero(ruta) != dato.get('sha256'):
+            raise DatasetRegulatorioError(f'{carpeta.name}: {nombre} falta o no tiene la huella de su manifiesto')
+    # 116:RF-46: la versión existe en la base viva con la misma huella (una exportación de otra base no vale).
+    base = carpeta.parent / BASE
+    if m.get('version') and base.is_file():
+        from .almacen_dataset import versiones
+        suya = next((x for x in versiones(base) if x['version'] == m['version']), None)
+        if suya is None or suya['huella'] != (m.get('version_base') or {}).get('huella'):
+            raise DatasetRegulatorioError(f'{carpeta.name}: la versión {m["version"]} no está en la base con su huella')
     return m
 
 
-def vigente(environ: Mapping[str, str] | None = None) -> Path | None:
+#: 116:RF-37: la clave del perfil de empresa con la carpeta de fuentes normativas, y la carpeta de datos del conversor
+#: (``<raíz de datos>/datasets/regulatorio``) donde ``construir`` deja el dataset si nadie dice otra.
+CLAVE_PERFIL = 'fuentes_normativas'
+CARPETA_DATOS = ('datasets', 'regulatorio')
+
+
+def _del_perfil(perfil: Mapping | None) -> str:
+    if perfil is None:
+        try:
+            from ..dominio.perfil_empresa import ruta_perfil_activo
+            ruta = ruta_perfil_activo()
+            perfil = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
+        except (OSError, ValueError):
+            perfil = {}
+    return str((perfil or {}).get(CLAVE_PERFIL) or '').strip()
+
+
+def carpeta_por_defecto(environ: Mapping[str, str] | None = None) -> Path:
+    """116:RF-37: ``<raíz de datos del conversor>/datasets/regulatorio``."""
+    from ..dominio.runtime_paths import ruta_datos
+    return ruta_datos(*CARPETA_DATOS, environ=environ)
+
+
+def carpetas(environ: Mapping[str, str] | None = None, *, perfil: Mapping | None = None) -> list[str]:
+    """116:RF-37: dónde se busca el dataset, en orden: ``CSG_DATASET_REGULATORIO``, ``CSG_FUENTES_NORMATIVAS``, la
+    carpeta de fuentes normativas del perfil de empresa (``fuentes_normativas``) y la de datos del conversor.
+
+    Usuario, 2026-12-17: la web armaba el paquete de Colab sin el dataset si el operador no había definido una variable
+    de entorno, aunque el dataset estuviera construido en el equipo."""
+    import os
+    env = os.environ if environ is None else environ
+    out = [(env.get(VARIABLE) or '').strip(), (env.get(VARIABLE_FUENTES) or '').strip(), _del_perfil(perfil)]
+    try:
+        out.append(str(carpeta_por_defecto(env)))
+    except (OSError, ValueError):
+        pass
+    vistos: list[str] = []
+    for c in out:
+        if c and c not in vistos:
+            vistos.append(c)
+    return vistos
+
+
+def destino_nuevo(environ: Mapping[str, str] | None = None, *, perfil: Mapping | None = None, ahora=None) -> Path:
+    """116:RF-37: la carpeta nueva de un dataset, junto a los anteriores: en la carpeta que guarda los datasets
+    (``CSG_DATASET_REGULATORIO`` si no es ella misma un dataset), en la de fuentes normativas o en la del conversor."""
+    from datetime import datetime
+    for c in carpetas(environ, perfil=perfil):
+        raiz = Path(c)
+        if raiz.is_dir() and not (raiz / MANIFIESTO).is_file():
+            break
+    else:
+        raiz = carpeta_por_defecto(environ)
+    return raiz / f'{PREFIJO}{(ahora or datetime.now()):%Y%m%d_%H%M%S}'
+
+
+def vigente(environ: Mapping[str, str] | None = None, *, perfil: Mapping | None = None) -> Path | None:
     """El dataset más reciente que pasa :func:`verificar`, o ``None``.
 
     Usuario, 2026-12-08: «¿dónde están los datasets de las descargas de Osinergmin de todas las empresas?»: estaban en
@@ -340,8 +581,8 @@ def vigente(environ: Mapping[str, str] | None = None) -> Path | None:
     fecha de modificación, y uno roto se salta (el anterior íntegro sigue valiendo)."""
     import os
     env = os.environ if environ is None else environ
-    for variable in (VARIABLE, VARIABLE_FUENTES):
-        texto = (env.get(variable) or '').strip()
+    # 116:RF-37: sin variables, la carpeta de fuentes normativas del perfil o la del conversor (:func:`carpetas`).
+    for texto in carpetas(env, perfil=perfil):
         if not texto or not Path(texto).is_dir():
             continue
         raiz = Path(texto)
@@ -408,16 +649,23 @@ def copiar_para_colab(origen: Path | str, destino: Path | str) -> dict:
     están, y un manifiesto con cuántas filas y empresas lleva y la huella del dataset de origen. La prueba no sale."""
     origen, destino = Path(origen), Path(destino)
     m = verificar(origen)
+    # 116:RF-52: con la calidad en rojo el paquete no sale: entrenar con lo que no pasó sería aprender el error.
+    calidad = m.get(CALIDAD) or {}
+    if calidad.get('puerta') == 'rojo':
+        raise DatasetRegulatorioError('la calidad del dataset está en rojo: ' + '; '.join(calidad.get('motivos') or []))
     datos = leer(origen, para_colab=True)
     destino.mkdir(parents=True, exist_ok=True)
     # El texto de un factor nombra a veces a otra concesionaria («espera la firma de EMP_…»): si esa es de la prueba,
     # su seudónimo saldría a Colab pegado a texto de entrenamiento. Se cambia por uno genérico.
     salen = {f['empresa'] for por in datos.values() for p in PARTICIONES_COLAB for f in por[p]}
+    # 116:RF-40: lo mismo en el texto de los documentos y en el nombre de cada fichero de una estructura.
+    def ajeno(texto: str) -> str:
+        return _SEUDONIMO_EN_TEXTO.sub(lambda x: x.group(0) if x.group(0) in salen else SEUDONIMO_AJENO, texto)
+
     for por in datos.values():
         for p in PARTICIONES_COLAB:
-            por[p] = [{**f, 'factor': _SEUDONIMO_EN_TEXTO.sub(
-                lambda x: x.group(0) if x.group(0) in salen else SEUDONIMO_AJENO, f['factor'])}
-                if isinstance(f.get('factor'), str) else f for f in por[p]]
+            por[p] = [{**f, **{c: ajeno(f[c]) for c in _CAMPOS_DE_TEXTO if isinstance(f.get(c), str)}}
+                      for f in por[p]]
     ficheros = {}
     for tabla, por in datos.items():
         for p in PARTICIONES_COLAB:
@@ -430,8 +678,22 @@ def copiar_para_colab(origen: Path | str, destino: Path | str) -> dict:
                'en_el_equipo': {'prueba': {t: len(por['prueba']) for t, por in datos.items()}},
                'cortes': (m.get('resumen') or {}).get('cortes') or [],
                **({'frenaje_fuera': frenaje_admitido(m)} if frenaje_admitido(m) else {})}
+    # 116:RF-44, RF-51: el Parquet de cada tabla y partición, la versión de la base que lleva y las estadísticas de
+    # normalización de su entrenamiento, que la carga de los agentes aplica.
+    parquet = {}
+    if m.get('version'):
+        from .almacen_dataset import CARPETA_PARQUET, escribir_parquet
+        for tabla, por in datos.items():
+            for p in PARTICIONES_COLAB:
+                ruta = destino / CARPETA_PARQUET / f'{tabla}_{p}.parquet'
+                escribir_parquet(ruta, sorted(CAMPOS[tabla]), por[p])
+                parquet[ruta.relative_to(destino).as_posix()] = {'filas': len(por[p]), 'sha256': _sha_fichero(ruta)}
     manifiesto = {'schema': 'csg-regulatorio-colab-v1', 'origen_sha256': m.get('sha256'), 'ficheros': ficheros,
-                  'resumen': resumen}
+                  'resumen': resumen,
+                  **({'version': m['version'], 'version_huella': (m.get('version_base') or {}).get('huella'),
+                      'parquet': parquet, 'estadisticas': m.get('estadisticas') or {},
+                      'calidad': {k: calidad.get(k) for k in ('puerta', 'motivos', 'cuarentena')}}
+                     if m.get('version') else {})}
     write_json_atomic(destino / MANIFIESTO_COLAB, manifiesto)
     return manifiesto
 
@@ -450,7 +712,8 @@ def leer_de_colab(carpeta: Path | str) -> dict[str, dict[str, list[dict]]]:
         filas = _filas_jsonl(carpeta / nombre)
         if len(filas) != dato.get('filas'):
             raise DatasetRegulatorioError(f'{nombre}: {len(filas)} filas y el manifiesto dice {dato.get("filas")}')
-        tabla, _, parte = Path(nombre).stem.partition('_')
+        # 116:RF-34: «obras_pit_entrenamiento»: la tabla lleva «_» y la partición no.
+        tabla, _, parte = Path(nombre).stem.rpartition('_')
         datos.setdefault(tabla, {})[parte] = filas
     return datos
 

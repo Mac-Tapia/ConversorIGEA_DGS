@@ -587,7 +587,7 @@ def _zonas(n=30, seed=11, sin_escaladas_arriba=False):
 
 def test_objetivo_de_dos_zonas():
     """021:RF-40, 021:RF-41 — el objetivo con central: aguas arriba, aguas abajo y la generación del mismo
-    registro, el que da la máxima con central (021:RF-90)."""
+    registro, el que da la máxima con central (021:RF-95)."""
     o = objetivo_zonas_de(_con_central())
     assert (o.arriba.kw, o.arriba.kvar) == (1131.0, 380.0)
     assert (o.abajo.kw, o.abajo.kvar) == (9622.0, 2100.0)
@@ -940,8 +940,8 @@ def test_015_rf73_kva_de_la_fuente_incoherente_se_anota_sin_parar():
 
 
 def test_015_rf74_hermanas_de_una_fija_son_del_cliente_y_no_se_escalan():
-    """015:RF-74 — SE1-2 y SE1-3 del mismo alimentador son de la instalación del cliente de SE1: su P y Q se reparten
-    en el grupo por kVA y no se escalan. Hoy quedan ``origen='escala'`` con a·kVA·0,98."""
+    """015:RF-74 — SE1-2 y SE1-3 del mismo alimentador son de la instalación del cliente de SE1 y no se escalan;
+    118:RF-77 — su P y Q van enteras en SE1, la de la tabla, y las hermanas en cero. Antes quedaban ``origen='escala'`` con a·kVA·0,98."""
     objetivo = ac.Objetivo(1000.0, 200.0, 'M1', 'A1')
     fijas = fijas_de([_cliente('900001', 'SE1', 300.0, 1.0, 0.25)], objetivo)
     cargas = {s: (0.0, 0.0) for s in ('SE1', 'SE1-2', 'SE1-3', 'SE12', 'SE9')}
@@ -950,7 +950,7 @@ def test_015_rf74_hermanas_de_una_fija_son_del_cliente_y_no_se_escalan():
     assert r.origen['SE1-2'] == 'cliente' and r.origen['SE1-3'] == 'cliente', r.origen
     assert r.origen['SE12'] == 'escala', '«SE12» no es «SE1-2»'
     d = r.demandas
-    assert d['SE1'].kw == pytest.approx(30.0) and d['SE1-3'].kw == pytest.approx(240.0)
+    assert d['SE1'].kw == pytest.approx(300.0) and d['SE1-2'].kw == d['SE1-3'].kw == d['SE1-3'].kvar == 0.0
     assert sum(d[s].kw for s in ('SE1', 'SE1-2', 'SE1-3')) == pytest.approx(300.0)
     assert set(r.base) == {'SE12', 'SE9'} and r.a == pytest.approx(700.0 / (1000.0 * 0.98))
     assert getattr(r, 'grupos', None) == {'SE1': ['SE1-2', 'SE1-3']}
@@ -970,22 +970,20 @@ def test_015_rf74_una_hermana_con_energia_en_la_fuente_es_otro_cliente():
     assert r.origen['SE1-2'] == 'cliente' and r.origen['SE1-3'] == 'escala'
 
 
-def test_095_rf9_el_grupo_se_reparte_por_sus_transformadores_de_digsilent():
-    """095:RF-9 — la fija de un cliente con hermanas se reparte por los kVA que tienen hoy en DIgSILENT, no por los de la
-    fuente: la principal agrandada (083:RF-31) lleva su parte y las hermanas pequeñas, la suya. Las escaladas siguen
-    con los de la fuente (095:RF-4). Sin los kVA de DIgSILENT de todo el grupo, los de la fuente."""
+def test_118_rf77_la_fija_va_entera_en_la_sed_de_la_tabla():
+    """118:RF-77, 095:RF-9 — la demanda medida va entera en la SED de la tabla cruzada, tengan los kVA que tengan ella y
+    sus hermanas; las escaladas siguen con los de la fuente (095:RF-4). Dos clientes en SED hermanas: cada uno en la suya."""
     objetivo = ac.Objetivo(1000.0, 200.0, 'M1', 'A1')
-    fijas = fijas_de([_cliente('900001', 'SE1', 490.0, 1.0, 0.25)], objetivo)
     cargas = {s: (0.0, 0.0) for s in ('SE1', 'SE1-2', 'SE1-3', 'SE9')}
-    fuente = {'SE1': 50.0, 'SE1-2': 50.0, 'SE1-3': 50.0, 'SE9': 500.0}
-    pf = {'SE1': 1260.0, 'SE1-2': 50.0, 'SE1-3': 50.0, 'SE9': 2000.0}
-    r = reparto_inicial(objetivo, fijas, cargas, fuente, fp=0.98, kva_grupos=pf)
-    d = r.demandas
-    assert d['SE1-2'].kw == pytest.approx(490.0 * 50 / 1360) and d['SE1'].kw == pytest.approx(490.0 * 1260 / 1360)
-    assert sum(d[s].kw for s in ('SE1', 'SE1-2', 'SE1-3')) == pytest.approx(490.0)
-    assert r.base['SE9'][0] == pytest.approx(500.0 * 0.98), 'las escaladas, por la fuente (095:RF-4)'
-    sin = reparto_inicial(objetivo, fijas, cargas, fuente, fp=0.98, kva_grupos={'SE1': 1260.0})
-    assert sin.demandas['SE1-2'].kw == pytest.approx(490.0 / 3)
+    fuente = {'SE1': 50.0, 'SE1-2': 50.0, 'SE1-3': 2000.0, 'SE9': 500.0}
+    una = fijas_de([_cliente('900001', 'SE1', 490.0, 1.0, 0.25)], objetivo)
+    r = reparto_inicial(objetivo, una, cargas, fuente, fp=0.98)
+    assert {s: round(d.kw, 6) for s, d in r.demandas.items() if s != 'SE9'} == {'SE1': 490.0, 'SE1-2': 0.0, 'SE1-3': 0.0}
+    assert r.base['SE9'][0] == pytest.approx(500.0 * 0.98)
+    assert any('entera' in a and 'SE1-3' in a for a in r.avisos)
+    dos = fijas_de([_cliente('900001', 'SE1', 490.0, 1.0, 0.25), _cliente('900002', 'SE1-3', 120.0, 1.0, 0.25)], objetivo)
+    d = reparto_inicial(objetivo, dos, cargas, fuente, fp=0.98).demandas
+    assert (d['SE1'].kw, d['SE1-2'].kw, d['SE1-3'].kw) == pytest.approx((490.0, 0.0, 120.0))
 
 
 def test_015_rf75_kva_del_grupo_de_la_fuente():

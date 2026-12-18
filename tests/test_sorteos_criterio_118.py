@@ -247,3 +247,28 @@ def test_la_media_aprueba_lo_que_el_factor_de_cada_alimentador_rechaza():
     normales = [s for s in sorteos if s['factores']['F1'] < 2.0]
     sin_inverso = oo.sorteos_como_digsilent(ora, [], 1, p, normales, ['F1', 'F2'], 'F1')
     assert sin_inverso['cumple'] and sin_inverso['fraccion'] == 1.0
+
+
+def test_082_rf140_los_sorteos_por_lote_son_los_de_uno_en_uno(monkeypatch):
+    """082:RF-140 — medir los sorteos en un lote da la misma tensión, la misma carga y el mismo juicio que de uno en uno,
+    y la red sin obras se mide una vez por demanda aunque se juzguen varias variantes."""
+    oo, ora = _oraculo()
+    p = _p(sorteos=40, sorteos_etapa=50)
+    rng = random.Random(SEMILLA + 6)
+    sorteos = [{'instante': str(i), 'factores': {'F1': rng.uniform(0.3, 2.6), 'F2': rng.uniform(-0.5, 1.2)}}
+               for i in range(40)]
+    demandas = [s['factores'] for s in sorteos]
+    juntas = oo.medir_demandas(ora, [], 1, demandas, 'F1')
+    for demanda, m in zip(demandas, juntas, strict=True):
+        sola = oo.medir_con_demanda(ora, [], 1, demanda, 'F1')
+        assert m.converge == sola.converge and m.u == pytest.approx(sola.u, abs=1e-9), f'semilla {SEMILLA}'
+        assert m.carga == pytest.approx(sola.carga, abs=1e-6), f'semilla {SEMILLA}'
+    en_lote = oo.sorteos_como_digsilent(ora, [], 1, p, sorteos, ['F1', 'F2'], 'F1')
+    monkeypatch.setattr(oo, 'SORTEOS_POR_LOTE', 1)
+    assert oo.sorteos_como_digsilent(ora, [], 1, p, sorteos, ['F1', 'F2'], 'F1') == en_lote, f'semilla {SEMILLA}'
+    sin_obras = []
+    de_siempre = oo.medir_demandas
+    monkeypatch.setattr(oo, 'medir_demandas', lambda o, obras, k, ds, *a, **kw: (
+        sin_obras.extend(ds) if k == 0 else None) or de_siempre(o, obras, k, ds, *a, **kw))
+    oo.sorteos_como_digsilent(ora, [], 1, p, sorteos, ['F1', 'F2'], 'F1')
+    assert sin_obras == [], 'lo medido sin obras se reutiliza entre variantes'

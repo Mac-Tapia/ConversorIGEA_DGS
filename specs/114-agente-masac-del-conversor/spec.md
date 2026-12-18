@@ -687,6 +687,37 @@ llegar sin la familia y la versión de su modelo, o antes del diagnóstico del a
   EL SISTEMA la usará en el reparto del coordinador: también la transferencia (`transferencia`) y el cambio de tensión
   (`nivel`); una familia sin escalón se contará por su nombre.
 
+### El conversor entero como Dec-POMDP jerárquico (2026-12-17)
+
+Usuario, 2026-12-17: «la tupla debe ser el modelo matemático real del conversor: MADRL va a controlar todo el
+conversor, va a hacer todos los módulos con el apoyo de las familias» y «tiene que aprender a controlar DIgSILENT,
+corregir errores, corregir las convergencias, hacer obras, correr flujos en DIgSILENT, todo lo que hace el conversor con
+los motores abiertos, el oráculo y DIgSILENT». RF-1 formula cada tarea por niveles de la red; esto la amplía al
+conversor, derivado del código (`dominio/dec_pomdp_conversor.py`, `tools/generar_dec_pomdp.py`).
+
+- RF-150: EL SISTEMA declarará el conversor como la tupla ⟨I, S, {A_i}, T, R, {C_k}, {Ω_i}, O, γ, h, b₀⟩ en dos
+  niveles: un agente de módulo por cada módulo de `contratos_modulos.MODULOS`, cuyas macroacciones son sus tipos de
+  trabajo de la web (terminan cuando termina el trabajo), y agentes de operación (DIgSILENT, oráculo, motor abierto y
+  corrector) con acciones primitivas; las transiciones serán las dependencias declaradas entre módulos.
+- RF-151: EL SISTEMA comprobará la tupla contra el código: cada tipo de trabajo de la web, cada petición de su API,
+  cada método de la API de DIgSILENT y cada comando que usan los guiones, cada motor abierto, cada obra y operación del
+  oráculo, cada origen de corrección y cada campo de la norma; SI un guion gana una operación que la tupla no tiene,
+  ENTONCES la comprobación fallará.
+- RF-152: Los fallos (no converge, transformador que lo impide, regulador al revés, tomas apagadas, variación inactiva,
+  hora anterior a la etapa, tensión indefinida, barra a 0 p.u.) serán estados observables, cada uno con las acciones que
+  lo corrigen (101, 118:RF-87 a RF-89, `correcciones_convergencia`).
+- RF-153: La norma serán costos restringidos C_k sobre los campos de `escalera_optima.Parametros` (con multiplicadores,
+  074:RF-32), y la recompensa el vector de `recompensa_vectorial.COMPONENTES` con los términos de convergencia, N-1 y
+  criterio del PIDE; un término que el código aún no calcula (flujos de DIgSILENT, medir dos veces, tiempo) quedará
+  declarado pendiente, sin peso inventado.
+- RF-154: Las familias de apoyo (oráculo/PINN, pronóstico, RAG/LLM, GNN) serán funciones que los agentes consultan, con
+  sus entradas, sus salidas y quién las consulta.
+- RF-155: La tupla cubrirá el PIT, los estudios eléctricos de la web y las transferencias de carga con su módulo y su
+  macroacción.
+- RF-156: `docs/DEC_POMDP_CONVERSOR.md` se generará desde la tupla con la notación, la correspondencia con el código y
+  las fuentes (Oliehoek y Amato; MacDec-POMDP; MACPO; MAPDN; Grid2Op; PowerGridworld; OG-MARL; BenchMARL y MARLlib;
+  Grid-Agent) con lo que toma de cada una; `--comprobar` fallará si el documento no es el que saldría del código.
+
 ### Aclaración de RF-69 y RF-70: los criterios del N-1 (T43, 2026-12-09)
 
 La Norma Tarifas (RCD 217-2013-OS/CD) no da los rangos de tensión ni la sobrecarga en N-1: su num. 12.3.1 dice desde qué

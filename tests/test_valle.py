@@ -518,8 +518,8 @@ def test_escalera_sin_valle_no_bloquea_y_queda_marcada():
 
 
 def test_escalera_toda_obra_se_comprueba_en_valle():
-    """073:RF-40 — una sección o una terna que no cumple en valle tampoco se elige, y el oráculo mide
-    también las que no son bancos."""
+    """073:RF-40, 082:RF-138 — una variante que se midió en valle y no cumple no se elige, sea la obra que sea; el
+    oráculo, como DIgSILENT (042:RF-120), solo mide en valle las que llevan bancos."""
     p = _p()
     r = eo.elegir([_fila('seccion', {'maxima': True, 'fraccion': 1.0, 'valle': False, 'valle_motivos': ['B sube']},
                          escalones=('seccion',)),
@@ -527,7 +527,9 @@ def test_escalera_toda_obra_se_comprueba_en_valle():
     assert r['elegida'] == 'terna' and 'en valle' in r['tabla'][0]['motivo']
     ora = oo.Oraculo(_grafo(), [{**NUEVA, 'alimentador': 'F1'}], tipos=TIPOS)
     e = ora.evaluar([{'clase': 'terna', 'tramos': ['T1', 'T2']}], 1, p, alimentador='F1', valle=_puntos(0.2))
-    assert e['valle'] is True and e['valle_u_max'] is not None
+    assert e['valle'] is None and e['valle_sin_comprobar'] == oo.MOTIVO_SIN_BANCOS
+    e = ora.evaluar([{'clase': 'terna', 'tramos': ['T1', 'T2']}, _banco(1)], 1, p, alimentador='F1', valle=_puntos(0.2))
+    assert e['valle'] is not None and e['valle_u_max'] is not None
     set_nueva = ora.con_set_nueva([{'entrada': 'T2', 'nodo': 'B', 'distancia_km': 0.5, 'r_ohm_km': 0.5, 'x_ohm_km': 0.4,
                                     'inom_ka': 0.3}], 10.0)
     assert set_nueva.evaluar([], 1, p, valle=_puntos(0.2))['valle_casos']
@@ -1309,7 +1311,7 @@ def test_042_rf160_los_sorteos_del_alimentador_con_central_salen_de_su_demanda(t
     out = services._curva_del_anio(ws, ctx, 2026, {'F1': 'CAB'}, avisos, {'F1': central})
     assert sorted(pedidos) == ['CAB', 'GEN', 'LLE', 'SAL']
     assert t_transferencia not in {t for t, _kw in out['F1']}
-    objetivo = dm.demanda_con_central(cab, gen, lle, sal)             # el de la calibración (021:RF-90)
+    objetivo = dm.demanda_con_central(cab, gen, lle, sal)             # el de la calibración (021:RF-95)
     assert dict(out['F1'])[datetime.fromisoformat(objetivo.fecha)] == pytest.approx(objetivo.demanda_kw)
     factores = [s['factores']['F1'] for s in eo.sorteos([(t, {'F1': kw}) for t, kw in out['F1']],
                                                        {'F1': objetivo.demanda_kw}, 200, semilla)]
@@ -1527,6 +1529,75 @@ def test_081_rf102_un_fallo_al_entrar_al_escenario_temporal_devuelve_el_del_caso
     assert list(app.GetProjectFolder('scen', 1).GetContents('*.IntScenario')) == antes_esc
 
 
+def test_118_rf72_el_escenario_se_guarda_antes_de_copiarlo_y_al_restituir(monkeypatch):
+    """118:RF-72 — Chincha (2026-12-16): DIgSILENT no copia un escenario con cambios sin guardar; la evaluación de una
+    transferencia se cortó con el escenario del caso ya desactivado y la cabecera abierta."""
+    from test_obras_pf_guion import _calibrada_con_escenario
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(11))
+    casos = g.casos_del_proyecto(app, None)
+    casos['con'].Activate()
+    feeder_alims = g.Alimentadores(app, app.proyecto, alims)
+    escenario, carpeta = app.GetActiveScenario(), app.GetProjectFolder('scen', 1)
+    estado = {'pendiente': True, 'guardados': 0, 'copia': True}
+    guardar, copiar = type(escenario).Save, type(carpeta).AddCopy
+
+    def save(self):
+        estado['guardados'] += 1
+        estado['pendiente'] = False
+        return guardar(self) or 0
+
+    def add_copy(self, obj, *partes):
+        if obj is escenario and (estado['pendiente'] or not estado['copia']):
+            return None
+        return copiar(self, obj, *partes)
+
+    monkeypatch.setattr(type(escenario), 'Save', save)
+    monkeypatch.setattr(type(carpeta), 'AddCopy', add_copy)
+    with g._Sorteo(app, feeder_alims, alims, set()):
+        assert app.GetActiveScenario() is not escenario
+    assert app.GetActiveScenario() is escenario and estado['guardados'] == 1
+
+    # Si aun así no hay copia, el escenario del caso sigue activo y el error dice cuál es.
+    estado['copia'] = False
+    with pytest.raises(RuntimeError, match='no copió el escenario'):
+        with g._Sorteo(app, feeder_alims, alims, set()):
+            pass
+    assert app.GetActiveScenario() is escenario
+
+    # Lo abierto por la variante se cierra y se guarda en el escenario del caso.
+    linea = app.GetCalcRelevantObjects('*.ElmLne')[0]
+    linea.outserv = 1
+    antes = estado['guardados']
+    g.restituir_lo_abierto(app, casos, [{'abiertos': [['ElmLne', linea.loc_name, casos['con'].loc_name]]}], {})
+    assert linea.outserv == 0 and estado['guardados'] == antes + 1
+
+
+def test_118_rf73_con_barras_sin_servicio_no_se_prueba_ninguna_obra(monkeypatch):
+    """118:RF-73 — Chincha (2026-12-17): con una cabecera abierta, tres alimentadores probaron dos horas de obras y todas
+    se rechazaron por las mismas 236 barras, sin servicio desde antes."""
+    from test_obras_pf_guion import PERFIL_ESCALERA, _calibrada_con_escenario, _plan
+
+    g = _guion()
+    app, alims = _calibrada_con_escenario(random.Random(13))
+    aplicadas = []
+    una, otra = [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm')][:2]
+    monkeypatch.setattr(g, 'con_proyecto_con_sus_cargas', lambda *_a: None)
+    monkeypatch.setattr(g, 'aplicar', lambda *_a: aplicadas.append(1) or ({'obras': []}, 0))
+    monkeypatch.setattr(g, 'barras_sin_servicio',
+                        lambda a: [una, otra, 'DE_CARGA_NUEVA'] if a.GetActiveStudyCase().loc_name == g.NOMBRES['con'] else [otra])
+    monkeypatch.setattr(g, 'medida_para_criterio', lambda *_a, **_k: {'converge': True, 'u': {'B1': 0.94}, 'carga': {},
+                                                                      'perdidas_kw': 10.0, 'aisladas': [otra]})
+    obra = {'clase': 'seccion', 'alimentador': alims[0], 'casos': ['Con proyecto'], 'tramos': ['L1']}
+    perfil = {**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05, 'cargabilidad_max_pct': 100}}
+    plan = _plan(alims, variantes=[{'nombre': 'sección', 'obras': [obra], 'costo_base': 10.0}], sorteos=[],
+                 barras_cargas=['B1'], parametros=perfil, costo_por_kw_perdido=1.0)
+    informe, codigo = g.evaluar(app, plan)
+    assert codigo == 1 and not aplicadas
+    assert f'({una})' in informe['error'] and 'no se mide ninguna obra' in informe['error']
+
+
 def test_081_rf101_con_proyecto_sin_las_barras_de_sus_cargas_no_se_mide(monkeypatch):
     """081:RF-101 — Pisco (2026-12-11): AL209 midió 32 variantes sin sus cargas nuevas. Antes de medir se adelantan las
     etapas; si aun así falta la barra de una carga nueva, se dice y no se mide nada."""
@@ -1665,6 +1736,9 @@ def test_073_rf43_los_bancos_automaticos_se_desconectan_en_el_valle():
     ora.bancos_automaticos = frozenset({'F1'})
     assert ora.en_valle(obras, 1, p, _puntos(0.05), 'F1')['valle'] is True
     assert oo.bancos_automaticos_en_valle(ora) == frozenset({'F1'})
+    # 082:RF-138: la obra llevaba bancos: aunque se desconecten, lo demás sí se mide en el valle.
+    con_seccion = [*obras, {'clase': 'terna', 'tramos': ['T1']}]
+    assert ora.en_valle(con_seccion, 1, p, _puntos(0.05), 'F1')['valle'] is not None
 
 
 def test_073_rf44_el_alimentador_sin_valle_no_se_juzga_en_valle(monkeypatch):

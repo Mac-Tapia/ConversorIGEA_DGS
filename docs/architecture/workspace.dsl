@@ -1,4 +1,4 @@
-workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 626 módulos de Python en 39 subsistemas." {
+workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 634 módulos de Python en 39 subsistemas." {
 
     // Las relaciones de componentes no se suben solas a los contenedores: cada vista muestra solo lo declarado.
     !impliedRelationships false
@@ -175,7 +175,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 tags "API"
             }
 
-            api = container "API web" "REST y WebSocket: 309 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
+            api = container "API web" "REST y WebSocket: 310 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/presentacion/web/app.py"
                 tags "API"
                 cmpWeb = component "Web" "Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo (47 ficheros)." "Python" {
@@ -359,7 +359,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             calibration = container "Demanda y calibración" "Libros por año, máxima coincidente y reparto de la demanda; el Caso base no se toca." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/demanda_medida.py"
                 tags "Engine"
-                cmpDemanda = component "Demanda y calibración" "Libros por año y libros nuevos, cabecera, cargas y reparto (24 ficheros)." "Python" {
+                cmpDemanda = component "Demanda y calibración" "Libros por año y libros nuevos, cabecera, cargas y reparto (25 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/demanda_medida.py"
                     tags "Engine"
                     properties {
@@ -445,7 +445,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             planning = container "PIDE y planeamiento" "Largo plazo y PIDE de distribución: diagnóstico, obras, costos oficiales y formatos." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/pide.py"
                 tags "Engine"
-                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (34 ficheros)." "Python" {
+                cmpPide = component "PIDE y planeamiento" "PIDE, economía, proyecciones de mercado y estudio de planeamiento (39 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/dominio/estudio_planeamiento.py"
                     tags "Engine"
                     properties {
@@ -662,7 +662,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             modelGovernance = container "Gobierno de modelos" "Registro de candidatos, puertas, puntero en uso, un turno de GPU para toda la máquina y ciclo de aprendizaje." "Python + JSON + SHA-256" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                 tags "AI"
-                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (34 ficheros)." "Python" {
+                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (36 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                     tags "AI"
                     properties {
@@ -728,7 +728,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             tooling = container "Herramientas de órdenes" "Operación, aceptación, entrenamientos y calidad desde la línea de órdenes." "Python" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools"
                 tags "Engine"
-                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (46 ficheros)." "Python" {
+                cmpHerrOperacion = component "Operación, datos y aceptación" "Flujo completo por la web, informes de casos guardados y aceptación nativa (47 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/sistema_web.py"
                     tags "Engine"
                     properties {
@@ -742,7 +742,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Herramientas: modelos, asistente y MADRL"
                     }
                 }
-                cmpHerrCalidad = component "Calidad y entrega" "Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato (26 ficheros)." "Python" {
+                cmpHerrCalidad = component "Calidad y entrega" "Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato (27 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/arquitectura.py"
                     tags "Engine"
                     properties {
@@ -762,7 +762,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T75"
                     }
                 }
                 agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {
@@ -774,7 +774,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T12, 074 T8, 074 T14, 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T12, 074 T8, 074 T14, 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T75"
                     }
                 }
                 pzDirector = component "Director de los agentes" "Une las versiones de cada propuesta: el oráculo o el flujo físico, la proyección aceptada y el crecimiento de fijos, y la explicación del asistente (114:RF-45 a RF-54)." "Python" {
@@ -933,10 +933,10 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
         jobs -> studies "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
         jobs -> reports "Ejecuta en el carril obras" "tipos: datos_confiabilidad, entradas_estudios, estudio, estudios, informe_documentos, informe_estudio, informe_factibilidad, informe_trafo, informe_trafo_cargas, obras_aplicar, obras_bibliotecas, obras_con_proyecto, obras_escalera, obras_retirar, obras_simular, plano_estudiar, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, set_nueva_operacion, transferencia"
         jobs -> flowEngines "Ejecuta en el carril abierto" "tipos: calibracion_abierta, estudio_abierto"
-        jobs -> planning "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
-        jobs -> pit "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
-        jobs -> vad "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
-        jobs -> vnrGuia "Ejecuta en el carril planeamiento" "tipos: pide, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> planning "Ejecuta en el carril planeamiento" "tipos: pide, pide_encadenado, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> pit "Ejecuta en el carril planeamiento" "tipos: pide, pide_encadenado, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> vad "Ejecuta en el carril planeamiento" "tipos: pide, pide_encadenado, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
+        jobs -> vnrGuia "Ejecuta en el carril planeamiento" "tipos: pide, pide_encadenado, pit_diagnostico, pit_expediente, pit_f100, pit_pfd, vad_empresa_modelo, vad_informe_definitivo, vnr_estudio"
         jobs -> twin "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
         jobs -> mdlPinn "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"
         jobs -> forecast "Ejecuta en el carril gemelo" "tipos: gemelo_aprender, gemelo_deriva, gemelo_evaluar, gemelo_pronostico, gemelo_temporal, proyeccion_anual"

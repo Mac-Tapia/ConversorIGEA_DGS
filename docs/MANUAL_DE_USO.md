@@ -543,6 +543,7 @@ IA (`MANUAL_OPERADOR.md`, «Entrenar los modelos»).
 | **Revisión de bancos** | Recomendación para el evaluador cuando la Q no cuadra o la medida no es coherente. |
 | **Validación nativa** | DIgSILENT relee lo escrito y confirma que cada carga consume lo que debe. |
 | **SED sobrecargadas** | Fijas por encima de su transformador, con la propuesta de uno nuevo. |
+| **Demandas por SED (2.5)** | Ruta del libro de 3.1 o de la carpeta con los perfiles de 15 minutos. Con perfiles, cada SED medida queda fija con su valor en la hora de la máxima de su cabecera; sin dato a esa hora, con el máximo del mes. Conserva su transformador, y las SED sin medición se escalan hasta cuadrar con la cabecera. El detalle queda en `demandas_por_sed_<proyecto>.xlsx`. |
 | **SED medidas (3.1)** | Las que entraron fijas por su medida en «3.1 Demandas en bloque». |
 
 Estados: **válido** (todo bien), **AVISO_KVAR** (válido, pero la Q no coincide con la medida: se

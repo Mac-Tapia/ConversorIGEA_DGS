@@ -72,15 +72,20 @@ def _regulatorio(args) -> tuple[dict | None, dict]:
     if carpeta is None:
         return None, {'incluido': False, 'motivo': 'no hay dataset regulatorio en este equipo'}
     try:
-        frenaje = dr.leer(carpeta, para_colab=True)['frenaje']
+        datos = dr.leer(carpeta, para_colab=True)
         fuera = dr.frenaje_admitido(dr.verificar(carpeta))
     except dr.DatasetRegulatorioError as exc:
         return None, {'incluido': False, 'motivo': str(exc)}
+    frenaje = datos['frenaje']
+    # 116:RF-40: las páginas y hojas de los expedientes del corpus, ya con seudónimos en su texto.
+    documentos = datos.get('documentos') or {}
     if fuera:
         # 113:RF-136: el corpus sale a Colab; un frenaje con nombres reales en su texto no entra.
-        return None, {'incluido': False, 'motivo': fuera}
-    return frenaje, {'incluido': True, 'factores': {p: len(v) for p, v in frenaje.items()},
-                     'empresas': {p: len({f['empresa'] for f in v}) for p, v in frenaje.items()}}
+        return {'documentos': documentos}, {'incluido': False, 'motivo': fuera}
+    return {'frenaje': frenaje, 'documentos': documentos}, {
+        'incluido': True, 'factores': {p: len(v) for p, v in frenaje.items()},
+        'empresas': {p: len({f['empresa'] for f in v}) for p, v in frenaje.items()},
+        'documentos': {p: len(v) for p, v in documentos.items()}}
 
 
 def _construir(args) -> int:
@@ -93,7 +98,9 @@ def _construir(args) -> int:
     previos, avisos = _antecedentes(args)
     estudios = propios + previos
     por_fuente = {'espacios': recuento(propios), 'antecedentes': recuento(previos)}
-    supervision, regulatorio = _regulatorio(args)
+    del_dataset, regulatorio = _regulatorio(args)
+    supervision = (del_dataset or {}).get('frenaje')
+    documentos = (del_dataset or {}).get('documentos')
     print(json.dumps({'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos, 'regulatorio': regulatorio},
                      ensure_ascii=False))
     cc.guardar_instantanea(estudios)        # 072:RF-100: el índice local, con lo mismo que entrena
@@ -101,7 +108,8 @@ def _construir(args) -> int:
     try:
         m = cc.construir_corpus(args.destino, registro=cargar_biblioteca(args.fecha, raiz=REPO), estudios=estudios,
                                 sal=sal_colab(), tokenizador=tok, ficha_tokenizador=ficha, fecha=args.fecha,
-                                huella_biblioteca=huella_biblioteca(REPO), supervision=supervision)
+                                huella_biblioteca=huella_biblioteca(REPO), supervision=supervision,
+                                documentos=documentos)
     except cc.CorpusConocimientoError as exc:
         _informe(args, {'sale': False, 'motivo': str(exc), 'faltan': exc.faltan, 'motivos': exc.motivos,
                         'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos, 'regulatorio': regulatorio})

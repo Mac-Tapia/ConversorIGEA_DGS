@@ -8,6 +8,7 @@ import { CampoAnioPresentacion, motivoAnio } from './TipoDeAnalisis';
 import type { ClaveTipoAnalisis, EpisodioResumen, ObraPIDE, PideResultado, PideAnualResultado, PideFuentes, PideSolicitud,
   TiposAnalisis } from '../../api/types';
 import { AvisosPlegables } from '../../shared/AvisosPlegables';
+import { aniosEnCadena, apiPorAnio } from './porAnio';
 
 const RUBRO: Record<string, string> = {
   ampliacion_reforzamiento: 'Ampliación y reforzamiento', mejoramiento: 'Mejoramiento',
@@ -104,7 +105,7 @@ export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, 
   const ultima = Object.values(jobs).filter((j) => j.kind === 'pide' && j.result &&
     (j.result as { project?: string }).project === project).pop();
   const r = (ultima?.result ?? null) as PideResultado | PideAnualResultado | null;
-  const [modo, setModo] = useState<'historico' | 'anual'>('historico');
+  const [modo, setModo] = useState<'historico' | 'anual' | 'cadena'>('historico');
   const aprendido = Object.values(jobs).filter((j) => j.kind === 'gemelo_aprender' && j.result).pop();
 
   const cargarEpisodios = async () => {
@@ -133,8 +134,10 @@ export function GemeloPIDE({ project, feeders, plazo = null, anio: anioExterno, 
         <select value={modo} disabled={pfBusy} onChange={(e) => setModo(e.target.value as typeof modo)}>
           <option value="historico">Diagnóstico y propuesta del horizonte</option>
           <option value="anual">Continuación anual desde corto plazo aceptado</option>
+          <option value="cadena">Años en cadena, con obras solo donde no se cumple</option>
         </select></label>
-      {modo === 'anual' ? <FormularioPideAnual key={`${ws.id}:${project}:${feeders.join('|')}`} ws={ws.id}
+      {modo === 'cadena' ? <FormularioPideEnCadena busy={pfBusy || !project} encadenar={(anios) => startJob(() =>
+        apiPorAnio.encadenar({ space: ws.id, project, alimentadores: feeders, anios }))} /> : modo === 'anual' ? <FormularioPideAnual key={`${ws.id}:${project}:${feeders.join('|')}`} ws={ws.id}
         project={project} feeders={feeders} busy={pfBusy} planificar={(body) => startJob(() => api.pide(ws.id, body))} /> : <>
       <Ayuda>Diagnóstico de «Sin proyecto» en DIgSILENT para cada año del horizonte, obras por rubro con su
         costo, evaluación (art. 14) y prioridad (art. 15). Los bancos y las ternas se simulan y, si funcionan, se aplican
@@ -424,4 +427,20 @@ export function VistaPideAnual({ r, ws }: { r: PideAnualResultado; ws: string })
     {r.report && <a className="btn btn-ghost btn-sm" href={api.fileUrl(ws, r.report)} target="_blank" rel="noreferrer">Informe anual JSON</a>}
     <p className="small muted">Pendientes: revisión humana de entregables y costos de la fuente oficial exigida cuando no estén acreditados.</p>
   </section>;
+}
+
+/** 118:RF-90: cada año parte del «Con proyecto» del anterior; la escalera solo toca el alimentador fuera de norma. */
+function FormularioPideEnCadena({ busy, encadenar }: { busy: boolean; encadenar: (anios: number[]) => void }) {
+  const [texto, setTexto] = useState('1-4');
+  const anios = aniosEnCadena(texto);
+  return (
+    <div className="row">
+      <label className="field"><span>Años</span>
+        <input type="text" size={16} value={texto} placeholder="p. ej. 1-4, 8, 12" aria-invalid={anios === null}
+          onChange={(e) => setTexto(e.target.value)} /></label>
+      <button className="btn btn-pf" disabled={busy || anios === null} onClick={() => { if (anios) encadenar(anios); }}>
+        Encadenar los años</button>
+      {anios === null && <small className="alert alert-warn">Escriba años del 1 al 40, p. ej. 1-4, 8, 12.</small>}
+    </div>
+  );
 }

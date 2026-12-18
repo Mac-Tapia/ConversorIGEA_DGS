@@ -282,14 +282,15 @@ def test_113_rf134_el_corpus_lleva_el_frenaje_y_sin_el_sale_igual(tmp_path, espa
                'validacion': [{'empresa': 'EMP_0000000099', 'corte': '2024-02',
                                'factor': 'Las lluvias intensas impidieron el izaje de estructuras durante tres meses.'}]}
     con = _construir(tmp_path / 'con', espacios, supervision=frenaje)
-    assert con['por_fuente_opcional'] == {'supervision_pit': 7}
+    # 116:RF-40: los documentos de los expedientes son otra fuente opcional; aquí no hay.
+    assert con['por_fuente_opcional'] == {'supervision_pit': 7, 'expedientes_regulatorios': 0}
     filas = {p: [json.loads(l) for l in (tmp_path / 'con' / 'colab' / f'{p}.jsonl').read_text(
         encoding='utf-8').splitlines()] for p in ('entrenamiento', 'validacion')}
     sup = {p: [f for f in v if f['fuente'] == 'supervision_pit'] for p, v in filas.items()}
     assert len(sup['validacion']) == 1 and 'EMP_0000000099' in sup['validacion'][0]['texto']
     assert all('EMP_0000000099' not in f['texto'] for f in sup['entrenamiento'])
     sin = _construir(tmp_path / 'sin', espacios)
-    assert sin['por_fuente_opcional'] == {'supervision_pit': 0}
+    assert sin['por_fuente_opcional'] == {'supervision_pit': 0, 'expedientes_regulatorios': 0}
 
 
 # ---------------------------------------------------------------- 113:RF-135: el paquete y la fila del panel

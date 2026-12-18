@@ -70,6 +70,15 @@ def _clave(rol: str, anio: int | None) -> str:
     return f'{rol}@{anio}' if anio and rol != 'base' else rol
 
 
+def quedo_sin_guardar(escenario) -> bool:
+    """118:RF-72: guarda el escenario y dice si le quedaron cambios sin guardar.
+
+    ``Save`` devuelve 1 tanto si falla como si no había nada que guardar (manual de la API de 2024, ``IntScenario.Save``).
+    Chincha (2026-12-17): con el escenario limpio, la medición de variantes paró con «no guardó el escenario». Lo decide
+    ``iModified``; si la versión no lo da, un retorno distinto de 0 cuenta como fallo."""
+    return escenario.Save() != 0 and bool(getattr(escenario, 'iModified', 1))
+
+
 def anio_del_plan(plan: dict) -> int | None:
     """El año de los casos que pide el plan (``anio_casos``); ninguno, los de siempre."""
     anio = plan.get('anio_casos')
@@ -111,6 +120,29 @@ def casos_del_proyecto(app, anio: int | None = None) -> dict[str, object]:
         if rol is not None and caso.loc_name == nombre_caso(rol, anio):
             out[rol] = caso
     return out
+
+
+def casos_de_la_carpeta(app, carpeta: str) -> dict[str, object]:
+    """118:RF-90: «Cargas nuevas» y «Con proyecto» de un año («PIDE/Año 04»), con los papeles ``cargas`` y ``con``."""
+    nodo = app.GetProjectFolder('study')
+    for parte in carpeta.split('/'):
+        nodo = next((x for x in (nodo.GetContents('*.IntFolder') if nodo is not None else []) if x.loc_name == parte), None)
+    por_nombre = {c.loc_name: c for c in (nodo.GetContents('*.IntCase') if nodo is not None else [])}
+    return {rol: por_nombre[n] for rol, n in (('cargas', 'Cargas nuevas'), ('con', 'Con proyecto')) if n in por_nombre}
+
+
+def casos_de_su_anio(app, plan: dict, casos: dict[str, object]) -> dict[str, object]:
+    """Los casos con que trabaja un plan de obras: los del proyecto o, con ``casos_de_anio`` (118:RF-90), los de un año.
+
+    En un año la obra va a su «Con proyecto» y se compara con su «Cargas nuevas», que hace de «sin»: es la misma red con
+    la misma demanda antes de la obra. El «Sin proyecto» del proyecto no se toca ni sirve de referencia."""
+    carpeta = plan.get('casos_de_anio')
+    if not carpeta:
+        return casos
+    del_anio = casos_de_la_carpeta(app, str(carpeta))
+    return {**{r: c for r, c in casos.items() if r not in ('sin', 'con')},
+            **({'sin': del_anio['cargas']} if 'cargas' in del_anio else {}),
+            **({'con': del_anio['con']} if 'con' in del_anio else {})}
 
 
 def tres_casos(app, anio: int | None = None) -> dict[str, object]:
@@ -216,6 +248,34 @@ def clasificar(variaciones, feeders: list[str], base: list[str], demandas: str |
     for k in out:
         out[k].sort(key=lambda v: v.loc_name)
     return out
+
+
+def cambios_a_mano(app, casos: dict, feeders, alims, registradas=()) -> tuple[dict[str, list[str]], list[str]]:
+    """118:RF-74: ``{alimentador: [variación]}`` de lo que el operador puso a mano en «Con proyecto» y lo que no toca
+    ninguno de ``feeders``. Deja activo «Con proyecto» con sus etapas como están; no escribe.
+
+    El alimentador se sabe por los elementos que graba la variación, no por su nombre: el operador la llama como quiere."""
+    from convertersmartgrid.aplicacion.obras_pf import variaciones_a_mano
+    from convertersmartgrid.dominio.naming import feeder_short_name
+
+    casos['sin'].Activate()
+    en_sin = {v.loc_name for v in app.GetActiveNetworkVariations() or []}
+    casos['con'].Activate()
+    activas = {v.loc_name: v for v in app.GetActiveNetworkVariations() or []}
+    todos = {feeder_short_name(n) for n in alims.elm}
+    suyas = variaciones_a_mano(activas, en_sin, {*todos, *feeders}, registradas)
+    objetos = {n: {nombre for _clase, nombre in objetos_de_variacion(activas[n])} for n in suyas}
+    por_alim: dict[str, list[str]] = {}
+    for f in feeders if suyas else ():
+        elm = alims.elm.get(f)
+        if elm is None:
+            continue
+        # Del ``ElmFeeder`` en el momento, sin caché: la obra añade tramos que no estaban con otro caso activo.
+        en_red = {o.loc_name for k in ('ElmLne', 'ElmTr2', 'ElmShnt', 'ElmLod', 'ElmVoltreg', 'ElmTerm')
+                  for o in elm.GetObjs(k) or []}
+        if propias := [n for n in suyas if objetos[n] & en_red]:
+            por_alim[f] = propias
+    return por_alim, sorted(set(suyas) - {n for v in por_alim.values() for n in v})
 
 
 def obras_del_con_proyecto_sin_anio(app) -> list:

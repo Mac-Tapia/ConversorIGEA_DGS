@@ -310,3 +310,11 @@ def test_la_web_no_queda_en_blanco_ni_esconde_resultados():
     assert '{!simular && (' in cargas and 'a.ya_cumple ?' in cargas and 's.zonas' in cargas and 's.obra.error' in cargas
     assert 'job.result?.enlace' in (raiz / 'features' / 'asistente' / 'Asistente.tsx').read_text(encoding='utf-8')
     assert 'transmision: transmision.trim()' in (raiz / 'features' / 'powerfactory' / 'InformesPF.tsx').read_text(encoding='utf-8')
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

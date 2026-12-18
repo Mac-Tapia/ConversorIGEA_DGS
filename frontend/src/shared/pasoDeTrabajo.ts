@@ -87,7 +87,7 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
   informe_estudio: 'pf-informes', informe_factibilidad: 'pf-informes', informe_documentos: 'pf-informes',
   informe_trafo: 'pf-informes', informe_trafo_cargas: 'pf-informes',
   correo_envio: 'pf-informes',
-  pide: 'pf-planificacion', gemelo_aprender: 'pf-planificacion', gemelo_deriva: 'pf-planificacion',
+  pide: 'pf-planificacion', pide_encadenado: 'pf-planificacion', gemelo_aprender: 'pf-planificacion', gemelo_deriva: 'pf-planificacion',
   gemelo_pronostico: 'pf-planificacion', gemelo_temporal: 'pf-planificacion', gemelo_entrenar: 'pf-planificacion',
   gemelo_evaluar: 'pf-planificacion',
   // 107 T13: el diagnóstico de la red del área y el expediente del PIT se lanzan desde la pestaña «Estudio PIT», y su

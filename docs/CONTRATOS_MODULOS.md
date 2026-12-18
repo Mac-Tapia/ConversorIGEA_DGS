@@ -15,14 +15,14 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`importacion`](#importacion) | 11 | digsilent | digsilent | 3 | 15 | 0 |
 | [`escaneo`](#escaneo) | 3 | digsilent | digsilent | 1 | 6 | 0 |
 | [`demanda`](#demanda) | 5 | demanda | — | 3 | 4 | 0 |
-| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 11 | 0 |
+| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 12 | 0 |
 | [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 4 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
 | [`obras`](#obras) | 8 | obras | digsilent | 4 | 29 | 0 |
 | [`estudios`](#estudios) | 9 | abierto, obras | digsilent | 2 | 12 | 0 |
 | [`informes`](#informes) | 4 | obras | digsilent | 2 | 5 | 3 |
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
-| [`pide`](#pide) | 1 | planeamiento | digsilent | 8 | 4 | 1 |
+| [`pide`](#pide) | 2 | planeamiento | digsilent | 8 | 4 | 1 |
 | [`largo_plazo`](#largo-plazo) | 0 | — | digsilent | 5 | 1 | 1 |
 | [`pit`](#pit) | 4 | planeamiento | digsilent | 13 | 3 | 1 |
 | [`vad`](#vad) | 2 | planeamiento | — | 9 | 1 | 1 |
@@ -197,6 +197,7 @@ Recursos: digsilent.
 | `planes/oraculo_datos_*.json` | .json | no | datos para el oráculo antes de calibrar (083) |
 | `<salida>/oraculo_datos_*.json` | .json | no | informe del oráculo |
 | `demandas_en_bloque/` | carpeta | no | demandas del bloque por proyecto |
+| `perfiles_sed/` | carpeta | no | mediciones por SED, indexadas por proyecto (118:RF-78) |
 | `datos_empresa/` | carpeta | no | datos de la empresa por proyecto (máximas, fijas, transformadores) |
 | `workspace.json` | .json | no | las calibraciones aplicadas por proyecto (campo del espacio) |
 
@@ -390,7 +391,7 @@ Recursos: digsilent.
 
 **PIDE (plan de inversiones en distribución).**
 
-Tipos de trabajo: `pide` (planeamiento, DIgSILENT).
+Tipos de trabajo: `pide` (planeamiento, DIgSILENT), `pide_encadenado` (planeamiento, DIgSILENT).
 
 Recursos: digsilent.
 

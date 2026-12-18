@@ -371,3 +371,11 @@ def test_108_rf148_un_fallo_de_la_estructura_no_corta_el_pide(monkeypatch, tmp_p
     ws = SimpleNamespace(plans_dir=tmp_path)
     sv._motor_por_anio_para_el_vad(ws, 'Prueba/P1', ['A1'], {}, {}, 2026, avisos)
     assert len(avisos) == 1 and avisos[0].startswith('Las obras por año no quedaron para el VAD')
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

@@ -13188,6 +13188,82 @@
         "title": "PideCortoIn",
         "type": "object"
       },
+      "PideEncadenarPeticion": {
+        "additionalProperties": false,
+        "description": "118:RF-90: los años del PIDE a encadenar, en su número («4», «8»), y los alimentadores; sin ellos, todos.",
+        "properties": {
+          "alimentadores": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "title": "Alimentadores",
+            "type": "array"
+          },
+          "anios": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "title": "Anios",
+            "type": "array"
+          },
+          "capex": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capex"
+          },
+          "desde_anio": {
+            "anyOf": [
+              {
+                "maximum": 40.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desde Anio"
+          },
+          "project": {
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "space": {
+            "title": "Space",
+            "type": "string"
+          },
+          "tipo_cambio": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Cambio"
+          }
+        },
+        "required": [
+          "space",
+          "project",
+          "anios"
+        ],
+        "title": "PideEncadenarPeticion",
+        "type": "object"
+      },
       "PideFuenteIn": {
         "description": "072:RF-24: referencia a JSON custodiado, sin rutas arbitrarias.",
         "properties": {
@@ -19468,6 +19544,44 @@
           }
         },
         "summary": "Estudios Catalogo"
+      }
+    },
+    "/api/pide/encadenar": {
+      "post": {
+        "operationId": "pide_encadenar_api_pide_encadenar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PideEncadenarPeticion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pide Encadenar"
       }
     },
     "/api/pit/areas": {

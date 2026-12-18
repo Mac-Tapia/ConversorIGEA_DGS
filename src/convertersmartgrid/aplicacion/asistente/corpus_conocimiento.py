@@ -41,7 +41,9 @@ SCHEMA = 1
 FUENTES = ('normas', 'capex', 'sicodi', 'pit', 'pide', 'obras', 'modulos_pit')
 #: 113:RF-134: fuentes que entran si están y no bloquean si faltan: los factores de frenaje de la supervisión del PIT de
 #: todas las distribuidoras (116:RF-18), con su empresa bajo seudónimo y su corte.
-FUENTES_OPCIONALES = ('supervision_pit',)
+FUENTES_OPCIONALES = ('supervision_pit', 'expedientes_regulatorios')
+#: 116:RF-40: el nombre de cada entregable en la pregunta de un documento de los expedientes del corpus.
+_ENTREGABLE_DOCUMENTO = {'pit': 'PIT', 'vad': 'VAD', 'pide': 'PIDE', 'vnr': 'VNR'}
 #: 072:RF-93: las cuatro normas que la biblioteca tiene que dar.
 NORMAS = ('PIDE', 'PIT', 'VAD', 'VNR')
 #: 072:RF-95: el perfil del prompt, con su tope en ``llm_destilacion.MAX_TOKENS_PERFIL``.
@@ -698,6 +700,36 @@ def ejemplos_de_supervision(frenaje: Mapping[str, Sequence[Mapping[str, Any]]]) 
     return out
 
 
+def ejemplos_de_documentos(documentos: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict]:
+    """116:RF-40: cada página u hoja de un expediente del corpus regulatorio (la tabla ``documentos`` del dataset, por
+    partición) como un fragmento citable: la pregunta por su entregable, periodo, etapa, tipo de documento y empresa
+    (el seudónimo del dataset) y su texto como respuesta. Usuario, 2026-12-17: «esos mismos archivos va a tener que hacer
+    el MADRL y las familias, y el RAG, para el siguiente PIT, PIDE, VAD, VNR». Cada documento es su grupo y conserva la
+    partición de su empresa (116:RF-19)."""
+    out = []
+    for parte, filas in documentos.items():
+        for d in filas:
+            texto = str(d.get('texto') or '').strip()
+            if not texto:
+                continue
+            entregable = str(d.get('entregable') or '')
+            norma = _ENTREGABLE_DOCUMENTO.get(entregable)
+            etiqueta = norma or 'proceso regulatorio'
+            cita = (f"expediente {etiqueta} {d.get('periodo') or 'sin periodo'} · {d.get('etapa')} · "
+                    f"{d.get('tipo_documento')} {d.get('documento')} · parte {d.get('parte')}")
+            out.append({'fuente': 'expedientes_regulatorios', 'norma': norma, 'tipo': 'expediente',
+                        'forma': str(d.get('tipo_documento') or 'documento'),
+                        'grupo': f"expediente:{d.get('empresa')}:{d.get('documento')}",
+                        # 072:RF-102: el expediente de otra empresa enseña la forma, nunca sus cifras como verdad.
+                        'documento': str(d.get('documento') or ''), 'uso': 'forma', 'citas': [cita],
+                        'particion': parte,
+                        'entrada': USOS['forma'] + ' ' + (f"¿Qué dice la parte {d.get('parte')} del {d.get('tipo_documento')} del {etiqueta} "
+                                    f"{d.get('periodo') or ''} (etapa: {d.get('etapa')}) presentado por la concesionaria "
+                                    f"{d.get('empresa')}?"),
+                        'salida': texto})
+    return out
+
+
 def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -> dict[str, list[int]]:
     """Los índices de cada partición, por grupos enteros y estratificados por fuente y norma (RF-96).
 
@@ -814,7 +846,8 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
                      catalogo: Mapping[str, Iterable[str]] | None = None, semilla: int = SEMILLA,
                      huella_biblioteca: str = '', umbral: float | None = None,
                      informe: Callable[..., dict] | None = None,
-                     supervision: Mapping[str, Sequence[Mapping[str, Any]]] | None = None) -> dict[str, Any]:
+                     supervision: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+                     documentos: Mapping[str, Sequence[Mapping[str, Any]]] | None = None) -> dict[str, Any]:
     """El corpus entero en ``destino``: ``colab/`` (lo que sale) y ``local/`` (prueba y examen). Devuelve el manifiesto.
 
     072:RF-93: sin una de las siete fuentes o una de las cuatro normas, :class:`CorpusConocimientoError` con ``faltan``
@@ -824,6 +857,9 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
 
     113:RF-134: ``supervision`` son los factores de frenaje del dataset regulatorio por partición
     (:func:`ejemplos_de_supervision`); entran si están y su falta no bloquea.
+
+    116:RF-40: ``documentos`` son las páginas y hojas de los expedientes del corpus regulatorio por partición
+    (:func:`ejemplos_de_documentos`); también opcionales.
     """
     from .calidad_dataset_rag import UMBRAL_CASI_DUPLICADO, informe_de_calidad
     umbral = UMBRAL_CASI_DUPLICADO if umbral is None else umbral
@@ -837,6 +873,10 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
         nombres = {str(c): sorted({str(n) for n in v if str(n).strip()}) for c, v in (catalogo or {}).items()}
         ejemplos += [{**e, 'nombres_reales': [], 'nombres_por_clase': {c: v for c, v in nombres.items() if v}}
                      for e in ejemplos_de_supervision(supervision)]
+    if documentos:
+        nombres = {str(c): sorted({str(n) for n in v if str(n).strip()}) for c, v in (catalogo or {}).items()}
+        ejemplos += [{**e, 'nombres_reales': [], 'nombres_por_clase': {c: v for c, v in nombres.items() if v}}
+                     for e in ejemplos_de_documentos(documentos)]
     faltan = faltan_fuentes(ejemplos)
     if faltan:
         raise CorpusConocimientoError('el corpus de conocimiento no sale: faltan ' + ', '.join(faltan), faltan=faltan)

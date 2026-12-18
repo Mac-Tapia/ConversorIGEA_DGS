@@ -1505,9 +1505,9 @@ function Recalibrar({ project, criterioFijas, elegirCriterio, periodoTabla, maxi
             <input value={cadena.crecimientoPaso} inputMode="decimal" size={4} placeholder="1"
               disabled={!cadena.crecimientoHasta.trim()}
               onChange={(e) => setCadena({ ...cadena, crecimientoPaso: e.target.value })} /></label>
-          <label className="field" title="Plantilla de 3.1: cada SED con su P y Q queda fija, sin tasa; las demás se escalan">
+          <label className="field" title="Ruta de la plantilla de 3.1 o de la carpeta con los perfiles de 15 minutos: cada SED medida queda fija con su valor en la máxima de su cabecera; las demás se escalan">
             <span>Demandas por SED</span>
-            <input value={demandasSed} placeholder="opcional" onChange={(e) => setDemandasSed(e.target.value)} /></label>
+            <input value={demandasSed} placeholder="libro o carpeta" onChange={(e) => setDemandasSed(e.target.value)} /></label>
           <label className="row small"><input type="checkbox" checked={transformadores}
             onChange={(e) => setTransformadores(e.target.checked)} /> Implementar transformadores</label>
           <SelectorCriterio valor={criterioFijas} cambiar={elegirCriterio} />

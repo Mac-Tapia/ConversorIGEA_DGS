@@ -418,4 +418,12 @@ def test_sin_tasa_en_el_perfil_la_web_muestra_las_tasas_y_la_proyeccion_vacia(es
     assert f0['historico_solido'] is False and 'escriba su tasa a mano' in f0['aviso'] and '0.00 %' not in f0['aviso']
     sin_calibrar = cliente.get('/api/demanda/proyeccion', params={'space': ws.id, 'project': 'NADA'})
     assert sin_calibrar.status_code == 200, sin_calibrar.text
-    assert sin_calibrar.json()['alimentadores'] == {} and 'calíbrelo' in sin_calibrar.json()['aviso']
+    assert sin_calibrar.json()['alimentadores'] == {} and 'calíbrelo' in sin_calibrar.json()['aviso']
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

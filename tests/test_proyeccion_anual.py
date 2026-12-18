@@ -474,8 +474,11 @@ def test_obras_los_tres_sitios_del_alcance_pasan_por_la_proyeccion():
     assert 'tasa, horizonte = p.tasa_largo_plazo' not in fuente
     # 042:RF-133: el corto plazo va año a año con la proyección aceptada (``alcance_anual``), por ``_corto_plazo_anual``.
     assert fuente.count('_tasa_de_alcance(ws, project, f, p.tasa_largo_plazo)') == 2
-    assert fuente.count("'horizonte': _corto_plazo_anual(ws, project, f, p)") == 1
+    # 118:RF-92: en el caso de un año del PIDE, el horizonte es el relativo a ese año, también con la proyección.
+    assert fuente.count("else _corto_plazo_anual(ws, project, f, p))") == 1
+    assert "'horizonte': (_corto_plazo_del_anio(ws, project, f, p, CASOS_DE_ANIO.get()) if CASOS_DE_ANIO.get()" in fuente
     assert 'alcance = alcance_anual(_carpeta_de_proyeccion(ws, project), project, feeder' in fuente
+    assert 'alcance = alcance_anual(_carpeta_de_proyeccion(ws, project), project, feeder, anio + periodo' in fuente
 
 
 def test_pide_pronostica_primero_antes_de_abrir_los_casos(tmp_path, monkeypatch):

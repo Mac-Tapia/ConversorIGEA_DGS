@@ -171,6 +171,7 @@ MODULOS: tuple[Modulo, ...] = (
          Salida('planes/oraculo_datos_*.json', '.json', False, 'datos para el oráculo antes de calibrar (083)'),
          Salida(SALIDA + 'oraculo_datos_*.json', '.json', False, 'informe del oráculo'),
          Salida('demandas_en_bloque/', 'carpeta', False, 'demandas del bloque por proyecto'),
+         Salida('perfiles_sed/', 'carpeta', False, 'mediciones por SED, indexadas por proyecto (118:RF-78)'),
          Salida('datos_empresa/', 'carpeta', False, 'datos de la empresa por proyecto (máximas, fijas, transformadores)'),
          Salida('workspace.json', '.json', False, 'las calibraciones aplicadas por proyecto (campo del espacio)')),
         ('digsilent',)),
@@ -282,7 +283,7 @@ MODULOS: tuple[Modulo, ...] = (
         ('digsilent',)),
     Modulo(
         'pide', 'PIDE (plan de inversiones en distribución)',
-        ('pide',),
+        ('pide', 'pide_encadenado'),
         (_f('demanda', 'análisis del mercado'), _f('proyeccion', 'proyección de la demanda (F01)'),
          _f('interrupciones', 'F06'), _f('catalogo', 'costos de las obras'),
          _f('pide', 'PIDE vigente de la empresa', obligatoria=False),

@@ -401,3 +401,9 @@ debe quedar apartado; nuevo alimentador, nueva terna, SET nueva».
   sorteos, y el frente tenía combinaciones de terna y sección por tramos con 0,96 a 0,99 que nunca se juzgaban) CUANDO
   el frente de Pareto traiga combinaciones medidas solo con la máxima, EL SISTEMA las juzgará como las de la escalera,
   con los sorteos, de la más barata a la más cara hasta la primera que cumple, y las pondrá en la tabla.
+- RF-114: (Pisco, año 08 del PIDE, 2026-12-17: el oráculo daba por buenas 44 de 44 variantes del déficit previo de CHI201
+  y 59 de 150 de AL209, DIgSILENT las medía todas, una por minuto, y la cadena no cerraba; usuario: «corrige que el oráculo
+  elija y DIgSILENT solo confirme») CUANDO el oráculo juzgue las variantes del déficit previo (RF-48), EL SISTEMA enviará a
+  DIgSILENT, de las que da por buenas y en el orden de la escalera, solo las alternativas que pide la escalera más una
+  tanda de reserva (`TANDA_DIGSILENT`), y las más cercanas solo si ninguna es buena; las que el oráculo no calcula siguen
+  yendo a DIgSILENT.

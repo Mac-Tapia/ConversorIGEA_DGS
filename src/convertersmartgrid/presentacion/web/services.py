@@ -2531,6 +2531,92 @@ def _guardar_sed_medidas(ws: Workspace, project: str, demandas: list[dict]) -> N
     write_json_atomic(_ruta_sed_medidas(ws, project), {
         'project': project.strip(), 'guardado': time.strftime('%Y-%m-%d %H:%M:%S'),
         'demandas': [{k: d.get(k) for k in ('sed', 'hoja', 'kw', 'kvar')} for d in demandas]})
+    # 118:RF-78: lo último que sube el operador manda: un libro con un valor por SED deja sin uso los perfiles.
+    shutil.rmtree(_ruta_perfiles_sed(ws, project), ignore_errors=True)
+
+
+def _ruta_perfiles_sed(ws: Workspace, project: str) -> Path:
+    return ws.root / 'perfiles_sed' / nombre_seguro(project.strip())
+
+
+def version_sed_medidas(ws: Workspace, project: str) -> str | None:
+    """118:RF-84: la huella de las mediciones por SED vigentes del proyecto, sean perfiles o el libro de 3.1."""
+    from ...adaptadores.perfiles_sed import leer_indice
+
+    indice = leer_indice(_ruta_perfiles_sed(ws, project))
+    if indice:
+        return str(indice['version'])
+    ruta = _ruta_sed_medidas(ws, project)
+    if not ruta.is_file():
+        return None
+    try:
+        demandas = json.loads(ruta.read_text(encoding='utf-8')).get('demandas') or []
+    except (OSError, ValueError):
+        return None
+    return hashlib.sha256(json.dumps(demandas, sort_keys=True).encode('utf-8')).hexdigest()[:20]
+
+
+def medidas_al_dia(ws: Workspace, project: str, previa: Mapping[str, Any]) -> bool:
+    """118:RF-84: si la calibración guardada de un alimentador se hizo con las mediciones por SED vigentes.
+
+    La huella de la calibración (028:RF-47) es de su cabecera: con un libro de SED nuevo y la misma máxima daba «ya está
+    calibrado» y las mediciones no llegaban a DIgSILENT. Solo cuenta si alguna SED suya está medida."""
+    from ...adaptadores.perfiles_sed import leer_indice
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    vigente = version_sed_medidas(ws, project)
+    if vigente is None or previa.get('version_medidas') == vigente:
+        return True
+    seds = list((previa.get('sed') or {}).keys())
+    indice = leer_indice(_ruta_perfiles_sed(ws, project))
+    if indice:
+        return not any(clave_codigo(str(s)) in indice['seds'] for s in seds)
+    return not sed_medidas_de(ws, project, seds)
+
+
+def medidas_en_la_maxima(ws: Workspace, project: str, alimentador: str, fecha: str | None, kva: Mapping[str, Any],
+                         fijas: Iterable[str], fp: float | None) -> tuple[list[dict], list[str]]:
+    """118:RF-80, RF-83: de los perfiles del proyecto, el P y Q de cada SED del alimentador en la máxima de su cabecera.
+
+    Las SED con un cliente de la tabla cruzada siguen con la medida de su cliente (118:RF-77). Sin perfiles, lo del libro
+    de 3.1 (041:RF-9). Devuelve las demandas y los avisos para el operador."""
+    from ...adaptadores import perfiles_sed as ps
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    carpeta = _ruta_perfiles_sed(ws, project)
+    indice = ps.leer_indice(carpeta)
+    if not indice:
+        return sed_medidas_de(ws, project, kva, sin_lista_todas=True), []                      # 004:RF-135
+    if not fecha:
+        return [], ['sin la fecha de la máxima de su cabecera no se toman las mediciones por SED.']
+    instante = datetime.fromisoformat(str(fecha))
+    con_cliente = {clave_codigo(str(s)) for s in fijas}
+    nombres = list(kva) or [f['sed'] for f in indice['seds'].values()]
+    buenas, revisar = ps.demandas_en_la_maxima(carpeta, [s for s in nombres if clave_codigo(str(s)) not in con_cliente],
+                                               instante, kva, fp=fp or FP_SED_SIN_REACTIVA)
+    ruta = carpeta / 'valores.json'
+    with ws.lock:
+        try:
+            valores = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            valores = {}
+        valores[alimentador] = {'instante': f'{instante:%Y-%m-%d %H:%M}', 'demandas': buenas, 'revisar': revisar}
+        write_json_atomic(ruta, valores)
+    libro = ps.escribir_resultado(valores, ws.out_dir / f'demandas_por_sed_{nombre_seguro(project.strip())}.xlsx')
+    if not buenas and not revisar:
+        return [], []
+    del_mes = sum(d['origen'] != 'máxima' for d in buenas)
+    texto = (f'{len(buenas)} SED con su medición en la máxima del {instante:%d/%m/%Y %H:%M} '
+             f'({del_mes} con el máximo de su mes, sin dato a esa hora); conservan su potencia instalada.')
+    if revisar:
+        texto += (f' {_cuenta(len(revisar), "SED medida sigue escalada", "SED medidas siguen escaladas")} por revisar: '
+                  + '; '.join(f"{d['sed']}, {d['motivo']}" for d in revisar[:10])
+                  + (f' y {len(revisar) - 10} más' if len(revisar) > 10 else '') + f' ({libro.name}).')
+    return [{'sed': d['sed'], 'hoja': d['origen'], 'kw': d['kw'], 'kvar': d['kvar']} for d in buenas], [texto]
+
+
+#: 118:RF-82: factor de potencia de una SED cuyo archivo no mide la reactiva, el que usa el propio archivo para su kVA.
+FP_SED_SIN_REACTIVA = 0.96
 
 
 def sed_medidas_de(ws: Workspace, project: str, sed_del_alimentador, *, sin_lista_todas: bool = False) -> list[dict]:
@@ -2541,11 +2627,18 @@ def sed_medidas_de(ws: Workspace, project: str, sed_del_alimentador, *, sin_list
     Antes se filtraban contra una lista vacía y el libro no fijaba ninguna."""
     from ...aplicacion.demanda_medida import clave_codigo
 
+    valores = _ruta_perfiles_sed(ws, project) / 'valores.json'
     ruta = _ruta_sed_medidas(ws, project)
-    if not ruta.is_file():
-        return []
     try:
-        datos = json.loads(ruta.read_text(encoding='utf-8'))
+        if valores.is_file():
+            # 118:RF-80: con perfiles, lo que tomó la última calibración de cada alimentador en su máxima.
+            datos = {'demandas': [{'sed': d['sed'], 'hoja': d['origen'], 'kw': d['kw'], 'kvar': d['kvar']}
+                                  for v in json.loads(valores.read_text(encoding='utf-8')).values()
+                                  for d in v['demandas']]}
+        elif ruta.is_file():
+            datos = json.loads(ruta.read_text(encoding='utf-8'))
+        else:
+            return []
     except (OSError, ValueError):
         return []
     suyas = {clave_codigo(str(s)) for s in sed_del_alimentador}
@@ -4119,7 +4212,8 @@ def demanda_medidores_externos(ws: Workspace, red: list[str]) -> dict:
 
 
 def _fecha_de_su_maxima(curvas: Mapping[str, Mapping], cabecera: str) -> datetime | None:
-    """021:RF-90: el instante de la máxima de la cabecera del alimentador, el que dio su búsqueda; None si no consta."""
+    """021:RF-90: el instante de la máxima de la cabecera del alimentador, el que dio su búsqueda; None si no consta.
+    Es el objetivo solo si la central no despachó en el periodo (021:RF-95)."""
     from ...aplicacion.demanda_medida import clave_codigo
 
     nombre = next((m for m in curvas if clave_codigo(m) == clave_codigo(cabecera)), None)
@@ -5746,6 +5840,7 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
                 and previa_cal.get('cuadrado') and previa_cal.get('firma')
                 and calibracion_vigente(previa_cal, objetivo.kw, bool(central),                 # 028:RF-61
                                         liberadas=liberadas_previas.get(alimentador, ()))
+                and medidas_al_dia(ws, project, previa_cal)                                     # 118:RF-84
                 and previa_cal['firma'] == firma_de_calibracion(ws, objetivo.medidor, objetivo.kw, objetivo.kvar,
                                                                 objetivo.fecha, criterio_fijas, marcados,
                                                                 solo_demandas=de_digsilent)):
@@ -5971,6 +6066,9 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             continue
         if motivo:
             avisos.append(motivo)
+        medidas_sed, avisos_medidas = medidas_en_la_maxima(                                      # 118:RF-80
+            ws, project, alimentador, objetivo.fecha, kva_entrada, [f.sed for f in fixed.values()], fp_cargas)
+        avisos.extend(pre + a for a in avisos_medidas)
         plan = {
             'schema': 'convertersmartgrid-ajuste-cabecera-v2', 'project': project.strip(),
             'folder': carpeta_de(ws, project), 'feeder': alimentador, 'stamp': stamp,
@@ -6024,7 +6122,8 @@ def ajuste_plan(ws: Workspace, project: str, maximas: list[dict], medidor: str,
             'factor_potencia_minimo_fijas': fp_min_fijas,
             'factor_potencia_minimo_escaladas': fp_min_escaladas,
             # 041:RF-9: las SED con su demanda medida en «3.1 Demandas en bloque», fijas.
-            'sed_medidas': sed_medidas_de(ws, project, kva_entrada, sin_lista_todas=True),     # 004:RF-135
+            'sed_medidas': medidas_sed,                                                        # 004:RF-135
+            'version_medidas': version_sed_medidas(ws, project),                               # 118:RF-84
             # 041:RF-1 a RF-7: el reparto probabilístico de las escaladas, con una semilla que
             # sale de lo que se calibra (la misma máxima, el mismo sorteo) y se guarda.
             'probabilistico': {
@@ -6381,6 +6480,7 @@ def _guardar_calibracion(ws: Workspace, project: str, feeder: str, informe: dict
             # 039:RF-5: la cabecera simulada y los bancos, para la Q de la red sin las cargas.
             'cabecera': {k: (informe.get('cabecera') or {}).get(k) for k in ('kw', 'kvar')},
             'bancos_kvar': (informe.get('cuadre_q') or {}).get('bancos_kvar'),
+            'version_medidas': informe.get('version_medidas'),              # 118:RF-84
             # 028:RF-47: con qué se calibró, para no repetirla con lo mismo.
             'firma': firma_de_calibracion(ws, (informe.get('objetivo') or {}).get('medidor') or '',
                                           (informe.get('objetivo') or {}).get('kw'),
@@ -6681,8 +6781,8 @@ def cambios_automaticos(informes: list[dict], hechos: Mapping[tuple[str, str], t
                         ) -> tuple[dict[str, list[dict]], list[str]]:
     """Las SED cuyo transformador impide calibrar, con su propuesta de la 020 (101:RF-1, RF-4, RF-6, RF-12).
 
-    Solo las que pasan del 100 % de su potencia instalada: fijas (020:RF-1) y, tras el reparto, también
-    escaladas (032:RF-22). Las que están entre el umbral del perfil y el 100 % quedan para el operador.
+    Solo las fijas que pasan del 100 % de su potencia instalada (020:RF-1): una escalada conserva la de su archivo
+    (118:RF-86). Las que están entre el umbral del perfil y el 100 % quedan para el operador.
     ``hechos`` son las ya aplicadas, ``(alimentador, sed) -> (kva, unidades)``: la misma propuesta no
     vuelve a aplicarse. Devuelve los cambios por alimentador y, por SED sin propuesta, su motivo (RF-7).
     """
@@ -6701,7 +6801,7 @@ def cambios_automaticos(informes: list[dict], hechos: Mapping[tuple[str, str], t
             continue
         candidatas = {x['sed']: x for x in informe.get('fijas_sobre_su_transformador') or []}
         candidatas.update({x['sed']: x for x in (informe.get('sed_sobre_umbral') or {}).get('sed') or []
-                           if x.get('nivel') == 'sobre_100'})
+                           if x.get('nivel') == 'sobre_100' and x.get('tipo') != 'escalada'})       # 118:RF-86
         for sed, x in candidatas.items():
             p = x.get('propuesta') or {}
             trs = x.get('transformadores') or []
@@ -8961,6 +9061,28 @@ def _corto_plazo_anual(ws: Workspace, project: str, feeder: str, p) -> dict[str,
     return {**plan, 'origen': alcance['origen'], 'aviso': alcance['aviso']}
 
 
+def _corto_plazo_del_anio(ws: Workspace, project: str, feeder: str, p, carpeta: str) -> dict[str, Any]:
+    """118:RF-92: en el caso de un año del PIDE, la obra tiene que aguantar los años del periodo de corto plazo que siguen
+    (4), con el crecimiento de la demanda relativo a ese año; las cargas nuevas de años siguientes no entran: si llega una
+    grande, ese año pide su propia obra.
+
+    Usuario, 2026-12-17: «si se plantea una obra, ya debería cubrir por lo menos 4 años, a no ser que entre una carga
+    nueva grande que requiera una obra». La cadena medía cada año sin horizonte y el año 08 de Pisco volvía a pedir obras
+    en alimentadores ya trabajados."""
+    from ...adaptadores.proyeccion_anual import alcance_anual
+    from ...aplicacion import escalera_optima as eo
+
+    m = re.search(r'(\d+)\s*$', str(carpeta))
+    anio = int(m.group(1)) if m else 0
+    periodo = int(p.periodo_corto_plazo)
+    alcance = alcance_anual(_carpeta_de_proyeccion(ws, project), project, feeder, anio + periodo, p.tasa_largo_plazo)
+    f = {int(k): float(v) for k, v in (alcance.get('factores') or {}).items()}
+    base = f.get(anio, 1.0) if anio else 1.0
+    relativos = {k: f.get(anio + k, base) / base for k in range(1, periodo + 1)}
+    plan = eo.plan_anual_de_corto_plazo(feeder, relativos, p, (), alcance.get('tasa'))
+    return {**plan, 'origen': alcance.get('origen'), 'aviso': alcance.get('aviso'), 'desde_el_anio': anio}
+
+
 def _tasa_de_alcance(ws: Workspace, project: str, feeder: str, tasa_perfil: float) -> dict[str, Any]:
     """031:RF-11, 042:RF-86: la proyección aceptada en lugar de la tasa del perfil; sin ella, la del perfil y lo dice."""
     from ...adaptadores.proyeccion_anual import tasa_de_alcance
@@ -10171,6 +10293,10 @@ def gemelo_episodio(ws: Workspace, episode_id: str) -> dict:
     return episodio_a_dict(e)
 
 
+#: 118:RF-90: la carpeta del año («PIDE/Año 04») cuyos casos mide y corrige la escalera; vacía, los del proyecto.
+CASOS_DE_ANIO: contextvars.ContextVar[str] = contextvars.ContextVar('casos_de_anio', default='')
+
+
 def guion_pf(ws: Workspace, ctx: JobContext, script: str, plan: dict, *, nombre: str,
              args: tuple[str, ...] = (), cancelable: bool = True,
              limite_s: float | None = None) -> tuple[int, dict, Path]:
@@ -10182,6 +10308,8 @@ def guion_pf(ws: Workspace, ctx: JobContext, script: str, plan: dict, *, nombre:
     """
     from .jobs import TIEMPO_AGOTADO
 
+    if CASOS_DE_ANIO.get():
+        plan = {**plan, 'casos_de_anio': CASOS_DE_ANIO.get()}         # 118:RF-90: toda la escalera, en ese año
     pf_dir, interpreter = _require_pf()
     token = uuid.uuid4().hex[:12]
     ws.plans_dir.mkdir(parents=True, exist_ok=True)
@@ -11315,21 +11443,33 @@ def _previas_con_oraculo(ws: Workspace, ctx: JobContext, comun: dict, f: str, vs
                 continue
             m = ora.medir(v.obras, 0)
             u = [m.u.get(str(b)) for b in objetivo] if m.converge else []
-            peor = min((x for x in u if x is not None), default=0.0)
-            evaluadas.append((v, bool(u) and all(x is not None and x >= lo for x in u), peor))
+            # Pisco, año 08 del PIDE (2026-12-17): el oráculo daba por buenas las 149 variantes de AL209 porque solo
+            # miraba sus 10 barras más bajas, y DIgSILENT las rechazaba todas por la mínima de media del alimentador
+            # (0,935 p.u. en otra rama): medía las 150, una por minuto. El criterio es el de DIgSILENT: toda la media.
+            todas = list(m.u.values()) if m.converge else []
+            peor = min([x for x in u if x is not None] + todas, default=0.0)
+            evaluadas.append((v, bool(u) and all(x is not None and x >= lo for x in u) and peor >= lo, peor))
     except JobCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - sin oráculo mide DIgSILENT, como en 087:RF-4
         # 087:RF-4
         ctx.log(f'{f}, déficit previo: el oráculo no puede ({exc}): se miden en DIgSILENT las {len(vs)} variantes.')
         return vs
-    buenas = [v for v, ok, _u in evaluadas if ok]
-    cercanas = [v for v, _ok, _u in sorted((e for e in evaluadas if not e[1]), key=lambda e: -e[2])][:TANDA_DIGSILENT]
+    todas_buenas = [v for v, ok, _u in evaluadas if ok]
+    # 087:RF-114: el oráculo elige y DIgSILENT confirma. Pisco, año 08 del PIDE (2026-12-17): el oráculo daba por buenas
+    # 44 de 44 variantes de CHI201 y 59 de 150 de AL209, y DIgSILENT las medía todas, una por minuto, hasta reunir las
+    # alternativas: la cadena no cerraba nunca. De las buenas, en el orden de la escalera (de la más barata), solo las que
+    # pide la escalera y una tanda de reserva por si DIgSILENT rechaza alguna; las cercanas, solo si ninguna es buena.
+    tope = max(1, int(getattr(p, 'alternativas', 1) or 1)) + TANDA_DIGSILENT
+    buenas = todas_buenas[:tope]
+    cercanas = ([] if buenas else
+                [v for v, _ok, _u in sorted((e for e in evaluadas if not e[1]), key=lambda e: -e[2])][:TANDA_DIGSILENT])
     sin_oraculo = [v for v in vs if not oo.modelable(v)]
     elegidas = {id(v) for v in buenas + cercanas + sin_oraculo}
     filtradas = [v for v in vs if id(v) in elegidas]                     # en el orden de la escalera
-    ctx.log(f'{f}, déficit previo: el oráculo da {len(buenas)} de {len(evaluadas)} por buenas; DIgSILENT mide '
-            f'{len(filtradas)} de {len(vs)} (con {len(sin_oraculo)} que el oráculo no calcula).')  # 087:RF-48
+    ctx.log(f'{f}, déficit previo: el oráculo da {len(todas_buenas)} de {len(evaluadas)} por buenas y elige '
+            f'{len(buenas)}; DIgSILENT confirma {len(filtradas)} de {len(vs)} (con {len(sin_oraculo)} que el oráculo '
+            'no calcula).')  # 087:RF-48, RF-114
     return filtradas
 
 
@@ -11605,7 +11745,10 @@ def _huella_de_eleccion(project: str, base: str | None, a: Any, nuevas: Sequence
     carga distinta cambian la huella y la elección se hace otra vez."""
     import hashlib
 
-    datos = {'project': project, 'base': base, 'alimentador': str(getattr(a, 'nombre', '')),
+    from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
+
+    # 082:RF-138: con otro criterio del oráculo, la elección guardada ya no es la suya.
+    datos = {'project': project, 'base': base, 'alimentador': str(getattr(a, 'nombre', '')), 'oraculo': VERSION_ORACULO,
              'nuevas': sorted(str(getattr(c, 'nombre', c)) for c in nuevas or []),
              'obras_previas': sorted(map(str, getattr(a, 'obras_previas', ()) or ())),
              'variantes': sorted(str(getattr(v, 'nombre', v)) for v in getattr(a, 'variantes', ()) or ()),
@@ -12001,6 +12144,12 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                 instantes.setdefault(t, {})[f] = kw
         sorteos, avisos_sorteo = eo.sorteos_o_maxima(sorted(instantes.items(), key=lambda x: x[0]),
                                                      {f: float(objetivos[f]['kw']) for f in curvas}, p.sorteos, p.semilla)
+        if CASOS_DE_ANIO.get():
+            # 118:RF-90, Pisco año 08 (2026-12-17): cada variante de AL209 tardaba 6 min en DIgSILENT por los 200 sorteos
+            # de la curva de 2026, que no es la del año del PIDE. El año se evalúa en su máxima proyectada (la de su
+            # escenario), como pide la norma del PIDE; los sorteos quedan para «Con proyecto» del año de la medición.
+            sorteos = [{'instante': 'máxima', 'factores': {}}]
+            avisos_sorteo = [f'{CASOS_DE_ANIO.get()}: se evalúa en la máxima proyectada del año, sin sorteos.']
         avisos_medida += avisos_sorteo
         perdidas = {}
         for f, curva in curvas.items():
@@ -12074,6 +12223,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         # las de los ya resueltos; lo mismo para «Con proyecto», el PIDE, el largo plazo, el PIT y el VAD, que eligen sus
         # obras por aquí. Pisco (2026-11-25): con las de los demás apartadas, el sistema entero no cumplía al juntarlas.
         comun = {'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': anio_casos,
+                 # 118:RF-90: también aquí, para que una medida de otro año no valga como hecha (025:RF-73).
+                 **({'casos_de_anio': CASOS_DE_ANIO.get()} if CASOS_DE_ANIO.get() else {}),
                  **({'procedencia_capex': procedencia_capex} if procedencia_capex else {}),
                  'native_action_context': native_action_context(ws, project, [f], 'obras'),
                  'apartar_cargas_de': [],
@@ -12257,7 +12408,9 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             'tipo_cambio': tipo_cambio,
             **({'alternativas': p.alternativas,                                       # 042:RF-55, RF-105
                 # 098:RF-37: la de corto plazo aguanta del año 0 al del periodo (4); el resto lo plantea el PIDE.
-                'horizonte': _corto_plazo_anual(ws, project, f, p)}               # 042:RF-133 (antes 098:RF-37 en el año 4)
+                # 118:RF-91: un año ya lleva su demanda y los siguientes los mide la cadena: sin volver a crecerla.
+                           'horizonte': (_corto_plazo_del_anio(ws, project, f, p, CASOS_DE_ANIO.get()) if CASOS_DE_ANIO.get()  # 118:RF-92
+                                  else _corto_plazo_anual(ws, project, f, p))}               # 042:RF-133 (antes 098:RF-37 en el año 4)
                if por_alternativas else {}),
             'otro_proyecto': eo.BIBLIOTECA_TIPOS, 'parada_bayesiana': PARADA_BAYESIANA,   # 087:RF-8, 082:RF-128
             'revision_codigo': revision_de_la_escalera(),                                 # 087:RF-50
@@ -12330,7 +12483,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                     e['sin_costo'] = str(exc)
             evaluadas.append(e)
         decision = eo.elegir(evaluadas, p)
-        if vieja and not (solo and f in solo):
+        if vieja and not (solo and f in solo) and not solo_medir:
             # 098:RF-36: la obra vieja, medida como una variante más con la red sin ella y juzgada con la misma regla.
             fila['vieja'] = _medir_la_vieja(ws, ctx, f, vieja, plan_ev, vs, costos, p, perdidas.get(f), memo)
             # 098:RF-36
@@ -12369,7 +12522,9 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                 + (f": {cercana['motivo']}" if cercana and cercana.get('motivo') else ''),
                 'escalones': [], 'inversion': None, 'costo_anual': None, 'fraccion': None, 'elegida': False}])
             _guardar_alternativas_escalera(ws, project, f'{f} · {etiqueta_previas}', fila['alternativas'])
-        elif por_alternativas:
+        elif por_alternativas and not solo_medir:
+            # 082:RF-139: medir para la concordancia no elige obras. Chincha (2026-12-17): la mejor variante medida de un
+            # alimentador cerrado quedó guardada como su elegida, la que leen el informe y la reposición (042:RF-163).
             _guardar_alternativas_escalera(ws, project, f, fila['alternativas'])
         fila.update(elegida=decision['elegida'], mas_cercana=decision['mas_cercana'],
                     tabla=[{k: t.get(k) for k in ('nombre', 'maxima', 'fraccion', 'certeza', 'motivos', 'motivo',
@@ -12442,8 +12597,9 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         if decision['elegida'] and not aplicar:                                  # 042:RF-2
             resueltos.append(f)
         elif decision['elegida']:                                                # RF-54
-            _guardar_valle_de_la_obra(ws, project, f, next(t for t in decision['tabla']          # 073:RF-32
-                                                           if t['nombre'] == decision['elegida']))
+            if not CASOS_DE_ANIO.get():                        # 118:RF-90: el valle guardado es el de «Con proyecto»
+                _guardar_valle_de_la_obra(ws, project, f, next(t for t in decision['tabla']      # 073:RF-32
+                                                               if t['nombre'] == decision['elegida']))
             ids = [obra_anadir(ws, o)['id'] for o in por_nombre[decision['elegida']].obras]
             ctx.log(f"{f}: se aplica «{decision['elegida']}» en «Con proyecto»…")
             elegida_t = next(t for t in decision['tabla'] if t['nombre'] == decision['elegida'])
@@ -12461,6 +12617,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                                              'procedencia_capex': procedencia_capex,
                                              'costo_anual': (elegida_t.get('costo') or {}).get('costo_anual'),
                                              'huella': huella, 'escalones': list(v_e.escalones),
+                                             **({'casos_de_anio': CASOS_DE_ANIO.get()} if CASOS_DE_ANIO.get() else {}),
                                              'cantidades': dict(v_e.cantidades),
                                              # 114:RF-139: la familia y la versión del modelo si la propuso un agente.
                                              **({'procedencia': dict(v_e.procedencia)} if v_e.procedencia else {})},
@@ -12472,7 +12629,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                 if not fila['sustitucion'].get('hecha'):
                     fila['aplicada'] = []
                     hechas = []
-            if fila['aplicada']:
+            if fila['aplicada'] and not CASOS_DE_ANIO.get():
                 _marcar_aplicada(ws, project, f, decision['elegida'], [str(x) for x in fila['aplicada'] if x],
                                  list(v_e.obras))
             for o in hechas:                                                     # 098:RF-24
@@ -12617,6 +12774,7 @@ def _registros_de(ws, project: str, f: str) -> list[dict]:
 
     return [a for a in getattr(ws, 'obras_aplicadas', None) or []
             if a.get('project') == project.strip()
+            and not (a.get('eleccion') or {}).get('casos_de_anio')          # 118:RF-90: la de un año no es de «Con proyecto»
             and (clave_codigo((a.get('obra') or {}).get('alimentador')) == clave_codigo(f)
                  or _es_obra_de(a.get('variacion'), f))]
 
@@ -13240,6 +13398,11 @@ def filas_de_la_version(version: str) -> int:
     return sum(1 for f in filas if f.get('version_oraculo') == version and not f.get('dudosa'))
 
 
+#: 082:RF-141: las variantes de cada orden al medir la concordancia. Cada orden lee la red entera antes de medir: con tandas
+#: de 3, Chincha (2026-12-17) tardaba unos 5 minutos por tanda y solo 40 a 100 s eran de flujo.
+TANDA_CONCORDANCIA = 15
+
+
 def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *, objetivo: int = 200,
                        anio_casos: int | None = None, tipo_cambio: float | None = None,
                        capex: str | None = None) -> dict:
@@ -13284,10 +13447,15 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
         ya = set()
     ctx.log(f'Concordancia del oráculo {VERSION_ORACULO}: {antes} de {objetivo} variantes medidas; se miden en '
             'DIgSILENT las que faltan, sin aplicar ninguna obra.')
+    # 118:RF-76: medir pone y borra variaciones en «Con proyecto»; donde el operador puso las suyas no se prueba nada.
+    a_mano = verificar_lo_puesto_a_mano(ws, ctx, project, list(feeders), anio_casos)
     for f in feeders:
         if ahora >= objetivo:
             break
         ctx.check_cancel()
+        if f in a_mano:
+            por_alimentador[f] = 'cambiado a mano por el operador: no se prueba ninguna obra en él'
+            continue
         suyas = [c for c in todas if _mismo_alimentador(c.get('alimentador'), f)]
         if not suyas:
             por_alimentador[f] = 'sin cargas nuevas: el oráculo no juzga ninguna variante'
@@ -13300,7 +13468,7 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
         # DIgSILENT sin obras, y cada desacuerdo sería de la medida, no suyo.
         vieja = _obras_a_comparar(ws, ctx, project, [f]).get(f)
         seleccion = _seleccion_por_oraculo(ws, ctx, project, [f], suyas, opciones, memo,
-                                           comparar={f: vieja} if vieja else None)
+                                           comparar={f: vieja} if vieja else None, con_sombra=False)
         e_or = (seleccion.get('alimentadores') or {}).get(f) if isinstance(seleccion, dict) else None
         orden = list((e_or or {}).get('orden') or [])
         if not orden:
@@ -13330,7 +13498,7 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
                    if vieja else {})
         if vieja:
             ctx.log(f"{f}: se miden sin sus obras ({', '.join(vieja['variaciones'])}), apartadas y devueltas al terminar.")
-        for tanda in oo.tandas(candidatas, max(1, int(seleccion.get('tanda') or 1))):
+        for tanda in oo.tandas(candidatas, TANDA_CONCORDANCIA):
             if ahora >= objetivo:
                 break
             ctx.check_cancel()
@@ -13905,6 +14073,8 @@ def _obras_que_faltan(ws: Workspace, feeders: Sequence[str], activas: Sequence[s
         var = str(o.get('variacion') or '')
         if not var.startswith('Obra_') or o.get('origen') not in (None, 'escalera') or var in activas_set:
             continue
+        if (o.get('eleccion') or {}).get('casos_de_anio'):
+            continue                                                       # 118:RF-90: solo está en los casos de su año
         f = next((x for x in feeders if re.search(rf'_{re.escape(str(x))}(_\d+)?$', var)), None)
         if f is not None:
             faltan.setdefault(f, []).append(var)
@@ -14092,7 +14262,8 @@ def _escalera_sin_cargas(ws: Workspace, ctx: JobContext, project: str, feeders: 
             ctx.log(f"{f}: sin cargas nuevas, con {_cuenta(len(sobre), 'tramo', 'tramos')} sobre su límite de cargabilidad "
                     f"en «Con proyecto» ({', '.join(sobre[:5])}): sube su escalera, primero transfiriendo.")  # 098:RF-59
         comun = {'cargas_activas': activas, 'basta_una': True, 'memo': memo, 'por_alternativas': True,
-                 'previas': {f: barras}, 'etiqueta_previas': 'sin cargas nuevas, fuera de límites',
+                 'previas': {f: barras},
+                 'etiqueta_previas': CASOS_DE_ANIO.get() or 'sin cargas nuevas, fuera de límites',   # 118:RF-90
                  'absoluto': True, **opciones}                                     # 098:RF-60
         vieja = (comparar or {}).get(f)
         de_eval = {'apartar_obras': {f: vieja['variaciones']}, 'conservar': {f: vieja}} if vieja else {}   # 098:RF-36
@@ -15732,7 +15903,8 @@ def _busqueda_global_en_sombra(ctx: JobContext, prep: Mapping[str, Any], eleccio
 def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], aplicadas: list[dict],
                            opciones: dict, memo: dict, en_segundo_plano: bool = False,
                            comparar: Mapping[str, dict] | None = None,
-                           partida: dict | None = None, absoluto: bool = False) -> dict | _SeleccionEnCurso:
+                           partida: dict | None = None, absoluto: bool = False,
+                           con_sombra: bool = True) -> dict | _SeleccionEnCurso:
     """087:RF-1, RF-4: el orden de medir cada alimentador; vacío si el oráculo no puede, y entonces mide DIgSILENT todo.
 
     087:RF-59: con ``en_segundo_plano`` la lectura de la red se hace aquí (usa DIgSILENT) y la elección sigue en un hilo
@@ -15802,7 +15974,8 @@ def _seleccion_por_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders
             markov=prep['markov'], evaluaciones_bayes=prep['opciones_eleccion']['evaluaciones_bayes'], progreso=progreso,
             listo=guardar, previas=previas, **prep.get('criterio', {}))                         # 082:RF-128, RF-129
         _agente_tras_el_oraculo(ws, ctx, project, prep, alimentadores)                  # 114:RF-140
-        prep['busqueda_global'] = _busqueda_global_en_sombra(ctx, prep, alimentadores)   # 118:RF-15, en sombra
+        if con_sombra:                                                                  # 082:RF-140: al medir no decide nada
+            prep['busqueda_global'] = _busqueda_global_en_sombra(ctx, prep, alimentadores)   # 118:RF-15, en sombra
     except JobCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - 087:RF-4: sin oráculo se mide en DIgSILENT, nunca se queda sin obras
@@ -16483,6 +16656,40 @@ def _retirar_planes_de_zona(ws: Workspace, ctx: JobContext, project: str, feeder
     return propias
 
 
+def verificar_lo_puesto_a_mano(ws: Workspace, ctx: JobContext, project: str, feeders: list[str],
+                               anio_casos: int | None) -> dict[str, dict]:
+    """118:RF-74: de ``feeders``, los que el operador cambió a mano en «Con proyecto», con su veredicto de norma
+    (``cumple`` es ``None`` si no se pudo medir). La escalera no los toca: lo del operador es dado.
+
+    Si DIgSILENT no puede leerlo, el trabajo para: seguir sería rehacer lo que el operador dejó."""
+    _rc, informe, _rep = _guion_pf(ws, ctx, 'obras_pf.py', {
+        'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': anio_casos, 'feeders': list(feeders),
+        'registradas': sorted({str(a['variacion']) for a in ws.obras_aplicadas or []
+                               if a.get('project') == project.strip() and a.get('variacion')}),
+        'native_action_context': native_action_context(ws, project, list(feeders), 'obras')},
+        nombre='verificar_manuales', args=('--verificar-manuales',))
+    if informe.get('error'):
+        raise UserError(informe['error'])
+    for aviso in informe.get('avisos') or []:
+        ctx.log(aviso)
+    fuera, estados = informe.get('fuera_de_norma') or {}, informe.get('estados') or {}
+    out: dict[str, dict] = {}
+    for f, variaciones in (informe.get('manuales') or {}).items():
+        if not informe.get('converge'):
+            cumple, motivo = False, 'el flujo no converge: ' + ('; '.join(map(str, informe.get('mensajes') or []))
+                                                                or 'sin mensajes de DIgSILENT')
+        elif f not in estados:
+            cumple, motivo = None, f"no se pudo medir: {informe.get('norma_error') or 'sin resultados'}"
+        else:
+            cumple, motivo = f not in fuera, fuera.get(f)
+        out[f] = {'variaciones': list(variaciones), 'cumple': cumple, 'motivo': motivo, 'estado': estados.get(f)}
+        ctx.log(f"{f}: con sus cambios hechos a mano ({', '.join(variaciones)}) "
+                + ('está dentro de la norma' if cumple else 'queda sin veredicto' if cumple is None
+                   else 'está fuera de la norma') + (f' ({motivo})' if motivo else '')
+                + '. No se proponen ni se cambian obras.')
+    return out
+
+
 def con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                            anio_casos: int | None = None, tipo_cambio: float | None = None,
                            capex: str | None = None, alimentadores_nuevos: int = 4,
@@ -16516,6 +16723,30 @@ def _con_proyecto_optimizar(ws: Workspace, ctx: JobContext, project: str, feeder
                             cargas: list[str] | None = None, escalera_primero: bool = False,
                             rehacer_obras: bool = False, solo_conjunto: bool = False,
                             desde_sus_obras: bool = False) -> dict:
+    # 118:RF-74: lo que el operador cambió a mano solo se verifica; la escalera sigue con los demás. Con «rehacer obras»,
+    # que lo pide él, o con cargas o una SET nueva pedidas por su nombre, se hace lo que pide.
+    a_mano: dict[str, dict] = {}
+    if not (rehacer_obras or cargas or directo_set_nueva):
+        a_mano = verificar_lo_puesto_a_mano(ws, ctx, project, list(feeders), anio_casos)
+        feeders = [f for f in feeders if f not in a_mano]
+        if not feeders:
+            return {'project': project.strip(), 'verificados_a_mano': a_mano, 'set_nueva': {'avisos': []},
+                    'escalera_por_cargas': {'project': project.strip(), 'caben': 0, 'orden': [], 'pruebas': [],
+                                            'escalera': None, 'a_set_nueva': []}}
+    resultado = _con_proyecto_por_la_escalera(
+        ws, ctx, project, feeders, anio_casos=anio_casos, tipo_cambio=tipo_cambio, capex=capex,
+        alimentadores_nuevos=alimentadores_nuevos, set_nueva_nombre=set_nueva_nombre,
+        directo_set_nueva=directo_set_nueva, cargas=cargas, escalera_primero=escalera_primero,
+        rehacer_obras=rehacer_obras, solo_conjunto=solo_conjunto, desde_sus_obras=desde_sus_obras)
+    return {**resultado, 'verificados_a_mano': a_mano} if a_mano else resultado
+
+
+def _con_proyecto_por_la_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
+                                  anio_casos: int | None, tipo_cambio: float | None, capex: str | None,
+                                  alimentadores_nuevos: int, set_nueva_nombre: str, directo_set_nueva: bool,
+                                  cargas: list[str] | None, escalera_primero: bool, rehacer_obras: bool,
+                                  solo_conjunto: bool, desde_sus_obras: bool) -> dict:
+    """042:RF-24: las obras de los alimentadores que el operador no cambió a mano."""
     from ...aplicacion.demanda_medida import clave_codigo
     from ...aplicacion.escalera_optima import BIBLIOTECA_TIPOS
     from ...dominio.perfil_empresa import datos_perfil
@@ -16649,6 +16880,70 @@ def _pide_por_anios_tras_con_proyecto(ws: Workspace, ctx: JobContext, project: s
     except Exception as exc:  # noqa: BLE001 - se informa al operador y «Con proyecto» queda como está
         ctx.log(f'Años del corto plazo en DIgSILENT: no se crearon ({exc}); «Con proyecto» queda hecho.')  # 030:RF-16
         return {'error': str(exc)}
+
+
+def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequence[int],
+                    feeders: Sequence[str] | None = None, *, capex: str | None = None,
+                    tipo_cambio: float | None = None, desde_anio: int | None = None) -> dict:
+    """118:RF-90, RF-91: los años del PIDE en cadena, en orden: «Cargas nuevas» parte del «Con proyecto» del año anterior
+    y «Con proyecto» del año parte de ella, con una obra más solo en el alimentador que no cumple.
+
+    Usuario, 2026-12-17: «en las tensiones bajas solo deben plantearse obras necesarias sobre lo que ya tiene»; «así va
+    pasando hasta llegar al horizonte del PIDE». La obra la elige la escalera de siempre, medida en DIgSILENT en el caso
+    del año y con la norma; lo existente nunca se retira ni se vuelve a proponer.
+    """
+    project = project.strip()
+    pedidos = sorted({int(a) for a in anios if int(a) > 0})
+    if not project or not pedidos:
+        raise UserError('Indique el proyecto y al menos un año del PIDE posterior al 00.')
+    contexto = native_action_context(ws, project, list(feeders or []), 'pide')
+    # Nasca (2026-12-17): el contexto trae también los grupos vinculados («NA203 + NA205»); DIgSILENT no tiene un
+    # alimentador con ese nombre y cada grupo costaba otra lectura que respondía «no está en el proyecto».
+    feeders = list(dict.fromkeys(m.strip() for f in contexto['feeders'] for m in str(f).split(' + ') if m.strip()))
+    # Pisco (2026-12-17): AL107, sin medición de cabecera válida, quedó fuera de servicio (022:RF-112); sus barras a
+    # 0 p.u. se leían como tensión baja y cada año salía «fuera de norma» sin ninguna obra posible. Ni escalera ni
+    # pendiente: se dice aparte, una vez.
+    from ...adaptadores.entradas_calibracion import fuera_de_servicio_anterior
+    fuera = fuera_de_servicio_anterior(project)
+    apartados = [f for f in feeders if f.upper() in fuera]
+    feeders = [f for f in feeders if f.upper() not in fuera]
+    if apartados:
+        ctx.log('Fuera de servicio, sin medición de cabecera válida (sin escalera): '
+                + '; '.join(f'{f} ({fuera[f.upper()]})' for f in apartados) + '.')
+    anio_casos = _anio_de_los_casos(ajuste_aplicado_en_disco(ws, project))
+    activas = [str(c['variacion']) for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')]
+    opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
+    comunes: dict = {}
+    salida: list[dict] = []
+    # Pisco (2026-12-17): retomar en el año 08 sin rehacer del 01 al 04; el primero parte del «Con proyecto» de ese año.
+    anterior = f'PIDE/Año {int(desde_anio):02d}' if desde_anio else ''
+    for n, anio in enumerate(pedidos):
+        ctx.check_cancel()
+        carpeta = f'PIDE/Año {anio:02d}'
+        progreso = getattr(ctx, 'progress', None)
+        if progreso is not None:
+            progreso(n, len(pedidos), carpeta)
+        # El plan lleva la lista firmada del contexto (con sus grupos); la escalera, los alimentadores sueltos.
+        plan = {'modo': 'encadenar', 'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(contexto['feeders']),
+                'anio_casos': anio_casos, 'anterior': anterior, 'casos_de_anio': carpeta, 'native_action_context': contexto}
+        rc, informe, _rep = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide_encadenar', cancelable=False)
+        exigir_guion(rc, informe, carpeta)
+        marca = CASOS_DE_ANIO.set(carpeta)
+        try:
+            # Lo común (tipos, costos, curva) vale para todos los años; lo medido, solo para el suyo.
+            memo = dict(comunes)
+            filas = _escalera_sin_cargas(ws, ctx, project, feeders, activas, memo, opciones)
+            comunes = {k: v for k, v in memo.items() if isinstance(k, tuple) and k and k[0] == 'comun'}
+        finally:
+            CASOS_DE_ANIO.reset(marca)
+        obras = {f: r['resumen'].get('elegida') for f, r in filas.items() if r['resumen'].get('elegida')}
+        sin_obra = sorted(f for f, r in filas.items() if not r['resumen'].get('cumple'))
+        ctx.log(f"{carpeta}: " + ('; '.join(f'{f}: {o}' for f, o in sorted(obras.items())) or 'ninguna obra nueva')
+                + (f". Siguen fuera de norma: {', '.join(sin_obra)}" if sin_obra else '') + '.')
+        salida.append({'anio': anio, 'casos': informe.get('casos'), 'obras': obras, 'sin_cumplir': sin_obra,
+                       'alimentadores': {f: r['resumen'] for f, r in filas.items()}})
+        anterior = carpeta
+    return {'project': project, 'anios': salida, 'fuera_de_servicio': {f: fuera[f.upper()] for f in apartados}}
 
 
 def _motor_por_anio_para_el_vad(ws: Workspace, project: str, feeders: list[str], corto: Mapping[str, Any],
@@ -17460,7 +17755,10 @@ def obras_ejecutar(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         # 024:RF-1 / RF-32: las obras pasan a «Con proyecto» con su alternativa del PIDE.
         from ...adaptadores.digital_twin.integration import obras_pide
 
-        if (eleccion or {}).get('repuesta'):
+        if CASOS_DE_ANIO.get():
+            # 118:RF-90: el gemelo lee «Con proyecto»; la obra de un año no está en él y sería un episodio falso.
+            ctx.log(f'Gemelo digital: la obra es de {CASOS_DE_ANIO.get()}, no de «Con proyecto»; no se captura.')
+        elif (eleccion or {}).get('repuesta'):
             # 024:RF-75 (usuario, 2026-12-13: «una sola lectura»): reponer las obras de la última elección no es una acción
             # nueva: su episodio ya se capturó cuando se aplicaron. Ica releía la red entera solo para repetirlo.
             ctx.log('Gemelo digital: obras repuestas de la última elección, su episodio ya está capturado; no se relee.')
@@ -21364,12 +21662,26 @@ def demandas_por_sed_de_la_cadena(ws: Workspace, ctx: JobContext, project: str, 
     Es el mismo lector de la plantilla de demandas de 3.1, sin pedir modelo ni fuente: vale para cualquier proyecto. Un
     libro sin ninguna fila válida no reemplaza al anterior y para la recalibración antes de empezar la cadena.
     """
+    from ...adaptadores import perfiles_sed
     from ...adaptadores.loads import LoadTemplateError
     from ...aplicacion.cargas_pf import leer_demandas
 
     libro = Path(str(ruta).strip())
-    if not libro.is_file():
+    if not libro.exists():
         raise UserError(f'No existe el libro de demandas por SED {libro}.')
+    if perfiles_sed.archivos_de_perfiles(libro):
+        # 118:RF-78: los perfiles de 15 minutos: cada alimentador toma luego el valor en la máxima de su cabecera.
+        try:
+            hecho = perfiles_sed.indexar(libro, _ruta_perfiles_sed(ws, project), log=ctx.log,
+                                         cancelado=lambda: (c := getattr(ctx, 'cancel', None)) is not None and c.is_set())
+        except perfiles_sed.PerfilesError as exc:
+            raise UserError(str(exc)) from exc
+        _ruta_sed_medidas(ws, project).unlink(missing_ok=True)
+        ctx.log(f"Perfiles por SED: {_cuenta(hecho['sed'], 'SED medida', 'SED medidas')}; cada una entra con su valor en "
+                'la máxima de su cabecera y las demás se escalan hasta cuadrarla.')
+        return []
+    if libro.is_dir():
+        raise UserError(f'La carpeta {libro.name} no trae perfiles de medición por SED.')
     try:
         lectura = leer_demandas(libro)
     except LoadTemplateError as exc:

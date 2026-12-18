@@ -1765,6 +1765,19 @@ class ProyeccionGenerarPeticion(BaseModel):
     project: str
 
 
+class PideEncadenarPeticion(BaseModel):
+    """118:RF-90: los años del PIDE a encadenar, en su número («4», «8»), y los alimentadores; sin ellos, todos."""
+    model_config = ConfigDict(extra='forbid')
+    space: str
+    project: str = Field(min_length=1)
+    anios: list[int] = Field(min_length=1, max_length=40)
+    alimentadores: list[str] = Field(default_factory=list, max_length=2000)
+    capex: str | None = Field(default=None, max_length=1000)
+    tipo_cambio: float | None = Field(default=None, gt=0)
+    #: El año ya encadenado del que parte el primero pedido; sin él, del «Con proyecto» del proyecto.
+    desde_anio: int | None = Field(default=None, ge=1, le=40)
+
+
 class RecalibrarAniosPeticion(BaseModel):
     """030:RF-25 (086:RF-161): años en calendario, casos y alimentadores, ``"todos"`` o una lista no vacía."""
     model_config = ConfigDict(extra='forbid')

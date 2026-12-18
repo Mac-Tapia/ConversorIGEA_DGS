@@ -18,6 +18,7 @@ export const RUTAS_POR_ANIO = {
   generar: '/api/demanda/proyeccion/generar',
   recalibrar: '/api/demanda/recalibrar-anios',
   tasas: '/api/demanda/tasas',
+  encadenar: '/api/pide/encadenar',
 } as const;
 
 /** Los dos estudios de la proyección (030): la ventana y la norma las decide el servidor. */
@@ -110,6 +111,20 @@ export interface CuerpoRecalibrarPorAnio {
   estudio?: Estudio;
 }
 
+/** «1-4, 8, 12» → [1, 2, 3, 4, 8, 12]; null si algo no es un año del 1 al 40 (118:RF-90). */
+export function aniosEnCadena(texto: string): number[] | null {
+  const anios = new Set<number>();
+  for (const parte of texto.split(',').map((p) => p.trim())) {
+    const m = /^(\d{1,2})(?:\s*-\s*(\d{1,2}))?$/.exec(parte);
+    if (!m) return null;
+    const desde = Number(m[1]);
+    const hasta = m[2] === undefined ? desde : Number(m[2]);
+    if (desde < 1 || hasta > 40 || hasta < desde) return null;
+    for (let a = desde; a <= hasta; a += 1) anios.add(a);
+  }
+  return [...anios].sort((a, b) => a - b);
+}
+
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
 
 export const apiPorAnio = {
@@ -121,6 +136,10 @@ export const apiPorAnio = {
     }),
   recalibrar: (cuerpo: CuerpoRecalibrarPorAnio) =>
     request<Job>(RUTAS_POR_ANIO.recalibrar, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+    }),
+  encadenar: (cuerpo: { space: string; project: string; alimentadores: string[]; anios: number[] }) =>
+    request<Job>(RUTAS_POR_ANIO.encadenar, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
     }),
   tasas: (space: string, project: string) =>

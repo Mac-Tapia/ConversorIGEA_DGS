@@ -39,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from cargas_pf import _misma, activar_proyecto, flujo_de_carga  # noqa: E402
+from cargas_pf import _misma, activar_proyecto, carpeta_de_alimentadores, flujo_de_carga  # noqa: E402
 from _plural import cuenta  # noqa: E402
 from casos_pf import casos_del_proyecto  # noqa: E402
 
@@ -119,20 +119,11 @@ def _por_nombre(raiz, clase: str) -> _Indice:
     return _Indice(clase, raiz.GetContents(f'*.{clase}', 1) or [])
 
 
-def _carpeta_de_alimentadores(app, red):
-    """115:RF-4: los alimentadores van en la carpeta de alimentadores del proyecto (``GetDataFolder('ElmFeeder', 1)``,
-    que la crea si falta; UserManual §14.6), no dentro de una red; solo si DIgSILENT no la da, en la red."""
-    try:
-        return app.GetDataFolder('ElmFeeder', 1) or red
-    except Exception:  # noqa: BLE001 - una versión sin la función (103)
-        return red
-
-
 def _alimentadores_a_su_carpeta(app, red_base, avisos: list[str]) -> list[str]:
     """115:RF-4: un alimentador que quedó dentro de una red (una actualización anterior lo creó allí) pasa a la carpeta
     de alimentadores. Pisco (2026-12-03): PO101 estaba en la red «Pisco SET 33 Alto la Luna», ``GetObjs`` no le daba
     ninguna carga y la calibración decía «No hay demanda que escalar»."""
-    carpeta = _carpeta_de_alimentadores(app, None)
+    carpeta = carpeta_de_alimentadores(app, None)
     if carpeta is None:
         return []
     movidos = []
@@ -370,6 +361,153 @@ def _redes_a_su_sitio(app, tmp, red_base, avisos: list[str]) -> dict[str, list[s
             movidos.append(f'{clase} {hijo.loc_name}')
         hecho[nombre] = movidos
     return hecho
+
+
+#: 118:RF-68: lo que la calibración pone en la fuente de una SET y va con ella a la del archivo.
+DATOS_DE_FUENTE = ('usetp', 'phiini', 'snss', 'rntxn', 'snssmin', 'rntxnmin')
+
+
+def _barra_unica(red_base, nombre: str):
+    halladas = [b for b in red_base.GetContents('*.ElmTerm', 1) or [] if b.loc_name == nombre]
+    return halladas[0] if len(halladas) == 1 else None
+
+
+def cabeceras_a_su_set(app, red_base, destinos: dict[str, str], avisos: list[str]) -> dict[str, dict]:
+    """118:RF-68: la cabecera de cada alimentador, en la barra de SET que dice el archivo (``destinos``: alimentador →
+    barra), con la tensión de su fuente en cada caso.
+
+    Pisco (2026-12-16): PO101 se añadió con una actualización cuya SET se llamaba de otra manera; la siguiente creó la SET
+    del archivo, vacía, y la cabecera siguió en la antigua: en el diagrama, dos fuentes en el mismo punto y ninguna en la
+    SET del alimentador. La fuente antigua, si no alimenta nada más, queda fuera de servicio; no se borra nada.
+
+    Se llama con el «Caso base» activo y sin etapa grabando (``cabecera_como_en_el_archivo``): lo demás lo hereda."""
+    hecho: dict[str, dict] = {}
+    alims = {f.loc_name: f for f in red_base.GetContents('*.ElmFeeder', 1) or []}
+    carpeta = app.GetProjectFolder('study')
+    casos = list(carpeta.GetContents('*.IntCase', 1) or []) if carpeta is not None else []
+    inicial = app.GetActiveStudyCase()
+
+    def fuentes(barra):
+        return [c.obj_id for c in _cubiculos(barra) if getattr(c, 'obj_id', None) is not None
+                and c.obj_id.GetClassName() == 'ElmXnet']
+
+    for nombre, destino in sorted(destinos.items()):
+        elm = alims.get(nombre)
+        cub = getattr(elm, 'obj_id', None) if elm is not None else None
+        barra = _barra_unica(red_base, destino)
+        if cub is None or barra is None or _misma(cub.GetParent(), barra):
+            continue
+        vieja, elemento = cub.GetParent(), getattr(cub, 'obj_id', None)
+        de, a = fuentes(vieja), fuentes(barra)
+        if elemento is None or len(de) != 1 or len(a) != 1 or abs(float(vieja.uknom) - float(barra.uknom)) > 1e-6:
+            avisos.append(f'{nombre}: su cabecera no pasa de {vieja.loc_name} a {destino}: se espera una fuente en cada '
+                          'barra, a la misma tensión nominal')
+            continue
+        # La consigna y el estado de una fuente son del escenario de cada caso: se leen antes de mover nada.
+        datos = []
+        for caso in casos:
+            caso.Activate()
+            datos.append((caso, {k: getattr(de[0], k) for k in DATOS_DE_FUENTE if hasattr(de[0], k)}))
+        if inicial is not None:
+            inicial.Activate()
+        nuevo = _mover_cubiculo(cub, barra, elemento, int(getattr(cub, 'obj_bus', 0) or 0))
+        elm.obj_id = nuevo
+        sola = not [c for c in _cubiculos(vieja) if getattr(c, 'obj_id', None) is not None
+                    and not _misma(c.obj_id, de[0])]
+        # Primero la red base (``inicial``); después, en cada caso, solo lo que su escenario tenga distinto. Escribirlo en
+        # todos lo grabaría en la etapa activa, que es de una obra o de las fichas (118:RF-64).
+        for caso, valores in sorted(datos, key=lambda d: 0 if inicial is not None and _misma(d[0], inicial) else 1):
+            caso.Activate()
+            pedido = [(a[0], k, v) for k, v in valores.items()] + [(a[0], 'outserv', 0)]
+            pedido += [(de[0], 'outserv', 1)] if sola else []
+            distintos = [(o, k, v) for o, k, v in pedido if getattr(o, k) != v]
+            escenario = app.GetActiveScenario()
+            if distintos and escenario is None and app.GetRecordingStage() is not None:
+                avisos.append(f'{nombre}: en {caso.loc_name} la fuente no se pone: se grabaría en la variación de otra obra')
+                continue
+            for o, k, v in distintos:
+                _poner(o, k, v, avisos)
+            if distintos and escenario is not None:
+                escenario.Save()
+        if inicial is not None:
+            inicial.Activate()
+        hecho[nombre] = {'de': vieja.loc_name, 'a': barra.loc_name, 'fuente': a[0].loc_name, 'fuente_fuera': sola}
+    return hecho
+
+
+def barras_con_sus_tramos(app, red_base, alimentador: str) -> list[str]:
+    """118:RF-69: las barras de un alimentador guardadas en la red de otra SET, cuando todos sus tramos están en una misma
+    red, pasan a ella (99 nodos de PO101 estaban en la de la SET vecina)."""
+    elm = next((f for f in red_base.GetContents('*.ElmFeeder', 1) or [] if f.loc_name == alimentador), None)
+    movidas = []
+    for barra in (elm.GetObjs('ElmTerm') if elm is not None else None) or []:
+        if barra.GetParent().GetClassName() != 'ElmNet':
+            continue
+        redes = {r.GetFullName(): r for c in _cubiculos(barra) if getattr(c, 'obj_id', None) is not None
+                 and c.obj_id.GetClassName() == 'ElmLne' for r in [_red_de(c.obj_id)] if r is not None}
+        if len(redes) != 1 or _misma(_red_de(barra), destino := next(iter(redes.values()))):
+            continue
+        if destino.Move(barra) == 0:
+            movidas.append(barra.loc_name)
+    return movidas
+
+
+def hojas_a_sus_redes(proyecto, red_base) -> list[str]:
+    """118:RF-69: cada red con su diagrama en ``pDiagram``: sin él, DIgSILENT no abre la hoja de la red."""
+    hechas = []
+    hojas = {d.pDataFolder.GetFullName(): d for d in proyecto.GetContents('*.IntGrfnet', 1) or []
+             if getattr(d, 'pDataFolder', None) is not None}
+    nombres = {d.loc_name: d for d in proyecto.GetContents('*.IntGrfnet', 1) or []}
+    for red in red_base.GetContents('*.ElmNet', 1) or []:
+        hoja = hojas.get(red.GetFullName()) or nombres.get(red.loc_name)
+        if hoja is not None and getattr(red, 'pDiagram', None) is None:
+            red.pDiagram = hoja
+            hechas.append(red.loc_name)
+    return hechas
+
+
+def simbolos_de_la_fuente_fuera(proyecto, red_base) -> int:
+    """118:RF-69: oculta, sin borrarlos, los símbolos de una fuente fuera de servicio y de su barra vacía cuando otra
+    fuente en servicio está dibujada en su mismo punto: se veían dos fuentes para un solo alimentador."""
+    ocultos, por_hoja = 0, {}
+    de_cabecera = {k for k in catalogo_pf.clases() if catalogo_pf.clase(k)['rol'] in ('fuente', 'barra')}
+    for g in proyecto.GetContents('*.IntGrf', 1) or []:
+        o = getattr(g, 'pDataObj', None)
+        if o is not None and o.GetClassName() in de_cabecera:
+            por_hoja.setdefault(g.GetParent().GetFullName(), []).append((g, o))
+    for hoja in por_hoja.values():
+        puntos = {(round(g.rCenterX), round(g.rCenterY)) for g, o in hoja if o.GetClassName() == 'ElmXnet' and not o.outserv}
+        fuera = [(g, o) for g, o in hoja if o.GetClassName() == 'ElmXnet' and o.outserv
+                 and (round(g.rCenterX), round(g.rCenterY)) in puntos]
+        for g, fuente in fuera:
+            barra = next((b for b in red_base.GetContents('*.ElmTerm', 1) or []
+                          if any(_misma(getattr(k, 'obj_id', None), fuente) for k in _cubiculos(b))), None)
+            sola = barra is not None and sum(getattr(k, 'obj_id', None) is not None for k in _cubiculos(barra)) == 1
+            for s in [g, *(h for h, o in hoja if sola and _misma(o, barra))]:
+                if s.iVis:
+                    s.iVis, ocultos = 0, ocultos + 1
+    return ocultos
+
+
+def cabecera_como_en_el_archivo(app, proyecto, red_base, destinos: dict[str, str], avisos: list[str]) -> dict[str, Any]:
+    """118:RF-68, RF-69, en el «Caso base» y sin etapa grabando: es la red base la que se repara, no una variación."""
+    base, inicial = casos_del_proyecto(app).get('base'), app.GetActiveStudyCase()
+    if base is None:
+        return {}
+    base.Activate()
+    try:
+        if app.GetRecordingStage() is not None:
+            avisos.append('hay una etapa grabando en el «Caso base»: las cabeceras no se llevan a su SET')
+            return {}
+        hechas = cabeceras_a_su_set(app, red_base, destinos, avisos)
+        return {'cabeceras_a_su_set': hechas,
+                'barras_a_su_red': {f: len(b) for f in sorted(destinos)
+                                    if (b := barras_con_sus_tramos(app, red_base, f))},
+                'hojas_a_sus_redes': hojas_a_sus_redes(proyecto, red_base),
+                'simbolos_ocultos': simbolos_de_la_fuente_fuera(proyecto, red_base)}
+    finally:
+        if inicial is not None:
+            inicial.Activate()
 
 
 #: 022:RF-121: el orden del renombre, de la carpeta a lo que contiene, desde el catálogo (115:RF-1).
@@ -807,7 +945,7 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
             if cub is None:
                 avisos.append(f'{nombre}: no se halló su cabecera en el proyecto; el alimentador no se crea')
                 continue
-            alim = _carpeta_de_alimentadores(app, red).CreateObject('ElmFeeder', nombre_y_carpeta(nombre)[0])
+            alim = carpeta_de_alimentadores(app, red).CreateObject('ElmFeeder', nombre_y_carpeta(nombre)[0])
             alim.obj_id = cub
             alim.iorient = int(getattr(o, 'iorient', 0) or 0)
             copia[('ElmFeeder', nombre)] = alim
@@ -873,6 +1011,10 @@ def ejecutar(app, plan: dict) -> tuple[dict, int]:
         # 7b. 022:RF-122: la red sin diagrama, con el del archivo nuevo.
         informe['diagramas_nuevos'] = _diagramas_que_faltan(proyecto, tmp, red_base, app.GetProjectFolder('dia'),
                                                              barras_map, avisos)
+        # 7c. 118:RF-68, RF-69: la cabecera en la SET del archivo, sus barras en su red y la hoja de cada red.
+        informe.update(cabecera_como_en_el_archivo(app, proyecto, red_base, {
+            f.loc_name: f.obj_id.GetParent().loc_name for f in tmp.GetContents('*.ElmFeeder', 1) or []
+            if getattr(f, 'obj_id', None) is not None}, avisos))
         # 8. 115:RF-4: los alimentadores, en su carpeta, también los que una actualización anterior dejó en una red.
         informe['alimentadores_a_su_carpeta'] = _alimentadores_a_su_carpeta(app, red_base, avisos)
         # 9. 022:RF-110: la etiqueta del alimentador de cada elemento, la del archivo nuevo.

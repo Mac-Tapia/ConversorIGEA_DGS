@@ -31,7 +31,8 @@ def _fija(sed, kva=630, unidades=3, transformadores=None):
 
 
 def test_se_cambian_las_sed_sobre_el_100_con_propuesta():
-    """101:RF-1, 101:RF-12 — fijas y escaladas sobre el 100 %; las del umbral al 100 % quedan para el operador."""
+    """101:RF-1, 101:RF-12, 118:RF-86 — las fijas sobre el 100 %; las del umbral quedan para el operador y las escaladas
+    conservan su potencia instalada."""
     informes = [_informe('CA191', fijas=[_fija('SE20701')],
                          umbral=[{**_fija('SE20701'), 'nivel': 'sobre_100'},
                                  {**_fija('SE30000', 400, 1), 'nivel': 'sobre_100', 'tipo': 'escalada'},
@@ -39,7 +40,7 @@ def test_se_cambian_las_sed_sobre_el_100_con_propuesta():
                 _informe('CHN192', fijas=[_fija('SE20049', 630, 6)])]
     cambios, sin = services.cambios_automaticos(informes, {})
     assert {f: [c['sed'] for c in cs] for f, cs in cambios.items()} == {
-        'CA191': ['SE20701', 'SE30000'], 'CHN192': ['SE20049']}
+        'CA191': ['SE20701'], 'CHN192': ['SE20049']}
     assert cambios['CA191'][0] == {'sed': 'SE20701', 'transformador': 'TR_SE20701',
                                    'propuesta': _prop(630, 3)}
     assert sin == []

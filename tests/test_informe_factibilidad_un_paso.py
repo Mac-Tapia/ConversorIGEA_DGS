@@ -801,3 +801,11 @@ def test_042_rf130_rf131_primero_el_alimentador_nuevo_y_la_set_nueva_solo_si_no_
         assert len(llamadas) >= 2 and all(llamadas[:-1]) and llamadas[-1] is False
         assert set(retiradas) == {'Expreso_AL1'}
         assert r['set_nueva']['solucion'] == 'set_nueva'
+
+
+@pytest.fixture(autouse=True)
+def _sin_cambios_a_mano(monkeypatch):
+    """118:RF-74 — estas pruebas son de la escalera: el operador no puso nada a mano en «Con proyecto»."""
+    from convertersmartgrid.presentacion.web import services
+
+    monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *a, **k: {})

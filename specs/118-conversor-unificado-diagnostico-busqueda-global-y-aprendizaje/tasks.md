@@ -206,3 +206,66 @@
       Hecho cuando: `pytest -q tests/test_casos_pf.py -k rf56` en verde y «Cargas nuevas» de Chincha con las 18 cargas
       converge en DIgSILENT.
       Hecho el 2026-12-16 en 20261213-144037: activadas las 14 que faltaban, una a una; las 18 convergen.
+- [x] T57. La SET nueva en el punto fijo del operador, con la carga máxima de su transformador y la barra de conexión de
+      cada rama, como subestación propia y con sus alimentadores en su carpeta. (RF-57, RF-58, RF-59, RF-60, RF-61)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf57 or rf58 or rf59 or rf60 or rf61"` en verde.
+- [x] T59. La obra retirada se lleva sus símbolos y la apartada en un replanteo no se reactiva. (RF-62, RF-63)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k "rf62 or rf63"` en verde.
+- [x] T60. El informe de las obras dice qué variación guarda elementos que no son de su obra. (RF-64)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion_042.py -k rf64` en verde.
+- [x] T61. La SED de una carga nueva se conecta y se dibuja como las del DGS, y las ya creadas pasan a esa forma.
+      (RF-65, RF-66, RF-67)
+      Hecho cuando: `pytest -q tests/test_cargas_pf_guion_016.py tests/test_fases_de_lo_nuevo.py` en verde.
+- [x] T65. El escenario se guarda antes de copiarlo y al restituir, y no se prueban obras sobre una red con barras sin
+      servicio. (RF-72, RF-73)
+      Hecho cuando: `pytest -q tests/test_valle.py -k "118_rf72 or 118_rf73"` en verde.
+- [x] T64. Las etapas adelantadas conservan su orden, y un error inesperado dice dónde fue. (RF-70, RF-71)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py tests/test_cargas_pf_guion.py -k "rf70 or error_inesperado"`
+      en verde.
+- [x] T63. La cabecera, las barras y la hoja de un alimentador añadido, como en el archivo. (RF-68, RF-69)
+      Hecho cuando: `pytest -q tests/test_actualizacion_red.py -k rf68` en verde.
+- [x] T62. [DIgSILENT] Las SED de las cargas nuevas de los proyectos existentes, todas dibujadas y unidas a su cable.
+      (RF-66, RF-67)
+      Hecho cuando: la relectura no da ninguna SED de carga nueva sin símbolo ni separada de su cable o nodo, y cada caso
+      da el mismo flujo que antes. Hecho el 2026-12-16 en Chincha, Pisco, Nasca e Ica: 94 SED unidas a su cable, 9 de
+      Ica dibujadas, ninguna sin símbolo ni separada en la relectura y el mismo flujo en los 16 casos. Una de Chincha
+      conserva su nodo y su acoplador: su cable está reconectado en la variación de otra carga (RF-67), y se dice.
+- [x] T58. [DIgSILENT] La SET ordenada por el operador en «Con proyecto», en su punto, bajo su carga máxima, y las obras
+      de sus alimentadores replanteadas con ella. (RF-57, RF-58, RF-59)
+      Hecho cuando: la relectura da la SET en sus coordenadas, su transformador bajo el máximo pedido, «Con proyecto»
+      converge en norma y las obras que ya no hacen falta quedan inactivas. Hecho el 2026-12-16 en Nasca: la SET a 0,0 m de
+      su punto, su transformador al 78,56 % (máximo pedido, 80 %), tensión de 0,951 a 1,047 p.u., línea máxima al 91,4 % y
+      siete obras inactivas.
+- [x] T66. Lo puesto a mano en «Con proyecto» solo se verifica: ni escalera ni obras nuevas. (RF-74, RF-75)
+      Hecho cuando: `pytest -q tests/test_cambios_a_mano.py` en verde.
+- [x] T67. [DIgSILENT] La misma regla en un proyecto existente con obras del operador. (RF-74)
+      Hecho cuando: el trabajo «Con proyecto» de un alimentador con obras del operador termina sin medir ninguna variante,
+      con su veredicto de norma, y la relectura da las mismas variaciones activas que antes. Hecho el 2026-12-17 en
+      Chincha por la web: de 35 alimentadores solo uno tiene obras del operador; un flujo, ninguna variante medida, 90 s,
+      su veredicto (fuera de norma, con su motivo) y las mismas variaciones activas en «Sin proyecto» y «Con proyecto».
+- [x] T68. La medición de la concordancia deja fuera los alimentadores cambiados a mano. (RF-76)
+      Hecho cuando: `pytest -q tests/test_cambios_a_mano.py tests/test_concordancia_oraculo.py` en verde.
+- [x] T69. Cada fija entera en la SED de la tabla cruzada y su transformador según el catálogo. (RF-77)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera.py tests/test_ajuste_cabecera_guion.py` en verde.
+- [x] T70. Los perfiles de medición por SED: leerlos, tomar el valor en la máxima de su cabecera y calibrar con él. (RF-78,
+      RF-79, RF-80, RF-81, RF-82, RF-83, RF-84)
+      Hecho cuando: `pytest -q tests/test_perfiles_sed.py` en verde.
+- [x] T71. Una SED medida conserva su potencia instalada. (RF-85)
+      Hecho cuando: `pytest -q tests/test_perfiles_sed.py tests/test_reparto_probabilistico.py` en verde.
+- [x] T73. Una SED escalada conserva su potencia instalada. (RF-86)
+      Hecho cuando: `pytest -q tests/test_perfiles_sed.py tests/test_transformadores_automaticos.py
+      tests/test_ajuste_cabecera_guion.py` en verde.
+- [x] T74. El regulador al revés o parado y los casos de los años al día con su origen. (RF-87, RF-88, RF-89)
+      Hecho cuando: `pytest -q tests/test_casos_convergen_118.py tests/test_escaneo.py` en verde.
+- [x] T75. Los años del PIDE en cadena, con obras solo donde no se cumple. (RF-90, RF-91)
+      Hecho cuando: `pytest -q tests/test_casos_convergen_118.py` en verde.
+- [ ] T76. [DIgSILENT] La cadena de años de un sistema por la web. (RF-90, RF-91)
+      Hecho cuando: todos los años de un sistema convergen y cada alimentador cumple o se dice por qué no.
+- [ ] T72. [DIgSILENT] La recalibración por la web con una carpeta de perfiles. (RF-78, RF-80, RF-85)
+      Hecho cuando: un alimentador recalibrado así queda cuadrado con su máxima, con cada SED medida en su valor del libro
+      y con los mismos transformadores que antes.
+
+- [x] T77. La obra de un año del PIDE aguanta los 4 años siguientes y se mide en la máxima del año. (RF-92)
+      Hecho cuando: `pytest -q tests/test_casos_por_anio.py -k cuatro_anios` en verde con su rojo.
+      Hecho (2026-12-17): `services._corto_plazo_del_anio` y la máxima sin sorteos en los casos del año; rojo antes:
+      el plan de evaluar llevaba 20 sorteos y ningún horizonte. Corrida real en DIgSILENT: la T76.

@@ -94,7 +94,7 @@ CARRIL_DE_TIPO: dict[str, str] = {
     'informe_documentos': 'obras', 'informe_trafo_cargas': 'obras', 'informe_trafo': 'obras',
     'informe_factibilidad': 'obras',
     # planeamiento: PIDE, PIT, VAD y VNR.
-    'pide': 'planeamiento', 'pit_diagnostico': 'planeamiento', 'pit_expediente': 'planeamiento',
+    'pide': 'planeamiento', 'pide_encadenado': 'planeamiento', 'pit_diagnostico': 'planeamiento', 'pit_expediente': 'planeamiento',
     'pit_pfd': 'planeamiento',
     'pit_f100': 'planeamiento',
     'vad_empresa_modelo': 'planeamiento', 'vad_informe_definitivo': 'planeamiento', 'vnr_estudio': 'planeamiento',
@@ -207,6 +207,7 @@ USAN_DIGSILENT = frozenset({
     'set_nueva_operacion', 'estudios', 'transferencia', 'protecciones_capacidades', 'protecciones_fallas',
     'datos_confiabilidad', 'informe_trafo_cargas', 'informe_trafo', 'pide', 'gemelo_aprender',
     'recalibrar_anios',                                 # 030:RF-25: «PIDE/Año NN» con pide_pf.py
+    'pide_encadenado',                                  # 118:RF-90: los casos de cada año y su escalera
     'pit_pfd',                                          # 107:RF-173 a RF-182: el .pfd del PIT con pit_pf.py
 })
 #: 002:RF-42: los tipos que usan DIgSILENT según la orden (preparar los casos, el motor elegido, el PIT con su

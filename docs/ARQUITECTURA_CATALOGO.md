@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 639 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 647 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 166 |
+| Herramientas y guiones | `tools/` | 168 |
 | Interfaz | `frontend/src/` | 147 |
 | Pruebas de la interfaz | `frontend/test/` | 89 |
-| Pruebas | `tests/` | 891 |
+| Pruebas | `tests/` | 897 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 23263 líneas y 740 funciones, pendiente de partir (002).
+`web/services.py` tiene 23575 líneas y 748 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 80 |
+| cumplida | 81 |
 | aprobada | 21 |
-| implementada | 16 |
+| implementada | 15 |
 | retirada | 1 |
 
-118 specs con 5863 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5938 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 287 |
-| aplicacion | Apl | 177 |
-| dominio | Dom | 99 |
+| adaptadores | Ada | 290 |
+| aplicacion | Apl | 180 |
+| dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-626 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+634 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -56,7 +56,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `cargas` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` | `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `mapa_cargas_digsilent` |
 | `obras` | `datos_confiabilidad`, `entradas_estudios`, `estudio`, `estudios`, `informe_documentos`, `informe_estudio`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_ajustes`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` | `datos_confiabilidad`, `estudio`, `estudios`, `informe_factibilidad`, `informe_trafo`, `informe_trafo_cargas`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `plano_estudiar`, `protecciones_capacidades`, `protecciones_fallas`, `set_nueva_operacion`, `transferencia` |
 | `abierto` | `calibracion_abierta`, `estudio_abierto` | — |
-| `planeamiento` | `pide`, `pit_diagnostico`, `pit_expediente`, `pit_f100`, `pit_pfd`, `vad_empresa_modelo`, `vad_informe_definitivo`, `vnr_estudio` | `pide`, `pit_diagnostico`, `pit_expediente`, `pit_pfd` |
+| `planeamiento` | `pide`, `pide_encadenado`, `pit_diagnostico`, `pit_expediente`, `pit_f100`, `pit_pfd`, `vad_empresa_modelo`, `vad_informe_definitivo`, `vnr_estudio` | `pide`, `pide_encadenado`, `pit_diagnostico`, `pit_expediente`, `pit_pfd` |
 | `gemelo` | `gemelo_aprender`, `gemelo_deriva`, `gemelo_evaluar`, `gemelo_pronostico`, `gemelo_temporal`, `proyeccion_anual` | `gemelo_aprender` |
 | `agentes` | `agente_sombra` | — |
 | `asistente` | `agente_proyecto`, `asistente`, `asistente_indice`, `asistente_interpretar`, `asistente_revision` | — |
@@ -66,7 +66,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | `control` | `asistente_control` | — |
 | `datos` | `archive`, `copia_datos`, `download`, `nube_compartir`, `nube_importar`, `nube_publicar`, `nube_traer`, `nube_versiones`, `vnr_download` | — |
 
-DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `pit_pfd`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `recalibrar_anios`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
+DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`, `ajuste_simular`, `ajuste_transformadores`, `cargas_aplicar`, `cargas_deshacer`, `cargas_simular`, `datos_confiabilidad`, `estudios`, `gemelo_aprender`, `guion_ejecutar`, `guiones_listar`, `informe_trafo`, `informe_trafo_cargas`, `mapa_cargas_digsilent`, `obras_aplicar`, `obras_bibliotecas`, `obras_con_proyecto`, `obras_escalera`, `obras_retirar`, `obras_simular`, `pf_actualizar_red`, `pf_borrar_copias`, `pf_escaneo`, `pf_projects`, `pf_traslado_operador`, `pf_verificar`, `pf_verificar_base`, `pfd_diagnostico`, `pide`, `pide_encadenado`, `pit_pfd`, `powerfactory`, `protecciones_capacidades`, `protecciones_fallas`, `recalibrar_anios`, `sesion`, `set_nueva_operacion`, `transferencia`; según la orden, `estudio`, `informe_factibilidad`, `pit_diagnostico`, `pit_expediente`, `plano_estudiar`, `system`.
 
 ### Motores abiertos de flujo
 
@@ -74,7 +74,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-201 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+202 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
@@ -128,6 +128,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `health` | general | 1 |
 | `modelos` | general | 1 |
 | `pf` | general | 1 |
+| `pide` | general | 1 |
 | `planeamiento` | general | 1 |
 | `teselas` | general | 1 |
 | `vnr` | general | 1 |
@@ -445,6 +446,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
+| `adaptadores/perfiles_sed.py` | Ada | 118 | Perfiles de medición por SED (texto de 15 minutos o libro con una hoja por SED): índice por proyecto, P y Q de cada SED en la máxima de su cabecera o… |
 | `aplicacion/demanda_medida.py` | Apl | 004, 013, 021, 022, 025, 038, 039, 060, 088, 089, 091 | Máxima de cabecera por medidor y clientes importantes con su SED. |
 | `dominio/correcciones_empresa.py` | Dom | 039 | Registro común de las correcciones de los medidores de la empresa del perfil, que toda lectura de una hoja de medidor aplica sin que se lo pasen, y… |
 | `aplicacion/libros_por_anio.py` | Apl | 025 | Libros de demanda por año de medición: árbol de libros con su año (carpeta de cuatro cifras a cualquier altura) y su ruta relativa, años disponibles… |
@@ -602,6 +604,11 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/supervision_pit.py` | Dom | 116 | Sin E/S, los informes mensuales de supervisión del PIT de Osinergmin: periodo, mes de corte, el cuadro de elementos previstos y en servicio por… |
 | `aplicacion/dataset_regulatorio.py` | Apl | 116, 113, 133, 136, 114, 131 | El dataset regulatorio de todas las distribuidoras: cumplimiento por empresa, periodo, corte y año previsto (brecha y meses vencido) y factores de… |
 | `aplicacion/corpus_regulatorio.py` | Apl | 116 | El corpus regulatorio público de todas las distribuidoras (PIT, VAD, VNR y sanciones): catálogo validado, descarga uno a uno reanudable desde el… |
+| `aplicacion/expedientes_corpus.py` | Apl | 116 | Sin E/S, los expedientes del corpus regulatorio para el dataset: entregable, etapa, periodo, formato y tipo de cada fichero. |
+| `adaptadores/lector_corpus.py` | Ada | 116 | El lector del corpus regulatorio fichero por fichero: inventario del índice y de los sueltos, comprimidos (también anidados) abiertos en una carpeta… |
+| `aplicacion/almacen_dataset.py` | Apl | 116 | La base SQLite viva y única del dataset regulatorio: una tabla por entregable y tipo con su clave natural e índices, cada construcción como una… |
+| `aplicacion/calidad_dataset.py` | Apl | 116 | La etapa de calidad del dataset regulatorio antes de los agentes y de Colab: esquema y rango físico de cada fila con su cuarentena, estadísticas de… |
+| `adaptadores/episodios_regulatorios.py` | Ada | 116 | Las carteras de obras de los expedientes como episodios de decisión con la tupla del coordinador de la 114 (observación, acción, recompensa con sus… |
 | `adaptadores/entrada/catalogo_regulador.py` | Ada | 116 | El catálogo de lo publicado por el regulador: recorre sus páginas índice (procesos del VAD y del PIT, liquidaciones, ciclos del VNR, supervisión del… |
 
 ### Motor: PIT (plan de inversiones en transmisión)
@@ -768,6 +775,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/metodologia_entregables.py` | Dom | 114 | Metodología de cálculo de cada entregable (VAD, PIDE, PIT, VNR, distribución): sus pasos con la norma que los da desde el registro normativo, los… |
 | `dominio/contratos_aprendizaje.py` | Dom | 050, 002 | Identidad, procedencia y tipos puros de muestras y familias. |
 | `dominio/contratos_modulos.py` | Dom | 002 | Registro del contrato de cada módulo de la web: entradas (ruta, clase y origen), salidas (ruta, formato y entregable), tipos de trabajo y recursos, y… |
+| `dominio/dec_pomdp_conversor.py` | Dom | 114, 150, 156 | El conversor entero como Dec-POMDP jerárquico con restricciones: agentes de módulo con sus trabajos de la web como macroacciones, agentes de… |
+| `dominio/episodios_conversor.py` | Dom | 116 | Los episodios del conversor desde sus registros reales (corridas de la web, estudios, variantes medidas y correcciones de convergencia) con su tarea,… |
 | `adaptadores/productores_aprendizaje.py` | Ada | 050, 002 | Composición real y diferida por familia, con lectores/validadores existentes. |
 | `puertos/puertos_muestras.py` | Pue | 050, 002 | Puerto de productores inyectado en la preparación del ciclo. |
 | `aplicacion/evaluacion_harness/__init__.py` | Apl | 043, 044, 047 | Paquete de evaluación integral sin cargar modelos ni motores al importarlo. |
@@ -1145,8 +1154,9 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `costos_cruce.py` | — | 072 | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. |
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
 | `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |
-| `dataset_regulatorio.py` | — | 116 | Construye el dataset regulatorio desde la carpeta de informes de supervisión del PIT: empresas de prueba, alias entre periodos, carpeta nueva con… |
+| `dataset_regulatorio.py` | — | 116 | Construye el dataset regulatorio desde la carpeta de informes de supervisión del PIT y las lecturas de los expedientes del corpus: empresas de… |
 | `corpus_regulatorio.py` | — | 116 | Arma el catálogo de lo publicado recorriendo el sitio del regulador (`--descubrir`) y baja de él a una carpeta fuera de git lo que falta, sin repetir… |
+| `expedientes_corpus.py` | — | 116 | Lee cada fichero del corpus regulatorio y cada fichero de cada comprimido, reanudable por huella, con los que no se abren y su causa, para el dataset… |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
 | `corpus_conocimiento.py` | — | 072, 103 | Construye el corpus de conocimiento (normas, estudios y antecedentes de `CSG_ANTECEDENTES`) para Colab, deja la instantánea de estudios del índice… |
 | `copia_datos.py` | — | 086 | Órdenes de cálculo, copia, verificación, restauración, estado de la copia e identidad de la instalación. |
@@ -1232,6 +1242,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `verify_interactive_architecture.mjs` | — | 009 | Comprobación en navegador de la página de la arquitectura C4 interactiva (Node.js). |
 | `generar_arquitectura.py` | — | 090 | Genera `docs/ARQUITECTURA_CATALOGO.md` desde el repositorio: ficheros, capas, rutas, tareas del asistente y roles de su equipo. |
 | `generar_contratos_modulos.py` | — | 002 | Genera `docs/CONTRATOS_MODULOS.md` desde el registro de contratos y comprueba que cuadra con la tabla de carriles, la matriz de vínculos, las clases… |
+| `generar_dec_pomdp.py` | — | 114, 150, 156 | Extrae del código los tipos de trabajo, las peticiones de la API, las operaciones de DIgSILENT de los guiones, los motores, el oráculo y las… |
 | `generar_c4.py` | — | 090 | Pone al día las cifras del C4 de `docs/architecture/` desde el catálogo generado y el Estado de cada spec, exige un motor abierto y un carril por… |
 | `puerta_calidad.py` | — | 102 | Puerta de calidad: los ganchos `pre-commit` y `pre-push` de `.githooks/` y GitHub Actions corren con ella las pruebas del commit, la suite completa… |
 | `metricas_harness.py` | — | 102 | Métricas del harness por tipo de puerta y de trabajo de la web: duración, fallidas y omitidas, caídas sin JUnit con su código en hexadecimal, espera… |

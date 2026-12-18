@@ -393,6 +393,16 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   oráculo las juzga sin esas mismas obras, para que los dos lados midan la misma red. La comprobación previa de «ya
   cumple con sus obras» (042:RF-149) no corta la medida de la concordancia, y una carga nueva que el operador apartó
   (042:RF-201) queda desactivada en DIgSILENT mientras se mide, como ya lo está en el oráculo.
+- RF-138: EL SISTEMA (oráculo) juzgará en el valle solo las variantes con bancos, como DIgSILENT (042:RF-120, usuario,
+  2026-11-30: «solo debería ser del valle solo para bancos»); las demás, con la máxima demanda y sus sorteos. (Chincha,
+  2026-12-17: el oráculo rechazaba por el valle una terna y dos secciones con regulador que DIgSILENT daba por buenas.)
+- RF-139: CUANDO se mida para la concordancia, EL SISTEMA no guardará ninguna alternativa como elegida del alimentador ni
+  volverá a medir su obra aplicada: medir no decide obras.
+- RF-140: EL SISTEMA (oráculo) calculará en lote los sorteos de cada variante, medirá una sola vez la red sin obras de cada
+  demanda y dará el mismo juicio que de uno en uno. (Chincha, CA105, 2026-12-17: de 755 a 200 s con los mismos 56
+  veredictos; los 755 s incluían el medidor de tiempos y 194 s de la búsqueda en sombra, que al medir no se hace.)
+- RF-141: CUANDO se mida para la concordancia, EL SISTEMA medirá en DIgSILENT todas las variantes pedidas con sus sorteos,
+  sin parar por tener bastantes alternativas, en órdenes de hasta 15: cada orden vuelve a leer la red entera.
 
 ## Fuera de alcance
 

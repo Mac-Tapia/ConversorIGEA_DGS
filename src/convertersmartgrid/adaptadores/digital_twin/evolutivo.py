@@ -27,6 +27,7 @@ propuesta.
 """
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -403,6 +404,8 @@ def violacion_tension(v: np.ndarray, medir: np.ndarray, tension_min_pu: float, t
     return float(np.sum(np.maximum(tension_min_pu - vv, 0.0)) + np.sum(np.maximum(vv - tension_max_pu, 0.0)))
 
 
+# 082:RF-140: el oráculo lo pedía 82 millones de veces por alimentador, siempre con los mismos nombres.
+@functools.lru_cache(maxsize=400_000)
 def nombre_corto(nodo: str) -> str:
     """El ``loc_name`` de una identidad ``Clase:ruta\\Nombre.Clase``."""
     return nodo.rsplit('\\', 1)[-1].rsplit(':', 1)[-1].rsplit('.', 1)[0]

@@ -406,12 +406,8 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
                     cargas: Mapping[str, tuple[float, float]],
                     kva: Mapping[str, Any] | None = None,
                     fp: float | None = None,
-                    kwh: Mapping[str, Any] | None = None,
-                    kva_grupos: Mapping[str, Any] | None = None) -> Reparto:
+                    kwh: Mapping[str, Any] | None = None) -> Reparto:
     """El reparto que da el objetivo sin pérdidas, con el factor de escala de DIgSILENT.
-
-    ``kva_grupos``: los kVA de los transformadores que hay en DIgSILENT, con que la fija de un cliente se reparte entre su
-    SED y sus hermanas (095:RF-9); sin ellos, los de ``kva``.
 
     ``cargas`` tiene una entrada por cada carga de SED del alimentador en DIgSILENT, con el
     nombre que tiene allí y su P y Q (kW, kVAR): es la lista de SED. Las fijas (clientes
@@ -438,23 +434,15 @@ def reparto_inicial(objetivo: Objetivo, fijas: Mapping[str, Fija],
             continue
         fijas_pf[sed] = (f.kw, f.kvar)
         avisos += [f'{sed}: {a}' for a in f.avisos]
-    # 015:RF-74: las hermanas «<sed>-n» de una fija son de su cliente: su P y Q se reparten en el grupo por kVA y salen
-    # de las escaladas. Antes cada hermana se escalaba aparte y el grupo cargaba de más (en una red real, 255,8 kW).
+    # 015:RF-74: las hermanas «<sed>-n» de una fija son de su cliente y no se escalan: el grupo cargaba de más.
+    # 118:RF-77 (usuario, 2026-12-17): «las cargas fijas de la tabla cruzada deben estar cada una en su SED». La potencia
+    # medida va entera en la SED de la tabla y sus hermanas quedan en cero. Se repartía por kVA (095:RF-9) y un cliente de
+    # Ica con 4 064 kW salía con 2 843 en su SED; el operador la corrigió a mano y el cliente quedó sumado dos veces.
     grupos = _grupos_de_fijas(fijas_pf, cargas, kwh)
     for sed, suyas in grupos.items():
-        p, q = fijas_pf[sed]
-        miembros = [sed, *suyas]
-        # 095:RF-9: la potencia del cliente pasa por los transformadores que tiene hoy en DIgSILENT. Chincha, 2026-12-04:
-        # SE20701 con 490 kW y 50 + 50 + 50 kVA en la fuente; 083:RF-31 le puso 1 260 kVA y el reparto por la fuente
-        # daba 163 kW a cada hermana de 50 kVA: el oráculo no convergía en CA101 y DIgSILENT las veía al 500 %.
-        fisicos = {m: _kva_valido((kva_grupos or {}).get(m)) for m in miembros}
-        pesos = fisicos if all(fisicos.values()) else kvas
-        total = sum(pesos[m] or 0.0 for m in miembros)
-        for m in miembros:
-            parte = (pesos[m] or 0.0) / total if total > 0 else (1.0 if m == sed else 0.0)
-            fijas_pf[m] = (p * parte, q * parte)
-        avisos.append(f"{sed}: su grupo ({', '.join(suyas)}) es de su cliente: la fija se reparte por kVA y no se "
-                      'escala.')
+        fijas_pf.update(dict.fromkeys(suyas, (0.0, 0.0)))
+        avisos.append(f"{sed}: lleva entera la demanda medida de su cliente; {', '.join(suyas)}, de la misma instalación, "
+                      f"{'queda' if len(suyas) == 1 else 'quedan'} en cero.")
     fp_escaladas = objetivo.fp if fp is None else fp
     tan = math.tan(math.acos(fp_escaladas))
     base = {s: ((kvas[s] or 0.0) * fp_escaladas, (kvas[s] or 0.0) * fp_escaladas * tan)
@@ -1632,7 +1620,7 @@ def cuadrar(
 # =========================================================================== dos zonas
 @dataclass(frozen=True)
 class ObjetivoZonas:
-    """El objetivo de un alimentador con una central en su troncal (spec 021, RF-90).
+    """El objetivo de un alimentador con una central en su troncal (spec 021, RF-95).
 
     En NA295 la cabecera solo ve lo que entra desde la SET: con la central generando, 1 123
     kW de una demanda de 10 753 kW. Se calibra por zonas: aguas arriba de la central

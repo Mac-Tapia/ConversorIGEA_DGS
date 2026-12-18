@@ -63,7 +63,9 @@ def api(tmp_path, monkeypatch):
 
 
 def _esperar(cliente, id_trabajo):
-    limite = time.monotonic() + 60
+    # Es un tope contra un bloqueo, no una medida: el estudio tarda 36 s solo y con la puerta cargada pasó de los 60 s
+    # que había (2026-12-16).
+    limite = time.monotonic() + 300
     while time.monotonic() < limite:
         r = cliente.get(f'/api/jobs/{id_trabajo}').json()
         if r['status'] in ('done', 'failed', 'cancelled'):

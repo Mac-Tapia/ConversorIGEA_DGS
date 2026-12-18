@@ -165,3 +165,67 @@
       `tests/test_dataset_regulatorio.py`, 8 passed; el dataset real reconstruido el 15-12 (fuera de git) une las
       siglas (31 → 24 empresas), quita 222 frenajes repetidos y deja una empresa de prueba fuera del entrenamiento,
       sin empresas compartidas entre particiones, sin filas repetidas y solo con seudónimos.
+
+- [x] T12. Abrir cada comprimido del corpus con su entregable, empresa y periodo, reanudable, con los que no se abren y
+      su causa. (RF-31, RF-33, RF-36)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py` en verde con su rojo, con comprimidos inventados
+      (uno con contraseña, uno dañado, uno sin formatos).
+      Hecho (2026-12-17): comprimidos inventados (con contraseña, dañado, solo planos, anidado), rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339; verde: 298 passed con `tests/test_expedientes_corpus_116.py`, `test_almacen_dataset_116.py`, `test_dataset_regulatorio*.py`, `test_inventario.py`, `test_sin_piezas_sueltas.py`, `test_trazabilidad_specs.py`, `test_capas.py`, `test_piezas_enganchadas.py` y `test_corpus_regulatorio.py` (fuera, `test_commits_feat_nombran_su_spec`, ajena, y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos hasta que entren en git).
+
+- [x] T13. Cada expediente abierto, por el lector de su entregable, a filas por obra o elemento en el dataset, partidas
+      por empresa y con seudónimo, en el paquete de Colab de cada familia. (RF-32, RF-34)
+      Hecho cuando: verde con `pytest -q tests/test_expedientes_corpus_116.py tests/test_dataset_regulatorio.py`.
+      Hecho (2026-12-17): obras del F-305 y de la cartera a filas por entregable con seudónimo y partición; rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339; verde: 298 passed con `tests/test_expedientes_corpus_116.py`, `test_almacen_dataset_116.py`, `test_dataset_regulatorio*.py`, `test_inventario.py`, `test_sin_piezas_sueltas.py`, `test_trazabilidad_specs.py`, `test_capas.py`, `test_piezas_enganchadas.py` y `test_corpus_regulatorio.py` (fuera, `test_commits_feat_nombran_su_spec`, ajena, y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos hasta que entren en git).
+
+- [x] T14. El índice marca lo extraído con la huella del dataset; la web encuentra el dataset sin variable. (RF-35,
+      RF-37)
+      Hecho cuando: verde con `pytest -q tests/test_expedientes_corpus_116.py -k "rf35 or rf37"`.
+      Hecho (2026-12-17): `-k "rf35 or rf37"` verde; rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339.
+
+- [ ] T15. Corrida real sobre el corpus de la nube: cuántos comprimidos se abrieron, filas por entregable y empresa, los
+      que no y por qué, y el paquete de MADRL con el dataset. (RF-31 a RF-37)
+      Hecho cuando: el informe del dataset real lo dice y el manifiesto del paquete de Colab lo trae incluido.
+
+- [x] T16. Cada fichero del corpus (índice, sueltos y miembros de comprimidos, recursivo) con su registro, y la
+      cobertura contada; la construcción falla si alguno queda sin registro. (RF-38)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf38` en verde con su rojo.
+      Hecho (2026-12-17): `-k rf38` verde (la construcción falla con un fichero sin registro); rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339.
+
+- [x] T17. Una fila por obra enlazada entre etapas, tipos y unidades normalizados, esquema y su informe de calidad.
+      (RF-39)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf39` en verde con su rojo.
+      Hecho (2026-12-17): `-k rf39` verde; rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339.
+
+- [x] T18. Cada fichero como documento del RAG y la estructura de cada expediente, en el dataset, en el corpus de
+      conocimiento y en el paquete de Colab. (RF-40, RF-41, RF-42)
+      Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k "rf40 or rf41 or rf42"` en verde con su rojo.
+      Hecho (2026-12-17): `-k "rf40 or rf41 or rf42"` verde; rojo: `ImportError: cannot import name 'lector_corpus'` al recoger `tests/test_expedientes_corpus_116.py` sobre HEAD b168d0339.
+
+- [x] T19. La base SQLite viva y única, sus exportaciones por versión (Parquet, CSV, JSONL) con sus huellas y el Excel
+      solo de calidad. (RF-43, RF-44, RF-45)
+      Hecho cuando: `pytest -q tests/test_almacen_dataset_116.py -k "rf43"` en verde con su rojo.
+      Hecho (2026-12-17): `-k rf43` verde; rojo: `ImportError: cannot import name 'almacen_dataset'` al recoger `tests/test_almacen_dataset_116.py` sobre HEAD b168d0339.
+
+- [x] T20. Construcciones incrementales con versiones, estudios de la web con su origen, la transacción que deja la
+      versión anterior si se corta y el reentreno solo con filas nuevas. (RF-46, RF-47, RF-48)
+      Hecho cuando: `pytest -q tests/test_almacen_dataset_116.py -k "rf46 or rf47 or rf48"` en verde con su rojo.
+      Hecho (2026-12-17): `-k "rf46 or rf47 or rf48"` verde (dos construcciones, estudio con su origen, corte a mitad, reentreno); rojo: `ImportError: cannot import name 'almacen_dataset'` al recoger `tests/test_almacen_dataset_116.py` sobre HEAD b168d0339.
+
+- [x] T21. La etapa de calidad: esquema, cuarentena, estadísticas de entrenamiento y la puerta del paquete de Colab.
+      (RF-49 a RF-52)
+      Hecho cuando: `pytest -q tests/test_almacen_dataset_116.py -k "rf50 or rf51 or rf52"` en verde con su rojo.
+      Hecho (2026-12-17): `-k "rf50 or rf51 or rf52"` verde; rojo: `ImportError: cannot import name 'almacen_dataset'` al recoger `tests/test_almacen_dataset_116.py` sobre HEAD b168d0339.
+
+- [x] T22. Los episodios de decisión desde las carteras de los expedientes, con la tupla del coordinador. (RF-53)
+      Hecho cuando: `pytest -q tests/test_almacen_dataset_116.py -k rf53` en verde con su rojo.
+      Hecho (2026-12-17): `-k rf53` verde con la tupla del coordinador de la 114; rojo: `ImportError: cannot import name 'almacen_dataset'` al recoger `tests/test_almacen_dataset_116.py` sobre HEAD b168d0339. Falta, fuera de esta tarea, el Dec-POMDP del conversor entero (módulos, trabajos de la web, DIgSILENT y oráculo) pedido el 17-12.
+
+- [x] T23. Los episodios desde los registros reales del conversor: corridas de la web, estudios, variantes medidas y
+      correcciones de lo que no converge, con su marca y con seudónimo. (RF-54, RF-55, RF-56)
+      Hecho cuando: `pytest -q tests/test_dec_pomdp_conversor.py -k "rf54 or rf55 or rf56"` en verde con su rojo.
+      Hecho (2026-12-17): `dominio/episodios_conversor.py` y `tools/dataset_regulatorio.py --espacios`; rojo: `ImportError: cannot import name 'dec_pomdp_conversor' from 'convertersmartgrid.dominio'` al recoger `tests/test_dec_pomdp_conversor.py` sobre HEAD b168d0339; verde: `tests/test_dec_pomdp_conversor.py` 10 passed; con la lista enfocada (116, inventario, piezas sueltas, trazabilidad, capas, contratos de los módulos y piezas enganchadas) 319 passed y 2 ajenas o por git (`test_commits_feat_nombran_su_spec` y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos).
+
+- [ ] T24. Guardar en disco los trabajos terminados de la web y las correcciones de convergencia de cada calibración,
+      para que entren solos como episodios (hoy los trabajos solo viven en memoria, 086:RF-114). (RF-54, RF-55)
+      Hecho cuando: una corrida de la web deja su registro y `tools/dataset_regulatorio.py --espacios` lo lleva a
+      `pasos`.

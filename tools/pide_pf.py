@@ -38,12 +38,14 @@ import math
 import re
 from pathlib import Path
 
-from cargas_pf import Alimentadores, activar_proyecto, clave_pf, flujo_de_carga, escribir_carga, error_relectura, crear_variacion, foto_carga, u_minima_de_fases
+from cargas_pf import Alimentadores, activar_proyecto, clave_pf, flujo_de_carga, escribir_carga, error_relectura, crear_variacion, foto_carga, reguladores_al_dia, u_minima_de_fases
 from casos_pf import (
     _escenario_de,
     _marcar,
     anio_del_plan,
+    casos_de_la_carpeta,
     es_de_carga_nueva,
+    quedo_sin_guardar,
     nombre_cargas_nuevas,
     objetos_de_variacion,
     rol_de,
@@ -141,6 +143,51 @@ def _comprobar_copia_activa(app, caso, escenario):
         raise PideError('el caso y escenario activos no son la copia anual identificada')
 
 
+def _estado_de_maniobra(app) -> dict:
+    """118:RF-89: abierto o cerrado cada interruptor y en servicio o no cada tramo del caso activo, por su ruta."""
+    return {clave_pf(o): (o, atributo, getattr(o, atributo))
+            for clase, atributo in (('ElmCoup', 'on_off'), ('StaSwitch', 'on_off'), ('ElmLne', 'outserv'))
+            for o in app.GetCalcRelevantObjects(f'*.{clase}') or [] if getattr(o, atributo, None) is not None}
+
+
+def _foto_del_origen(app) -> dict:
+    """118:RF-89: lo que un caso de año reutilizado tiene que tener de su origen, con el origen activo."""
+    ldf = app.GetFromStudyCase('ComLdf')
+    return {'variaciones': list(app.GetActiveNetworkVariations() or []),
+            'hora': int(getattr(app.GetActiveStudyCase(), 'iStudyTime', 0) or 0),
+            'iopt_at': int(getattr(ldf, 'iopt_at', 0) or 0), 'maniobra': _estado_de_maniobra(app)}
+
+
+def poner_al_dia_el_reutilizado(app, caso, foto: dict) -> list[str]:
+    """118:RF-89: el caso de un año que ya existía recibe las variaciones que su origen ganó desde entonces, con la
+    hora, el ajuste de tomas y las maniobras que las acompañan; con el escenario del año activo. Devuelve las variaciones.
+
+    Pisco (2026-12-17): los años 08 a 20 se copiaron antes de que «Con proyecto» tuviera sus quince obras y sus
+    dieciséis cargas nuevas, y cada corrida los reutilizaba sin ellas: el año 20 no convergía. Nasca, año 04: con las
+    obras activas pero la hora del caso anterior a sus etapas, DIgSILENT tampoco las aplicaba, y sin avisar. Solo se
+    añade: lo que el caso del año tiene de más se queda.
+    """
+    activas = {clave_pf(v) for v in app.GetActiveNetworkVariations() or []}
+    faltan = [v for v in foto['variaciones'] if clave_pf(v) not in activas]
+    if int(getattr(caso, 'iStudyTime', 0) or 0) < foto['hora']:
+        # Antes de activar: cada variación mira la hora del caso. ``SetStudyTime`` es la que DIgSILENT conserva (Nasca,
+        # 2026-12-17, releída después); escribir el atributo no siempre se mantenía (SM298, 2026-10-29).
+        if hasattr(caso, 'SetStudyTime'):
+            caso.SetStudyTime(foto['hora'])
+        else:
+            caso.iStudyTime = foto['hora']
+    for v in faltan:
+        v.Activate()
+    if faltan:
+        if foto['iopt_at']:
+            app.GetFromStudyCase('ComLdf').iopt_at = 1       # un regulador de las obras no actúa sin él (098:RF-34)
+        for clave, (o, atributo, valor) in _estado_de_maniobra(app).items():
+            del_origen = foto['maniobra'].get(clave)
+            if del_origen is not None and del_origen[2] != valor:
+                setattr(o, atributo, del_origen[2])
+    return sorted(v.loc_name for v in faltan)
+
+
 def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None = None,
                    nuevas: dict[str, list] | None = None, *, estudio_id: str | None = None,
                    factor_de_carga=None, modulo: str = 'pide', tipo: str | None = None) -> dict:
@@ -206,6 +253,7 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
             esc_origen = app.GetActiveScenario()
             if esc_origen is None:
                 raise PideError('el origen anual no tiene escenario identificado')
+        foto = _foto_del_origen(app) if existente is not None else None             # 118:RF-89
         # RF-5 y 118:RF-25: el del conversor se reutiliza (sin duplicar); si no hay, copia del origen.
         caso = existente if existente is not None else casos.AddCopy(origen, nombre)
         if estudio_id:
@@ -233,6 +281,8 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
             if rc_esc != 0:
                 raise PideError('no se activó el nuevo escenario anual')
             _comprobar_copia_activa(app, caso, esc)
+        sumadas = poner_al_dia_el_reutilizado(app, caso, foto) if foto is not None else []       # 118:RF-89
+        parados = [] if estudio_id else reguladores_al_dia(app)                                  # 118:RF-88
         for elm in app.GetActiveProject().GetContents('*.ElmFeeder', 1):
             f = factor_de(elm)
             if f is None:
@@ -256,10 +306,14 @@ def casos_del_anio(app, origenes: dict, anio: int, factor_de, base: dict | None 
                 c.scale0 = b * f
         if estudio_id:
             _comprobar_copia_activa(app, caso, esc)
-        if esc.Save() != 0:
+        if quedo_sin_guardar(esc):
             raise PideError(f'no se guardó el escenario {clave_pf(esc)}')
         ruta = f'{destino.ruta_casos}/{nombre}'
         out[rol] = {'caso': ruta, 'escenario': ruta, 'objeto': caso}
+        if sumadas:
+            out[rol]['variaciones_sumadas'] = sumadas
+        if parados:
+            out[rol]['tomas_activadas_por'] = parados
         if estudio_id:
             out[rol]['objeto_escenario'] = esc
     return out
@@ -464,7 +518,7 @@ def _demanda_del_anio(app, caso, origen, filas, cargas, estudio, anio, rol, vari
             raise PideError(error)
     escenario = app.GetActiveScenario()
     _comprobar_copia_activa(app, caso, escenario_esperado)
-    if escenario.Save() != 0:
+    if quedo_sin_guardar(escenario):
         raise PideError(f'no se guardó el escenario anual {anio}')
     if origen.Activate() != 0 or clave_pf(app.GetActiveStudyCase()) != clave_pf(origen):
         raise PideError('no se reabrió el origen antes de releer la copia anual')
@@ -895,8 +949,55 @@ def _ejecutar_anual_en_activo(app, plan: dict, *, cancelado=None) -> tuple[dict,
     return informe, codigo
 
 
+def encadenar_anio(app, plan: dict) -> tuple[dict, int]:
+    """118:RF-90: «Cargas nuevas» del año parte del «Con proyecto» del anterior, y «Con proyecto» del año, de ella.
+
+    Usuario, 2026-12-17: «el caso con carga es copia del caso con proyecto del anterior, y este pasa como copia al con
+    proyecto, donde se implementa la obra necesaria». ``plan``: ``anterior`` («PIDE/Año 03», o vacío: los casos del
+    proyecto) y ``casos_de_anio``. Cada caso conserva la demanda de su año; de su origen recibe las variaciones, la hora,
+    las tomas y las maniobras que le falten. Los dos quedan con su flujo hecho y su escenario guardado.
+    """
+    informe = {'project': plan['project'], 'modo': 'encadenar', 'anio': plan.get('casos_de_anio'), 'casos': {}}
+    if activar_proyecto(app, plan['project'], plan.get('folder')) is None:
+        return {**informe, 'error': f"no existe el proyecto {plan['project']!r}"}, 2
+    anterior = (casos_de_la_carpeta(app, plan['anterior']) if plan.get('anterior')
+                else {'con': caso_del_sistema(app, 'con', anio_del_plan(plan))})
+    del_anio = casos_de_la_carpeta(app, plan['casos_de_anio'])
+    faltan = [n for n, c in ((f"«Con proyecto» de {plan.get('anterior') or 'el proyecto'}", anterior.get('con')),
+                             (f"«Cargas nuevas» de {plan['casos_de_anio']}", del_anio.get('cargas')),
+                             (f"«Con proyecto» de {plan['casos_de_anio']}", del_anio.get('con'))) if c is None]
+    if faltan:
+        return {**informe, 'error': f"falta {', '.join(faltan)}: cree antes los casos de los años"}, 2
+    inicial = app.GetActiveStudyCase()
+    try:
+        origen = anterior['con']
+        for rol, nombre in (('cargas', 'Cargas nuevas'), ('con', 'Con proyecto')):
+            origen.Activate()
+            foto = _foto_del_origen(app)
+            caso = del_anio[rol]
+            caso.Activate()
+            sumadas = poner_al_dia_el_reutilizado(app, caso, foto)
+            parados = reguladores_al_dia(app)                                                    # 118:RF-88
+            escenario = app.GetActiveScenario()
+            if escenario is not None and quedo_sin_guardar(escenario):
+                return {**informe, 'error': f"no se guardó el escenario de «{nombre}» de {plan['casos_de_anio']}"}, 2
+            flujo = flujo_de_carga(app)
+            informe['casos'][nombre] = {'converge': flujo['converged'], 'vm_min': flujo.get('vm_min'),
+                                        'barra': flujo.get('vm_min_bus'), 'variaciones_sumadas': sumadas,
+                                        'tomas_activadas_por': parados}
+            print(f"  {plan['casos_de_anio']} · {nombre}: " + ('converge' if flujo['converged'] else 'no converge')
+                  + (f", {len(sumadas)} variaciones recibidas" if sumadas else ''), flush=True)
+            origen = caso
+    finally:
+        if inicial is not None:
+            inicial.Activate()
+    return informe, 0
+
+
 def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
     """Diagnóstico de cada año con la demanda escalada. Devuelve (informe, código)."""
+    if plan.get('modo') == 'encadenar':
+        return encadenar_anio(app, plan)
     if plan.get('modo') == 'anual':
         return ejecutar_anual(app, plan, cancelado=cancelado)
     informe = {'project': plan['project'], 'case': plan.get('case'), 'anios': [], 'avisos': []}

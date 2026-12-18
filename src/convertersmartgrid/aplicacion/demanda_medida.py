@@ -2225,6 +2225,11 @@ def instante_coincidente(cabeceras: Mapping[str, Curva], centrales: Mapping[str,
             'ventana_registros': len(ventana)}
 
 
+#: 021:RF-95: parte de su generación máxima desde la que la central se da por despachando; por debajo, arranca, para o
+#: solo consume sus auxiliares.
+CENTRAL_DESPACHA = 0.5
+
+
 def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
                         salida: Curva, periodo: str | None = None,
                         instante: datetime | None = None, *,
@@ -2241,11 +2246,12 @@ def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
     Los signos son la combinación que deja la menor mediana de desbalance (RF-29); si ni
     esa queda bajo el 5 % de la generación máxima, la central no se usa (RF-30).
 
-    RF-90: sin ``instante``, el objetivo es el registro de la máxima de la cabecera del alimentador, con la central como
-    medía entonces: ``de_cabecera`` (el que da su búsqueda, la hora seguida) o, sin él, su mayor registro común a los
-    cuatro medidores en el periodo. El registro de mayor demanda (RF-33) se retiró: NA205 se calibraba el 23-10 a las
-    09:00 con la central generando 9,6 MW, cuando su máxima de cabecera es el 14-10 a las 05:00 con la central parada
-    (usuario, 2026-12-10: «de dónde va a sacar más»).
+    RF-95: sin ``instante``, el objetivo es el registro de mayor demanda (las dos zonas) con la central despachando, los
+    cuatro medidores en ese mismo instante. Con el de la máxima de la cabecera (RF-90), NA205 quedaba el 14-10 a las
+    05:00 con la central parada (−0,02 MW) en todos los casos, cuando despacha unos 9 MW (usuario, 2026-12-16: «tiene que
+    ser el registro del mismo instante de los libros … la central térmica despacha 9 MW»): es el 23-10 a las 09:00.
+    Si la central no despachó en el periodo vale RF-90: ``de_cabecera`` (el que da su búsqueda, la hora seguida) o, sin
+    él, el mayor registro de la cabecera común a los cuatro medidores.
     """
     res = MaximaConCentral(coincidente=instante is not None, periodo=periodo)
     cab, gen, lle, sal = (_por_fecha(c) for c in (cabecera, generacion, llegada, salida))
@@ -2286,6 +2292,13 @@ def demanda_con_central(cabecera: Curva, generacion: Curva, llegada: Curva,
         res.avisos.append(f'{cuenta(res.descartados, "registro", "registros")} con la zona aguas arriba a más de '
                           f'{RANGOS_IQR:g} rangos intercuartílicos de su mediana '
                           '(maniobras o transferencias de carga): no cuentan para la máxima')
+    despachando: list[datetime] = []
+    if instante is None:                                                          # RF-95
+        minimo = CENTRAL_DESPACHA * res.generacion_max_kw
+        despachando = [t for t in validos if en_periodo(t, periodo) and gen[t][0] >= minimo > 0]
+        if despachando:
+            # A igual demanda, el primero: determinismo.
+            instante = max(despachando, key=lambda x: (arriba[x] + ss * sal[x][0], -x.timestamp()))
     en_cabecera = instante is None                                               # RF-90
     if en_cabecera and de_cabecera is None:
         # 013:RF-11: la máxima del mes elegido; el balance y el rango normal, de todo el registro. RF-32: una

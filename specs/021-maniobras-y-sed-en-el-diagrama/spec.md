@@ -1,6 +1,6 @@
 # Spec 021 — Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración
 
-Estado: implementada (2026-12-12: RF-91 a RF-94 con su código y sus pruebas, T32 y T34; falta T33 y T35 en DIgSILENT) · antes cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
+Estado: cumplida (2026-12-12: RF-91 a RF-94 con su código y sus pruebas, T32 y T34; falta T33 y T35 en DIgSILENT) · antes cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -452,6 +452,12 @@ mismos seccionadores. NA295 calibrado con su central en DIgSILENT en el registro
 - RF-94: CUANDO se vuelva a activar lo apartado por 025:RF-88, EL SISTEMA reactivará las obras de «Con proyecto» y no
   las centrales viejas del conversor que RF-93 apartó. (Nasca, 2026-12-12: la lista de centrales borraba la de
   025:RF-88 y las 10 obras de «Con proyecto» no volvían.)
+- RF-95: (usuario, 2026-12-16: «tiene que ser el registro del mismo instante de los libros … la central térmica despacha
+  9 MW») CUANDO un alimentador con central se calibre con su máxima propia y la central haya despachado en el periodo,
+  EL SISTEMA tomará como objetivo el registro de mayor demanda (las dos zonas) con la central generando al menos la mitad
+  de su máximo, con los cuatro medidores de ese mismo instante. SI no despachó en el periodo, ENTONCES vale RF-90; con un
+  instante pedido (coincidente o por barra) manda ese instante. NA205 (Nasca, 2026): el 14-10 a las 05:00 la central
+  estaba parada y quedaba en −0,02 MW en todos los casos; es el 23-10 a las 09:00, con 9 627 kW.
 
 
 

@@ -1248,18 +1248,18 @@ def _objetos_banco(alims: Alimentadores, feeder: str) -> list:
     return list(candidatos.values())
 
 
-def fijas_sobre_su_transformador(fijas: dict, kva: dict, kva_grupo: dict | None = None) -> list[dict]:
+def fijas_sobre_su_transformador(fijas: dict, kva: dict) -> list[dict]:
     """Fijas cuya demanda supera la potencia instalada de su SED (015:RF-59).
 
     En CA191 (2026-10-15) un cliente pedía 248 kW en SE20859, de 50 kVA (496 %), y otro
     201 kW en SE21082, de 100 kVA: o el cruce los lleva a otra SED o el
     transformador está mal. No se puede saber cuál; se nombra y se sigue calibrando.
 
-    Con ``kva_grupo`` (015:RF-74, 020:RF-64), la de la SED y sus hermanas «<sed>-n»: el cliente es el grupo entero.
+    118:RF-77: con los kVA de su propia SED, que es la que lleva entera la demanda del cliente.
     """
     out = []
     for sed, f in sorted(fijas.items()):
-        k = (kva_grupo or {}).get(sed) or kva.get(sed)
+        k = kva.get(sed)
         s = math.hypot(f.kw, f.kvar)
         if k and s > k:
             out.append({'sed': sed, 'clientes': list(f.clientes), 'p_kw': f.kw,
@@ -1291,12 +1291,15 @@ def plausibilidad_del_plan(plan: dict, objetivo, cargas: dict, kva: dict, fijas:
     grupo = {h for s in fijas for h in hermanas_de(s, libres)}
     fp = fp_cargas or objetivo.fp
     p_base = sum((kva.get(s) or 0.0) * fp for s in libres if s not in grupo)
-    return plausibilidad_fijas(objetivo, con_cliente, p_base_escaladas=p_base,
-                               kva_grupo={s: kva_de_grupo(s, fuente, cargas) for s in con_cliente},
-                               evidencia=plan.get('evidencia_fijas'), horas_mes=horas_del_mes(objetivo.fecha),
-                               otras_fijas_kw=sum(f.kw for s, f in fijas.items() if s not in con_cliente),
-                               del_operador=[x.get('codigo') for x in plan.get('fijas_a_su_maxima') or []
-                                             if x.get('codigo')])                                   # 039:RF-29
+    out = plausibilidad_fijas(objetivo, con_cliente, p_base_escaladas=p_base,
+                              kva_grupo={s: kva_de_grupo(s, fuente, cargas) for s in con_cliente},
+                              evidencia=plan.get('evidencia_fijas'), horas_mes=horas_del_mes(objetivo.fecha),
+                              otras_fijas_kw=sum(f.kw for s, f in fijas.items() if s not in con_cliente),
+                              del_operador=[x.get('codigo') for x in plan.get('fijas_a_su_maxima') or []
+                                            if x.get('codigo')])                                   # 039:RF-29
+    for x in out['fijas']:
+        x['kva_sed'] = fuente.get(x['sed'])                    # 118:RF-77: los de su SED, que la lleva entera
+    return out
 
 
 def anotar_kva_de_la_fuente(informe: dict, kva_entrada: dict) -> None:
@@ -1375,27 +1378,48 @@ def sed_sobre_el_umbral(plan: dict, cargas: dict, kva: dict, fijas: dict, apagar
         x['tipo'] = 'fija' if f is not None else 'escalada'
         x['clientes'] = list(f.clientes) if f is not None else []
     proponer_transformadores(lista, cargas, fichas, motivo,
-                             plausibilidad=plausibilidad if plausibilidad is not None else plan.get('plausibilidad_fijas'))
+                             plausibilidad=plausibilidad if plausibilidad is not None else plan.get('plausibilidad_fijas'),
+                             medidas=claves_medidas(plan))
     return {'umbral_carga_pct': umbral, 'sed': lista}
 
 
+def claves_medidas(plan: dict) -> set[str]:
+    """118:RF-85: las SED del plan con su propia medición, por su código."""
+    from convertersmartgrid.aplicacion.demanda_medida import clave_codigo
+
+    return {clave_codigo(str(d['sed'])) for d in plan.get('sed_medidas') or []}
+
+
 def proponer_transformadores(sobre: list[dict], cargas: dict, fichas: dict | None,
-                             motivo_sin_fichas: str | None = None, *, plausibilidad: dict | None = None) -> None:
+                             motivo_sin_fichas: str | None = None, *, plausibilidad: dict | None = None,
+                             medidas=()) -> None:
     """Pone en cada SED sobrecargada sus transformadores y la propuesta (020:RF-6 a RF-12).
 
     101:RF-15, 020:RF-64: con la ``plausibilidad`` de las fijas (015:RF-73), la propuesta parte de los kVA de la fuente
     del grupo de la SED: si ya la llevan no se propone nada; una fija a revisar no se dimensiona; y si se propone porque
     la media del mes del cliente no cabe en esos kVA, se anota «kVA de la fuente incoherente con la medida» con las dos
     cifras. Una distribuidora real puso 5 × 630 kVA con una fija inflada por el factor de su medidor.
+
+    118:RF-85 (usuario, 2026-12-17): las ``medidas`` (las SED con su propia medición) conservan la potencia instalada del
+    archivo aunque pasen del 100 %: su cargabilidad real es lo que se quiere ver, y otro transformador la ocultaría.
     """
+    from convertersmartgrid.aplicacion.demanda_medida import clave_codigo
     from convertersmartgrid.aplicacion.trafos_sed import nombre_tipo, proponer
 
     filas = {x['sed']: x for x in (plausibilidad or {}).get('fijas') or [] if isinstance(x, dict) and x.get('sed')}
     for x in sobre:
         trs = transformadores_de(cargas[x['sed']]) if x['sed'] in cargas else []
         x['transformadores'] = trs
+        if clave_codigo(x['sed']) in medidas:
+            x['propuesta'] = {'kva': None, 'motivo': 'medida en la propia SED: conserva su potencia instalada'}
+            continue
+        if x.get('tipo') == 'escalada':
+            # 118:RF-86: su demanda es un reparto, no una medida. En una red real la calibración subió 180 SED así (una de
+            # 160 a 2 520 kVA para 53 kVA) por una cabecera mal leída, y se quedaron con ese transformador al corregirla.
+            x['propuesta'] = {'kva': None, 'motivo': 'escalada: conserva su potencia instalada'}
+            continue
         pl = filas.get(x['sed']) or {}
-        kg = pl.get('kva_grupo')
+        kg = pl.get('kva_sed') if 'kva_sed' in pl else pl.get('kva_grupo')             # 118:RF-77
         umbral = float(fichas['umbral_carga_pct']) if fichas else 100.0
         # 039:RF-29: la que se queda fija (marcada por el operador o con pocos registros sobre su cabecera) tiene su dato
         # aceptado: se dimensiona. PA217 (27-11): SE30940 a su máxima del año (3 957 kW) en 400 kVA quedaba sin propuesta
@@ -1405,7 +1429,7 @@ def proponer_transformadores(sobre: list[dict], cargas: dict, fichas: dict | Non
             x['aviso'] = f"{x['sed']}: fija a revisar; sin propuesta de transformador."
             continue
         if kg and not pl.get('kva_fuente_incoherente') and x['kva_carga'] <= kg * umbral / 100.0 + 1e-9:
-            x['propuesta'] = {'kva': None, 'motivo': f'su grupo tiene {kg:,.0f} kVA en la fuente y la lleva'}
+            x['propuesta'] = {'kva': None, 'motivo': f'tiene {kg:,.0f} kVA en la fuente y la lleva'}
             x['kva_grupo'] = kg
             continue
         if fichas is None:
@@ -2437,9 +2461,14 @@ def _devolver_grabacion(app, etapa) -> str | None:
 
 def _etapas_al_dia(app, informes: list[dict]) -> None:
     """:func:`cargas_pf.etapas_al_dia` en «Sin proyecto», dicho en cada informe."""
-    from cargas_pf import etapas_al_dia
+    from cargas_pf import etapas_al_dia, reguladores_al_dia
 
     subidas = etapas_al_dia(app)
+    parados = reguladores_al_dia(app)                                   # 118:RF-88: con las etapas ya aplicadas
+    if parados:
+        for inf in informes:
+            inf['avisos'].append(f"El flujo de «Sin proyecto» no movía las tomas y {', '.join(parados)} no regulaba: se "
+                                 'activa el ajuste automático de tomas.')
     if subidas:
         for inf in informes:
             inf['avisos'].append('La etapa de ' + ', '.join(subidas) + ' quedaba después de la '
@@ -3142,7 +3171,7 @@ def _preparar_central(app, plan: dict, informe: dict, *, elm, feeder: str, carga
              if not any(k in fijas_z[z] for z in zonas)]
     try:
         repartos = {z: reparto_inicial(o, fijas_z[z], {s: potencia(c) for s, c in zonas[z].items()},
-                                       kva_reparto, fp=fp_cargas, kva_grupos=kva)          # 095:RF-9
+                                       kva_reparto, fp=fp_cargas)
                     for z, o in (('arriba', objetivo.arriba), ('abajo', objetivo.abajo))}
     except AjusteError as exc:
         return {**informe, 'error': f'{feeder} con central: {exc}'}, 2
@@ -3498,7 +3527,7 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     proyecto a la vez (:func:`ejecutar_proyecto`, 021:RF-54). Devuelve ``(informe,
     código)`` si el alimentador no se puede calibrar.
     """
-    from convertersmartgrid.dominio.ajuste_cabecera import (AjusteError, Fija, Objetivo, fijas_de, kva_de_grupo,
+    from convertersmartgrid.dominio.ajuste_cabecera import (AjusteError, Fija, Objetivo, fijas_de,
                                                            reparto_inicial, sed_desconectadas)
     from convertersmartgrid.aplicacion.demanda_medida import clave_codigo
 
@@ -3586,6 +3615,8 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     # 041:RF-9: la SED con su demanda medida en «3.1 Demandas en bloque» entra fija, como las
     # de la tabla cruzada, con la medida de la SED entera; no se escala ni entra al sorteo.
     medidas = []
+    if plan.get('version_medidas'):
+        informe['version_medidas'] = plan['version_medidas']                        # 118:RF-84
     for d in plan.get('sed_medidas') or []:
         clave = clave_codigo(str(d['sed']))
         antes = fijas_libro.get(clave)
@@ -3674,9 +3705,8 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
             for k in [k for k, f in fijas_libro.items() if clave_codigo(f.sed) in liberadas]:
                 del fijas_libro[k]
             fijas = {s: f for s, f in fijas.items() if clave_codigo(s) not in liberadas}
-    # 015:RF-59: un cliente que pide más que el transformador de su SED, nombrado; 015:RF-74: el de su grupo.
-    kva_grupo_pf = {s: kva_de_grupo(s, kva, cargas) for s in fijas}
-    sobre = fijas_sobre_su_transformador(fijas, kva, kva_grupo_pf)
+    # 015:RF-59: un cliente que pide más que el transformador de su SED, nombrado; 118:RF-77: el de su SED, no el grupo.
+    sobre = fijas_sobre_su_transformador(fijas, kva)
     # 020:RF-6 a RF-12: la propuesta de transformadores nuevos, con las fichas del perfil
     # que manda la web en el plan; se validan aquí con la misma lectura que el perfil.
     fichas, motivo_fichas = fichas_del_plan(plan)
@@ -3686,7 +3716,7 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
         if fichas else {'falta': motivo_fichas or 'el perfil de empresa no trae tablas de '
                         'fichas de transformadores (calibracion.transformadores_sed)'})
     if sobre:
-        proponer_transformadores(sobre, cargas, fichas, motivo_fichas, plausibilidad=plaus)
+        proponer_transformadores(sobre, cargas, fichas, motivo_fichas, plausibilidad=plaus, medidas=claves_medidas(plan))
     if (sobre and plan.get('transformadores_automaticos') and not simular
             and not plan.get('transformadores') and not sin_cambios_fisicos(plan)):      # 101:RF-21
         # 083:RF-31: los transformadores de la ficha en esta misma pasada, antes de calibrar. PRUEBA_007
@@ -3708,10 +3738,10 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
                     'pasada: ' + ', '.join(h['sed'] for h in hecho['cambios']) + '.')
                 kva, kva_origen = kva_por_sed(cargas, plan.get('kva_entrada') or {})
                 comun.update(kva=kva, kva_origen=kva_origen)
-                kva_grupo_pf = {s: kva_de_grupo(s, kva, cargas) for s in fijas}
-                sobre = fijas_sobre_su_transformador(fijas, kva, kva_grupo_pf)
+                sobre = fijas_sobre_su_transformador(fijas, kva)
                 if sobre:
-                    proponer_transformadores(sobre, cargas, fichas, motivo_fichas, plausibilidad=plaus)
+                    proponer_transformadores(sobre, cargas, fichas, motivo_fichas, plausibilidad=plaus,
+                                             medidas=claves_medidas(plan))
     if sobre:
         informe['fijas_sobre_su_transformador'] = sobre
         informe['avisos'].append(
@@ -3740,8 +3770,7 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
         reparto = reparto_inicial(objetivo, fijas_libro,                        # 095:RF-4: kVA de la fuente
                                   {s: potencia(o) for s, o in cargas.items()},
                                   kva_para_reparto(kva, kva_origen, plan.get('kva_entrada') or {}),
-                                  fp=fp_cargas, kwh=plan.get('kwh_entrada'),    # 015:RF-74
-                                  kva_grupos=kva)                               # 095:RF-9: los de DIgSILENT
+                                  fp=fp_cargas, kwh=plan.get('kwh_entrada'))    # 015:RF-74, 118:RF-77
     except AjusteError as exc:
         return {**informe, 'error': str(exc), 'ambiguas': ambiguas}, 2
     if (reparto.causa or {}).get('estado') == 'NO_CALIBRABLE':
@@ -4444,6 +4473,10 @@ def transformadores_de_los_que_no_se_calibran(app, planes: list[dict]) -> dict:
         demandas = {s: math.hypot(*potencia_efectiva(o)) for s, o in cargas.items()
                     if not int(getattr(o, 'outserv', 0) or 0)}
         sobre = sed_sobre_umbral(demandas, kva, 100.0)
+        for x in sobre:
+            # 118:RF-86: una fija va a escala 1; con otra escala es una SED del reparto.
+            escala = getattr(cargas[x['sed']], 'scale0', None)
+            x['tipo'] = 'escalada' if escala is not None and abs(float(escala) - 1.0) > 1e-6 else 'fija'
         fichas, motivo = fichas_del_plan(planes[0])
         proponer_transformadores(sobre, cargas, fichas, motivo)
         cambios = [{'sed': x['sed'], 'transformador': x['transformadores'][0]['transformador'],

@@ -84,8 +84,8 @@ def _fuentes_con_informes(tmp_path: Path) -> Path:
 
 
 def test_113_rf163_el_trabajo_construye_el_dataset_con_la_herramienta(tmp_path):
-    """113:RF-163 — el trabajo lanza ``tools/dataset_regulatorio.py`` con la carpeta de la supervisión del PIT del corpus
-    y un destino nuevo junto a los anteriores; sin informes, lo dice y no lanza nada."""
+    """113:RF-163, 116:RF-43 — el trabajo lanza ``tools/dataset_regulatorio.py`` con la carpeta de la supervisión del
+    PIT del corpus y la base viva de la carpeta del dataset; sin informes, lo dice y no lanza nada."""
     from convertersmartgrid.aplicacion import dataset_regulatorio as dr
     from convertersmartgrid.presentacion.web import entrenar_colab as ec
     from convertersmartgrid.presentacion.web.requisitos import UserError
@@ -100,8 +100,9 @@ def test_113_rf163_el_trabajo_construye_el_dataset_con_la_herramienta(tmp_path):
     orden = ctx.ordenes[0]
     assert orden[1].replace('\\', '/').endswith('tools/dataset_regulatorio.py')
     assert orden[orden.index('--informes') + 1] == str(fuentes / 'corpus' / 'pit_supervision')
-    destino = Path(orden[orden.index('--destino') + 1])
-    assert destino.parent == fuentes and destino.name.startswith(dr.PREFIJO) and r['destino'] == destino.name
+    # 116:RF-43: desde el 2026-12-17, la base viva de la carpeta del dataset; cada construcción es una versión suya.
+    base = Path(orden[orden.index('--base') + 1])
+    assert base == fuentes and r['destino'] == str(base) and '--destino' not in orden
     assert Path(orden[orden.index('--output-json') + 1]).parent == fuentes          # el informe local, fuera
     with pytest.raises(UserError, match='código 2'):
         ec.construir_dataset_regulatorio(Ctx(codigo=2), environ=env)

@@ -312,3 +312,11 @@ Lee: `specs/087-seleccion-de-obras-con-metodos-y-medicion/spec.md` y `plan.md`.
       solo flujo» y la transferencia de CA101 a CHN101 entre las juzgadas.
       Cerrada el 2026-12-16 con la evidencia existente: confirmación en un solo flujo y transferencias medidas por el
       oráculo (Chincha).
+- [x] T80. El oráculo elige y DIgSILENT solo confirma en el déficit previo: las buenas hasta las alternativas y una
+      tanda de reserva; las cercanas, solo sin ninguna buena. (RF-114)
+      Hecho cuando: `pytest -q tests/test_obras_integrales.py -k "rf114 or deficit_previo or toda_la_media"` pasa. Hecho
+      el 2026-12-17: en verde (`services._previas_con_oraculo`).
+- [ ] T81. [DIgSILENT] La cadena del PIDE de Pisco con el déficit previo confirmado por DIgSILENT sin medir todas las
+      buenas del oráculo. (RF-114)
+      Hecho cuando: el registro de la cadena de cualquier sistema dice «elige N; DIgSILENT confirma M» con M no mayor que
+      las alternativas más la tanda de reserva y las que el oráculo no calcula.
