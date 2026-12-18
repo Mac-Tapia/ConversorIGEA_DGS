@@ -901,13 +901,13 @@ PIT; nunca se supone.
 - RF-218: CUANDO el libro tenga la historia de ventas (F-105), EL SISTEMA ajustará las seis tendencias del F-106
   (lineal, exponencial, logarítmica, polinomios de grado 2 y 3 y potencial) con sus coeficientes y su r², y las
   escribirá en la hoja. Sobre el F-105 de una modificación publicada, reproducirá su F-106.
-- RF-219: (pendiente) CUANDO el libro declare en la cabecera del F-107 los modelos econométricos (TARIFA(-1), PBI,
+- RF-219: CUANDO el libro declare en la cabecera del F-107 los modelos econométricos (TARIFA(-1), PBI,
   CLIENTES, AR(1), D2015…), EL SISTEMA ajustará cada modelo log-log con el motor de proyección de la 031 y la 089, y
   escribirá coeficientes y estadísticos. SI falta una variable, ENTONCES el modelo quedará como hueco con su motivo.
-- RF-220: (pendiente) EL SISTEMA llenará «Tasas» con la proyección del modelo elegido en la 031, o con la tasa manual si
+- RF-220: EL SISTEMA llenará «Tasas» con la proyección del modelo elegido en la 031, o con la tasa manual si
   el operador la fijó, y las pérdidas desde su fuente. SI faltan, ENTONCES serán un hueco con su motivo. Llenará el F-104
   con las exógenas de la 031 y el F-105 con las ventas del SICOM o comerciales.
-- RF-221: (pendiente) EL SISTEMA cerrará el F-100 con una comprobación: ninguna celda de entrada sin fuente salvo los
+- RF-221: EL SISTEMA cerrará el F-100 con una comprobación: ninguna celda de entrada sin fuente salvo los
   huecos declarados, y F-121 y F-122 calculados sin errores. Lo que falte lo dirá por hoja.
 - RF-222: CUANDO el espacio de trabajo tenga el F-100 vigente entre sus fuentes, EL SISTEMA construirá el libro del
   periodo nuevo en `derivados/pit_f100/` con el nombre `<plantilla>_periodo_<año>.xlsx`. El año base será el que fije el
