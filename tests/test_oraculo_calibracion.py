@@ -252,6 +252,10 @@ def test_la_q_que_no_reproduce_la_precision_de_digsilent_no_es_un_fallo():
     guion = cargar_herramienta('ajuste_cabecera_pf.py', 'ajuste_oraculo_guion3', tools_en_path=True)
     assert guion._cerca(10.411, 10.412, abs_=max(1e-3, 490.0 * guion.MARGEN_Q_DE_P))
     assert not guion._cerca(10.5, 10.412, abs_=max(1e-3, 490.0 * guion.MARGEN_Q_DE_P))
+    # Chincha, 2026-12-18: con las escaladas sin casi Q (FP 0,99999986) CA105 no valía por 0,004 kVAR en 36,75 kW.
+    assert guion._cerca(0.015, 0.019, abs_=guion.margen_de_q(36.75, 0.019))
+    assert guion.margen_de_q(100.0, 20.0) == pytest.approx(100.0 * guion.MARGEN_Q_DE_P)      # con Q de verdad, el de antes
+    assert guion.margen_de_q(100.0, 0.0) < 0.05 and guion.margen_de_q(0.0, 0.0) == 0.0
 
 
 def test_las_muestras_corren_en_el_oraculo_y_no_en_digsilent():

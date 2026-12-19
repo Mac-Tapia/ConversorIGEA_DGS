@@ -33,7 +33,7 @@ REV = 'c' * 40
 TAREAS_ABIERTAS = {'089 T18', '114 T7', '114 T21', '114 T27', '070 T28', '113 T7', '113 T26', '113 T28', '113 T29',
                    '113 T30', '050 T4b', '072 T9b', '072 T37', '082 T18',
                    # 113:RF-140 a RF-150: las familias que faltaban en Colab (alumno de órdenes, informes, PINN por fases)
-                   '047 T7', '043 T13', '082 T12'}
+                   '047 T7', '043 T13', '082 T12', '118 T82'}
 #: Lo que el cuaderno importa fuera del proyecto y de la biblioteca estándar: lo trae Colab.
 DE_COLAB = {'google', 'IPython', 'torch'}
 

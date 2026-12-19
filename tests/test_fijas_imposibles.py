@@ -507,6 +507,16 @@ def test_039_rf41_desde_el_90_por_ciento_de_fijas_es_dedicado_y_vale():
     assert casi['invalida'] and not casi['dedicado'], casi
 
 
+def test_una_sola_fija_a_su_maximo_del_mes_no_suma_dias_distintos():
+    """095:RF-7 — PN105 de Chincha (2026-12-18): una fija en el 83 % de la cabecera y ninguna escalada bajo 1 kW. Con una
+    escalada casi en cero, o con varias fijas de días distintos, sigue sin valer."""
+    def invalida(escaladas, **k):
+        return ac.escaladas_casi_cero('X', escaladas, 0.0458, 430.6, 519.0, **k)['invalida']
+
+    assert not invalida({'S1': 26.9, 'S2': 56.1}, una_fija=True)
+    assert invalida({'S1': 26.9, 'S2': 56.1}) and invalida({'S1': 0.4, 'S2': 82.6}, una_fija=True)
+
+
 def test_039_rf41_el_fallo_del_reparto_no_invalida_a_los_demas():
     """039:RF-41 — en los sistemas del 2026-12-01, dos o tres alimentadores con las escaladas casi en cero dejaban sin
     validar a todos (015:RF-49). Ese fallo es del reparto de ese alimentador, no del flujo común. Desde 039:RF-47 ningún

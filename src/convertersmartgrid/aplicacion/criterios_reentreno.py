@@ -71,6 +71,8 @@ CRITERIOS.update({
     # Una norma nueva o un PIDE, VAD o VNR vigente cambiado (spec 116) cambian lo que el asistente debe citar.
     'asistente_conocimiento': Criterio(1, 0.0, 'fuentes nuevas o cambiadas de la biblioteca y de los antecedentes'),
     'pinn_fases': Criterio(10, 0.2, 'episodios desequilibrados con la tensión de cada fase'),
+    # 118:RF-93: su unidad es una calibración confirmada en DIgSILENT.
+    'multitarea_red': Criterio(20, 0.2, 'alimentadores calibrados y confirmados en DIgSILENT'),
 })
 
 

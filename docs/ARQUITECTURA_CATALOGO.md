@@ -8,16 +8,16 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 647 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 649 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 168 |
+| Herramientas y guiones | `tools/` | 170 |
 | Interfaz | `frontend/src/` | 147 |
 | Pruebas de la interfaz | `frontend/test/` | 89 |
-| Pruebas | `tests/` | 897 |
+| Pruebas | `tests/` | 902 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 23575 líneas y 748 funciones, pendiente de partir (002).
+`web/services.py` tiene 23655 líneas y 753 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 15 |
 | retirada | 1 |
 
-118 specs con 5943 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5978 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 290 |
+| adaptadores | Ada | 292 |
 | aplicacion | Apl | 180 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-634 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+636 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -826,6 +826,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/digital_twin/integration.py` | Ada | 024 | Captura tras cada acción nativa de la web: plan de lectura, norma de cada alimentador por su sistema y límites más estrictos, referencia del último… |
 | `adaptadores/digital_twin/native_snapshot.py` | Ada | 024 | Identidad estable de un objeto de DIgSILENT, huella SHA-256 de un trazado e islas por tramos cerrados, sin suponer red radial. |
 | `adaptadores/digital_twin/evaluacion.py` | Ada | 024 | Evaluación por caso: «Caso base» y «Sin proyecto» con las violaciones como diagnóstico (y el cuadre de la calibración), «Con proyecto» contra la… |
+| `adaptadores/digital_twin/multitarea.py` | Ada | 118, 103 | Modelo profundo de varias tareas con metaaprendizaje: cada alimentador calibrado es una tarea. |
+| `adaptadores/digital_twin/multitarea_datos.py` | Ada | 118, 102 | Las tareas de ese modelo, emparejando cada calibración válida con la lectura de DIgSILENT que lleva sus mismas cargas. |
 | `adaptadores/digital_twin/escenarios.py` | Ada | 024, 082 | Matriz de escenarios (demanda escalada y N-1), familia topológica y partición fija, elección por incertidumbre o diversidad y presupuesto de licencia… |
 | `adaptadores/digital_twin/matriz_familias.py` | Ada | 082 | Matriz de familias del gemelo: demanda del hipercubo sobre cada estado, N-1 solo en acopladores e interruptores de cubículo, obras de la escalera… |
 | `adaptadores/digital_twin/variantes.py` | Ada | 082, 002 | La variante de la matriz de familias (factor de demanda, maniobras abiertas y obra) y sus huellas con la versión del reparto: la usan… |
@@ -1103,6 +1105,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `trasladar_operador_pf.py` | — | 028 | Guion de DIgSILENT: lleva a «Sin proyecto» de un proyecto, en una variación del operador, los bancos y los tramos que el operador cambió en otro… |
 | `ubicacion_cargas_pf.py` | — | 017, 124 | Lectura de solo lectura en «Con proyecto» de dónde está conectada hoy cada carga nueva: nodo de media, línea de enlace y GPS, también de las… |
 | `transferencia_operador_pf.py` | — | 098 | Transferencias de carga del operador en DIgSILENT: leerlas, desactivarlas mientras se calibra con registro en disco y restituirlas con su evidencia. |
+| `transferencia_definitiva_pf.py` | — | 098 | Guion de DIgSILENT: traslada para siempre una parte de un alimentador a otro en los tres casos de trabajo (unión en su variación, corte, etiqueta de… |
 | `verificar_pf.py` | — | 008 | Guion de DIgSILENT: convergencia del proyecto con lo activo. |
 | `hojas_diagrama_pf.py` | — | 022, 144, 147 | Hoja de cada diagrama de un proyecto de DIgSILENT frente a sus gráficos y conectores. |
 | `pf_proyectos.py` | — | 005 | Proyectos de la carpeta de importación de DIgSILENT y sus alimentadores. |
@@ -1181,6 +1184,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `digital_twin_entrenar.py` | — | 024, 043, 082 | Entrena el oráculo PINN/GNN en su propio proceso (la web lo lanza): reentreno si toca o forzado, promoción por puertas, respaldo en CPU si la GPU… |
 | `digital_twin_temporal_entrenar.py` | — | 043, 046, 060 | Trabajador de entrenamiento y recarga GRU, inventario de la medición y competición de pronósticos de cabecera o clientes fijos. |
 | `digital_twin_auditar.py` | — | 027 | Informe de la auditoría del dataset del gemelo y del asistente, sin GPU ni DIgSILENT. |
+| `multitarea.py` | — | 118, 103, 106, 107 | Prepara, examina y entrena el modelo de varias tareas con metaaprendizaje, sin DIgSILENT y sin nombres en los datos. |
 | `digital_twin_buffer.py` | — | 024 | Búfer de episodios desde la consola: listar, mostrar, validar, registrar y rehacer el índice, sin DIgSILENT. |
 | `asistente_entrenar.py` | — | 026 | Entrena el Transformer de órdenes y el clasificador de informes en su propio proceso, en la GPU. |
 | `asistente_medir_ollama.py` | — | 026 | Mide los modelos locales de Ollama con las mismas órdenes (acierto, segundos, sin respuesta) y guarda el elegido para la web. |

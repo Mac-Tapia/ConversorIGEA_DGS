@@ -161,6 +161,9 @@ creó un banco de condensadores en «Sin proyecto» y no estaba en «Con proyect
 - RF-35: (PO101, 2026-12-11: 51 cargas a 1e-7 kW se conservaron «a mano»; la escala de las demás subió a 6,17)
   SI una carga en servicio está a cero y la calibración anterior la dejó con demanda, ENTONCES EL SISTEMA no la
   conservará como cambio a mano (RF-10): la recalibrará y lo dirá en un aviso con cada una.
+- RF-36: (Ica, 2026-12-18: 1 100 cargas que escribió el propio conversor el 17-12 pasaron por «a mano» y 23 alimentadores no
+  cuadraron) CUANDO recalibra, EL SISTEMA dará a cada SED con medición nueva esa medición, y no conservará como cambio a mano
+  las demás movidas con un mismo factor ni las que dejarían al alimentador sin ninguna SED que cuadre su cabecera.
 
 ## Requisitos que esta spec cambia
 

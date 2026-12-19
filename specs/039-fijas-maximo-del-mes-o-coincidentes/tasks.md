@@ -212,3 +212,13 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Cerrada el 2026-12-16 con la evidencia existente: la recalibración de LL202 del 14-12 por la web dice de su
       única fija en 0 que ningún otro NIS suyo consume y que queda en 0 (no vuelve a consumir en el año), y cuadra.
       Ninguna fija de esa corrida volvió a consumir, así que la rama del máximo siguiente no se usó.
+
+- [x] T43. La media del mes de una fija se compara en kVA. (RF-63)
+      Hecho cuando: `pytest -q tests/test_registro_maxima_sin_resumen.py -k rf63` pasa y SE41303 de Ica queda con sus
+      468 kW en DIgSILENT. Hecho el 2026-12-18.
+
+- [x] T44. El que cumple su kW vale aunque su Q medida no sea alcanzable y otro del proyecto no cuadre. (RF-64)
+      Hecho cuando: `pytest -q tests/test_calibracion_imposible.py -k rf64` en verde con su rojo. Hecho el 2026-12-18.
+
+- [x] T45. La barra se compara en el mismo registro que la máxima del alimentador. (RF-65)
+      Hecho cuando: `pytest -q tests/test_demanda_medida.py -k rf65` en verde con su rojo. Hecho el 2026-12-18.

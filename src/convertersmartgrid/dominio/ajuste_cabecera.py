@@ -580,7 +580,7 @@ FRACCION_PERDIDAS_DE_LA_RED = 0.15
 def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: float | None, fijas_kw: float | None,
                         cabecera_kw: float | None, *, umbral_kw: float = ESCALADA_CASI_CERO_KW,
                         factor_anormal: float = FACTOR_ESCALADAS_ANORMAL,
-                        fijas_coincidentes: bool = False,
+                        fijas_coincidentes: bool = False, una_fija: bool = False,
                         piso: Mapping[str, Any] | None = None,
                         perdidas_kw: float | None = None) -> dict[str, Any] | None:
     """Las escaladas casi en cero de un alimentador y su causa (015:RF-71), o ``None`` si no hay ninguna.
@@ -625,10 +625,13 @@ def escaladas_casi_cero(clave: str, escaladas: Mapping[str, float], factor: floa
     # PA217, la misma noche: con el reparto probabilístico (041) ninguna escalada quedaba bajo 1 kW sin el piso, que no
     # levantaba ninguna, y el factor de 0,0484 seguía invalidando. Lo que pide la regla es que ninguna quede casi en
     # cero, la levante el piso o no.
+    # Lo mismo con una sola fija a su máximo del mes: no hay días distintos que sumar. PN105 de Chincha (2026-12-18), con un
+    # cliente en el 83 % de la cabecera y su máxima en un mes sin libro, no valía sin tener ninguna escalada bajo 1 kW.
     no_alcanza = bool(piso) and not (piso or {}).get('alcanza', True)
     red_no_lleva = (perdidas_kw is not None and bool(cabecera_kw)
                     and perdidas_kw > FRACCION_PERDIDAS_DE_LA_RED * cabecera_kw)               # 101:RF-27
-    con_piso = anormal and not poco_cargado and not dedicado and fijas_coincidentes and not bajo and not no_alcanza
+    con_piso = (anormal and not poco_cargado and not dedicado and (fijas_coincidentes or una_fija) and not bajo
+                and not no_alcanza)
     n = len(bajo)
     partes = [f'{clave}: ninguna de {len(escaladas)} SED escaladas queda por debajo de {umbral_kw:g} kW'
               if not n and levantadas else
@@ -771,7 +774,10 @@ def plausibilidad_fijas(objetivo: Objetivo, fijas: Mapping[str, Fija], *, p_base
         # 039:RF-55: con el kVA del grupo dudoso, la medida del cliente es la referencia: cuatro veces su media del mes.
         # Pisco, 2026-12-07: SE30480 pedía 1 816 856 kVA (el ERI del mes entero como kvar) con su media sobre los kVA de
         # su grupo; la comprobación se saltaba, la fija no se liberó y la calibración le puso 3 605 transformadores.
-        referencia = max(kg, pmed) if incoherente else kg
+        # 039:RF-63: esa media, en kVA como la carga y no en kW. Ica, 2026-12-18: SE41303 (181000816) pedía 468 kW, lo mismo
+        # que en casi todos los meses de su año, y se liberó porque sus 508 kVA pasaban de cuatro veces sus 122 kW de media.
+        reactiva = [e for e in (numero(d.get('eri')) for d in f.derivaciones) if e is not None]
+        referencia = max(kg, math.hypot(pmed, sum(reactiva) / horas_mes)) if incoherente else kg
         if referencia and s > VECES_KVA_GRUPO_DUDOSA * referencia:
             motivos.append({'codigo': 'SUPERA_SU_GRUPO', 'kva_carga': s, 'kva_grupo': kg,
                             'texto': f'pide {s:,.0f} kVA con {kg:,.0f} kVA en su grupo'
@@ -1851,6 +1857,14 @@ class CuadreConjunto:
             return d is not None and abs(d) <= self.dedicados[clave]['tolerancia'] + 1e-12
         return d is not None and abs(d) <= self.tolerancia
 
+    def q_resuelta(self, clave: str, con_q: bool) -> bool:
+        """039:RF-64: su Q ya tiene veredicto, el mismo que se admite cuando cuadran todos.
+
+        Pisco (2026-12-18): PA108, PA109, PA110, PA219, PI103 y PI116 daban su kW (±0,3 %) y su medidor una Q que la red
+        no alcanza; cuadrando todos se aceptan por kW con su aviso (035:RF-9), y como PA218 no podía cuadrar se les pidió
+        la Q exacta y quedaron los seis sin validar. El que solo lleva fijas no tiene Q que mover."""
+        return not con_q or clave not in self.ajustables or self.q_estado.get(clave) is not None
+
 
 def cuadrar_conjunto(
     repartos: Mapping[str, Reparto],
@@ -2519,6 +2533,27 @@ def _sorteo_previsto(rep: Reparto, prob: Probabilistico) -> dict[str, Any]:
                                          sobre[s] / prob.n] for s, v in kw.items()}}
 
 
+#: 118:RF-80: lo que dice ``hoja`` cuando la SED no tiene dato en el instante de la máxima y va con el de otro día.
+HOJA_SIN_COINCIDENCIA = 'máximo del mes'
+
+
+def medidas_que_no_caben(objetivo_kw: float, fijas_kw: Mapping[str, float],
+                         sed_medidas: Iterable[Mapping[str, Any]]) -> list[str]:
+    """004:RF-161: las SED medidas que pasan a escaladas porque, con las fijas, piden más que la cabecera.
+
+    Ica (2026-12-18): SL142 medía 2 488 kW y sus cinco clientes fijos (1 983 kW) más 24 SED con el máximo de un mes de
+    abril o antes (2 272 kW) pedían 4 255: ningún factor lo cuadra y la orden entera se paraba. Solo ceden las que no
+    tienen dato en el instante; un cliente fijo o una SED medida a esa hora conservan su valor.
+    ``fijas_kw``: clave de la SED → kW de sus clientes; la medida de la SED los reemplaza (041:RF-9).
+    """
+    medidas = list(sed_medidas)
+    claves = {clave_codigo(str(m['sed'])) for m in medidas}
+    total = sum(float(m['kw']) for m in medidas) + sum(kw for s, kw in fijas_kw.items() if s not in claves)
+    if total < objetivo_kw:
+        return []
+    return [str(m['sed']) for m in medidas if m.get('hoja') == HOJA_SIN_COINCIDENCIA]
+
+
 def preparar_alimentador(plan: Mapping[str, Any]) -> dict[str, Any]:
     """La preparación de la calibración de un alimentador que no usa DIgSILENT (002:RF-47).
 
@@ -2535,7 +2570,10 @@ def preparar_alimentador(plan: Mapping[str, Any]) -> dict[str, Any]:
     for f in plan.get('fixed_load_evidence') or []:
         fijas[clave_codigo(str(f['sed']))] = Fija(str(f['sed']), float(f['p_kw']), float(f['q_kvar']),
                                                   clientes=list(f.get('clientes') or []))
+    ceden = set(medidas_que_no_caben(objetivo.kw, {k: f.kw for k, f in fijas.items()}, plan.get('sed_medidas') or []))
     for d in plan.get('sed_medidas') or []:
+        if str(d['sed']) in ceden:                                                # 004:RF-161
+            continue
         # 041:RF-9: la SED con su demanda medida en «3.1 Demandas en bloque» entra fija y reemplaza a sus clientes.
         fijas[clave_codigo(str(d['sed']))] = Fija(str(d['sed']), float(d['kw']), float(d['kvar']))
     kva = plan.get('kva_entrada') or {}
@@ -2587,6 +2625,7 @@ def _repartos_de_un_alimentador(tarea: Mapping[str, Any]) -> tuple[str, tuple[di
 
 def montecarlo_en_paralelo(tareas: Sequence[Mapping[str, Any]], *, procesos: int = 0,
                            cancelado: Callable[[], bool] = lambda: False,
+                           avisar: Callable[[str], None] = lambda _t: None,
                            ) -> tuple[dict[str, tuple[dict[str, Any], Reparto]], int, str]:
     """041:RF-12 (mejora continua): los repartos de varios alimentadores a la vez, uno por proceso, con el oráculo.
 
@@ -2594,7 +2633,8 @@ def montecarlo_en_paralelo(tareas: Sequence[Mapping[str, Any]], *, procesos: int
     Cada proceso recibe su copia del oráculo (guarda estado entre el flujo y su lectura, así que no se comparte entre
     hilos) y cada alimentador muestrea con su semilla y con los demás quietos: el resultado de cada uno es el mismo que
     en serie, y se devuelve por alimentador. Devuelve los resultados, los flujos del oráculo y un aviso si hubo que
-    hacerlo en serie porque los procesos no arrancaron.
+    hacerlo en serie porque los procesos no arrancaron. ``avisar`` lo dice antes de empezar la serie: en Ica (2026-12-18)
+    el aviso solo salía al final y la orden estuvo 96 minutos en serie sin que nadie lo viera.
     """
     if not tareas:
         return {}, 0, ''
@@ -2619,6 +2659,7 @@ def montecarlo_en_paralelo(tareas: Sequence[Mapping[str, Any]], *, procesos: int
         except Exception as exc:  # noqa: BLE001 - el paralelo acelera, no decide: se hace en serie y se dice
             aviso = (f'Los repartos probabilísticos no pudieron ir en paralelo ({type(exc).__name__}: {exc}); '
                      'se hicieron en serie.')
+            avisar(aviso)
     salida, flujos = {}, 0
     for t in tareas:
         if cancelado():

@@ -26,7 +26,7 @@ def _row(columns: list[str], line: str) -> dict[str, str]:
     return dict(zip(columns, values[:len(columns)]))
 
 
-def _parse_simple(path: Path | str) -> dict[str, list[dict[str, str]]]:
+def leer_tablas(path: Path | str) -> dict[str, list[dict[str, str]]]:
     tables: dict[str, list[dict[str, str]]] = defaultdict(list)
     section: str | None = None
     columns: list[str] | None = None
@@ -205,7 +205,7 @@ class DatasetRed(estructura.DatasetRed):
         for sid, ajuste in line_settings.items():
             line_configurations.setdefault(sid, ajuste)
 
-        load_tables = _parse_simple(loads_path)
+        load_tables = leer_tablas(loads_path)
         load_placements = {
             (row.get('SectionID', ''), row.get('DeviceNumber', '')): row
             for row in load_tables.get('LOADS', [])
@@ -214,7 +214,7 @@ class DatasetRed(estructura.DatasetRed):
             (row.get('SectionID', ''), row.get('DeviceNumber', '')): row
             for row in load_tables.get('CUSTOMER LOADS', [])
         }
-        equipment_tables_raw = _parse_simple(equipment_path)
+        equipment_tables_raw = leer_tablas(equipment_path)
         equipment_tables = {name: tuple(rows) for name, rows in equipment_tables_raw.items()}
 
         # Un RED vacío, truncado o con otro formato producía un dataset sin

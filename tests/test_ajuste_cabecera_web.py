@@ -1070,6 +1070,31 @@ def test_transformadores_de_varios_alimentadores_en_un_trabajo(client):
     assert [c['sed'] for c in estado['result']['informe']['recibido']['transformadores']] == ['S1']
 
 
+def test_098_rf71_un_traslado_definitivo_cuenta_en_su_alimentador_nuevo(client, monkeypatch):
+    """098:RF-71 — la SED que pasó para siempre de A2 a A1 lleva sus kVA y su cliente a A1 y sale de A2; trasladada
+    otra vez, cuenta en el último. Otro proyecto del espacio no cambia (Pisco, 2026-12-18: AL105 a PO101)."""
+    kva = {'A1': {'S1': 50.0}, 'A2': {'S2': 900.0, 'S3': 10.0}, 'A3': {}}
+    monkeypatch.setattr(services, '_kva_de_la_entrada', lambda _ws, f: (dict(kva.get(f, {})), ''))
+    monkeypatch.setattr(services, '_propietarios_de_la_fuente',
+                        lambda _ws, _p=None: {s: {f} for f, v in kva.items() for s in v})
+    wid, _job = _maxima(client)
+    ws = client.app.state.store.get(wid)
+    ruta = ws.root / services.TRANSFERENCIAS_DEFINITIVAS
+    filas = [{'desde': 'A2', 'hacia': 'A1', 'sed': ['S2'], 'fecha': '2026-11-29'}]
+    ruta.write_text(json.dumps({'P': filas}), encoding='utf-8')
+    assert services._kva_reconstruido(ws, 'P', 'A1', kva['A1']) == ({'S1': 50.0, 'S2': 900.0}, {'A1', 'A2'})
+    assert services._kva_reconstruido(ws, 'P', 'A2', kva['A2']) == ({'S3': 10.0}, {'A1', 'A2'})
+    assert services._kva_reconstruido(ws, 'OTRO', 'A2', kva['A2']) == (kva['A2'], set())
+    assert services.propietarios_de_sed(ws, 'P') == {'S1': {'A1'}, 'S2': {'A1'}, 'S3': {'A2'}}
+    assert services.propietarios_de_sed(ws, 'OTRO')['S2'] == {'A2'}
+    ruta.write_text(json.dumps({'P': [*filas, {'desde': 'A1', 'hacia': 'A3', 'sed': ['S2']}]}), encoding='utf-8')
+    assert services._kva_reconstruido(ws, 'P', 'A1', kva['A1'])[0] == {'S1': 50.0}
+    assert services._kva_reconstruido(ws, 'P', 'A3', {})[0] == {'S2': 900.0}
+    ruta.write_text('{roto', encoding='utf-8')
+    with pytest.raises(services.UserError, match='transferencias_definitivas'):
+        services.propietarios_de_sed(ws, 'P')
+
+
 def test_kva_del_alimentador_reconstruido(client, monkeypatch, tmp_path):
     """022:RF-63 — en un proyecto por sistema reconstruido, el kVA de cada alimentador es el
     de las SED que le asigna el DGS: A1 recibe S2 de A2 y ya puede dar su medida (TM196 y

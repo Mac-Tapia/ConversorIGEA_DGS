@@ -86,6 +86,8 @@ oráculo propone el arranque, nunca da una calibración por buena (024, principi
   un factor de potencia casi 1 un cos φ de precisión simple no reproduce una Q pequeña, y eso no es un fallo del reparto.
   Aclaración (2026-12-03): los factores de Q de las escaladas se dan por iguales hasta un 0,1 % entre sí, la precisión del FP
   medido; LL203 (Nasca) quedó sin validar con 44 de 160 escaladas a 0,09701 frente a 0,09695, sin efecto en el flujo.
+- Aclaración de RF-15 (Chincha, 2026-12-18): con un FP casi 1 el margen es el que deja un cos φ de precisión simple, que
+  crece al acercarse la Q a cero (hasta 3,5·10⁻⁴ de la P).
 - RF-31: CUANDO la calibración se pide en modo automático y en DIgSILENT hay SED fijas sobre su transformador con ficha propuesta,
   EL SISTEMA pondrá esos transformadores en la misma pasada, antes de calibrar, en vez de calibrar en falso y repetir (cambia
   RF-8, que queda como respaldo). En PRUEBA_007 (2026-11-06), SE20497 pedía 1 429 kW en 160 kVA: cada calibración fallaba

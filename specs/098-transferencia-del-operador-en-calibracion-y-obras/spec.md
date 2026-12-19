@@ -448,6 +448,14 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   indique en `transferencia_indicada` los vecinos de un alimentador, EL SISTEMA propondrá la transferencia a ellos
   aunque no conserven margen de tensión o de carga: el oráculo y DIgSILENT dicen si sirve. (CHN102 lleva un tramo al
   120 % y el filtro de margen lo dejaba fuera sin medirlo.)
+- RF-71: (Pisco, 2026-12-18: 98 SED de AL105 pasaron a PO101 el 29-11 y un cliente de 3,5 MW de PA217 a AL209 el 08-11;
+  el archivo de la red es anterior) DONDE el proyecto tenga un traslado definitivo registrado, EL SISTEMA calibrará cada
+  SED trasladada, con sus kVA y su cliente fijo, en su alimentador nuevo, sin desactivar el traslado (acota RF-3, que
+  sigue para las transferencias sin registrar). SI el registro no se puede leer, ENTONCES no calibrará y lo dirá.
+- RF-72: CUANDO haga un traslado definitivo, EL SISTEMA unirá la parte que pasa con una línea en su propia variación,
+  abrirá el punto de corte en los tres casos, pondrá a las cargas trasladadas la etiqueta de su alimentador nuevo y
+  comprobará en cada caso que convergen y que cada una cuelga del que la recibe; SI algo no se cumple, ENTONCES dejará el
+  proyecto como estaba. El registro de RF-71 se escribe solo tras esa comprobación.
 
 
 

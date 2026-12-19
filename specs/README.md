@@ -10,7 +10,7 @@ retirada.
 | [001](001-reorganizacion/spec.md) | Reorganización: una responsabilidad, un sitio | cumplida | 35 | 35 | — |
 | [002](002-arquitectura-por-capas/spec.md) | Arquitectura por capas y módulos enchufables | aprobada | 65 | 65 | T16, T20 (DIgSILENT) |
 | [003](003-integracion-web-retiro-gui/spec.md) | Integración web y retiro de la GUI (rama `feat/integracion-web-retiro-gui`) | retirada | 0 | 0 | — |
-| [004](004-cargas-en-powerfactory/spec.md) | Cargas en un proyecto existente de DIgSILENT | implementada | 157 | 157 | T47 (DIgSILENT) |
+| [004](004-cargas-en-powerfactory/spec.md) | Cargas en un proyecto existente de DIgSILENT | implementada | 165 | 165 | T47 (DIgSILENT) |
 | [005](005-carpeta-de-proyectos-pf/spec.md) | Carpeta de proyectos importados en DIgSILENT | cumplida | 24 | 24 | — |
 | [006](006-ajuste-a-la-maxima-de-cabecera/spec.md) | Ajuste de las demandas a la máxima de cabecera | cumplida | 49 | 49 | — |
 | [007](007-cargas-nuevas-sobre-el-ajuste/spec.md) | Cargas nuevas sobre el alimentador ajustado, una variación por carga | cumplida | 41 | 41 | — |
@@ -20,12 +20,12 @@ retirada.
 | [011](011-estudios-sobre-la-red-calibrada/spec.md) | Estudios y obras de mejora sobre la red calibrada | cumplida | 139 | 139 | — |
 | [012](012-confiabilidad-y-capacidad-de-la-red/spec.md) | Confiabilidad y capacidad de la red calibrada | cumplida | 98 | 98 | — |
 | [013](013-mes-de-analisis-y-transferencia/spec.md) | Mes de análisis y transferencia entre dos alimentadores | cumplida | 32 | 32 | — |
-| [014](014-calibracion-en-sin-proyecto/spec.md) | Calibración y cambios del operador en «Sin proyecto», cargas nuevas en «Con proyecto» | cumplida | 35 | 35 | — |
+| [014](014-calibracion-en-sin-proyecto/spec.md) | Calibración y cambios del operador en «Sin proyecto», cargas nuevas en «Con proyecto» | cumplida | 36 | 36 | — |
 | [015](015-caso-base-verificado/spec.md) | «Caso base» verificado de una vez; «Sin proyecto» solo calibra cargas | cumplida | 79 | 79 | — |
 | [016](016-troncal-y-enlace-entre-alimentadores/spec.md) | Troncal por el camino más largo, enlace entre alimentadores y conexión en un tramo | implementada | 97 | 97 | T23 (DIgSILENT) |
 | [017](017-informes-de-estudio-y-factibilidad/spec.md) | Informes de estudio eléctrico y de factibilidad de suministro | cumplida | 165 | 165 | — |
 | [018](018-vinculo-compartido-entre-espacios/spec.md) | Spec 018 - Vínculo de proyectos de DIgSILENT compartido entre espacios de trabajo | cumplida | 27 | 27 | — |
-| [019](019-arnes-de-powerfactory/spec.md) | Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida | 30 | 30 | — |
+| [019](019-arnes-de-powerfactory/spec.md) | Arnés de DIgSILENT: acceso exclusivo, conexión única y obras enchufables | cumplida | 31 | 31 | — |
 | [020](020-sed-sobrecargadas/spec.md) | SED fijas sobrecargadas: aviso y transformadores nuevos desde la web | cumplida | 37 | 37 | — |
 | [021](021-maniobras-y-sed-en-el-diagrama/spec.md) | Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración | cumplida | 94 | 94 | — |
 | [022](022-red-unida-por-zonal-y-set/spec.md) | Red unida por zonal y SET | implementada | 150 | 150 | T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT), T71 (DIgSILENT) |
@@ -37,7 +37,7 @@ retirada.
 | [028](028-escaneo-del-alimentador/spec.md) | Escaneo del alimentador antes de recalibrar | aprobada | 65 | 65 | T25 |
 | [029](029-crecimiento-por-alimentador/spec.md) | Crecimiento de la demanda por alimentador desde la medición de cabecera | cumplida | 7 | 7 | — |
 | [030](030-pide-por-anios-en-digsilent/spec.md) | Los años del PIDE en casos y escenarios de DIgSILENT | cumplida | 31 | 31 | — |
-| [031](031-proyeccion-econometrica-de-la-demanda/spec.md) | Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | 45 | 45 | — |
+| [031](031-proyeccion-econometrica-de-la-demanda/spec.md) | Proyección de la demanda para todos los años del PIDE, con el mejor modelo por métricas | cumplida | 48 | 48 | — |
 | [032](032-caso-base-original-fichas-en-sin-proyecto/spec.md) | «Caso base» con los datos originales; fichas y potencias en «Sin proyecto» | cumplida | 29 | 29 | — |
 | [033](033-trazabilidad-y-estado-de-las-specs/spec.md) | Trazabilidad y estado de las specs | cumplida | 22 | 22 | — |
 | [034](034-motor-base-y-contrato-de-fuentes/spec.md) | Motor base de conversión y contrato universal de fuentes | cumplida | 42 | 42 | — |
@@ -45,7 +45,7 @@ retirada.
 | [036](036-auditoria-raiz-y-arranque-fiable/spec.md) | Auditoría de raíz y correcciones del arranque | cumplida | 3 | 3 | — |
 | [037](037-cargas-nuevas-en-estudios-web/spec.md) | Caso «Cargas nuevas» en los estudios de la web | cumplida | 8 | 8 | — |
 | [038](038-pertenencia-de-sed-y-notas-en-web/spec.md) | Pertenencia de las SED en la fuente y notas de actualización | implementada | 10 | 10 | T5 (DIgSILENT) |
-| [039](039-fijas-maximo-del-mes-o-coincidentes/spec.md) | Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web | cumplida | 62 | 62 | — |
+| [039](039-fijas-maximo-del-mes-o-coincidentes/spec.md) | Fijas del máximo del mes o coincidentes con la cabecera, elegidas y comparadas en la web | cumplida | 65 | 65 | — |
 | [040](040-cargas-del-bloque-sin-duplicados-y-ampliaciones/spec.md) | Cargas del bloque sin duplicados, y ampliaciones de clientes existentes | cumplida | 19 | 19 | — |
 | [041](041-reparto-probabilistico-de-las-escaladas/spec.md) | Reparto probabilístico de las SED escaladas | cumplida | 12 | 12 | — |
 | [042](042-con-proyecto-escalera-por-cargas-y-set-nueva/spec.md) | «Con proyecto»: escalera de obras carga a carga y SET nueva para las que no caben | aprobada | 204 | 193 | T97 (DIgSILENT), T103 (DIgSILENT), T105 (DIgSILENT), T111b, T121 (DIgSILENT), T122, T130 (DIgSILENT), T134 (DIgSILENT), T155 (DIgSILENT), T163 (DIgSILENT) |
@@ -92,7 +92,7 @@ retirada.
 | [083](083-oraculo-antes-de-calibrar/spec.md) | El oráculo antes de calibrar y recalibrar | cumplida | 38 | 38 | — |
 | [084](084-seis-reglas-con-requisito/spec.md) | Seis reglas del operador pasan de notas a requisitos con prueba | cumplida | 30 | 30 | — |
 | [085](085-ordenes-del-maestro-con-grupos-apartados/spec.md) | Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida | 33 | 33 | — |
-| [086](086-puesta-en-operacion-comercial/spec.md) | Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | 188 | 183 | T9 (DIgSILENT), T36 (DIgSILENT), T34, T124, T125 |
+| [086](086-puesta-en-operacion-comercial/spec.md) | Puesta en operación comercial: versión 1.0 instalable, segura y probada de punta a punta | aprobada | 189 | 184 | T9 (DIgSILENT), T36 (DIgSILENT), T34, T124, T125 |
 | [087](087-seleccion-de-obras-con-metodos-y-medicion/spec.md) | Selección de obras con el oráculo, métodos probabilísticos y medición de la mejora | implementada | 114 | 114 | T41 (DIgSILENT), T46 (DIgSILENT), T51 (DIgSILENT), T62 (DIgSILENT), T66 (DIgSILENT), T81 (DIgSILENT) |
 | [088](088-q-de-cabecera-desde-el-factor-de-potencia/spec.md) | Q negativa desde el factor de potencia | cumplida | 14 | 14 | — |
 | [089](089-pronostico-de-demanda-en-un-modulo/spec.md) | Pronóstico de demanda en un módulo: datos vivos, limpieza, tres clases y backtest por método | aprobada | 125 | 124 | T18 |
@@ -104,7 +104,7 @@ retirada.
 | [095](095-escaladas-proporcionales-a-su-kva/spec.md) | Escaladas proporcionales a su potencia instalada | cumplida | 9 | 9 | — |
 | [096](096-retomar-tras-suspender-el-equipo/spec.md) | Tras suspender el equipo, la web vuelve sola al último trabajo pendiente | cumplida | 10 | 10 | — |
 | [097](097-vectores-multilingues-del-rag/spec.md) | Vectores multilingües para la búsqueda del asistente | cumplida | 25 | 25 | — |
-| [098](098-transferencia-del-operador-en-calibracion-y-obras/spec.md) | La transferencia de carga del operador, en la calibración y en las obras | implementada | 70 | 70 | T40 (DIgSILENT), T42 (DIgSILENT), T49 (DIgSILENT) |
+| [098](098-transferencia-del-operador-en-calibracion-y-obras/spec.md) | La transferencia de carga del operador, en la calibración y en las obras | implementada | 72 | 72 | T40 (DIgSILENT), T42 (DIgSILENT), T49 (DIgSILENT), T52 (DIgSILENT) |
 | [099](099-cargas-del-libro-duplicadas-por-el-nombre-del-cliente/spec.md) | Cargas del libro duplicadas por el nombre del cliente | cumplida | 14 | 14 | — |
 | [100](100-aceptacion-automatica-por-version/spec.md) | Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | 32 | 32 | — |
 | [101](101-calibracion-cambia-los-transformadores-sola/spec.md) | La calibración cambia sola los transformadores que impiden converger | implementada | 29 | 29 | T12 (DIgSILENT), T14 (DIgSILENT) |
@@ -124,4 +124,4 @@ retirada.
 | [115](115-elementos-y-tipos-de-digsilent-segun-su-manual/spec.md) | Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | implementada | 9 | 9 | T7 (DIgSILENT) |
 | [116](116-antecedentes-vigentes-de-vad-vnr-y-pide/spec.md) | Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | 61 | 52 | T7b, T15, T24 |
 | [117](117-motor-abierto-en-paralelo-a-digsilent/spec.md) | Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | implementada | 31 | 31 | T12 (DIgSILENT), T16 (DIgSILENT) |
-| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 92 | 81 | T19, T16, T18, T8, T10, T12, T20, T23, T24, T21 (DIgSILENT), T13 (DIgSILENT), T14, T30 (DIgSILENT), T33, T37, T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T72 (DIgSILENT) |
+| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 108 | 96 | T19, T16, T18, T8, T10, T12, T20, T23, T24, T21 (DIgSILENT), T13 (DIgSILENT), T14, T30 (DIgSILENT), T33, T37, T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T72 (DIgSILENT), T82, T83, T84 (DIgSILENT), T85 |

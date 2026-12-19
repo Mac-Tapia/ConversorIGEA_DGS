@@ -776,7 +776,9 @@ GUIONES_EN_SU_PROCESO = frozenset({
     # 004:RF-127, se aplicaría dos veces; ``--planes-calibracion`` lo impide).
     'crecimiento_caso_pf.py',
     # 101:RF-25: lo físico de un caso, de vuelta a la lectura del gemelo de antes de una corrida.
-    'restituir_fisico_pf.py'})
+    'restituir_fisico_pf.py',
+    # 098:RF-72: el traslado definitivo entre alimentadores, a mano.
+    'transferencia_definitiva_pf.py'})
 
 
 def guiones_de_digsilent() -> set[str]:
@@ -821,6 +823,19 @@ def pedir_cierre_si_ocioso(dueno: dict | None) -> bool:
         return False
     (cola / CIERRE).write_text(str(os.getpid()), encoding='utf-8')
     return True
+
+
+def codigo_cambiado(dueno: dict | None, raiz: Path | None = None) -> bool:
+    """019:RF-31: si algún módulo del paquete se guardó después de arrancar el servidor, que sigue con el anterior.
+
+    Ica (2026-12-18): el guion se carga de nuevo en cada orden, pero lo que importa de ``convertersmartgrid`` se queda el
+    de la primera; una corrección de la calibración no habría llegado a la orden siguiente, sin decirlo.
+    """
+    try:
+        desde = datetime.fromisoformat(str((dueno or {}).get('desde'))).timestamp()
+    except ValueError:
+        return False
+    return any(f.stat().st_mtime > desde for f in (raiz or Path(__file__).resolve().parents[1]).rglob('*.py'))
 
 
 def servidor_vivo(ruta: Path | None = None) -> dict | None:

@@ -804,7 +804,12 @@ que otra distribuidora recibía sin saberlo (P13).
   (`frontend/src` y el catálogo de tareas del asistente), no de una lista escrita a mano.
 - RF-189: CUANDO la copia de los datos esté vencida y el equipo recuerde su carpeta, EL SISTEMA la lanzará desde el
   mantenimiento diario si no hay trabajos en curso; los avisos dirán «Hacer una copia ahora», sin una orden de la
-  consola.## Fuera de alcance
+  consola.
+- RF-190: (usuario, 2026-12-19: «validar por qué están esas alertas») EL SISTEMA recordará al reiniciarse qué trabajos
+  interrumpidos quedaron resueltos (RF-73), y tampoco avisará de uno interrumpido o cancelado de un proyecto calibrado
+  después; el fallido seguirá avisando.
+
+## Fuera de alcance
 
 Multiusuario en servidor, instalación por equipo (U7, después de la 1.0), otros países, cortocircuito y protecciones (049, que no existen y hay que
 declararlo al cliente), mover los módulos a sus capas (002 T7 y T9), MADRL (074), aprendizaje continuo con datos reales (050), QLoRA (047 T7),

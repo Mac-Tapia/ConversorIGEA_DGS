@@ -650,6 +650,35 @@ demandas por SED se filtraban con la lista de SED de la fuente, vacía en un pro
 - `.pfd`: nunca `GetContents(…, 1)` sobre el usuario; nunca se activa el primer caso a ciegas; nunca se desactiva un
   escenario (sin argumento, `Deactivate` descarta).
 - Idioma y estilo del proyecto (P10). Nada largo en una petición HTTP (P7).
+- RF-158: (Ica, 2026-12-18) CUANDO se pida una tasa de crecimiento solo para los casos con cargas, EL SISTEMA dejará
+  «Sin proyecto» con la máxima medida y en el caso pedido («Cargas nuevas» o «Con proyecto») multiplicará las cargas
+  escaladas de cada alimentador por el factor que hace crecer su cabecera esa tasa, sin tocar sus fijas, las cargas del
+  bloque ni los demás casos; SI un alimentador no tiene escaladas, o su factor llegaría a 2, ENTONCES lo dirá. Escalada es
+  toda SED que no sea de un cliente fijo, con medición propia o sin ella; DONDE la calibración ya lleve una tasa, EL
+  SISTEMA la descontará, para que el caso quede en la pedida sobre lo medido.
+  (Usuario: «en caso sin proyecto no lo consideres el 5 %; ese porcentaje de crecimiento adicional que vaya en caso con
+  carga»; «si en caso con carga va el 5 %, también tiene que ir en caso con proyecto».)
+- RF-159: (Ica, 2026-12-18) DONDE el perfil fije `calibracion.ventana_maxima_min`, EL SISTEMA tomará como máxima de cada
+  medidor, y de las fijas y SED en su instante, la media de esa ventana en vez de la de una hora (RF-112); con 15, la
+  máxima es el mayor registro de 15 minutos. SI el valor no es un número de 1 a 1440, ENTONCES lo rechazará nombrando la
+  clave.
+- RF-160: (Ica, 2026-12-18) DONDE el perfil declare días atípicos de un alimentador en `calibracion.dias_atipicos`, EL
+  SISTEMA no tomará de ellos su máxima propia y lo dirá en sus avisos. SI una fecha no se lee, ENTONCES lo rechazará
+  nombrando la clave y el alimentador.
+- RF-161: (amplía 118:RF-80; Ica, 2026-12-18) SI los clientes fijos de un alimentador y sus SED medidas suman su máxima de
+  cabecera o más, ENTONCES EL SISTEMA repartirá con las escaladas las SED medidas que no tienen dato en el instante de esa
+  máxima y las nombrará en los avisos. Los clientes fijos y las SED medidas en ese instante conservan su valor.
+- RF-162: (Ica, 2026-12-18) SI con la tasa de RF-158 el flujo del caso no converge, ENTONCES EL SISTEMA pondrá la tasa
+  entera en los alimentadores que la admiten, en cada uno de los demás la mayor parte con que converge, y dirá cuáles y
+  cuánto. Nunca guardará un caso que no converge. (IN111, con sus cargas nuevas y sin obras, estaba a 0,561 p.u.)
+- RF-163: (Pisco, 2026-12-18) EL SISTEMA no contará los días declarados atípicos (RF-160) para saber qué demanda es normal
+  en un medidor (086:RF-143). (PO101 recibió 4 MW para siempre en noviembre y su máxima de hoy, 6 177 kW, salía atípica.)
+- RF-164: (acota 086:RF-143; Pisco, 2026-12-18) SI un alimentador alcanza un nivel de demanda, al menos en su 90 %, en tres
+  de cada cuatro de sus meses medidos y tiene seis o más, ENTONCES EL SISTEMA lo contará como demanda propia. (CHI201
+  daba 1 120 kW en vez de 1 184, que repite casi cada mes a las 19:30.)
+- RF-165: (acota 086:RF-143; Nasca, 2026-12-18) SI ninguno de los registros que se descartan por atípicos sin que el
+  operador los declare pasa en más del 5 % de la máxima que queda sin ellos, ENTONCES EL SISTEMA los contará como demanda
+  propia del alimentador.
 
 ## Casos límite
 

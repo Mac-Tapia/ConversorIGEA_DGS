@@ -82,13 +82,16 @@ def asegurar_servidor(cola: Path, espera_s: float = pf_arnes.ESPERA_S, *,
     propio = pf_arnes.carpeta_del_codigo(__file__)
     while True:
         vivo = pf_arnes.servidor_vivo()
-        if vivo and vivo.get('codigo') == propio:   # sin carpeta: un servidor anterior a RF-27, de otro código
+        viejo = bool(vivo) and vivo.get('codigo') == propio and pf_arnes.codigo_cambiado(vivo)         # 019:RF-31
+        if vivo and vivo.get('codigo') == propio and not viejo:   # sin carpeta: uno anterior a RF-27, de otro código
             return True
         if vivo:
             # 019:RF-27: es de otro worktree. Lo que tenga en curso se respeta; ocioso, se le pide cerrarse.
             pf_arnes.pedir_cierre_si_ocioso(vivo)
             if ultimo_aviso is None or reloj() - ultimo_aviso >= pf_arnes.AVISO_S:
-                print(f"DIgSILENT lo atiende un servidor de {vivo.get('codigo') or 'otro código'}: esta orden "
+                print('El código del conversor cambió desde que se abrió DIgSILENT: se abre de nuevo con el de ahora.'
+                      if viejo else
+                      f"DIgSILENT lo atiende un servidor de {vivo.get('codigo') or 'otro código'}: esta orden "
                       f'espera para correr con {propio}.', flush=True)
                 ultimo_aviso = reloj()
             if reloj() >= limite:

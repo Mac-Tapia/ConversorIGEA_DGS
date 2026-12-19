@@ -1679,6 +1679,24 @@ def test_039_rf27_el_alimentador_que_mide_mas_que_su_barra_lleva_la_escala_propu
     assert sin_lectura.escala_propuesta is None
 
 
+def test_039_rf65_la_barra_se_compara_en_el_mismo_registro_que_la_maxima():
+    """039:RF-65 — Pisco (2026-12-18): AL209 medía 10 682 kW y su barra 10 662 en ese registro, pero la máxima de la barra
+    venía filtrada (9 115 kW) y su hoja se dio por décimas de kW. Una hoja en otra unidad se sigue viendo igual."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    t = datetime(2026, 11, 26, 14, 45)
+    barra = SimpleNamespace(clave='B', kv=22.9, medidores=['B1', 'B2'], alimentadores=['A', 'C'])
+    de_barra = {('B', m): dm.MaximaCabecera(medidor=m, alimentador='B', kw=kw, fecha='2026-11-20 10:00:00',
+                                            curva=[(datetime(2026, 11, 26, 14, 30), 1.0, 0.0), (t, en, 0.0)])
+                for m, kw, en in (('B1', 9000.0, 10500.0), ('B2', 115.0, 162.0))}
+    bien = dm.MaximaCabecera(medidor='L-A', alimentador='A', kw=10682.0, fecha='2026-11-26 14:45:00')
+    mal = dm.MaximaCabecera(medidor='L-C', alimentador='C', kw=31078.0, fecha='2026-11-26 14:45:00')
+    dm.escala_frente_a_su_barra([bien, mal], [barra], de_barra)
+    assert bien.escala_propuesta is None and not bien.avisos
+    assert mal.escala_propuesta['factor'] == 0.1
+
+
 def test_039_rf43_el_balance_con_sus_sed_prueba_la_escala_sin_barra():
     """039:RF-43 — Nasca, 2026-12-03: L-LL121 (LL101) llevaba de media 12 314 kW con 4 335 kVA de SED (284 %), sin barra que
     lo delatara. La media de un periodo no puede pasar la potencia instalada: la escala es la mayor que la deja creíble; la

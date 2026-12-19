@@ -276,6 +276,14 @@ SED fijas no se calibraba: «no se puede repartir», o «no puede cuadrar» por 
   del grupo se saltaba y la calibración le puso 3 605 transformadores de 630 kVA) CUANDO la media del mes de una fija
   supere los kVA de su grupo (KVA_FUENTE_INCOHERENTE), EL SISTEMA comparará su potencia con cuatro veces la mayor de las
   dos y la liberará si la pasa (RF-25), sin dimensionar transformadores con ella.
+- RF-63: (amplía RF-55; Ica, 2026-12-18: SE41303, con 468 kW medidos y 418 a 472 kW en casi todos los meses del año, se
+  liberó porque sus 508 kVA se comparaban con cuatro veces su media en kW) CUANDO la referencia de RF-55 sea la media del
+  mes, EL SISTEMA la tomará en kVA, con la EA y la ERI del mes del cliente.
+- RF-64: (amplía RF-53; Pisco, 2026-12-18: seis alimentadores que daban su kW quedaron sin validar porque PA218 no podía
+  cuadrar y la Q de su medidor no es alcanzable) CUANDO el cuadre conjunto pare por alimentadores que no pueden cuadrar, EL
+  SISTEMA dará por válido a cada uno de los demás con el mismo criterio de Q que cuando cuadran todos.
+- RF-65: (amplía RF-27; Pisco, 2026-12-18: AL209 quedó en la décima parte de su medida) CUANDO la máxima de un alimentador pase
+  la máxima de su barra, EL SISTEMA la comparará con lo que la barra mide en ese mismo registro antes de corregir su hoja.
 - RF-56: (amplía RF-26 y RF-39; Nasca, 2026-12-08: la calibración usaba las correcciones de L-LL122, L-LL123, L-LL124 y
   B-LL1T1, de los alimentadores de Llipata, pero el pronóstico, el crecimiento, el valle y el instante del sistema leían
   sus hojas en crudo, diez veces más altas y con el signo cambiado; usuario: «se ha corregido más de tres veces») CUANDO

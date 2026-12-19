@@ -124,6 +124,8 @@ export const PASO_DE_TRABAJO: Record<string, PasoId | null> = {
 export const REPETIBLES = ['load', 'pf_projects', 'demanda_clientes_index', 'demanda_cabecera_index',
   'vnr_publications'] as const;
 
+const cuando = (j: Job) => j.finished_at ?? j.created_at ?? 0;
+
 const CON_AVISO = ['interrumpido', 'failed', 'cancelled'];
 
 /** El paso de un trabajo; `aprendizaje:<huella>` es el tipo `aprendizaje`. Uno sin paso, `null`. */
@@ -146,6 +148,19 @@ export function resuelto(j: Job, todos: Job[]): boolean {
     && ambitoDe(o) === ambito);
 }
 
+export type Calibraciones = Record<string, Record<string, { aplicada?: number | null }>>;
+
+/**
+ * 086:RF-190: uno interrumpido o cancelado de un proyecto que después se calibró ya no vale ni se retoma: lo que haya
+ * que hacer parte de la calibración nueva. Uno fallido sigue avisando: su causa puede repetirse.
+ */
+export function superado(j: Job, calibraciones: Calibraciones = {}): boolean {
+  const paso = pasoDeTrabajo(j.kind);
+  if (!['interrumpido', 'cancelled'].includes(j.status) || !paso || PASOS[paso].pestana !== PASOS['pf-calibracion'].pestana) return false;
+  return Object.entries(calibraciones).some(([clave, alimentadores]) => j.title.includes(clave.split('@')[0])
+    && Object.values(alimentadores).some((c) => (c.aplicada ?? 0) > cuando(j)));
+}
+
 export interface Aviso {
   job: Job;
   /** Los anteriores del mismo ámbito, también sin resolver ni ver: un solo aviso, no uno por intento. */
@@ -153,14 +168,14 @@ export interface Aviso {
   paso: PasoId | null;
 }
 
-const cuando = (j: Job) => j.finished_at ?? j.created_at ?? 0;
-
 /** 086:RF-70, RF-73: los avisos sin ver ni resolver del espacio, uno por ámbito, el más reciente primero. */
-export function avisosDeTrabajos(jobs: Record<string, Job>, espacio: string, vistos: readonly string[]): Aviso[] {
+export function avisosDeTrabajos(jobs: Record<string, Job>, espacio: string, vistos: readonly string[],
+  calibraciones: Calibraciones = {}): Aviso[] {
   const todos = Object.values(jobs).filter((j) => j.workspace_id === espacio);
   const grupos = new Map<string, Job[]>();
   for (const j of todos) {
-    if (!CON_AVISO.includes(j.status) || vistos.includes(j.id) || resuelto(j, todos)) continue;
+    if (!CON_AVISO.includes(j.status) || vistos.includes(j.id) || j.resuelto || resuelto(j, todos)
+      || superado(j, calibraciones)) continue;
     const clave = ambitoDe(j);
     grupos.set(clave, [...(grupos.get(clave) ?? []), j]);
   }

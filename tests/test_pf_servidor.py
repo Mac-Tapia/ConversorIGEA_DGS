@@ -756,3 +756,24 @@ def test_019_rf29_el_tope_se_mide_y_se_configura(servidor, monkeypatch):
     monkeypatch.setenv('CSG_PF_MEMORIA_MAX_MB', '100')
     assert servidor.demasiada_memoria(lambda: 101 * 2**20) and not servidor.demasiada_memoria(lambda: 99 * 2**20)
     assert servidor.demasiada_memoria(lambda: 1 / 0) is False, 'sin poder medir, no se recicla'
+
+
+def test_019_rf31_un_servidor_con_el_codigo_viejo_se_cierra(cola, cliente, monkeypatch, capsys, tmp_path):
+    """019:RF-31 — Ica (2026-12-18): el servidor seguía con los módulos del paquete de antes de corregirlos."""
+    modulo = tmp_path / 'paquete' / 'dominio' / 'm.py'
+    modulo.parent.mkdir(parents=True)
+    modulo.write_text('x = 1', encoding='utf-8')
+    os.utime(modulo, (1_000_000_000, 1_000_000_000))
+    assert not pf_arnes.codigo_cambiado({'desde': '2026-12-18T18:43:00'}, tmp_path / 'paquete')
+    assert pf_arnes.codigo_cambiado({'desde': '1999-01-01T00:00:00'}, tmp_path / 'paquete')
+    assert not pf_arnes.codigo_cambiado({}, tmp_path / 'paquete')
+
+    vivo = {'pid': 1, 'guion': pf_arnes.SERVIDOR, 'codigo': pf_arnes.carpeta_del_codigo(cliente.__file__),
+            'desde': '2026-12-18T18:43:00'}
+    cierres = []
+    monkeypatch.setattr(pf_arnes, 'servidor_vivo', lambda ruta=None: vivo)
+    monkeypatch.setattr(pf_arnes, 'codigo_cambiado', lambda d: not cierres)
+    monkeypatch.setattr(pf_arnes, 'pedir_cierre_si_ocioso', lambda d: cierres.append(d) or True)
+    reloj = Reloj()
+    assert cliente.asegurar_servidor(cola, 60.0, reloj=reloj, dormir=reloj.dormir)
+    assert len(cierres) == 1 and 'El código del conversor cambió' in capsys.readouterr().out

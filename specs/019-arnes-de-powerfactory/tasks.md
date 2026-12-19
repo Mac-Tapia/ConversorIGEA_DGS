@@ -73,3 +73,6 @@ T11, 2026-11-01: 19 pruebas aprobadas, sin omisiones, en
 no se reinició el servidor con trabajos activos para fabricar esa evidencia.
       Hecho el 2026-11-01: la calibración de NJA292 y 0205 usó el `cargas_pf` corregido sin reiniciar
       el proceso (`_olvidar_modulos_de_tools`).
+
+- [x] T17. El servidor con el código anterior se reabre antes de la orden. (RF-31)
+      Hecho cuando: `pytest -q tests/test_pf_servidor.py -k rf31` pasa. Hecho el 2026-12-18.

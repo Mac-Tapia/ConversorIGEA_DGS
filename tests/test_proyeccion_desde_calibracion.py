@@ -285,6 +285,38 @@ def espacio(tmp_path, monkeypatch, crece):
         yield services, ws, ctx, llamadas, registro, libro, cliente
 
 
+def test_la_medicion_de_una_recalibracion_no_encola_la_proyeccion(espacio, monkeypatch):
+    """031:RF-48 — Pisco (2026-12-18): al releer la medición para recalibrar se encolaba la proyección anual; sin pedirlo
+    (``proyectar=false``) no, y al cargar la medición para un estudio sigue igual (031:RF-31)."""
+    import time
+
+    from tools import sistema_web
+
+    services, ws, _ctx, _llamadas, _registro, _libro, cliente = espacio
+    pedidas: list[int] = []
+    monkeypatch.setattr(services, 'proyecciones_pendientes', lambda *a, **k: pedidas.append(1) or [])
+    monkeypatch.setattr(services, 'demanda_cabecera_indexar', lambda *a, **k: {})
+    monkeypatch.setattr(services, 'demanda_clientes_indexar', lambda *a, **k: {})
+
+    def lanzar(que, params):
+        r = cliente.post(f'/api/workspaces/{ws.id}/demanda/{que}/indexar', params=params)
+        assert r.status_code == 202, r.text
+        for _ in range(200):
+            if cliente.get(f"/api/jobs/{r.json()['id']}").json()['status'] not in ('queued', 'running'):
+                return
+            time.sleep(0.05)
+        raise AssertionError('el trabajo no acaba')
+
+    monkeypatch.setattr(sistema_web, 'RECALIBRACION', True)
+    for que in ('cabecera', 'clientes'):
+        lanzar(que, sistema_web._sin_proyectar())
+    assert pedidas == []
+    monkeypatch.setattr(sistema_web, 'RECALIBRACION', False)
+    assert sistema_web._sin_proyectar() == {}
+    lanzar('cabecera', {})
+    assert pedidas == [1]
+
+
 def test_la_medicion_cargada_deja_la_proyeccion_antes_de_calibrar(espacio):
     """031:RF-31, 031:RF-14 — al cargar la medición, la proyección de cada proyecto del espacio queda hecha antes de la
     primera calibración; con la misma medición no se repite; una medición nueva la renueva una vez; nada de la calibración
@@ -373,8 +405,8 @@ def test_la_carga_de_la_medicion_encola_la_proyeccion():
     from convertersmartgrid.presentacion.web import jobs
 
     app = (RAIZ / 'src/convertersmartgrid/presentacion/web/app.py').read_text(encoding='utf-8')
-    assert '_proyeccion_tras_la_medicion(ws, ctx, services.demanda_cabecera_indexar(ws, ctx))' in app
-    assert '_proyeccion_tras_la_medicion(ws, ctx, services.demanda_clientes_indexar(ws, ctx))' in app
+    assert '_proyeccion_tras_la_medicion(ws, ctx, services.demanda_cabecera_indexar(ws, ctx),' in app
+    assert '_proyeccion_tras_la_medicion(ws, ctx, services.demanda_clientes_indexar(ws, ctx),' in app
     assert '_proyeccion_tras_la_medicion(ws, ctx, {**services.demanda_cabecera(ws, ctx, pares' in app
     assert '_proyeccion_tras_calibrar' not in app and 'proyeccion_tras_calibrar' not in fuente_servicios_web()
     assert jobs.carril_de('proyeccion_anual') == 'gemelo' and 'proyeccion_anual' not in jobs.USAN_DIGSILENT

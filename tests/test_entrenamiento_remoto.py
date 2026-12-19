@@ -228,6 +228,7 @@ _FAMILIAS_T8 = {
     'asistente_ordenes_llm': 'en_origen',
     'clasificador_informes': 'en_origen',
     'pinn_fases': 'en_origen',
+    'multitarea_red': 'en_origen',                                                   # 118:RF-106
 }
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -309,7 +310,7 @@ def test_un_solo_entrenamiento_completo_cubre_todas_las_familias():
                                 'interprete_ordenes_cruzada',
                                 'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo',
                                 # 113:RF-140 a RF-149 (08-12): las que faltaban
-                                'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases'}
+                                'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'}
     fuente = (_RAIZ / 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py').read_text(encoding='utf-8')
     assert 'digital_twin_temporal_entrenar.py' in fuente and 'libros' in fuente, 'la GRU temporal, fuera con su motivo'
     cuaderno = json.loads((_RAIZ / er.CUADERNO).read_text(encoding='utf-8'))
@@ -858,6 +859,35 @@ def test_el_boton_prepara_masac_con_la_red_y_los_limites_del_modo_sombra(web_col
     sin_costos = replace(parametros, obras=replace(parametros.obras, costo_terna_km=None, costo_seccion_km=None))
     assert sin_costos == agente_sombra.parametros_de_red(grafo, None)
     assert parametros.obras.banco_mvar == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize('familia', ['asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'])
+def test_118_rf108_el_boton_prepara_cada_familia_nueva(web_colab, tmp_path, monkeypatch, familia):
+    """118:RF-108 — el panel ofrecía estas familias y su botón acababa en «aún no se prepara desde la web»: la función
+    que da su dataset no la llamaba nadie. Aquí, por la web entera hasta el paquete en Drive."""
+    from apoyo import esperar_trabajo
+
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+
+    assert set(ec.FAMILIAS_NUEVAS) == {'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'}
+    conjunto = tmp_path / 'gemelo' / 'multitarea' / 'c1'
+    conjunto.mkdir(parents=True)
+    (conjunto / 'manifiesto.json').write_text(json.dumps({'tareas': []}), encoding='utf-8')
+    (conjunto / 'tareas.npz').write_bytes(b'tareas')
+    if familia != 'multitarea_red':        # sus corpus tienen sus pruebas; aquí, que el botón llega a pedirlos
+        monkeypatch.setattr(ec, '_fila_nueva', lambda _f, fila: fila.update(dataset='uno', falta=None))
+        monkeypatch.setattr(ec, '_dataset_ordenes_llm', lambda _c, _d: (conjunto, {}))
+        monkeypatch.setattr(ec, '_dataset_informes', lambda _c, _d: (conjunto, {}))
+        monkeypatch.setattr(ec, '_dataset_pinn', lambda _c, _d, _a=None: (conjunto, {}))
+    c, wid = web_colab
+    ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
+    p = c.post(ruta + '/previa', json={'familia': familia})
+    assert p.status_code == 200, p.text
+    r = c.post(ruta + '/preparar', json={'familia': familia, 'confirmacion': p.json()['confirmacion']})
+    job = esperar_trabajo(c, r.json())
+    assert job['status'] == 'done', job
+    assert job['result']['paquete'].startswith(f'{familia}_')
+    assert (tmp_path / 'drive' / 'paquetes' / job['result']['paquete'] / 'datos' / 'tareas.npz').is_file()
 
 
 _PREPARAR_PINN_FALSO = '''
@@ -1697,7 +1727,7 @@ def test_050_rf71_cada_familia_del_ciclo_dice_su_familia_de_colab_o_por_que_no()
         assert bool(fila.get('colab')) != bool(fila.get('motivo')), familia
         assert set(fila.get('colab') or ()) <= set(er.FAMILIAS), familia
     cubiertas = {f for fila in FAMILIA_COLAB.values() for f in fila.get('colab') or ()}
-    otras = {'pronostico_demanda', 'madrl_obras', 'masac_obras'}            # fuera del ciclo común: las vinculadas
+    otras = {'pronostico_demanda', 'madrl_obras', 'masac_obras', 'multitarea_red'}            # fuera del ciclo común: las vinculadas
     assert set(er.FAMILIAS) - cubiertas == otras
 
 

@@ -1040,6 +1040,50 @@ def _iso(fecha: Any) -> str | None:
 # =========================================================================== máxima sostenida
 #: 004:RF-112: la máxima de diseño es la mayor media de una hora seguida de registros, no el mayor registro suelto.
 VENTANA_SOSTENIDA_MIN = 60
+
+
+def ventana_sostenida_min(datos: Mapping[str, Any] | None = None) -> int:
+    """004:RF-159: los minutos de la máxima de diseño: ``calibracion.ventana_maxima_min`` del perfil o, sin él, una hora.
+
+    Ica (2026-12-18): IC107 llegó a 9 585 kW en noviembre y la media de su hora (9 253) no pasaba la de enero; el usuario:
+    «debe ser la máxima de 15 minutos». Cada empresa mide su máxima con el intervalo que le exige su norma.
+    """
+    from ..dominio.perfil_empresa import datos_perfil
+
+    datos = datos_perfil() if datos is None else datos
+    valor = (datos.get('calibracion') or {}).get('ventana_maxima_min')
+    if valor is None:
+        return VENTANA_SOSTENIDA_MIN
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not 1 <= valor <= 1440:
+        raise DemandaError(f'«calibracion.ventana_maxima_min» del perfil debe ser un número de minutos entre 1 y 1440, no {valor!r}')
+    return int(valor)
+
+
+def dias_sin_maxima(alimentador: str, datos: Mapping[str, Any] | None = None) -> list[tuple[date, date]]:
+    """004:RF-160: los días de un alimentador que el operador declara atípicos (una falla, una maniobra, la carga de un
+    vecino) en ``calibracion.dias_atipicos`` del perfil: ``{"IN113": ["2026-02-03", "2026-12-08..2026-12-10"]}``.
+
+    Los rangos intercuartílicos (086:RF-143) no ven una transferencia de varios días: IN110 llevó a IN112 el 2026-12-10
+    (2 857 → 5 130 kW en un registro) y daba 3 802 kW en vez de los suyos, 3 062.
+    """
+    from ..dominio.perfil_empresa import datos_perfil
+
+    datos = datos_perfil() if datos is None else datos
+    todos = (datos.get('calibracion') or {}).get('dias_atipicos') or {}
+    out = []
+    for texto in todos.get(str(alimentador or '').strip().upper()) or []:
+        desde, _, hasta = str(texto).partition('..')
+        try:
+            par = date.fromisoformat(desde.strip()), date.fromisoformat((hasta or desde).strip())
+        except ValueError as exc:
+            raise DemandaError(f'«calibracion.dias_atipicos» del perfil, {alimentador}: {texto!r} no es una fecha '
+                               'AAAA-MM-DD ni un rango AAAA-MM-DD..AAAA-MM-DD') from exc
+        if par[1] < par[0]:
+            raise DemandaError(f'«calibracion.dias_atipicos» del perfil, {alimentador}: {texto!r} acaba antes de empezar')
+        out.append(par)
+    return out
+
+
 #: 022:RF-116: lo que debe quedar del periodo tras el último registro que su red no puede dar para buscar ahí su máxima.
 DIAS_MINIMOS_TRAS_EL_TOPE = 30
 
@@ -1090,10 +1134,11 @@ def intervalo_de_registro(fechas: Iterable[datetime]) -> timedelta | None:
     return min(pasos, key=lambda d: (-pasos[d], d))
 
 
-def registros_por_ventana(intervalo: timedelta | None, minutos: int = VENTANA_SOSTENIDA_MIN) -> int:
+def registros_por_ventana(intervalo: timedelta | None, minutos: int | None = None) -> int:
     """Cuántos registros seguidos forman la ventana: 4 de 15 min en una hora; 1 si el libro es horario o más."""
     if intervalo is None or intervalo <= timedelta(0):
         return 1
+    minutos = ventana_sostenida_min() if minutos is None else minutos
     return max(1, round(timedelta(minutes=minutos) / intervalo))
 
 
@@ -1107,7 +1152,7 @@ def ventana_que_termina(serie: Mapping[datetime, Any], fin: datetime, intervalo:
 
 
 def medias_sostenidas(serie: Mapping[datetime, float], intervalo: timedelta | None = None,
-                      minutos: int = VENTANA_SOSTENIDA_MIN) -> dict[datetime, float]:
+                      minutos: int | None = None) -> dict[datetime, float]:
     """La media de cada hora seguida de registros, por la fecha de su último registro (004:RF-112).
 
     Es la demanda integrada en la ventana, la que se usa como máxima de diseño: un registro suelto por una
@@ -1125,7 +1170,7 @@ def medias_sostenidas(serie: Mapping[datetime, float], intervalo: timedelta | No
 
 def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
                     intervalo: timedelta | None = None,
-                    minutos: int = VENTANA_SOSTENIDA_MIN) -> tuple[datetime, float, bool] | None:
+                    minutos: int | None = None) -> tuple[datetime, float, bool] | None:
     """La fecha y el valor de la mayor media de una hora en el periodo, y si lo es (``True``) o, sin ninguna hora
     completa, el mayor registro (``False``). A igual valor, la primera. ``None`` sin registros en el periodo.
     """
@@ -1137,6 +1182,7 @@ def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
     # no cierra ninguna hora: con la comprobación de arriba, la máxima de enero caía en diciembre y se perdía la del año
     # (semilla 131542352 de la puerta del 06-12: 7 530 kW de marzo en vez de los 8 320 kW de enero).
     intervalo = intervalo if intervalo is not None else intervalo_de_registro(serie)
+    minutos = ventana_sostenida_min() if minutos is None else minutos                  # 004:RF-159
     inicio = (timedelta(0) if intervalo is not None and intervalo >= timedelta(days=1)
               else timedelta(minutes=minutos) - timedelta(minutes=1))
     medias = {f: v for f, v in medias_sostenidas(serie, intervalo, minutos).items()
@@ -1155,12 +1201,53 @@ def mayor_sostenida(serie: Mapping[datetime, float], periodo: str | None = None,
 DIAS_PARA_ATIPICOS = 7
 
 
-def atipicos_de_serie(serie: Mapping[datetime, float]) -> set[datetime]:
-    """Los registros de maniobra o transferencia de un medidor (:func:`registros_de_maniobra`), si cubre una semana."""
-    fechas = [f for f in serie if isinstance(f, datetime)]
+#: 004:RF-164: meses medidos que hacen falta para decir que un nivel se repite, y cuánto de él alcanza cada mes.
+MESES_DE_UN_NIVEL_PROPIO = 6
+PARTE_DEL_NIVEL_PROPIO = 0.9
+
+#: 004:RF-165: lo que puede pasar un pico de la máxima que queda sin él y seguir siendo demanda propia. CO101 (Nasca,
+#: 2026-12-18): tres registros seguidos de 1 007 a 1 019 kW salían como maniobra por un 2 % sobre los 999 que quedaban; una
+#: transferencia o una falla mueven mucho más. Vale solo si ninguno lo pasa: con uno mayor, los demás son su subida.
+EXCESO_PROPIO = 0.05
+
+
+def nivel_que_se_repite(serie: Mapping[datetime, float]) -> float | None:
+    """004:RF-164: la demanda que un alimentador alcanza (al menos el 90 %) en tres de cada cuatro de sus meses medidos.
+
+    Pisco (2026-12-18): CHI201 pasa de 1 120 kW a las 19:30 en 98 días de nueve meses, y los rangos intercuartílicos de sus
+    registros tomaban esos picos por maniobras: 1 120 kW en vez de 1 184. La carga de un vecino no se repite así: PI102
+    lleva la de AL104 en seis de doce meses. ``None`` con menos de seis meses.
+    """
+    de_mes: dict[tuple[int, int], float] = {}
+    for f, kw in serie.items():
+        if isinstance(f, datetime) and kw > de_mes.get((f.year, f.month), 0.0):
+            de_mes[(f.year, f.month)] = kw
+    if len(de_mes) < MESES_DE_UN_NIVEL_PROPIO:
+        return None
+    return sorted(de_mes.values(), reverse=True)[-(-3 * len(de_mes) // 4) - 1] / PARTE_DEL_NIVEL_PROPIO
+
+
+def atipicos_de_serie(serie: Mapping[datetime, float], declarados: Iterable[datetime] = ()) -> set[datetime]:
+    """Los registros de maniobra o transferencia de un medidor (:func:`registros_de_maniobra`), si cubre una semana.
+
+    ``declarados``: los que el operador declara atípicos. Van en el resultado y no cuentan para saber qué es lo normal
+    (004:RF-163): PO101 recibió en noviembre de 2026 casi 4 MW para siempre y, con los meses de antes declarados, los
+    cuartiles de todo el año daban por atípica su carga de hoy (3 269 kW en vez de 6 177).
+    """
+    fuera = set(declarados)
+    propia = {f: kw for f, kw in serie.items() if f not in fuera} if fuera else serie
+    fechas = [f for f in propia if isinstance(f, datetime)]
     if not fechas or max(fechas) - min(fechas) < timedelta(days=DIAS_PARA_ATIPICOS):
-        return set()
-    return registros_de_maniobra([[(f, kw, None) for f, kw in serie.items()]])
+        return fuera
+    atipicos = registros_de_maniobra([[(f, kw, None) for f, kw in propia.items()]])
+    nivel = nivel_que_se_repite(propia) if atipicos else None
+    if nivel is not None:
+        normal = _mediana(list(propia.values()))
+        atipicos = {f for f in atipicos if not normal < propia[f] <= nivel}
+    resto = max((kw for f, kw in propia.items() if f not in atipicos), default=0.0)
+    if atipicos and max(propia[f] for f in atipicos) <= resto * (1.0 + EXCESO_PROPIO):
+        atipicos = set()
+    return atipicos | fuera
 
 
 def sostenida_de_curva(curva: Sequence[tuple[datetime, float, float | None]],
@@ -1233,14 +1320,18 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
         return mejor
 
     pico = pico_en(periodo)
-    minutos_ventana = VENTANA_SOSTENIDA_MIN if sostenida else 0
+    minutos_ventana = ventana_sostenida_min() if sostenida else 0                       # 004:RF-159
     if instante is None:
         # 086:RF-143 (Pisco, 2026-12-04): la máxima propia es la de su propia carga, no la de una transferencia. Con la
         # máxima de todo 2026, PA110 (mediana 59 kW, p95 305) daba 3 731 kW a las 04:15 llevando la carga de otro, PI116
         # 5 034 kW (p95 808) y AL104 4 714 kW (p99 1 907); esa carga quedaba dos veces en la red y el flujo de Pisco no
         # convergía desde su segunda iteración. Fuera, como en el instante común (028:RF-39), lo que pasa de 3 rangos
         # intercuartílicos de su propio registro.
-        atipicos = atipicos_de_serie(serie)
+        declarados = dias_sin_maxima(resultado.alimentador) if sostenida else []                # 004:RF-160
+        atipicos = atipicos_de_serie(serie, (f for f in serie if any(a <= f.date() <= b for a, b in declarados)))
+        if declarados:
+            resultado.avisos.append('No cuentan para su máxima propia los días que el operador declara atípicos: '
+                                    + ', '.join(f'{a}' if a == b else f'{a} a {b}' for a, b in declarados) + '.')
         serie_propia = {f: kw for f, kw in serie.items() if f not in atipicos} if atipicos else serie
         con_atipicos = mayor_sostenida(serie, periodo, intervalo, minutos_ventana) if atipicos else None
     else:
@@ -1274,7 +1365,7 @@ def maxima_de_registros(registros: Sequence[Registro], resultado: MaximaCabecera
         resultado.maxima_con_transferencias = {'fecha': _iso(con_atipicos[0]), 'kw': con_atipicos[1]}
         resultado.avisos.append(
             f'{cuenta(len(atipicos), "registro", "registros")} de maniobra o transferencia de carga (más de '
-            f'{RANGOS_IQR:g} rangos intercuartílicos sobre lo normal de su medidor) no cuentan para su máxima propia: '
+            f'{RANGOS_IQR:g} rangos intercuartílicos sobre lo normal de su medidor, o en un día declarado atípico) no cuentan para su máxima propia: '
             f'sin ellos {propia[1]:,.1f} kW el {_iso(propia[0])}, con ellos {con_atipicos[1]:,.1f} kW el '
             f'{_iso(con_atipicos[0])}.')
     if periodo and len(periodo) == 7 and instante is None:
@@ -1457,6 +1548,19 @@ ESCALAS_DE_HOJA = (0.1, 0.01, 0.001)
 HOLGURA_BARRA = 1.05
 
 
+def _kw_de_barra_en(lecturas: Sequence[MaximaCabecera], fecha: Any) -> float | None:
+    """039:RF-65: lo que sus medidores suman en el registro ``fecha``, o ``None`` si a alguno le falta."""
+    if fecha is None:
+        return None
+    total = 0.0
+    for x in lecturas:
+        kw = next((kw for t, kw, *_q in x.curva or () if str(t)[:19] == str(fecha)[:19] and kw is not None), None)
+        if kw is None:
+            return None
+        total += abs(float(kw))
+    return total
+
+
 def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any],
                              maxima_de: Mapping[tuple[str, str], MaximaCabecera]) -> None:
     """039:RF-27: un alimentador no puede medir más que la barra de su SET que lo alimenta; si lo hace, su hoja está en
@@ -1480,6 +1584,11 @@ def escala_frente_a_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any
                     and not x.error and x.kw is not None]
         barra_kw = sum(abs(x.kw) for x in lecturas)
         kw = abs(r.kw)
+        if kw > HOLGURA_BARRA * barra_kw:
+            # 039:RF-65: la máxima de la barra ya viene sin sus registros atípicos. Pisco (2026-12-18): AL209 recibió un
+            # cliente en noviembre y midió 10 682 kW; su barra, 10 662 en ese registro y 9 115 de máxima filtrada: se dio
+            # su hoja por décimas de kW y entraba con 1 068 kW. Se compara también en el mismo registro.
+            barra_kw = max(barra_kw, _kw_de_barra_en(lecturas, r.fecha) or 0.0)
         if barra_kw <= 0 or kw <= HOLGURA_BARRA * barra_kw:
             continue
         factor = next((f for f in ESCALAS_DE_HOJA if kw * f <= HOLGURA_BARRA * barra_kw), None)

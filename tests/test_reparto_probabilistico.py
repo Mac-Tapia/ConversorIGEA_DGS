@@ -301,8 +301,11 @@ def test_041_rf12_sin_procesos_va_en_serie_y_lo_dice(monkeypatch):
             raise OSError('sin procesos')
 
     monkeypatch.setattr(concurrent.futures, 'ProcessPoolExecutor', Roto)
-    hechos, _flujos, aviso = ac.montecarlo_en_paralelo(_tareas_rf12(), procesos=2)
+    dicho: list[str] = []
+    monkeypatch.setattr(ac, '_repartos_de_un_alimentador', lambda t: (t['alimentador'], len(dicho), 0))
+    hechos, _flujos, aviso = ac.montecarlo_en_paralelo(_tareas_rf12(), procesos=2, avisar=dicho.append)
     assert set(hechos) == {'A1', 'A2', 'A3'} and 'en serie' in aviso and 'sin procesos' in aviso
+    assert dicho == [aviso] and set(hechos.values()) == {1}, 'se dice antes de empezar la serie, no al terminar'
 
 
 def test_041_rf12_el_guion_junta_los_del_oraculo_en_paralelo():
@@ -310,7 +313,8 @@ def test_041_rf12_el_guion_junta_los_del_oraculo_en_paralelo():
     from pathlib import Path
 
     fuente = (Path(__file__).resolve().parents[1] / 'tools' / 'ajuste_cabecera_pf.py').read_text(encoding='utf-8')
-    assert 'montecarlo_en_paralelo(en_paralelo, cancelado=cancelado)' in fuente
+    assert 'montecarlo_en_paralelo(en_paralelo, cancelado=cancelado,' in fuente
+    assert 'avisar=lambda' in fuente, 'si cae a la serie, se dice en el momento'
     assert 'if oraculo is not None:\n            # 041:RF-12' in fuente
 
 def test_con_pocas_fijas_la_dispersion_sale_de_las_fijas_de_la_empresa():
@@ -334,3 +338,24 @@ def test_con_pocas_fijas_la_dispersion_sale_de_las_fijas_de_la_empresa():
     assert aviso is None and con.fuente.startswith('fijas de la empresa')
     sin, aviso = probabilistico_del_plan({'probabilistico': {'n': 30, 'semilla': 2, 'empresa': pares[:2]}}, rep)
     assert sin is None and 'empresa' in aviso
+
+
+def test_041_rf12_la_red_factorizada_del_oraculo_viaja_a_otro_proceso():
+    """041:RF-12 — Ica (2026-12-18): «cannot pickle 'SuperLU' object» dejó en serie los repartos de 27 alimentadores, 96
+    minutos. La red del oráculo se serializa sin su LU, la rehace al llegar y resuelve lo mismo."""
+    import pickle
+
+    import numpy as np
+
+    from convertersmartgrid.adaptadores.digital_twin.flujo import SistemaMallado
+
+    z = np.array([.01 + .02j, .01 + .02j, .02 + .03j, .02 + .03j])
+    red = SistemaMallado(np.array([[0, 1, 1, 2], [1, 0, 2, 1]]), z, np.array([True, False, False]),
+                         np.array([1.02, 1.0, 1.0]), np.array([True, True, True]))
+    copia = pickle.loads(pickle.dumps(red))
+    s = np.array([0j, .1 + .03j, .2 + .05j])
+    uno, otro = red.resolver(s), copia.resolver(s)
+    for campo, valor in vars(uno).items():
+        if isinstance(valor, np.ndarray):
+            assert np.array_equal(valor, getattr(otro, campo)), campo
+

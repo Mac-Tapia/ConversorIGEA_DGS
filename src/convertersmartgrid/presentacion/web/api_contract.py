@@ -105,6 +105,7 @@ class JobRespuesta(Respuesta):
     finished_at: float | None
     cancel_requested: bool
     traza: str | None = None
+    resuelto: bool = Field(default=False, description='086:RF-190: después terminó bien otro del mismo tipo y ámbito.')
 
 
 class OpcionesRespuesta(Respuesta):
@@ -447,6 +448,7 @@ class CalibracionRespuesta(Respuesta):
     recalibracion: int
     nombre: str | None
     caso: str | None
+    aplicada: float | None = Field(default=None, description='086:RF-190: cuándo se aplicó, en segundos.')
 
 
 class LibroClienteRespuesta(Respuesta):

@@ -36,7 +36,7 @@ export function AvisosDatos({ pestanas }: { pestanas: readonly string[] }) {
   const copia = health.copia_datos;
   // 086:RF-109: la copia más nueva que la previa encontró en la carpeta escrita, aunque el servidor no la recuerde.
   const [vista, setVista] = useState<number | null>(null);
-  const generales = avisosDeTrabajos(jobs, ws.id, vistos).filter((a) => esGeneral(a, pestanas));
+  const generales = avisosDeTrabajos(jobs, ws.id, vistos, ws.calibraciones).filter((a) => esGeneral(a, pestanas));
   return (
     <>
       {copia.vencida && (

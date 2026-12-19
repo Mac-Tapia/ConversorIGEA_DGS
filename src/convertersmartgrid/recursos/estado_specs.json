@@ -338,6 +338,10 @@
    {
     "digsilent": true,
     "id": "T49"
+   },
+   {
+    "digsilent": true,
+    "id": "T52"
    }
   ],
   "101": [
@@ -622,6 +626,22 @@
    {
     "digsilent": true,
     "id": "T72"
+   },
+   {
+    "digsilent": false,
+    "id": "T82"
+   },
+   {
+    "digsilent": false,
+    "id": "T83"
+   },
+   {
+    "digsilent": true,
+    "id": "T84"
+   },
+   {
+    "digsilent": false,
+    "id": "T85"
    }
   ]
  },
@@ -745,6 +765,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "5e05f7debd1fcc9a6e25eec2575ea2dbbda6e6bf4d082b71d9835f910f6b1c75",
+ "huella_readme": "3d731f3cb949945ac4e475bb0273ec3af17e3cdd6b3387cc044a581e08232aeb",
  "version": 1
 }

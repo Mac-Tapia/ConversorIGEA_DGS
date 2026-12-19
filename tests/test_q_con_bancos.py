@@ -234,7 +234,10 @@ def test_la_recalibracion_se_numera_desde_la_primera_calibracion(tmp_path):
     assert 'recalibración n.º 1' in ws.calibraciones['P']['A1']['nombre']
     publico = ws.public()['calibraciones']
     assert publico == {'P': {'A1': {'recalibracion': 1, 'nombre': ws.calibraciones['P']['A1']['nombre'],
-                                    'caso': None}}}
+                                    'caso': None,
+                                    # 086:RF-190: con la fecha, la web sabe qué avisos superó esta calibración.
+                                    'aplicada': ws.calibraciones['P']['A1']['recorded_at']}}}
+    assert publico['P']['A1']['aplicada'] > 0
     raiz = Path(__file__).resolve().parents[1] / 'frontend' / 'src' / 'features' / 'powerfactory'
     ajuste = (raiz / 'AjusteCabecera.tsx').read_text(encoding='utf-8')
     demanda = (raiz / 'DemandaMedida.tsx').read_text(encoding='utf-8')

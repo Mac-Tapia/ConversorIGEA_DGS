@@ -2704,7 +2704,7 @@ def create_app(
         return services.demanda_alimentadores(ws_or_404(wid))
 
     @app.post('/api/workspaces/{wid}/demanda/cabecera/buscar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
-    def demanda_cabecera(wid: str, body: DemandaMedidoresIn) -> dict:
+    def demanda_cabecera(wid: str, body: DemandaMedidoresIn, proyectar: bool = Query(default=True)) -> dict:
         ws = ws_or_404(wid)
         pares = [(m.alimentador.strip(), m.medidor.strip()) for m in body.medidores if m.medidor.strip()]
         if not pares:
@@ -2724,7 +2724,7 @@ def create_app(
                                                                topes=body.topes or None),     # 022:RF-116
                                    'project': (body.project or '').strip() or None},   # 091:RF-14
                                                                    (body.project or '').strip() or None,
-                                                                   services.alimentadores_del_analisis(pares)))
+                                                                   services.alimentadores_del_analisis(pares), proyectar=proyectar))
 
     # 031:RF-40 a RF-42: tasas de crecimiento escritas a mano, antes de recalibrar. Usuario (2026-12-05): «si las
     # proyecciones no tienen todavía histórico sólido, debe haber la opción de ingresar en un campo de la web la tasa de
@@ -2787,11 +2787,15 @@ def create_app(
                                                            capex=body.capex, tipo_cambio=body.tipo_cambio,
                                                            desde_anio=body.desde_anio))
 
-    def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=()):
+    def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=(),
+                                     proyectar: bool = True):
         """031:RF-31: al cargar o indexar la medición y al calcular sus máximas, la proyección anual de los proyectos que
         no la tienen para esta medición, en su propio trabajo (carril del pronóstico), para que esté antes de calibrar.
         El usuario (2026-12-05): «los pronósticos deben ingresar antes de la calibración, para cada año en cada caso».
-        Si no se puede encolar, se dice: la calibración la hará antes de empezar."""
+        Si no se puede encolar, se dice: la calibración la hará antes de empezar. Una recalibración pide que no se haga
+        (031:RF-48): cada orden de Ica y de Pisco (2026-12-18) encolaba una que había que cancelar a mano."""
+        if not proyectar:
+            return resultado
         pendientes = services.proyecciones_pendientes(ws, ctx, project, feeders)
         if pendientes:
             try:
@@ -3968,17 +3972,19 @@ def create_app(
         return services.demanda_asignar(ws, tipo, path, 'server')
 
     @app.post('/api/workspaces/{wid}/demanda/clientes/indexar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
-    def demanda_clientes_indexar(wid: str) -> dict:
+    def demanda_clientes_indexar(wid: str, proyectar: bool = Query(default=True)) -> dict:
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_clientes_index', 'Actualizar libros de clientes',
-                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_clientes_indexar(ws, ctx)))
+                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_clientes_indexar(ws, ctx),
+                                                               proyectar=proyectar))
 
     @app.post('/api/workspaces/{wid}/demanda/cabecera/indexar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
-    def demanda_cabecera_indexar(wid: str) -> dict:
+    def demanda_cabecera_indexar(wid: str, proyectar: bool = Query(default=True)) -> dict:
         """025:RF-28, RF-32: el índice por año abre libros de cientos de MB; es un trabajo."""
         ws = ws_or_404(wid)
         return submit(ws, 'demanda_cabecera_index', 'Actualizar libros de cabecera',
-                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_cabecera_indexar(ws, ctx)))
+                      lambda ctx: _proyeccion_tras_la_medicion(ws, ctx, services.demanda_cabecera_indexar(ws, ctx),
+                                                               proyectar=proyectar))
 
     # ---------------------------------------------------------------- spec 104: libros nuevos de demanda
     @app.get('/api/workspaces/{wid}/demanda/libros-nuevos', response_model=LibrosNuevosRespuesta)

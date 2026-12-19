@@ -171,6 +171,7 @@ MODULOS: tuple[Modulo, ...] = (
          Salida('planes/oraculo_datos_*.json', '.json', False, 'datos para el oráculo antes de calibrar (083)'),
          Salida(SALIDA + 'oraculo_datos_*.json', '.json', False, 'informe del oráculo'),
          Salida('demandas_en_bloque/', 'carpeta', False, 'demandas del bloque por proyecto'),
+         Salida('transferencias_definitivas.json', '.json', False, 'SED trasladadas para siempre, por proyecto (098:RF-71)'),
          Salida('perfiles_sed/', 'carpeta', False, 'mediciones por SED, indexadas por proyecto (118:RF-78)'),
          Salida('datos_empresa/', 'carpeta', False, 'datos de la empresa por proyecto (máximas, fijas, transformadores)'),
          Salida('workspace.json', '.json', False, 'las calibraciones aplicadas por proyecto (campo del espacio)')),

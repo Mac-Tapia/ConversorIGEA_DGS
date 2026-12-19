@@ -2976,3 +2976,30 @@ def test_118_rf70_las_etapas_adelantadas_conservan_su_orden(guion):
     fecha = {n: v.GetContents('*.IntSstage')[0].tAcTime for n, v in creadas.items()}
     assert sorted(nombres, key=fecha.get) == nombres and len(set(fecha.values())) == len(nombres)
     assert max(fecha.values()) < hora
+
+
+def test_118_rf105_sin_segundos_libres_tambien_conservan_su_orden(guion):
+    """118:RF-105 — Pisco (2026-12-18): con todos los segundos de antes del estudio ocupados, treinta etapas adelantadas
+    quedaron del revés y delante de las fichas; la obra que cambia la tensión dejó de mandar sobre ellas."""
+    import random
+
+    import cargas_pf
+
+    app = _app()
+    hora = 5_000_000
+    n_antes, n_tarde = random.randint(2, 5), random.randint(3, 9)
+    nombres = [f'E{i:02d}' for i in range(n_antes + n_tarde)]
+    creadas = {}
+    for i, n in enumerate(nombres):
+        creadas[n] = app.carpetas['scheme'].CreateObject('IntScheme', n)
+        creadas[n].NewStage(f'Etapa_{n}', hora - n_antes + i + (1 if i >= n_antes else 0), 1)
+    app.grabando = None
+    app.caso.iStudyTime = hora
+    # Una intercalada que este caso no tiene activa: no se informa, pero conserva su sitio para el caso que la usa.
+    inactiva = random.choice(nombres[n_antes:-1])
+    app.variaciones_activas = [v for v in app.variaciones_activas if v.loc_name != inactiva]
+    random.shuffle(app.variaciones_activas)
+    assert cargas_pf.etapas_al_dia(app) == [n for n in nombres[n_antes:] if n != inactiva]
+    fecha = {n: v.GetContents('*.IntSstage')[0].tAcTime for n, v in creadas.items()}
+    assert sorted(nombres, key=fecha.get) == nombres and len(set(fecha.values())) == len(nombres)
+    assert max(fecha.values()) < hora

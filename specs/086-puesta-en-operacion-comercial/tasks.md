@@ -846,3 +846,6 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       las tareas de `aplicacion/asistente/tareas.py`.
 - [x] T133. La copia vencida, lanzada por el mantenimiento diario. (RF-189)
       Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 086` en verde.
+- [x] T134. Los avisos de trabajos ya superados no vuelven al reiniciar la web. (RF-190)
+      Hecho cuando: `pytest -q tests/test_trabajos_interrumpidos.py -k rf190` y `node --test test/avisosEnSuPaso.test.mjs` en
+      verde (2026-12-19).

@@ -355,3 +355,20 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde y `- [x]`.
 - [x] T71 CADENA-DE-ANTES (13-12). En el proyecto nuevo, la cadena de antes de RF-156 con el paso terminado también
       salta el bloque y queda con su huella. (RF-157)
       Hecho cuando: `pytest -q tests/test_sistema_web.py -k rf157` pasa. Hecho el 2026-12-13: en verde.
+- [x] T72 TASA-POR-CASO (18-12). `tools/crecimiento_caso_pf.py --tasa --calibraciones`: el crecimiento solo en «Cargas
+      nuevas» y «Con proyecto», con un factor por alimentador. (RF-158)
+      Hecho cuando: `pytest -q tests/test_crecimiento_caso_pf.py -k rf158` pasa. Hecho el 2026-12-18.
+- [x] T73 MAXIMA-15MIN (18-12). La ventana de la máxima y los días atípicos, en el perfil. (RF-159, RF-160)
+      Hecho cuando: `pytest -q tests/test_ventana_de_la_maxima.py` pasa. Hecho el 2026-12-18.
+- [x] T74 SL142-CABE (18-12). Las SED medidas de otro mes ceden si no caben en la cabecera. (RF-161)
+      Hecho cuando: `pytest -q tests/test_manuales_recalibracion.py -k rf161` pasa. Hecho el 2026-12-18.
+- [x] T75 [DIgSILENT] SL142 de Ica en su máxima con sus cinco clientes fijos enteros. (RF-161)
+      Hecho cuando: el informe de SL142 cuadra en ±1 % y sus cinco clientes fijos consumen su registro. Hecho el
+      2026-12-18: 2 489,2 kW contra 2 488,0 (+0,05 %) y 1 983,4 kW de fijas.
+- [x] T76 TASA-QUE-CABE (18-12). La tasa de un caso no lo deja sin converger: tope por alimentador. (RF-162)
+      Hecho cuando: `pytest -q tests/test_crecimiento_caso_pf.py -k rf162` pasa. Hecho el 2026-12-18.
+- [x] T77 NORMAL-DE-HOY (18-12). Qué es demanda propia tras un traslado y en un pico que se repite. (RF-163, RF-164)
+      Hecho cuando: `pytest -q tests/test_ventana_de_la_maxima.py -k "rf163 or rf164"` pasa. Hecho el 2026-12-18.
+- [x] T78 PICO-PROPIO (18-12). Un pico a menos del 5 % de la máxima no es una maniobra. (RF-165)
+      Hecho cuando: `pytest -q tests/test_ventana_de_la_maxima.py` en verde con su rojo. En las curvas de 2026 de Pisco,
+      Nasca y Chincha solo cambia dos alimentadores de Nasca.

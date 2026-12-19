@@ -369,6 +369,43 @@ DIgSILENT.
 - RF-23: EL SISTEMA aplicará todo lo anterior a cualquier red, sistema o empresa, sin nombres de alimentadores,
   sistemas ni empresas en el código ni en las pruebas.
 
+### Un modelo para varias tareas que se adapta a una red nueva
+
+Pedido por el usuario el 2026-12-18 («sí quiero como módulo del conversor»), que aprobó ese día el umbral de RF-99 y
+empezar el examen con los cuatro sistemas que hay. Hoy cada modelo se
+entrena por separado y una red nueva empieza sin nada aprendido de las anteriores.
+
+- RF-93: EL SISTEMA tratará cada alimentador calibrado y confirmado en DIgSILENT como una tarea de aprendizaje, con su red,
+  sus mediciones y sus resultados.
+- RF-94: EL SISTEMA no tomará como tarea una calibración que no cuadre, que no converja o que esté marcada por revisar.
+- RF-95: EL SISTEMA predecirá con un solo modelo la tensión de las barras de media, la carga de los tramos, las pérdidas y
+  la demanda de las SED sin medición de un alimentador.
+- RF-96: CUANDO llegue un alimentador que el modelo no vio, EL SISTEMA lo adaptará con las mediciones de ese alimentador y
+  dirá cuántas usó.
+- RF-97: EL SISTEMA examinará el modelo en un sistema eléctrico completo que no haya entrado en el entrenamiento ni en la
+  elección de sus parámetros, y repetirá el examen apartando cada sistema.
+- RF-98: EL SISTEMA comparará en ese examen el modelo con los modelos en uso, con los mismos alimentadores y las mismas
+  mediciones, por el error de cada magnitud de RF-95 y por el tiempo de respuesta.
+- RF-99: SI el modelo no reduce al menos un 10 % el error medio de los modelos en uso, o lo aumenta en algún sistema apartado, ENTONCES EL SISTEMA no lo
+  usará y guardará el motivo.
+- RF-100: CUANDO el modelo proponga un resultado que se vaya a escribir en el proyecto, EL SISTEMA lo confirmará antes en
+  DIgSILENT.
+- RF-101: SI la red nueva queda fuera de lo que el modelo conoce, ENTONCES EL SISTEMA usará el cálculo físico y lo dirá.
+- RF-102: EL SISTEMA guardará con cada versión del modelo las tareas con que se entrenó, sus huellas y el resultado de su
+  examen, sin nombres de la empresa ni de sus clientes.
+
+- RF-103: CUANDO haya calibraciones de otra empresa, EL SISTEMA repetirá el examen de RF-97 con ellas apartadas.
+- RF-106: CUANDO llegue un modelo entrenado fuera de este equipo, EL SISTEMA repetirá aquí su examen con los modelos que
+  apartaron cada sistema y con las tareas de este equipo, y decidirá con ese resultado, no con el que trae.
+- RF-107: SI un modelo del examen entrenó con algún alimentador del grupo en que se examina, ENTONCES EL SISTEMA rechazará
+  la versión entera.
+- RF-108: (Colab, 2026-12-19) CUANDO el operador prepare desde el panel cualquier familia que el panel ofrece, EL SISTEMA
+  dejará su paquete en Drive.
+- RF-104: (Ica, 2026-12-18) CUANDO se preparen los casos de una orden cuyos alimentadores no tienen cargas nuevas y el
+  sistema sí las tenga, EL SISTEMA renovará «Cargas nuevas» desde «Sin proyecto» con las cargas de los demás.
+- RF-105: (amplía RF-70; Pisco, 2026-12-18) SI no quedan fechas libres entre la última etapa anterior a la hora de un caso y
+  esa hora, ENTONCES EL SISTEMA adelantará también las anteriores, lo justo, y todas conservarán su orden.
+
 ## Fuera de alcance
 
 - Sustituir DIgSILENT: sigue confirmando la élite (spec 117 lleva la paridad estudio por estudio).

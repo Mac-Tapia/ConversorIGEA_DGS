@@ -174,6 +174,28 @@ def test_118_rf56_preparar_un_alimentador_no_quita_las_cargas_de_los_demas():
     assert ajena.loc_name not in _activas_en(app, _caso(app, 'Sin proyecto'))[0]
 
 
+def test_118_rf104_un_alimentador_sin_cargas_nuevas_renueva_cargas_nuevas():
+    """118:RF-104 — la orden de un alimentador sin cargas nuevas también renueva «Cargas nuevas», con las de los demás
+    (Ica, 2026-12-18: SL142 se calibró solo y el caso siguió con su calibración anterior, sin decirlo)."""
+    app, plan, variaciones = _escenario_red(random.Random(9), escenario=True, cargas=False)
+    plan.update(incluir_cargas_nuevas=True)
+    informe, rc = casos_pf.preparar(app, plan)
+    assert rc == 0, informe
+    assert not variaciones['cargas'] and 'cargas' not in informe['casos']      # nadie tiene cargas: no hay caso
+    casos_pf.cargas_nuevas(app, _caso(app, 'Sin proyecto'), None, [], lambda _a: (True, []))
+    viejo = _caso(app, 'Cargas nuevas')
+    viejo.Activate()
+    ajena = _variacion(app, f'Carga_SX_OTRO9_{STAMP}')
+    _caso(app, 'Sin proyecto').Activate()
+
+    informe, rc = casos_pf.preparar(app, plan)
+
+    assert rc == 0, informe
+    assert informe['casos']['cargas']['estudiable']
+    assert _caso(app, 'Cargas nuevas') is not viejo
+    assert ajena.loc_name in _activas_en(app, _caso(app, 'Cargas nuevas'))[0]
+
+
 def test_estudios_no_adoptan_diagnostico_ajeno():
     """037:RF-7 — un diagnóstico ajeno se conserva y se informa como no estudiable."""
     app, plan, _v = _escenario_red(random.Random(9))

@@ -715,3 +715,19 @@ def test_el_contrato_de_la_api_admite_el_estado(estado):
 
     job = Job('k', 't', WID, 'conversion', lambda c: None, status=estado)
     assert api_contract.JobRespuesta.model_validate(job.public()).status == estado
+
+
+def test_086_rf190_lo_resuelto_sigue_resuelto_tras_reiniciar_la_web(tmp_path):
+    """086:RF-190 — el que terminó bien se olvida al cerrar; el interrumpido que resolvió, no vuelve a avisar."""
+    from convertersmartgrid.presentacion.web.jobs import INTERRUMPIDO, DiarioTrabajos, Job, JobManager
+
+    diario = DiarioTrabajos(tmp_path / '_trabajos')
+    for titulo in ('Optimizar · A', 'Optimizar · B'):
+        assert diario.anotar(Job(kind='obras_con_proyecto', title=titulo, workspace_id=WID, lane='obras',
+                                 fn=lambda _c: None, status=INTERRUMPIDO, created_at=1.0, finished_at=2.0))
+    m = JobManager(lambda *_a: None, diario=tmp_path / '_trabajos')
+    nuevo = m.submit(WID, 'obras_con_proyecto', 'Optimizar · A', lambda _c: {})
+    _hasta(lambda: nuevo.status == 'done')
+    _hasta(lambda: any(json.loads(r.read_text(encoding='utf-8')).get('resuelto') for r in (tmp_path / '_trabajos').glob('*.json')))
+    otra_web = JobManager(lambda *_a: None, diario=tmp_path / '_trabajos')
+    assert {j.title: j.public()['resuelto'] for j in otra_web.list(WID)} == {'Optimizar · A': True, 'Optimizar · B': False}

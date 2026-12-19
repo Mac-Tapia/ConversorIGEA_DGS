@@ -107,6 +107,8 @@ const DINAMICOS = {
   'presentacion/web/nube_selector.py': { llamadas: 1, kinds: [] },
   // rutas_pit_f100.py: submit(ws, TIPO, …), el F-100 del periodo nuevo, al subir una fuente y con «Reconstruir».
   'presentacion/web/rutas_pit_f100.py': { llamadas: 2, kinds: ['pit_f100'] },
+  // lector_corpus.py: el submit de un proceso aparte que lee un libro (116:RF-57); no es un trabajo de la web.
+  'adaptadores/lector_corpus.py': { llamadas: 1, kinds: [] },
 };
 
 /** Kinds que el servidor ya no encola pero que siguen en el historial de los espacios: sus avisos se muestran igual.
@@ -264,4 +266,17 @@ test('086:RF-72 «Dar por visto» en un paso lo quita de todos, con sus anterior
   assert.match(paso('pf-nuevas', porId(a, b)), /también 1 vez antes/);
   darPorVisto([b.id, a.id]);
   assert.equal(paso('pf-nuevas', porId(a, b)), '');
+});
+
+test('086:RF-190 un trabajo cortado antes de la última calibración de su proyecto no deja aviso; uno fallido sí', async () => {
+  const { avisosDeTrabajos } = await cargar();
+  const cortado = trabajo('obras_con_proyecto', 'interrumpido', { title: 'Optimizar · PROY_A', created_at: 100, finished_at: 110 });
+  const fallido = trabajo('obras_con_proyecto', 'failed', { title: 'Optimizar · PROY_A', created_at: 120, finished_at: 130 });
+  const calibrado = (aplicada) => ({ PROY_A: { AL001: { aplicada } } });
+  const ids = (js, c) => avisosDeTrabajos(porId(...js), 'W', [], c).map((a) => a.job.id);
+  assert.deepEqual(ids([cortado], calibrado(200)), []);
+  assert.deepEqual(ids([cortado], calibrado(105)), [cortado.id], 'calibrado antes de cortarse: sigue pendiente');
+  assert.deepEqual(ids([cortado], { PROY_B: { AL001: { aplicada: 200 } } }), [cortado.id], 'otro proyecto no lo resuelve');
+  assert.deepEqual(ids([fallido], calibrado(200)), [fallido.id]);
+  assert.deepEqual(ids([{ ...fallido, resuelto: true }], {}), [], 'resuelto según el servidor');
 });

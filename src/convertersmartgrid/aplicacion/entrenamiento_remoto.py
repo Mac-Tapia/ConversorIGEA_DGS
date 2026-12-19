@@ -241,6 +241,14 @@ FAMILIAS.update({
                    'entrenar': 'tools/digital_twin_entrenar.py --solo-entrenar {datos} --salida {salida}/modelo '
                                '--semilla {semilla} --arquitectura csg3f --output-json {salida}/resumen.json',
                    'puerta': 'tools/digital_twin_entrenar.py --examinar-colab'},
+    # 118:RF-93 a RF-106: el modelo de varias tareas con metaaprendizaje. Sus tareas ya salen sin nombres de
+    # ``tools/multitarea.py preparar`` (``en_origen``); la sal de las huellas queda fuera de la carpeta y no viaja. Una
+    # orden hace el examen apartando cada sistema, el ensayo entre alimentadores y la versión final; la puerta local
+    # repite el examen con los modelos que trae. ``{epocas}`` no aplica: para por paciencia.
+    'multitarea_red': {'anonimizacion': 'en_origen',
+                       'entrenar': 'tools/multitarea.py colab --datos {datos} --salida {salida} --dispositivo cuda '
+                                   '--semilla {semilla}',
+                       'puerta': 'tools/multitarea.py comprobar'},
 })
 
 
@@ -490,13 +498,17 @@ TAREAS_COLAB: dict[str, dict[str, Any]] = {
 }
 
 # 113:RF-140 a RF-150: el grupo, los ajustes y la tarea de cada familia nueva, en su propio bloque (ver FAMILIAS).
-GRUPOS.update({'asistente_ordenes_llm': 'lenguaje', 'clasificador_informes': 'lenguaje', 'pinn_fases': 'gemelo'})
+GRUPOS.update({'asistente_ordenes_llm': 'lenguaje', 'clasificador_informes': 'lenguaje', 'pinn_fases': 'gemelo',
+               'multitarea_red': 'gemelo'})
 # 047:RF-59: el experimento autorizado del alumno de órdenes es de una o dos épocas, como la redacción.
 EPOCAS_MAXIMAS.update({'asistente_ordenes_llm': 2})
 AJUSTES_GPU_GRANDE.update({
     # 082:RF-38, RF-78: los de la PINN del gemelo con su arquitectura por fases; sin ``--muestra alimentador``: el corte
     # por alimentador de la subred por fases es la 082 T11, aún abierta.
     'pinn_fases': '--epocas 1000 --lote 32 --normalizar-objetivo --peso-adaptativo --arquitectura csg3f',
+    # 118 T82: en CPU el error de validación aún oscilaba al parar; más red y más épocas como techo, con su paciencia (12).
+    # Cada alimentador cuesta unos 0,2 s, también en la GPU (su flujo físico va en la CPU): tope de 40 min por entrenamiento.
+    'multitarea_red': '--epocas 200 --ocultas 96 --pasos 8 --contexto 16 --limite-s 2400',
 })
 TAREAS_COLAB.update({
     '047 T7': {'familias': ['asistente_ordenes_llm'],
@@ -519,6 +531,13 @@ TAREAS_COLAB.update({
                 'previo': 'episodios desequilibrados con la tensión de cada fase en el búfer del gemelo',
                 'deja': 'modelo.json con su arquitectura csg3f; la puerta local lo examina con la prueba de aquí; '
                         + _DEJA_CANDIDATO},
+    '118 T82': {'familias': ['multitarea_red'],
+                'que': 'el modelo de varias tareas con metaaprendizaje: demanda, tensión, carga de tramos y pérdidas',
+                'datos': 'alimentadores calibrados y confirmados en DIgSILENT, sin nombres; la sal se queda aquí',
+                'gpu': 'H100', 'tiempo': 'estimado 2 a 5 h (nueve entrenamientos de 40 min como mucho; sin medir aún en la H100)',
+                'previo': 'las tareas reunidas con tools/multitarea.py preparar',
+                'deja': 'modelo/, los modelos del examen por sistema y del ensayo entre alimentadores, y resumen.json; '
+                        'la puerta local repite el examen; ' + _DEJA_CANDIDATO},
 })
 
 
@@ -535,6 +554,7 @@ ORDEN_COLAB: tuple[tuple[str, str], ...] = (
                            'y los agentes de obras'),
     ('pinn_gemelo', 'el oráculo con que los agentes de obras miden la red en lugar de DIgSILENT'),
     ('pinn_fases', 'el mismo oráculo en las redes desequilibradas, por fases'),
+    ('multitarea_red', 'propone demanda, tensión, carga y pérdidas de un alimentador nuevo; no lee otro modelo'),
     ('madrl_obras', 'MAPPO-GAT propone las obras con el oráculo y la proyección ya entrenados'),
     ('masac_obras', 'MASAC hace las transferencias sobre las obras que propone MAPPO-GAT'),
     ('interprete_ordenes', 'lenguaje, no lee ningún modelo de la red; corto'),
@@ -1205,6 +1225,8 @@ def ejemplos_de(carpeta: Path | str) -> int:
             continue
         with ruta.open(encoding='utf-8', errors='replace') as f:
             total += sum(1 for linea in f if linea.strip())
+    if (carpeta / 'tareas.npz').is_file():          # 118:RF-102: su unidad es el alimentador calibrado, en el manifiesto
+        total += len(json.loads((carpeta / 'manifiesto.json').read_text(encoding='utf-8'))['tareas'])
     return total
 
 

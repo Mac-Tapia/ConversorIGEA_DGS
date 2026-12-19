@@ -2390,6 +2390,18 @@
       "CalibracionRespuesta": {
         "additionalProperties": false,
         "properties": {
+          "aplicada": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "086:RF-190: cuándo se aplicó, en segundos.",
+            "title": "Aplicada"
+          },
           "caso": {
             "anyOf": [
               {
@@ -9550,6 +9562,12 @@
                 "type": "null"
               }
             ]
+          },
+          "resuelto": {
+            "default": false,
+            "description": "086:RF-190: después terminó bien otro del mismo tipo y ámbito.",
+            "title": "Resuelto",
+            "type": "boolean"
           },
           "result": {
             "description": "Resultado variable según kind; incluye informes nativos y extensiones.",
@@ -23496,6 +23514,16 @@
               "title": "Wid",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "proyectar",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Proyectar",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -23635,6 +23663,16 @@
             "schema": {
               "title": "Wid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proyectar",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Proyectar",
+              "type": "boolean"
             }
           }
         ],
@@ -24329,6 +24367,16 @@
             "schema": {
               "title": "Wid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proyectar",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Proyectar",
+              "type": "boolean"
             }
           }
         ],

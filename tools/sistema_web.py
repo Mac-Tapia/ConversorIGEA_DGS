@@ -199,6 +199,17 @@ def _es_aprendizaje(trabajo: dict) -> bool:
     return trabajo.get('lane') == 'aprendizaje' or str(trabajo.get('kind') or '').startswith('aprendizaje')
 
 
+def _sin_proyectar() -> dict:
+    """031:RF-48: una recalibración lee la medición sin encolar la proyección anual (las proyecciones van por su camino)."""
+    return {'proyectar': 'false'} if RECALIBRACION or SOLO_RECALIBRAR else {}
+
+
+def _proyeccion_cancelada(trabajo: dict) -> bool:
+    """031:RF-47: una proyección anual ya cancelada suelta su libro cuando acaba de leerlo (44 min en Ica, 2026-12-18); no
+    toca DIgSILENT ni la usa la calibración, así que nadie la espera."""
+    return trabajo.get('kind') == 'proyeccion_anual' and bool(trabajo.get('cancel_requested'))
+
+
 class Web:
     """La API de la web con reintentos: el servidor ocupado puede cortar una consulta."""
 
@@ -850,7 +861,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # (Chincha, 2026-12-04) estuvo parada esperándolo hasta que se canceló a mano.
     propio = os.environ.get('CSG_TRABAJO_PROPIO', '')
     for trabajo in [t for t in web.get('')['jobs'] if t['status'] not in TERMINADOS and t['id'] != propio
-                    and not _es_aprendizaje(t)]:
+                    and not _es_aprendizaje(t) and not _proyeccion_cancelada(t)]:
         print(f"Esperando «{trabajo['title']}»…", flush=True)
         web.esperar(trabajo)
     # 004:RF-136: un proyecto de DIgSILENT sin conversión (de otro conversor o hecho a mano) no necesita la fuente del
@@ -1007,7 +1018,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             print(f'  {TIPOS_DEMANDA[tipo]}: {libros[tipo]}', flush=True)
             web.post(f'/demanda/{tipo}/path', json={'path': str(libros[tipo])})
     # 025:RF-28, RF-34: el índice por año de la cabecera, el mismo que ve el operador.
-    if not _terminado(web.esperar(web.post('/demanda/cabecera/indexar'))):
+    if not _terminado(web.esperar(web.post('/demanda/cabecera/indexar', params=_sin_proyectar()))):
         return 2
     # 039:RF-30: la corrección de un medidor de cabecera (039:RF-26), como en 2.2, antes de buscar la máxima: factor y
     # valor absoluto desde enero del año del periodo. LL202 (L-LL122, 27-11): su hoja estaba en décimas de kW.
@@ -1020,7 +1031,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
         print(f'  corrección de {medidor}: ×{factor:g} y valor absoluto' + (f' desde {desde}' if desde else ''),
               flush=True)
     if 'clientes' in libros:
-        if not _terminado(web.esperar(web.post('/demanda/clientes/indexar'))):
+        if not _terminado(web.esperar(web.post('/demanda/clientes/indexar', params=_sin_proyectar()))):
             return 2
     # 018:RF-25: los alimentadores de la copia, tal como los leyó la web en DIgSILENT.
     sistema = web.get('/demanda/sistema', params={'project': proyecto,
@@ -1143,7 +1154,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
     # la búsqueda sin barra, sin instante común y sin coincidente, la misma que pide la web; sus fijas, en el instante
     # de la máxima de su alimentador (039:RF-1). El usuario lo pidió el 2026-12-01 para el sistema Ica.
     comun = maxima != 'propia'
-    maxima = web.esperar(web.post('/demanda/cabecera/buscar', json={
+    maxima = web.esperar(web.post('/demanda/cabecera/buscar', params=_sin_proyectar(), json={
         'medidores': pares, 'periodo': periodo, 'por_barra': not red and comun, 'centrales_tramo': tramo,
         # 028:RF-31: un sistema entero, en el instante común de sus barras de 60 kV; 070:RF-60: una SET, su barra.
         'sistema_60kv': not red and not set_electrica and comun,
@@ -1166,7 +1177,7 @@ def correr(web: Web, zonal: str | None, *, demanda_dir: Path, periodo: str | Non
             if instante is None:
                 return 2
             suyos = [p for p in pares if str(p['alimentador']).upper() == a]
-            maxima = web.esperar(web.post('/demanda/cabecera/buscar', json={
+            maxima = web.esperar(web.post('/demanda/cabecera/buscar', params=_sin_proyectar(), json={
                 'medidores': suyos, 'periodo': periodo, 'instante': instante, 'project': proyecto}))
             if not _terminado(maxima):
                 return 2

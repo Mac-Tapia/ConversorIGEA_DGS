@@ -204,3 +204,10 @@
       con su seccionador nuevo creado y abierto. (RF-68, RF-69, RF-70)
       Hecho cuando: el registro del «Con proyecto» de Chincha dice la transferencia de CA101 a CHN102 medida y una obra
       con «seccionador nuevo» aplicada en DIgSILENT.
+- [x] T50 TRASLADO-EN-EL-PLAN (18-12). `services.transferencias_definitivas`: kVA y clientes fijos en el alimentador nuevo.
+      (RF-71)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf71` pasa. Hecho el 2026-12-18.
+- [x] T51 TRASLADO-EN-DIGSILENT (18-12). `tools/transferencia_definitiva_pf.py`. (RF-72)
+      Hecho cuando: `pytest -q tests/test_transferencia_definitiva.py` pasa. Hecho el 2026-12-18.
+- [ ] T52 [DIgSILENT] Pisco: AL105 a PO101 y PA217 a AL209, calibrados con su máxima de hoy. (RF-71, RF-72)
+      Hecho cuando: los cuatro cuadran en ±1 % y las SED trasladadas consumen en su alimentador nuevo.

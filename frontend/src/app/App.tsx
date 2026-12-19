@@ -269,7 +269,7 @@ export default function App() {
   // 086:RF-16: un asistente en beta apagado no se ofrece.
   const tabs = TABS.filter((t) => (w.state!.loaded || !t.entradas) && (t.id !== 'asistente' || betaActiva(health, 'asistente')));
   const actual = tabs.find((t) => t.id === tab) ?? tabs[0];
-  const avisosPestana = avisosPorPestana(avisosDeTrabajos(w.jobs, w.state.id, vistos), tabs.map((t) => t.id));
+  const avisosPestana = avisosPorPestana(avisosDeTrabajos(w.jobs, w.state.id, vistos, w.state.calibraciones), tabs.map((t) => t.id));
   // 091:RF-8: en otro espacio solo se montan las que se abran en él.
   if (espacioVisto.current !== w.state.id) {
     espacioVisto.current = w.state.id;

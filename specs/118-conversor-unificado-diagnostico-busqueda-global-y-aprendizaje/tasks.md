@@ -269,3 +269,32 @@
       Hecho cuando: `pytest -q tests/test_casos_por_anio.py -k cuatro_anios` en verde con su rojo.
       Hecho (2026-12-17): `services._corto_plazo_del_anio` y la máxima sin sorteos en los casos del año; rojo antes:
       el plan de evaluar llevaba 20 sorteos y ningún horizonte. Corrida real en DIgSILENT: la T76.
+
+- [x] T79. «Cargas nuevas» se renueva aunque la orden no traiga cargas nuevas (`casos_pf.preparar`). (RF-104)
+      Hecho cuando: `pytest -q tests/test_casos_pf.py -k rf104` en verde con su rojo.
+- [x] T80. Las etapas adelantadas conservan su orden aunque no queden segundos libres (`cargas_pf._adelantar_en_orden`). (RF-105)
+      Hecho cuando: `pytest -q tests/test_ajuste_cabecera_guion.py -k rf105` en verde con su rojo. Hecho el 2026-12-18.
+
+- [x] T78. Plan del modelo de varias tareas, con el umbral y los sistemas del examen aprobados el 18-12. (RF-93 a RF-103)
+      Hecho cuando: `plan.md` dice qué módulos cubren cada RF y el usuario lo aprueba. Hecho (2026-12-18): el usuario pidió
+      ese día el plan y el código.
+- [x] T81. El modelo de varias tareas, sus datos y su examen. (RF-93 a RF-99, RF-101, RF-102, RF-103)
+      Hecho cuando: `pytest -q tests/test_multitarea.py` en verde.
+- [x] T86. (RF-95, RF-98) La energía y los clientes de cada SED como dato de entrada, y el examen solo con lo medido: una SED
+  sin medición no se esconde ni se da por sabida al entrenar ni al examinar. Hecho cuando: `pytest -q tests/test_multitarea.py`
+  en verde (2026-12-18, 18 pruebas). Ensayo en CPU entre alimentadores apartados de un sistema: error medio al 81 % del de lo
+  que hay en uso (demanda 65 a 80 %); no autoriza el uso (RF-97, T82).
+- [x] T87. (RF-106, RF-107) La familia `multitarea_red` en el paquete único de Colab, con su celda, su criterio de reentreno y
+  su puerta local (`tools/multitarea.py colab` y `comprobar`). Hecho cuando: `pytest -q tests/test_multitarea.py
+  tests/test_entrenamiento_remoto.py tests/test_cuaderno_colab_coherencia.py` en verde (2026-12-19).
+- [x] T88. (RF-108) El botón del panel prepara las cuatro familias nuevas: su dataset existía y nadie lo pedía, y el trabajo
+  acababa en «aún no se prepara desde la web». Hecho cuando: `pytest -q tests/test_entrenamiento_remoto.py -k 118_rf108` en
+  verde (2026-12-19).
+- [ ] T82. Entrenado en Colab con los cuatro sistemas calibrados y examinado apartando cada uno. (RF-97, RF-98, RF-99)
+      Hecho cuando: el examen dice, sistema por sistema, el error frente a lo que hay en uso, también frente al PINN vigente.
+- [ ] T83. La propuesta del modelo en la calibración de la web, en sombra hasta pasar su examen. (RF-96, RF-100, RF-101)
+      Hecho cuando: el informe de calibración de un alimentador trae la demanda propuesta, con cuántas mediciones se adaptó.
+- [ ] T84. [DIgSILENT] La propuesta confirmada en un alimentador antes de escribirla. (RF-100)
+      Hecho cuando: un alimentador converge en DIgSILENT con las demandas propuestas y las cuatro magnitudes se comparan.
+- [ ] T85. El examen con otra empresa apartada. (RF-103)
+      Hecho cuando: hay calibraciones de otra empresa y `tools/multitarea.py examinar --por empresa` deja su resultado.

@@ -98,3 +98,9 @@
       `<repositorio>/datos/registros/puertas/puertas_0512/wt_defectos_0512.rojo.log` y `wt_defectos_0512.verde_nuevas.log`.
 - [x] T16. La Tabla N.° 1 de la proyección, leída por el PIDE y su informe. (RF-45)
       Hecho cuando: `pytest -q tests/test_piezas_enganchadas.py -k 031` en verde.
+- [x] T17. La recalibración de demandas no proyecta. (RF-46)
+      Hecho cuando: `pytest -q tests/test_ventana_de_la_maxima.py -k rf46` en verde. Hecho el 2026-12-18.
+- [x] T18. Una orden no espera a una proyección ya cancelada. (RF-47)
+      Hecho cuando: `pytest -q tests/test_proyeccion_cancelada.py` pasa. Hecho el 2026-12-18.
+- [x] T19. La medición de una recalibración no encola la proyección. (RF-48)
+      Hecho cuando: `pytest -q tests/test_proyeccion_desde_calibracion.py -k recalibracion` en verde con su rojo. Hecho el 2026-12-18.

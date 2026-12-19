@@ -198,7 +198,7 @@ export interface UniversalSourceAudit {
 export interface WorkspaceState {
   id: string;
   /** 035:RF-21: proyecto (o «proyecto@año») → alimentador → n.º de recalibración (0: la primera). */
-  calibraciones?: Record<string, Record<string, { recalibracion: number; nombre?: string; caso?: string | null }>>;
+  calibraciones?: Record<string, Record<string, { recalibracion: number; nombre?: string; caso?: string | null; aplicada?: number | null }>>;
   /** 039:RF-15: los clientes fijos marcados «a su máxima», guardados en el espacio. */
   fijas_a_su_maxima?: string[];
   /** 086:RF-135: las máximas cuyas curvas tiene el servidor en memoria; las demás no se piden. */

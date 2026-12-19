@@ -1492,7 +1492,10 @@ def preparar(app, plan: dict) -> tuple[dict, int]:
         carpeta = app.GetProjectFolder('scheme')
         grupos = clasificar(carpeta.GetContents('*.IntScheme', 1) if carpeta else [],
                             feeders, [], None)
-        if grupos['cargas']:
+        # 118:RF-104: el caso es de todo el sistema. SL142 (Ica, 2026-12-18) no tiene cargas nuevas y se calibró solo: sin
+        # mirar las de los demás, «Cargas nuevas» no se renovaba y seguía con su calibración anterior.
+        demas = _cargas_de_los_demas(app, casos, anio, grupos['cargas'])
+        if grupos['cargas'] or demas:
             alims = Alimentadores(app, activar_proyecto(app, plan['project'], plan.get('folder')),
                                   feeders)
             filas = {f.get('variacion'): f for f in plan.get('nuevas') or []}
@@ -1508,7 +1511,7 @@ def preparar(app, plan: dict) -> tuple[dict, int]:
 
             diagnostico = cargas_nuevas(app, casos['sin'], anio,
                                         sorted(grupos['cargas'], key=lambda v: v.loc_name)
-                                        + _cargas_de_los_demas(app, casos, anio, grupos['cargas']),
+                                        + demas,
                                         flujo_con_mensajes, antes=antes, explicar=explicar,
                                         feeders=feeders, con=casos.get('con'))       # 025:RF-79 a RF-83
             informe['cargas_nuevas'] = diagnostico

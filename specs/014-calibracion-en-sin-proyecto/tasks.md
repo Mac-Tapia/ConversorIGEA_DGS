@@ -78,3 +78,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       Hecho cuando: la prueba que cita 014:RF-35 pasa y PO101 cuadra sin cargas a cero.
       Hecho el 2026-12-12: PO101 recalibrado (trabajo ca67ef1fa54a) cuadra al −0,005 % con factor de escala 0,30
       (antes 6,17) y queda en norma en «Sin» y «Con proyecto».
+- [x] T14. Al recalibrar, lo que escribió el conversor no es un cambio a mano. (RF-36)
+      Hecho cuando: las pruebas que citan 014:RF-36 pasan y Ica cuadra con su máxima de 2026. Hecho el 2026-12-18: los 30
+      alimentadores en su tolerancia; IN111, SL143 y TA225 cuadran con aviso de validación.

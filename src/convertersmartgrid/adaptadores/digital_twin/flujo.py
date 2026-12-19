@@ -103,7 +103,6 @@ class SistemaMallado:
                  rw: np.ndarray | None = None, s_shunt: np.ndarray | None = None,
                  y_extremo: np.ndarray | None = None):
         import scipy.sparse as sp
-        import scipy.sparse.linalg as spl
 
         n = len(fuente)
         a, b = (np.asarray(aristas[0], dtype=np.int64), np.asarray(aristas[1], dtype=np.int64))
@@ -155,7 +154,22 @@ class SistemaMallado:
         self.libres = np.flatnonzero(self.alimentado & ~self.fuente)
         self.fijas = np.flatnonzero(self.fuente)
         self.y_ls = self.y[self.libres][:, self.fijas]
-        self._lu = spl.splu(self.y[self.libres][:, self.libres].tocsc()) if len(self.libres) else None
+        self._lu = self._factorizar()
+
+    def _factorizar(self) -> Any:
+        """La LU de la Y reducida de las barras libres, o ``None`` si no hay ninguna."""
+        import scipy.sparse.linalg as spl
+
+        return spl.splu(self.y[self.libres][:, self.libres].tocsc()) if len(self.libres) else None
+
+    def __getstate__(self) -> dict[str, Any]:
+        """041:RF-12: sin la LU, que es un objeto de SuperLU y no viaja a otro proceso. Ica, 2026-12-18: los repartos de 27
+        alimentadores no pudieron ir en paralelo por ella y tardaron 96 minutos en serie."""
+        return {k: v for k, v in self.__dict__.items() if k != '_lu'}
+
+    def __setstate__(self, estado: dict[str, Any]) -> None:
+        self.__dict__.update(estado)
+        self._lu = self._factorizar()
 
     def demanda(self, vm: np.ndarray, s: np.ndarray, exponente: float = 0.0,
                 carga: ModeloCarga | None = None) -> tuple[np.ndarray, np.ndarray]:

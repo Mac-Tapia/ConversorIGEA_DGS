@@ -21,7 +21,7 @@ from ..dominio.numeros_medidos import clave_codigo
 from ..dominio.util import publicar_duradero
 
 #: Registros de 15 minutos de la hora de la máxima: la cabecera se calibra con la media de esa hora (004:RF-112).
-VENTANA_MIN = 45
+REGISTRO_MIN = 15
 #: Un mes cuenta con al menos un día de registros; con menos, su máximo es el de unas horas sueltas.
 REGISTROS_DE_UN_DIA = 96
 #: Por encima de estas veces los kVA de la SED, la medida es del factor del medidor o del kVA, no de la demanda.
@@ -262,7 +262,10 @@ def valor_de_sed(series: Iterable[tuple[str, Any, Any, Any]], instante: datetime
     """
     import numpy as np
 
+    from ..aplicacion.demanda_medida import ventana_sostenida_min
+
     t0 = int(np.datetime64(instante, 'm').astype('int64'))
+    resto = max(0, ventana_sostenida_min() - REGISTRO_MIN)                                     # 004:RF-159
     series = sorted(series, key=lambda s: not bool(np.isfinite(s[3]).any()))
     tope = VECES_KVA_IMPOSIBLE * kva if kva else math.inf
 
@@ -279,7 +282,7 @@ def valor_de_sed(series: Iterable[tuple[str, Any, Any, Any]], instante: datetime
         return out
 
     for archivo, t, p, q in series:
-        hora = (t >= t0) & (t <= t0 + VENTANA_MIN)
+        hora = (t >= t0) & (t <= t0 + resto)
         if not hora.any() or float(p[hora].mean()) < KW_CERO:
             continue
         for otro, t2, p2, _q2 in series:

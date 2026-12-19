@@ -206,3 +206,29 @@ def test_006_rf46_086_rf124_en_el_proyecto_las_fijas_que_llenan_su_cabecera_qued
     assert set(res.imposibles) == {'A2'} and not res.cuadrado, (SEMILLA, res.motivo)
     assert res.repartos['A2'].fijas['A2-F1'][0] == pot_a2 and res.imposibles['A2']['fijas_kw'] == pot_a2
     assert all(res.cumple(k) for k in ('A1', 'A3')) and res.flujos < ac.MAX_FLUJOS // 2, (SEMILLA, res.flujos)
+
+
+def test_039_rf64_la_q_que_la_red_no_alcanza_no_invalida_al_que_cumple_por_otro_imposible():
+    """039:RF-64 — Pisco (2026-12-18): con PA218 sin poder cuadrar, los que daban su kW y cuya Q medida no es alcanzable
+    quedaron sin validar; cuadrando todos se aceptan por kW con su aviso. Su Q tiene veredicto en los dos casos."""
+    from dataclasses import replace
+
+    repartos, objetivos, antes = _proyecto()
+    repartos = {k: replace(r, solo_kw=False) for k, r in repartos.items()}
+    objetivos['A3'] = Objetivo(objetivos['A3'].kw, -5.0 * objetivos['A3'].kw, 'A3')     # ninguna escalada la alcanza
+
+    def flujo(reps):
+        m = _flujo(reps)
+        return MedidaConjunta(True, kw=m.kw, kvar={k: r.totales()[1] for k, r in reps.items()}, carga_kw=m.carga_kw)
+
+    res = cuadrar_conjunto(repartos, objetivos, flujo, tolerancia=0.01, factores_iniciales=antes, con_q=tuple(repartos))
+    assert set(res.imposibles) == {'A2'} and res.cumple('A3'), (SEMILLA, res.motivo)
+    assert res.q_estado.get('A3') in ac.Q_INCOHERENTES, (SEMILLA, res.q_estado)
+    assert res.q_resuelta('A3', True) and res.q_resuelta('A2', False), SEMILLA
+    # Sin veredicto de su Q no vale; el que solo lleva fijas no tiene Q que mover.
+    sin = replace(res, q_estado={})
+    assert not sin.q_resuelta('A3', True) and replace(sin, ajustables=('A1',)).q_resuelta('A3', True)
+    from pathlib import Path
+
+    guion = (Path(__file__).resolve().parents[1] / 'tools' / 'ajuste_cabecera_pf.py').read_text(encoding='utf-8')
+    assert guion.count('res.q_resuelta(feeder, con_q)') == 2 and "q_estado.get(feeder) == 'CUADRADA'))" not in guion

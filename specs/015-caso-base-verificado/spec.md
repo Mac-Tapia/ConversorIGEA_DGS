@@ -188,6 +188,8 @@ Fijas y escaladas con el factor de escala de DIgSILENT
 - RF-46: SI la calibración en «Sin proyecto» cuadra con ajustes del flujo de carga (los
   remedios de la spec 006), ENTONCES EL SISTEMA los dejará en el flujo de «Sin proyecto» y
   en el de «Con proyecto», para que queden convergiendo, y los nombrará en el informe.
+- Aclaración de RF-46 (Chincha, 2026-12-18): en la calibración de varios alimentadores a la vez basta con que uno valga:
+  su demanda ya está escrita y el caso la necesita converger. Si solo uno no cuadra, los ajustes no se restituyen.
 
 Demanda física: lo que las cargas consumen en el flujo (cambio del 2026-10-15)
 

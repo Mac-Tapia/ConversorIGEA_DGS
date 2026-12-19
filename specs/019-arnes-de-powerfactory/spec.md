@@ -138,6 +138,8 @@ Obras enchufables
 - RF-30: (Pisco, 2026-12-12) CUANDO al pedir el turno haya un PowerFactory.exe abierto, EL SISTEMA esperará hasta 90 s a
   que se cierre antes de darlo por abierto a mano (RF-13): puede ser el motor del servidor que acaba de cerrarse por
   memoria (RF-29).
+- RF-31: (Ica, 2026-12-18) CUANDO el código del conversor se haya guardado después de arrancar el servidor de DIgSILENT, EL
+  SISTEMA esperará a que quede libre, lo cerrará y abrirá uno nuevo antes de mandarle la orden, y lo dirá.
 - RF-11: EL SISTEMA definirá cada clase de obra en un módulo propio con su validación, su
   simulación y su construcción, registrado por nombre, sin cambiar la lógica común de
   variaciones, casos, flujos y comprobación de «Sin proyecto».

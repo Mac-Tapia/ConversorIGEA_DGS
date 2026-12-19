@@ -34,6 +34,8 @@ y la parte de 041:RF-3 que saca la pendiente de las fijas o del perfil (spec cum
   nombrará como levantadas y, con las fijas coincidentes (039:RF-41), avisará del factor común bajo sin invalidar la
   calibración (enmienda 015:RF-71 en ese caso; con las fijas del máximo de cada mes el factor bajo sigue invalidando,
   como en AL299).
+- Aclaración de RF-7 (Chincha, 2026-12-18): una sola fija a su máximo del mes cuenta aquí como coincidente: no suma
+  máximos de días distintos. Con una escalada bajo 1 kW sigue sin valer.
 - RF-8: CUANDO escribe el reparto en DIgSILENT, EL SISTEMA dará a cada escalada el factor de escala que le deja el piso,
   con su P y Q base sin cambiar, y la validación nativa comparará la proporcionalidad de las escaladas descontando esa
   relación.

@@ -80,6 +80,25 @@ def test_081_rf19_el_motivo_es_el_fallo_de_su_alimentador_y_no_el_primer_aviso_c
     assert f2['status'] != 'FALLO_VALIDACION_NATIVA_EN_EL_PROYECTO' and not f2.get('calibracion_sin_validar'), f2
 
 
+def test_los_ajustes_del_flujo_se_quedan_aunque_un_alimentador_no_cuadre(guion, monkeypatch):
+    """015:RF-46 — Chincha, 2026-12-18: PN104 no cuadraba y las iteraciones volvieron a 25 con la demanda de los otros 23
+    ya escrita: «Sin proyecto» y «Cargas nuevas» dejaron de converger."""
+    app = _app(escenario=True)
+    app.ldf.limite, app.ldf.por_ajuste = 0.6, 0.2
+    from convertersmartgrid.dominio import ajuste_cabecera as ac
+    cuadrar = ac.cuadrar_conjunto
+
+    def sin_cuadrar_entero(*a, **k):
+        res = cuadrar(*a, **k)
+        res.cuadrado, res.imposibles = False, {'F2': {'texto': 'F2: no cabe en su red.'}}
+        return res
+
+    monkeypatch.setattr(ac, 'cuadrar_conjunto', sin_cuadrar_entero)
+    (uno, _), _dos = guion.ejecutar_proyecto(app, [_de(_plan(), 'F1', 900.0), _de(_plan(), 'F2', 220.0)])
+    assert uno['cuadrado'], uno.get('motivo')
+    assert app.ldf.itrlx == 75 and uno['ajustes_del_flujo_conservados']['itrlx'] == 75, uno.get('ajustes_restituidos')
+
+
 def test_un_plan_es_el_ajuste_de_siempre(guion):
     """021:RF-60 — con un alimentador, el ajuste de siempre, sin calibración conjunta."""
     a, b = _app(escenario=True), _app(escenario=True)

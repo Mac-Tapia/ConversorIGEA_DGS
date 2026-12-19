@@ -2790,6 +2790,36 @@ def fecha_de_etapa_nueva(carpeta, hora_estudio: int) -> int:
     return t
 
 
+def _adelantar_en_orden(carpeta, hora: int, tarde: list) -> None:
+    """118:RF-105: ``tarde``, en su orden, justo antes de ``hora`` y después de las que ya estaban.
+
+    Sin segundos libres tras la última, :func:`fecha_de_etapa_nueva` da el libre más alto de antes, cada vez uno menor:
+    treinta etapas de «Con proyecto» de Pisco (2026-12-18) quedaron del revés y delante de las fichas, la obra que pasa
+    SI112 a 22,9 kV dejó de mandar y el caso no calculaba. En ese caso se adelantan también las de antes, lo justo, y
+    las intercaladas que este caso no tiene activas: otro caso sí, y allí su orden también manda.
+    """
+    if not tarde:
+        return
+    ultima = max(int(s.tAcTime) for s in tarde)
+    todas = sorted((s for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else [])
+                    for s in v.GetContents('*.IntSstage') or [] if hora - VENTANA_ETAPAS_S <= int(s.tAcTime) <= ultima),
+                   key=lambda s: int(s.tAcTime))
+    previas = [s for s in todas if int(s.tAcTime) < hora]
+    if not previas or int(previas[-1].tAcTime) + len(tarde) < hora:
+        for s in tarde:
+            s.tAcTime = fecha_de_etapa_nueva(carpeta, hora)
+        return
+    fechas, libre = [], hora - 1
+    for s in reversed([s for s in todas if int(s.tAcTime) != hora]):
+        t = min(int(s.tAcTime), libre)
+        fechas.append((t, s))
+        libre = t - 1
+    # De la más antigua a la más nueva: ninguna coincide de paso con una que aún no se movió.
+    for t, s in reversed(fechas):
+        if int(s.tAcTime) != t:
+            s.tAcTime = t
+
+
 def etapas_al_dia(app) -> list[str]:
     """Que se apliquen las etapas de las variaciones activas fechadas justo después del estudio.
 
@@ -2815,8 +2845,8 @@ def etapas_al_dia(app) -> list[str]:
     # obras que pasan su alimentador a 22,9 kV y devolvieron diez tramos a 10 kV; «Con proyecto» dejó de calcular.
     tarde = [(int(s.tAcTime), v, s) for v in list(app.GetActiveNetworkVariations() or [])
              for s in v.GetContents('*.IntSstage') or [] if hora < int(getattr(s, 'tAcTime', 0) or 0) <= tope]
-    for _t, v, s in sorted(tarde, key=lambda x: x[0]):
-        s.tAcTime = fecha_de_etapa_nueva(carpeta, hora)
+    _adelantar_en_orden(carpeta, hora, [s for _t, _v, s in sorted(tarde, key=lambda x: x[0])])
+    for _t, v, _s in tarde:
         if v.loc_name not in movidas:
             movidas.append(v.loc_name)
     for v in {v.loc_name: v for _t, v, _s in tarde}.values():

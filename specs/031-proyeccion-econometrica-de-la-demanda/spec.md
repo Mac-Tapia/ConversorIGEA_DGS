@@ -112,6 +112,13 @@ El PIDE anual ya exige una proyección por carga y año, con huella y evaluació
   EL SISTEMA seguirá el estudio con la tasa, como sin datos (RF-1), y lo dirá con el mensaje que mandó el proceso.
 - RF-45: CUANDO la proyección del proyecto deje la Tabla N.° 1, EL SISTEMA la llevará a los formatos y al informe del
   diagnóstico del PIDE; SI hay proyección y no trae la tabla, ENTONCES lo dirá en los avisos.
+- RF-46: (Ica, 2026-12-18; modifica RF-31) SI la calibración es una recalibración o la de un proyecto existente, donde
+  solo cambian demandas, ENTONCES EL SISTEMA no hará la proyección anual antes de calibrar y lo dirá; la proyección la
+  hacen los casos por año y el PIDE, que la usan.
+- RF-47: (Ica, 2026-12-18) SI al empezar una orden de sistema hay una proyección anual con la cancelación ya pedida, ENTONCES EL
+  SISTEMA no la esperará: tarda en soltar sus libros (44 min) y no usa DIgSILENT.
+- RF-48: (Pisco, 2026-12-18; modifica RF-31) SI la medición se carga o se busca para una recalibración de solo demandas,
+  ENTONCES EL SISTEMA no encolará la proyección anual.
 
 ## Fuera de alcance
 

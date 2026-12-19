@@ -128,7 +128,7 @@ test('086:RF-161 — años, casos y alimentadores: todos o algunos, con el cuerp
   assert.equal(m.faltaPorAnio(p, { ...m.ELECCION_TODOS, casos: [] }), 'Elija al menos un caso.');
   assert.equal(m.faltaPorAnio(p, m.ELECCION_TODOS), '');
   // Las rutas, en un solo sitio: el resto del código no las escribe.
-  assert.equal(Object.keys(m.RUTAS_POR_ANIO).length, 4);
+  assert.equal(Object.keys(m.RUTAS_POR_ANIO).length, 5);
   assert.doesNotMatch(leer(PF, 'RecalibrarPorAnio.tsx'), /\/api\/demanda/);
 });
 

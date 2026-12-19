@@ -266,6 +266,23 @@ def _decision_de_informes(codigo: int, r: dict | None) -> dict:
                            'motivo': o.get('motivo'), 'fallos': list(o.get('fallos') or [])}}
 
 
+def _examinar_multitarea(carpeta: Path, _m: dict, preparado: dict) -> dict:
+    """118:RF-106: repite aquí el examen del modelo multitarea traído de Colab, con el conjunto de este equipo.
+
+    Aprobar no lo pone en uso: la calibración aún no lo lee (118 T83)."""
+    origen = Path(str(preparado.get('origen') or ''))
+    if not (origen / 'tareas.npz').is_file():
+        return {'falta': 'falta el conjunto de tareas de este equipo con que se preparó el paquete'}
+    salida = carpeta.with_name(carpeta.name + '.examen.json')
+    codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'multitarea.py'), 'comprobar', '--candidato',
+                             str(carpeta), '--datos', str(origen), '--salida', str(salida)], salida)
+    if r is None or 'decision' not in r:
+        return {'reintentar': str((r or {}).get('error') or f'la puerta terminó con el código {codigo} sin informe')}
+    d = r['decision']
+    return {'registrado': {'status': 'APROBADO_EN_SOMBRA' if d['se_usa'] else 'RECHAZADO', 'promovido': False,
+                           'candidate_id': None, 'motivo': '; '.join(d['motivos']) or None, 'fallos': d['motivos']}}
+
+
 def _examinadores_lenguaje() -> dict:
     """113:RF-157: la redacción, el conocimiento y el alumno de órdenes traídos de Colab, con la misma puerta que hasta
     el 09-12 lanzaba el operador (publicar en Ollama y examinar con lo sellado del equipo); si aprueban y el registro los
@@ -316,7 +333,8 @@ def _vinculados(args) -> int:
                                                                             mejora_wape=PUERTA['mejora_wape'])}
     # 113:RF-142, RF-149: el clasificador de informes y la PINN por fases traídos de Colab, con su puerta de siempre
     # (la PINN por fases decide su arquitectura por el modelo.json del candidato).
-    examinadores.update({'clasificador_informes': _examinar_informes, 'pinn_fases': _examinar_pinn})
+    examinadores.update({'clasificador_informes': _examinar_informes, 'pinn_fases': _examinar_pinn,
+                         'multitarea_red': _examinar_multitarea})
     examinadores.update(_examinadores_lenguaje())
     informe = ac.ejecutar_vinculados(
         registro=RegistroModelo(args.registro), episodios=args.episodios, traidos=args.traidos,

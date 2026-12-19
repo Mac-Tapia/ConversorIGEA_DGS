@@ -680,6 +680,9 @@ class Job:
     traza: str = field(default_factory=lambda: referencia_soporte.actual() or referencia_soporte.nueva())
     # 002:RF-42: si toma el recurso DIgSILENT al empezar.
     usa_digsilent: bool = False
+    # 086:RF-190: después terminó bien otro del mismo tipo y ámbito. Se guarda con el interrumpido: el que terminó bien
+    # se olvida al cerrar la web, y al abrirla de nuevo el aviso volvía aunque ya estuviera hecho.
+    resuelto: bool = False
 
     def public(self) -> dict:
         return {
@@ -698,6 +701,7 @@ class Job:
             'finished_at': self.finished_at,
             'cancel_requested': self.cancel.is_set(),
             'traza': self.traza,
+            'resuelto': self.resuelto,
         }
 
 
@@ -1184,7 +1188,7 @@ class DiarioTrabajos:
                     'pid': self._mi_pid, 'inicio_proceso': self._mi_inicio,
                     'reanudar': job.reanudar, 'relanzado': job.relanzado,
                     'relanzado_de': job.relanzado_de, 'cancel_requested': job.cancel.is_set(),
-                    'proceso': job.proceso, 'traza': job.traza,
+                    'proceso': job.proceso, 'traza': job.traza, 'resuelto': job.resuelto,
                 })
                 return True
             except (OSError, ValueError) as exc:
@@ -1295,7 +1299,7 @@ class DiarioTrabajos:
                           finished_at=datos.get('finished_at'),
                           reanudar=datos.get('reanudar') if isinstance(datos.get('reanudar'), dict) else None,
                           relanzado_de=datos.get('relanzado_de'), proceso=datos.get('proceso'),
-                          relanzado=bool(datos.get('relanzado')),
+                          relanzado=bool(datos.get('relanzado')), resuelto=bool(datos.get('resuelto')),
                           traza=referencia_soporte.valida(datos.get('traza')) or referencia_soporte.nueva())
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 logging.getLogger(__name__).warning('Diario de trabajos ilegible, %s: %s', ruta.name, exc)
@@ -1718,6 +1722,19 @@ class JobManager:
         # Un lote cancelado devuelve igual su manifiesto: se conserva como resultado.
         self._finish(job, CANCELLED if job.cancel.is_set() else _estado_del_resultado(job.result))
 
+    def _resolver_anteriores(self, job: Job) -> None:
+        """086:RF-190: los interrumpidos, fallidos o cancelados del mismo tipo y ámbito quedan resueltos, también en disco."""
+        def ambito(j: Job) -> tuple[str, str, str]:
+            return j.workspace_id, j.kind, j.title.removesuffix(' (reintento)')
+
+        for otro in self.list(job.workspace_id):
+            if (otro.status not in (INTERRUMPIDO, FAILED, CANCELLED) or otro.resuelto
+                    or otro.created_at >= job.created_at or ambito(otro) != ambito(job)):
+                continue
+            otro.resuelto = True
+            if otro.status == INTERRUMPIDO and self._diario is not None:
+                self._diario.anotar(otro)          # los otros dos no tienen diario que recuperar (081:RF-103)
+
     def _finish(self, job: Job, status: str) -> None:
         job.status = status
         job.finished_at = time.time()
@@ -1728,6 +1745,8 @@ class JobManager:
                 self._diario.terminar(job)
         except Exception as exc:  # noqa: BLE001 - ver arriba
             logging.getLogger(__name__).error('Diario del trabajo %s sin cerrar: %r', job.id, exc)
+        if status == DONE:
+            self._resolver_anteriores(job)
         self._depurar(job.workspace_id)
         self._anotar()
         try:

@@ -112,7 +112,7 @@ export function AvisoTrabajo({ aviso, conPaso = false }: { aviso: Aviso; conPaso
 export function AvisosTrabajo({ paso }: { paso: PasoId | PasoId[] }) {
   const { ws, jobs } = useApp();
   const pasos: PasoId[] = Array.isArray(paso) ? paso : [paso];
-  const avisos = avisosDeTrabajos(jobs, ws.id, useVistos()).filter((a) => a.paso !== null && pasos.includes(a.paso));
+  const avisos = avisosDeTrabajos(jobs, ws.id, useVistos(), ws.calibraciones).filter((a) => a.paso !== null && pasos.includes(a.paso));
   if (!avisos.length) return null;
   return <>{avisos.map((a) => <AvisoTrabajo key={a.job.id} aviso={a} conPaso={pasos.length > 1} />)}</>;
 }

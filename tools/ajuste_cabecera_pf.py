@@ -636,6 +636,40 @@ def cambios_manuales(cargas: dict, ultima: dict | None, escrito: dict | None = N
     return out, nombre
 
 
+#: 014:RF-36: cuántas cargas sin medición movidas con un mismo factor son un reparto y no cambios del operador.
+REPARTO_MINIMO, REPARTO_REL = 3, 0.01
+
+
+def manuales_de_la_recalibracion(manuales: list[dict], con_medicion,
+                                  todas=None) -> tuple[list[dict], list[dict], list[dict]]:
+    """014:RF-36: al recalibrar, qué diferencias son del operador: ``(suyas, con medición nueva, de un reparto)``.
+
+    Ica (2026-12-18): el 17-12 el conversor escribió 883 SED medidas y repartió el resto sin registrarlo como calibración;
+    la recalibración tomó 1 100 cargas por «cambiadas a mano», las dejó fijas y IC103 dio 5 881 kW contra 4 761. La SED con
+    medición nueva (cliente fijo o SED medida) va con ella; las demás, movidas todas con el mismo factor, son de un reparto.
+    ``todas``: las SED del alimentador; si ninguna sin medición queda libre, no habría con qué cuadrar la cabecera y se
+    recalibran (IN216, dos SED: 68 kW fijos contra 64 medidos).
+    """
+    from convertersmartgrid.dominio.numeros_medidos import clave_codigo
+
+    con_medicion = {clave_codigo(str(s)) for s in con_medicion}
+    medidas = [m for m in manuales if clave_codigo(str(m['sed'])) in con_medicion]
+    resto = [m for m in manuales if clave_codigo(str(m['sed'])) not in con_medicion]
+    factor = {str(m['sed']): m['manual']['kw'] / m['ajuste']['kw'] for m in resto if abs(m['ajuste']['kw']) >= KW_A_CERO}
+    reparto: list[dict] = []
+    if len(factor) >= REPARTO_MINIMO:
+        centro = sorted(factor.values())[len(factor) // 2]
+        iguales = {s for s, f in factor.items() if _cerca(f, centro, rel=REPARTO_REL, abs_=0.0)}
+        if len(iguales) >= REPARTO_MINIMO and 2 * len(iguales) > len(resto):
+            reparto = [m for m in resto if str(m['sed']) in iguales]
+    if todas is not None and resto and not reparto:
+        libres = {clave_codigo(str(s)) for s in todas} - con_medicion - {clave_codigo(str(m['sed'])) for m in resto}
+        if not libres:
+            reparto = list(resto)
+    ids = {id(m) for m in reparto}
+    return [m for m in resto if id(m) not in ids], medidas, reparto
+
+
 def asegurar_marcas(app, cargas: dict, base, escenario) -> dict:
     """015:RF-37 (26-11): la marca fija o escalable, comprobada donde se valida y reescrita si algo la tapa.
 
@@ -1708,7 +1742,7 @@ def escribir_reparto(cargas: dict, rep, omitir=frozenset()) -> list[dict]:
                          else f'base {escrita[0]:.3f}/{escrita[1]:.3f} kW/kvar en el escenario, '
                               f'esperada {bp:.3f}/{bq:.3f}'
                          if not (_cerca(escrita[0], bp)
-                                 and _cerca(escrita[1], bq, abs_=max(1e-3, abs(bp) * MARGEN_Q_DE_P))) else None)
+                                 and _cerca(escrita[1], bq, abs_=max(1e-3, margen_de_q(bp, bq)))) else None)
             else:
                 escribir_carga(obj, d.kw / 1000.0, d.kvar / 1000.0)
                 obj.scale0 = 1.0
@@ -1782,6 +1816,22 @@ def _consume_lo_escrito(consumido: float, escrito: float) -> bool:
 
 #: La Q que no reproduce un cos φ de precisión simple con un FP casi 1, sobre la P (083:RF-15).
 MARGEN_Q_DE_P = 1e-5
+#: 083:RF-15: el paso de un cos φ de precisión simple junto a 1 (2⁻²⁴), con el que DIgSILENT guarda la Q.
+PASO_DEL_FP = 2.0 ** -24
+
+
+def margen_de_q(p: float, q: float) -> float:
+    """Los kVAR que DIgSILENT no reproduce de una carga de ``p`` y ``q`` (083:RF-15).
+
+    Con tan φ = √(2·(1 − cos φ)), un paso del cos φ mueve la tangente paso/tan φ, hasta √(2·paso) si la Q es nula. CA105 de
+    Chincha (2026-12-18), con sus escaladas a FP 0,99999986, se quedó sin validar por 0,004 kVAR en 36,75 kW.
+    """
+    if not p:
+        return 0.0
+    techo = math.sqrt(2.0 * PASO_DEL_FP)
+    return abs(p) * max(MARGEN_Q_DE_P, min(techo, 2.0 * PASO_DEL_FP / max(abs(q / p), 1e-12)))
+
+
 #: 083:RF-15: diferencia relativa admitida entre los factores de Q de las escaladas (la del FP medido, tres cifras).
 REL_REPARTO_Q = 1e-3
 
@@ -1871,7 +1921,7 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                     errores.append(f'Q={q_kvar:.6f} kVAR con base Q nula')
             elif sed not in manuales:
                 factores_q.append((sed, q_kvar / base_q / rel))
-                margen_q[sed] = abs(base_p / base_q) * MARGEN_Q_DE_P * abs(factores_p[-1][1] if factores_p else 1.0)
+                margen_q[sed] = margen_de_q(p_kw / rel, q_kvar / rel) / abs(base_q)
         else:
             if not _cerca(p_kw, demanda.kw):
                 errores.append(f'P={p_kw:.6f} kW, esperada {demanda.kw:.6f}')
@@ -2042,6 +2092,7 @@ def validar_cargas_nativas(cargas: dict, reparto, medida, objetivo, tolerancia: 
                                factor_p if factor_p is not None else getattr(reparto, 'a', None),
                                sum(d['p_kw'] for d in detalles if d['clase'] == 'FIJA'), objetivo.kw,
                                fijas_coincidentes=fijas_coincidentes,                     # 039:RF-41
+                               una_fija=sum(d['clase'] == 'FIJA' and d['p_kw'] > 0 for d in detalles) == 1,
                                piso=piso,                                                 # 095:RF-6, RF-7
                                perdidas_kw=(medida.kw - total_p if medida.converge and medida.kw is not None
                                             else None))                                   # 101:RF-27
@@ -3528,7 +3579,7 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     código)`` si el alimentador no se puede calibrar.
     """
     from convertersmartgrid.dominio.ajuste_cabecera import (AjusteError, Fija, Objetivo, fijas_de,
-                                                           reparto_inicial, sed_desconectadas)
+                                                           medidas_que_no_caben, reparto_inicial, sed_desconectadas)
     from convertersmartgrid.aplicacion.demanda_medida import clave_codigo
 
     cargas, ambiguas = cargas_sed(alims, feeder)
@@ -3615,9 +3666,18 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
     # 041:RF-9: la SED con su demanda medida en «3.1 Demandas en bloque» entra fija, como las
     # de la tabla cruzada, con la medida de la SED entera; no se escala ni entra al sorteo.
     medidas = []
+    ceden = medidas_que_no_caben(objetivo.kw, {k: f.kw for k, f in fijas_libro.items()}, plan.get('sed_medidas') or [])
+    if ceden:                                                                      # 004:RF-161
+        informe['sed_medidas_escaladas'] = ceden
+        informe['avisos'].append(
+            f'{feeder}: sus clientes fijos y sus SED medidas piden más que su cabecera ({objetivo.kw:,.1f} kW); '
+            f'{cuenta(len(ceden), "SED", "SED")} sin dato a la hora de la máxima (van con el máximo de otro mes) se '
+            'reparten con las escaladas: ' + ', '.join(ceden) + '.')
     if plan.get('version_medidas'):
         informe['version_medidas'] = plan['version_medidas']                        # 118:RF-84
     for d in plan.get('sed_medidas') or []:
+        if str(d['sed']) in ceden:
+            continue
         clave = clave_codigo(str(d['sed']))
         antes = fijas_libro.get(clave)
         fijas_libro[clave] = Fija(str(d['sed']), float(d['kw']), float(d['kvar']), avisos=[
@@ -3666,6 +3726,15 @@ def _preparar_alimentador(app, plan: dict, informe: dict, *, alims, feeder: str,
             f"{', '.join(m['sed'] for m in reemplazados)}: el cambio a mano ("
             + ', '.join(f"{m['manual']['kw']:,.1f} kW" for m in reemplazados)
             + ') se reemplaza por la máxima de su cliente marcado «a su máxima» en la tabla cruzada.')
+    if plan.get('recalibracion'):
+        manuales, con_medicion, de_reparto = manuales_de_la_recalibracion(manuales, [*fijas_libro, *ceden],
+                                                                                cargas)  # 014:RF-36
+        if con_medicion or de_reparto:
+            informe['manuales_recalibrados'] = {'con_medicion': con_medicion, 'de_reparto': de_reparto}
+            informe['avisos'].append(
+                f'{cuenta(len(con_medicion), "carga", "cargas")} con medición nueva y '
+                f'{cuenta(len(de_reparto), "carga", "cargas")} movidas con un mismo factor difieren de {ultimo}: no son '
+                'cambios a mano y se recalibran.')
     for m in manuales:
         fijas_libro[clave_codigo(m['sed'])] = Fija(
             m['sed'], m['manual']['kw'], m['manual']['kvar'],
@@ -5597,7 +5666,7 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
     fallos: dict[str, list] = {f: [] for f in preps}
     invalidos: list[str] = []
     res = None
-    guardado = False          # el escenario con la calibración válida, guardado
+    guardado = False          # el escenario con la demanda calibrada, guardado
     # 083:RF-35: también las de los alimentadores con central, que se escriben por zonas.
     abrir_diario(nombre, {f: {s: o for s, o in p['cargas'].items() if s not in p['con_manual']}
                           for f, p in preps.items()}, orden='calibración del proyecto')
@@ -5772,7 +5841,9 @@ def _ejecutar_proyecto(app, planes: list[dict], *, cancelado, estado: dict,
         if res.repartos is not None and not solo_medir:
             _devolver_la_transferencia()                                     # 098:RF-6
             escenario.Save()
-            guardado = res.cuadrado
+            # 015:RF-46 (Chincha, 2026-12-18): no hace falta que cuadre el proyecto entero. Con ``res.cuadrado``, PN104 a
+            # −10,6 % devolvió las iteraciones a 25 con la demanda de los otros ya escrita, y los casos no convergían.
+            guardado = True
             for f, p in preps.items():
                 informes[f]['escenarios'] = [{'escenario': escenario.loc_name,
                                               'cargas': len(p['cargas']) - len(p['con_manual']),
@@ -5969,10 +6040,9 @@ def _probabilistico_del_proyecto(res, preps: dict, informes: dict, objetivos, fl
 
         print(f"Reparto probabilístico de {', '.join(t['alimentador'] for t in en_paralelo)}: en paralelo con el "
               'oráculo.', flush=True)
-        hechos, flujos, aviso = montecarlo_en_paralelo(en_paralelo, cancelado=cancelado)
+        hechos, flujos, aviso = montecarlo_en_paralelo(en_paralelo, cancelado=cancelado,
+                                                       avisar=lambda t: print(f'  AVISO: {t}', flush=True))
         oraculo.evaluaciones = int(getattr(oraculo, 'evaluaciones', 0) or 0) + flujos
-        if aviso:
-            print(f'  {aviso}', flush=True)
         for t in en_paralelo:
             f = t['alimentador']
             if f not in hechos:
@@ -6186,7 +6256,7 @@ def _cerrar_alimentador_en_proyecto(app, alims, feeder: str, p: dict, inf: dict,
         # Solo cuando lo que no cuadra son otros alimentadores imposibles; las pérdidas negativas (098:RF-3) u otra causa
         # del proyecto entero no dan por cuadrado a ninguno.
         cumple = res.cuadrado or (bool(res.imposibles) and feeder not in res.imposibles and res.cumple(feeder)
-                                  and (not con_q or res.q_estado.get(feeder) == 'CUADRADA'))
+                                  and res.q_resuelta(feeder, con_q))                        # 039:RF-64
         if cumple:
             inf['status'] = q_audit['status']
             inf['kvar_no_bloqueante'] = q_audit
@@ -6211,7 +6281,7 @@ def _cerrar_alimentador_en_proyecto(app, alims, feeder: str, p: dict, inf: dict,
                 inf['avisos'].append(revision['aviso'])
     cumple = med is not None and (res.cuadrado or (bool(res.imposibles) and feeder not in res.imposibles
                                                    and res.cumple(feeder)
-                                                   and (not con_q or res.q_estado.get(feeder) == 'CUADRADA')))
+                                                   and res.q_resuelta(feeder, con_q)))        # 039:RF-64
     if not res.cuadrado and cumple:
         # 086:RF-124: cuadra en el mismo flujo común; lo que no cuadra es otro del proyecto, y se nombra.
         inf['cuadrado'] = True

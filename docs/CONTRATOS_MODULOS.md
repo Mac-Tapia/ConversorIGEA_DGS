@@ -15,7 +15,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`importacion`](#importacion) | 11 | digsilent | digsilent | 3 | 15 | 0 |
 | [`escaneo`](#escaneo) | 3 | digsilent | digsilent | 1 | 6 | 0 |
 | [`demanda`](#demanda) | 5 | demanda | — | 3 | 4 | 0 |
-| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 12 | 0 |
+| [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 13 | 0 |
 | [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 4 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
 | [`obras`](#obras) | 8 | obras | digsilent | 4 | 29 | 0 |
@@ -197,6 +197,7 @@ Recursos: digsilent.
 | `planes/oraculo_datos_*.json` | .json | no | datos para el oráculo antes de calibrar (083) |
 | `<salida>/oraculo_datos_*.json` | .json | no | informe del oráculo |
 | `demandas_en_bloque/` | carpeta | no | demandas del bloque por proyecto |
+| `transferencias_definitivas.json` | .json | no | SED trasladadas para siempre, por proyecto (098:RF-71) |
 | `perfiles_sed/` | carpeta | no | mediciones por SED, indexadas por proyecto (118:RF-78) |
 | `datos_empresa/` | carpeta | no | datos de la empresa por proyecto (máximas, fijas, transformadores) |
 | `workspace.json` | .json | no | las calibraciones aplicadas por proyecto (campo del espacio) |

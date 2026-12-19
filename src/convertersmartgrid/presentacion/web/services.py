@@ -4333,7 +4333,40 @@ def _propietarios_del_dgs_del_proyecto(ws: Workspace, proyecto: str) -> dict[str
     return nombres
 
 
+#: 098:RF-71: los traslados definitivos de cada proyecto, en el espacio de trabajo.
+TRANSFERENCIAS_DEFINITIVAS = 'transferencias_definitivas.json'
+
+
+def transferencias_definitivas(ws: Workspace, project: str | None) -> dict[str, tuple[str, str]]:
+    """098:RF-71: cada SED que pasó para siempre a otro alimentador de un proyecto: ``sed → (desde, hacia)``.
+
+    Las escribe ``tools/transferencia_definitiva_pf.py`` al hacer el traslado en DIgSILENT. Una SED trasladada dos veces
+    queda en el último alimentador, con el de origen de la fuente.
+    """
+    ruta = ws.root / TRANSFERENCIAS_DEFINITIVAS
+    if not str(project or '').strip() or not ruta.is_file():
+        return {}
+    try:
+        filas = json.loads(ruta.read_text(encoding='utf-8')).get(str(project).strip()) or []
+    except (OSError, ValueError) as exc:
+        # Sin el registro, la calibración repartiría la máxima de hoy entre las SED de antes del traslado.
+        raise UserError(f'No se puede leer {ruta.name}: {exc}. Dice qué SED cambiaron de alimentador.') from exc
+    out: dict[str, tuple[str, str]] = {}
+    for fila in filas:
+        for sed in fila['sed']:
+            desde = out[sed][0] if sed in out else str(fila['desde'])
+            out[str(sed)] = (desde, str(fila['hacia']))
+    return out
+
+
 def propietarios_de_sed(ws: Workspace, proyecto: str | None = None) -> dict[str, set[str]]:
+    """La pertenencia de cada SED hoy: la de la red del proyecto con sus traslados definitivos (098:RF-71)."""
+    nombres = _propietarios_de_la_fuente(ws, proyecto)
+    pasadas = transferencias_definitivas(ws, proyecto)
+    return {**nombres, **{sed: {hacia} for sed, (_d, hacia) in pasadas.items()}} if pasadas else nombres
+
+
+def _propietarios_de_la_fuente(ws: Workspace, proyecto: str | None = None) -> dict[str, set[str]]:
     """Los alimentadores de la red cargada en que está cada SED, por su nombre corto (038:RF-1; 105:RF-34).
 
     Se calcula una vez por red: un plan cruza por alimentador y la evolución de los clientes fijos lo consulta.
@@ -5302,7 +5335,24 @@ def _kva_reconstruido(ws: Workspace, project: str, alimentador: str,
     los alimentadores que intervinieron. Sin reconstrucción, el de la entrada tal cual.
     Devuelve también los alimentadores que intervinieron (vacío si ninguno): entonces un
     kVA vacío es una red que lo cedió todo.
+
+    098:RF-71: los traslados definitivos del proyecto se aplican después, sobre la red de la fuente.
     """
+    kva, implicados = _kva_de_la_reconstruccion(ws, project, alimentador, kva)
+    pasadas = transferencias_definitivas(ws, project)
+    propias = {s: p for s, p in pasadas.items() if alimentador in p}
+    if not propias:
+        return kva, implicados
+    kva = {s: v for s, v in kva.items() if s not in pasadas or pasadas[s][1] == alimentador}
+    for desde in sorted({d for d, hacia in propias.values() if hacia == alimentador and d != alimentador}):
+        origen = _kva_de_la_entrada(ws, desde)[0]
+        kva.update({s: origen[s] for s, p in propias.items() if p == (desde, alimentador) and s in origen})
+    return kva, implicados | {x for p in propias.values() for x in p}
+
+
+def _kva_de_la_reconstruccion(ws: Workspace, project: str, alimentador: str,
+                              kva: dict[str, float]) -> tuple[dict[str, float], set[str]]:
+    """022:RF-63: lo que dice el DGS por sistema reconstruido, sin los traslados definitivos."""
     sistema = sistema_del_proyecto(ws, project)
     if sistema is None:
         return kva, set()
@@ -6696,6 +6746,10 @@ def ajuste_ejecutar(ws: Workspace, ctx: JobContext, token: str, *, simular: bool
     # (004:RF-127) la recalibración no proyecta: el año 00 va con lo medido por la tasa y nada espera a la proyección.
     if _tasa_del_plan(plan, paths):
         ctx.log('Proyección anual: no se hace; la recalibración va con la tasa dada sobre lo medido.')
+    elif _solo_demandas(paths):
+        # 031:RF-46 (usuario, Ica, 2026-12-18: «las proyecciones deben tener su camino aparte»): una hora de proyección
+        # para cambiar seis máximas. La proyección la pide quien la usa: los casos por año y el PIDE.
+        ctx.log('Proyección anual: no se hace; la recalibración solo lleva lo medido.')
     else:
         asegurar_proyeccion_anual(ws, ctx, plan['project'], list(plan['feeders']))
     # 028:RF-16; 028:RF-52: al aplicar, los equipos del operador que no operan se ponen en operación antes de calibrar.
@@ -7189,6 +7243,20 @@ def _fija_cortada(c: Mapping[str, Any]) -> bool:
     # LL202 (14-12): la nota venía en ``nota_asignacion``; se mira todo campo de nota, motivo, observación o estado.
     return any(_CORTADA.search(str(v or '')) for k, v in c.items()
                if isinstance(k, str) and any(p in k.casefold() for p in ('nota', 'motivo', 'observ', 'estado')))
+
+
+def _solo_demandas(paths: Iterable[str | Path]) -> bool:
+    """031:RF-46: los planes son todos de una recalibración o de un proyecto existente, donde solo cambian demandas."""
+    vistos = False
+    for p in paths:
+        try:
+            datos = json.loads(Path(p).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return False
+        if not (datos.get('solo_demandas') or int(datos.get('recalibracion') or 0) > 0):
+            return False
+        vistos = True
+    return vistos
 
 
 def _tasa_del_plan(plan: Mapping[str, Any], paths: Iterable[str | Path]) -> float:
@@ -23088,7 +23156,8 @@ _REGISTROS_DE_CRITERIO.update({'clasificador_informes': ('clasificador',),
                                'asistente_ordenes_llm': ('asistente_ordenes_llm',),
                                'asistente_redaccion': ('asistente_redaccion',),
                                'asistente_conocimiento': ('asistente_conocimiento',),
-                               'pinn_fases': ('pinn_fases',)})
+                               'pinn_fases': ('pinn_fases',),
+                               'multitarea_red': ('multitarea_red',)})        # 118:RF-102
 
 
 def _filas_desde(filas: list[dict], desde: str | None) -> list[dict]:
@@ -23163,7 +23232,18 @@ def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]]) -> d
         'asistente_redaccion': (_carpetas_desde(corpus_redaccion, en_uso['asistente_redaccion'][1]), 0, None),
         'asistente_conocimiento': (cambiadas, 0, None),
         'pinn_fases': (*episodios, None),
+        'multitarea_red': (*_tareas_multitarea_desde(en_uso['multitarea_red'][1]), None),
     }
+
+
+def _tareas_multitarea_desde(desde: str | None) -> tuple[int, int]:
+    """118:RF-102: las tareas del conjunto vigente si es posterior al modelo en uso; si no, ya entrenó con ellas."""
+    from ...adaptadores.digital_twin.multitarea_datos import conjunto_vigente
+    from ...aplicacion.entrenamiento_remoto import ejemplos_de
+    if (conjunto := conjunto_vigente()) is None:
+        return 0, 0
+    n = ejemplos_de(conjunto)
+    return (n, 0) if _carpetas_desde([conjunto / 'manifiesto.json'], desde) else (0, n)
 
 
 def _episodios_del_gemelo_desde(desde: str | None) -> tuple[int, int]:
