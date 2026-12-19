@@ -290,7 +290,7 @@ def grafo_del_caso(proyecto: str, caso: str) -> dict[str, Any] | None:
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.evolutivo import red_del_gemelo
 
-    return red_del_gemelo(BuferEpisodios().consultar(Consulta(proyecto=proyecto,
+    return red_del_gemelo(BuferEpisodios().con_la_red(Consulta(proyecto=proyecto,
                                                               caso=CASO_DEL_GEMELO.get(caso, caso))))
 
 

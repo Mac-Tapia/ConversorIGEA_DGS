@@ -1022,7 +1022,7 @@ def test_022_rf133_solo_se_borra_el_temporal_del_conversor():
 
 
 def test_118_rf68_rf69_la_cabecera_pasa_a_la_set_del_archivo_con_su_fuente(monkeypatch):
-    """118:RF-68, RF-69 — la cabecera en la barra de la SET del archivo, con la consigna de cada caso; la fuente antigua,
+    """118:RF-68, 118:RF-69 — la cabecera en la barra de la SET del archivo, con la consigna de cada caso; la fuente antigua,
     fuera de servicio; las barras, en la red de sus tramos, y la hoja, en su red. Repetido, nada."""
     from types import SimpleNamespace as N
 

@@ -282,3 +282,60 @@ def test_042_rf204_la_conjunta_se_mide_sin_las_cargas_que_van_a_la_zona(monkeypa
     assert any('sin Carga_B_TM105_1' in r and 'etapa de zona' in r for r in registro)
     _c, planes, _r = _conjunta_simulada(monkeypatch, {}, [], [])
     assert all(plan['apartar_variaciones'] == [] for _n, plan in planes)
+
+
+def test_118_rf26_la_rama_trasladada_se_refuerza_antes_de_la_set_nueva(monkeypatch):
+    """118:RF-26 — Chincha (2026-12-15): el expreso llegaba a la rama y las cargas nuevas seguían en su conductor viejo;
+    el flujo no convergía y la zona saltaba a la SET nueva. Se refuerza el camino de la rama y se mide otra vez."""
+    from convertersmartgrid.dominio import perfil_empresa
+    monkeypatch.setattr(perfil_empresa, 'datos_perfil', lambda: {})
+    monkeypatch.setattr(perfil_empresa, 'completar_planeamiento', lambda d, *a: ({}, []))
+    monkeypatch.setattr(eo, 'parametros', lambda *a, **k: SimpleNamespace(
+        tension_min_pu=0.95, cargabilidad_max_pct=100.0, migrar_a_kv=None))
+    monkeypatch.setattr(services, 'carpeta_de', lambda *a: 'C')
+    monkeypatch.setattr(services, 'native_action_context', lambda *a: {})
+    monkeypatch.setattr(services, '_r_km_de_ficha', lambda tipo: 0.15)
+    monkeypatch.setattr(services, 'set_nueva_proponer', lambda *a, **k: {
+        'ramas': [{'alimentador': 'TM105', 'nodo': 'N', 'destino': ['B'], 'kw_existente': 10.0}],
+        'obras': [{'expreso': {'alimentadores_nuevos': [{'feeder': 'X1', 'tipo': 'T240', 'alimentador': 'TM105'}]}}]})
+
+    def linea(i, a, b, r):
+        return {'id': i, 'clase': 'ElmLne', 'desde': a, 'hasta': b, 'cerrada': True, 'km': 1.0, 'r_ohm': r}
+    grafo = {'ramas': [linea('L1', 'N', 'M', 0.663), linea('L2', 'M', 'B', 0.15), linea('L3', 'M', 'Z', 0.663)]}
+    pedidas, medidas = [], []
+
+    def guion(_ws, _ctx, _g, plan, nombre, args):
+        if args == ('--oraculo-datos',):
+            return 0, {'grafo': grafo}, None
+        medidas.append(nombre)
+        cumple = bool(pedidas) and refuerzo_basta
+        return 0, {'anios': {'0': {'cumple': cumple, 'motivos': [] if cumple else [motivo]}}}, None
+    monkeypatch.setattr(services, '_guion_pf', guion)
+    monkeypatch.setattr(services, 'obra_anadir', lambda ws, o: pedidas.append(o) or {'id': 'o1'})
+    monkeypatch.setattr(services, 'obras_ejecutar', lambda *a, **k: {'informe': {'obras': [{'clase': 'seccion'}]}})
+
+    def correr(por_carga=False):
+        pedidas.clear(), medidas.clear()
+        registro = []
+        r = services._probar_un_expreso(SimpleNamespace(obras_aplicadas=[]), SimpleNamespace(log=registro.append), 'P',
+                                        ['TM105'], [{'alimentador': 'TM105', 'barra': 'B'}], 1, capex=None,
+                                        alimentadores_nuevos=1, anio_casos=None, nombre='Z', oraculo=None, max_ramas=1,
+                                        por_carga=por_carga)
+        return r, ' '.join(registro)
+    motivo, refuerzo_basta = 'no converge', True
+    r, texto = correr()
+    assert r['cumple'] and len(medidas) == 2 and pedidas[0]['tramos'] == ['L1'], 'solo el tramo delgado del camino'
+    assert pedidas[0]['tipo']['nombre'] == 'T240' and 'rama trasladada' in texto and 'solo 1 tramos' not in texto
+    motivo, refuerzo_basta = 'la carga nueva en B queda a 0.91 p.u.', False
+    r, _t = correr()
+    assert not r['cumple'] and len(medidas) == 2, 'con el refuerzo tampoco: va a la SET nueva'
+    # La troncal que llega a las cargas no tiene rama que reforzar.
+    r, _t = correr(por_carga=True)
+    assert not r['cumple'] and len(medidas) == 1 and not pedidas
+
+
+def test_118_rf26_la_resistencia_de_la_troncal_sale_de_su_ficha():
+    """118:RF-26 — la ficha del catálogo del proyecto da la resistencia por kilómetro; otro tipo, ninguna."""
+    r_240, r_120 = (services._r_km_de_ficha(nombre_de_ficha(c, 10)) for c in ('AA24003D', 'AA12003D'))
+    assert 0 < r_240 < r_120
+    assert services._r_km_de_ficha('OTRO_TIPO') is None

@@ -157,7 +157,7 @@ def _construir(alim, obra, opcion):
 
 
 def test_118_rf44_rf48_el_genetico_busca_en_la_base_desde_la_mas_barata(tmp_path):
-    """118:RF-44, RF-48 — las familias del diagnóstico de los dos alimentadores con las obras de la base, cada gen de la
+    """118:RF-44, 118:RF-48 — las familias del diagnóstico de los dos alimentadores con las obras de la base, cada gen de la
     más barata a la más cara; el NSGA-II elige la más barata que cumple y la SET nueva solo entra si nada más cumple."""
     ruta = _base(tmp_path)
     obras = _red_de_prueba()
@@ -277,7 +277,7 @@ def test_118_rf49_el_dataset_de_madrl_solo_lleva_obras_con_accion_y_sin_repetir(
 
 
 def test_118_rf47_una_sola_via_guarda_y_devuelve_lo_de_la_base(tmp_path):
-    """118:RF-47, RF-48 — lo que lee una corrida entra en la base; el oráculo recibe los tipos de otros proyectos con su
+    """118:RF-47, 118:RF-48 — lo que lee una corrida entra en la base; el oráculo recibe los tipos de otros proyectos con su
     proyecto de origen, los bancos del perfil vigente (uno quitado no vuelve) y, donde su costo es «por confirmar», el
     último firme de la base de la misma empresa, nunca el de otra."""
     ruta = tmp_path / 'catalogo_obras.sqlite'
@@ -300,7 +300,7 @@ def test_118_rf47_una_sola_via_guarda_y_devuelve_lo_de_la_base(tmp_path):
     assert 'SIN_DATOS' not in [t['nombre'] for t in r['tipos']]
 
 def test_118_rf47_costos_y_bancos_de_los_agentes_pasan_por_la_base(tmp_path):
-    """118:RF-47, RF-48 — la troncal nueva y los agentes costean con la cadena de la escalera, que queda en la base, y
+    """118:RF-47, 118:RF-48 — la troncal nueva y los agentes costean con la cadena de la escalera, que queda en la base, y
     el banco de cada tensión es el del perfil vigente, también guardado."""
     from types import SimpleNamespace
 
@@ -338,7 +338,7 @@ def test_118_rf47_una_sola_via_sin_codigos_dispersos():
     assert 'catalogo_obras.bancos_de_la_base(' in ciclo
 
 def test_118_rf15_rf48_genes_desde_las_variantes_de_la_escalera():
-    """118:RF-7, RF-15, RF-48 — en el flujo real los genes son las variantes de la escalera de una sola familia pedida por
+    """118:RF-7, RF-15, 118:RF-48 — en el flujo real los genes son las variantes de la escalera de una sola familia pedida por
     el diagnóstico, de la más barata a la más cara; las combinadas las arma el genético y la elegida del oráculo se
     siembra con las candidatas cuyas obras contiene."""
     from types import SimpleNamespace
@@ -414,3 +414,57 @@ def test_118_rf49_la_web_guarda_la_aplicada_con_la_tension_de_su_alimentador(tmp
     services._guardar_resultado_escalera(ws, 'SISTEMA_A', 'AL1', 'h1', por_feeder, 'cumple')
     ejemplos = co.dataset_madrl(base)
     assert [(e['fuente'], e['kv']) for e in ejemplos] == [('aplicada', 22.9)]
+
+
+def test_118_rf37_el_libro_dice_donde_se_midio_cada_obra_y_con_que_resultado(tmp_path):
+    """118:RF-37 — una fila por variante medida en DIgSILENT, con su sistema, su alimentador y su resultado."""
+    from openpyxl import load_workbook
+
+    medidas = [{'sistema': 'S1', 'grupo': 'S1/A1', 'cumple': True, 'elegida': True, 'fecha': '2026-12-19',
+                'rasgos': {'bancos': 2.0, 'km_seccion': 1.5}, 'digsilent': {'u_min_mt': 0.96, 'carga_max_pct': 80.0}},
+               {'sistema': 'S2', 'grupo': 'S2/A9', 'cumple': False, 'motivo_digsilent': ['tension_carga_nueva'],
+                'rasgos': {}}]
+    libro = load_workbook(co.exportar_excel(tmp_path / 'c.xlsx', _base(tmp_path), variantes=medidas))
+    titulos, *filas = libro['Medidas en DIgSILENT'].iter_rows(values_only=True)
+    f1, f2 = (dict(zip(titulos, f, strict=True)) for f in filas)
+    assert (f1['sistema'], f1['alimentador'], f1['cumple'], f1['u_min_mt'], f1['bancos']) == ('S1', 'A1', True, 0.96, 2.0)
+    assert f2['alimentador'] == 'A9' and not f2['cumple'] and f2['motivo'] == 'tension_carga_nueva'
+
+
+def test_118_rf41_el_conjunto_de_los_madrl_sale_de_la_base_y_sube_con_los_demas(tmp_path, monkeypatch):
+    """118:RF-41 — un ejemplo por obra, con más peso para lo aplicado que para la cartera y sin nombres; la orden lo deja
+    en la carpeta y el paquete de Colab lleva esa misma base."""
+    from types import SimpleNamespace
+
+    from apoyo import cargar_herramienta
+    from convertersmartgrid.presentacion.web import entrenar_colab
+
+    ruta = tmp_path / 'catalogo_obras.sqlite'
+    co.ampliar_cartera([{'tipo': 'seccion_superior', 'clase': 'seccion', 'entregable': 'pide', 'costo': 10.0,
+                         'anio': 2027, 'fuente': 'a', 'codigo': '1', 'descripcion': 'Refuerzo CLIENTE SECRETO'}], ruta)
+    assert co.PESO_APLICADA > co.PESO_CARTERA_ELEGIDA >= co.PESO_CARTERA
+    destino = tmp_path / 'madrl'
+    assert cargar_herramienta('catalogo_obras.py').main(['--base', str(ruta), '--madrl', str(destino)]) in (0, None)
+    texto = (destino / 'ejemplos.jsonl').read_text(encoding='utf-8')
+    (e,) = [json.loads(x) for x in texto.splitlines()]
+    assert e['accion'] == 'seccion' and e['peso'] in (co.PESO_CARTERA, co.PESO_CARTERA_ELEGIDA)
+    assert 'SECRETO' not in texto
+    monkeypatch.setattr(co, 'ruta_catalogo', lambda: ruta)
+    detalle = entrenar_colab._base_obras_en(SimpleNamespace(log=lambda _m: None), tmp_path / 'paquete')
+    assert detalle['incluida'] and detalle['entran'] == 1
+    assert (tmp_path / 'paquete' / 'ejemplos.jsonl').read_text(encoding='utf-8') == texto
+
+
+def test_118_rf35_el_catalogo_va_filtrado_por_tension_y_en_el_orden_de_la_escalera(tmp_path):
+    """118:RF-35 — un alimentador de 10 kV solo recibe bancos y conductores de su tensión, y los tipos van de los bancos a
+    la SET nueva, que es siempre la última."""
+    ruta = _base(tmp_path, [_tipo('AA070_10', 10.0, 0.235), _tipo('AA240_229', 22.9, 0.55)], {10.0: 450.0, 22.9: 600.0})
+    orden = co.por_escalera(10.0, ruta)
+    assert [t for t, _ in orden] == list(co.ORDEN_ESCALERA) and orden[-1][0] == 'set_nueva'
+    puesto = {t: n for n, (t, _) in enumerate(orden)}
+    subida = ['banco', 'seccion_superior', 'conductor_por_fase', 'transferencia', 'regulador', 'troncal_nueva', 'set_nueva']
+    assert [puesto[t] for t in subida] == sorted(puesto[t] for t in subida)
+    de = dict(orden)
+    assert [o['nombre'] for o in de['seccion_superior']] == ['AA070_10']
+    assert [o['kv'] for o in de['banco']] == [10.0]
+    assert 'AA240_229' in [o['nombre'] for o in dict(co.por_escalera(22.9, ruta))['seccion_superior']]

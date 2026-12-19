@@ -727,10 +727,11 @@ def cubre_la_suite_entera(pruebas: list[str], raiz: Path = RAIZ) -> bool:
 
 
 def guardar_veredicto_con_fallidas(arbol: str, juicio: dict, raiz: Path, entorno_pytest: Mapping[str, str], *,
-                                   base: dict | None = None) -> Path | None:
+                                   base: dict | None = None, seleccion: Iterable[str] = ('tests',)) -> Path | None:
     """102:RF-49, RF-53, RF-55: el veredicto del árbol ``arbol`` que cayó, o ``None`` si no hay una lista exacta de
     fallidas que volver a correr (sesión caída, sin turno, una fallida que no es una prueba) o no hay rama. ``base``:
-    el veredicto del que esta corrida fue la diferencia (encadenada una más, con la suite de origen)."""
+    el veredicto del que esta corrida fue la diferencia (encadenada una más, con la suite de origen). ``seleccion``: lo
+    que pedía el commit entero (102:RF-58); ``['tests']`` si fue la suite entera."""
     rama = rama_actual(raiz)
     if juicio.get('caida') or not juicio.get('fallidas') or not juicio.get('total') or rama in ('', RAMA_PRINCIPAL):
         return None
@@ -744,6 +745,7 @@ def guardar_veredicto_con_fallidas(arbol: str, juicio: dict, raiz: Path, entorno
              'entorno': entorno_de_la_firma(raiz), 'aprobada': False,
              'fallidas': list(dict.fromkeys(fallidas)), 'motivos': juicio['fallidas'],
              'omitidas': [o['prueba'] for o in juicio.get('omitidas') or []], 'total': juicio['total'],
+             'seleccion': sorted({*seleccion, *((base or {}).get('seleccion') or ())}),
              'encadenadas': 0 if base is None else int(base['encadenadas']) + 1,
              'origen': arbol if base is None else base['origen'],
              'fecha_suite': ahora if base is None else base['fecha_suite'],
@@ -855,17 +857,22 @@ def veredicto_con_fallidas(arbol: str, raiz: Path = RAIZ, entorno_pytest: Mappin
     return {**datos, 'ficheros_del_diff': ficheros}, ''
 
 
-def pruebas_de_la_diferencia(base: dict, raiz: Path = RAIZ) -> list[str]:
+def pruebas_de_la_diferencia(base: dict, raiz: Path = RAIZ, pedidas: Iterable[str] = ()) -> list[str]:
     """102:RF-50, RF-51: la selección normal de los ficheros del diff (con las de gobierno; con las estructurales de las
     capas si cambia el pyproject, que RF-51 ya dejó pasar) y las fallidas de la base cuyo fichero existe y no corre ya
-    entero. ``['tests']`` si la selección pidiera la suite entera."""
+    entero. ``['tests']`` si la selección pidiera la suite entera. 102:RF-58: si la base no fue la suite entera, también
+    lo que el commit de ahora pide (``pedidas``) y aquella corrida no probó."""
+    antes = set(base.get('seleccion') or ['tests'])
+    pedidas = [] if 'tests' in antes else list(pedidas)
+    if 'tests' in pedidas:
+        return ['tests']
     ficheros = list(base['ficheros_del_diff'])
     elegidas = pruebas_del_commit([f for f in ficheros if f not in DE_TODA_LA_SUITE], raiz)
     if elegidas == ['tests']:
         return elegidas
     if 'pyproject.toml' in ficheros:
         elegidas += [e for e in ESTRUCTURALES_DE_CAPAS if (raiz / e).is_file()]
-    elegidas = list(dict.fromkeys(elegidas))
+    elegidas = list(dict.fromkeys([*elegidas, *(p for p in pedidas if p not in antes)]))
     for nodeid in base['fallidas']:
         fichero = nodeid.split('::', 1)[0]
         if fichero not in elegidas and (raiz / fichero).is_file():
@@ -1141,8 +1148,9 @@ def puerta_commit(raiz: Path = RAIZ) -> int:
     base, motivo_base = (None, '') if not arbol else veredicto_con_fallidas(arbol, raiz, _entorno_de_pytest(entorno))
     if motivo_base:
         print(f'Puerta del commit: hay un veredicto con fallidas de esta rama, pero no vale ({motivo_base}).')
+    pedidas = list(pruebas)
     if base:
-        seleccion = pruebas_de_la_diferencia(base, raiz)
+        seleccion = pruebas_de_la_diferencia(base, raiz, pedidas)
         if seleccion == ['tests']:
             base = None
         else:
@@ -1166,11 +1174,13 @@ def puerta_commit(raiz: Path = RAIZ) -> int:
     juicio = _pytest(pruebas, entorno, raiz, exigidas=exigidas, procesos=procesos, sesiones=sesiones)
     if not _informar(juicio, omitidas_cuentan=bool(reales), excepciones=OMITIDAS_CON_EXCEPCION):
         guardado = None
-        if arbol and (cubre_la_suite_entera(pruebas, raiz) or base):
-            # 102:RF-49, RF-53, RF-55: la suite entera (o una diferencia) que cae deja su veredicto con fallidas;
+        if arbol:
+            # 102:RF-49, RF-53, RF-55, RF-58: la suite entera, una selección o una diferencia que cae deja su veredicto con fallidas;
             # 102:RF-56: con los datos reales, las omitidas se vuelven a correr como las fallidas.
             a_repetir = {**juicio, 'fallidas': [*juicio['fallidas'], *(juicio['omitidas'] if reales else [])]}
-            guardado = guardar_veredicto_con_fallidas(arbol, a_repetir, raiz, _entorno_de_pytest(entorno), base=base)
+            guardado = guardar_veredicto_con_fallidas(arbol, a_repetir, raiz, _entorno_de_pytest(entorno), base=base,
+                                                       seleccion=['tests'] if cubre_la_suite_entera(pedidas, raiz)
+                                                       else pedidas)
         if guardado:
             print(f'Puerta del commit: veredicto con fallidas guardado ({guardado}); si el próximo commit de esta rama '
                   'solo arregla, correrá sus fallidas y la selección de su diff, no la suite entera.')

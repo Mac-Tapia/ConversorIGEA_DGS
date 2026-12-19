@@ -118,3 +118,6 @@
       Hecho el 2026-12-06: `OMITIDAS_CON_EXCEPCION` en `tools/puerta_calidad.py`, solo con la concordancia de la
       082:RF-18; `tests/test_puerta_calidad.py` entero, 125 passed (verde_102_rf57.log). Antes del cambio
       `_informar` no admitía excepciones y la puerta 6 cayó con 0 fallidas y esa única omitida.
+- [x] T32. Una selección que cae también deja su veredicto con fallidas, y su arreglo corre solo la diferencia y lo
+      que aquella no probó. (RF-58)
+      Hecho cuando: `pytest -q tests/test_puerta_calidad.py -k "rf58 or rf49 or rf50 or rf53"` en verde.

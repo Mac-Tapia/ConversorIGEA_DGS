@@ -219,6 +219,7 @@ MODULOS: tuple[Modulo, ...] = (
          Salida('cargas_apartadas.json', '.json', False, 'cargas nuevas que el operador aparta, por proyecto (042:RF-201)'),
          Salida('planes/conjunto_*.json', '.json', False, 'datos y evaluación de un conjunto de obras'),
          Salida(SALIDA + 'conjunto_*.json', '.json', False, 'informes del conjunto de obras'),
+         Salida('planes/refuerzo_*.json', '.json', False, 'plan del refuerzo de la rama que recibe cargas trasladadas'),
          Salida('planes/anio_problemas_*.json', '.json', False, 'año en que aparecen los problemas'),
          Salida('planes/alimentador_nuevo_cumple_*.json', '.json', False, 'si un alimentador nuevo resuelve la zona (042)'),
          Salida(SALIDA + 'alimentador_nuevo_cumple_*.json', '.json', False, 'informe del alimentador nuevo'),
@@ -226,6 +227,7 @@ MODULOS: tuple[Modulo, ...] = (
          Salida(SALIDA + 'oraculo_previo_*.json', '.json', False, 'informe del oráculo previo'),
          Salida('planes/oraculo_expreso_*.json', '.json', False, 'grafo de la zona para medir la troncal nueva con el oráculo'),
          Salida(SALIDA + 'oraculo_expreso_*.json', '.json', False, 'informe del grafo de la troncal nueva'),
+         Salida(SALIDA + 'refuerzo_*.json', '.json', False, 'informe del refuerzo de la rama trasladada'),
          Salida(SALIDA + 'anio_problemas_*.json', '.json', False, 'informe del año de los problemas'),
          Salida('planes/set_nueva_*.json', '.json', False, 'datos y operación de una SET nueva'),
          Salida(SALIDA + 'set_nueva_*.json', '.json', False, 'informe de la SET nueva'),
@@ -428,6 +430,71 @@ RUTAS_DEL_ESPACIO: tuple[Salida, ...] = (
     Salida(COMUN + '_trabajos/', 'carpeta', False, 'diario durable de los trabajos (jobs.py)'),
     Salida(COMUN + '_mantenimiento/', 'carpeta', False, 'estado de la retención diaria (062)'),
     Salida(COMUN + 'vinculos_pf.json', '.json', False, 'vínculo de proyectos de DIgSILENT entre espacios (018)'),
+)
+
+
+@dataclass(frozen=True)
+class Capacidad:
+    """Un cálculo que comparten varios módulos, con su único punto de entrada (118:RF-22, RF-24).
+
+    ``entrada`` es ``paquete.modulo:nombre``. ``directo`` son los módulos que la llaman y el fichero donde lo hacen;
+    ``por``, los que la reciben a través del trabajo de otro módulo; ``no_aplica``, los que no hacen ese cálculo y por qué.
+    Los seis módulos de planeamiento (``PLANEAMIENTO``) están siempre en uno de los tres."""
+    nombre: str
+    que: str
+    entrada: str
+    directo: tuple[tuple[str, str], ...]
+    por: tuple[tuple[str, str], ...] = ()
+    no_aplica: tuple[tuple[str, str], ...] = ()
+
+
+#: 118:RF-24 (usuario, 2026-12-15: «este motor lo usan todos los módulos: corto plazo, PIDE, largo plazo, PIT, VAD, VNR»).
+PLANEAMIENTO = ('obras', 'pide', 'largo_plazo', 'pit', 'vad', 'vnr')
+_WEB = 'presentacion/web/services.py'
+_DE_LA_ESCALERA = (('pide', 'obras'), ('largo_plazo', 'pide'), ('vad', 'pide'))
+_PIT_RED = 'la red de transmisión del área es mallada y se calcula con el motor del PIT (adaptadores/pit/motores.py)'
+_PIT_DEMANDA = 'su demanda es la del F-100 del área'
+_VNR = 'valora lo que existe con el SICODI: no calcula flujo, demanda ni obras'
+
+CAPACIDADES: tuple[Capacidad, ...] = (
+    Capacidad('oraculo', 'el flujo de la red y su veredicto de norma sin DIgSILENT',
+              'convertersmartgrid.adaptadores.optimizacion_oraculo:Oraculo',
+              (('obras', _WEB),), _DE_LA_ESCALERA, (('pit', _PIT_RED), ('vnr', _VNR))),
+    Capacidad('sorteos', 'los sorteos de la demanda, juzgados como los juzga DIgSILENT',
+              'convertersmartgrid.adaptadores.optimizacion_oraculo:sorteos_como_digsilent',
+              (('obras', 'adaptadores/optimizacion_oraculo.py'),), _DE_LA_ESCALERA,
+              (('pit', 'su diagnóstico es determinista, con la máxima y el N-1 de cada año'), ('vnr', _VNR))),
+    Capacidad('diagnostico', 'qué incumple un alimentador y qué obra lo corrige',
+              'convertersmartgrid.dominio.diagnostico_obras:diagnosticar',
+              (('obras', _WEB),), _DE_LA_ESCALERA,
+              (('pit', 'diagnostica el área con el N-1 y la norma de transmisión (adaptadores/pit/diagnostico.py)'),
+               ('vnr', _VNR))),
+    Capacidad('busqueda_global', 'la búsqueda de combinaciones de obras con el oráculo',
+              'convertersmartgrid.aplicacion.busqueda_global_obras:buscar',
+              (('obras', _WEB),), _DE_LA_ESCALERA, (('pit', _PIT_RED), ('vnr', _VNR))),
+    Capacidad('optimizador_evolutivo', 'el algoritmo genético de varios objetivos',
+              'convertersmartgrid.adaptadores.digital_twin.evolutivo:nsga2',
+              (('obras', 'adaptadores/optimizacion_oraculo.py'),), _DE_LA_ESCALERA,
+              (('pit', 'compara las alternativas de cada problema una por una'), ('vnr', _VNR))),
+    Capacidad('eleccion', 'la elección de la obra entre las que cumplen',
+              'convertersmartgrid.aplicacion.escalera_optima:elegir',
+              (('obras', _WEB), ('pit', 'adaptadores/pit/escalera.py')), _DE_LA_ESCALERA, (('vnr', _VNR),)),
+    Capacidad('calibracion_abierta', 'la calibración de las demandas sin DIgSILENT',
+              'convertersmartgrid.adaptadores.motores_estudio.calibracion:calibrar',
+              (('calibracion', 'presentacion/web/estudios_abiertos_api.py'),),
+              (('obras', 'calibracion'), ('pide', 'calibracion'), ('largo_plazo', 'pide'), ('vad', 'calibracion')),
+              (('pit', _PIT_DEMANDA), ('vnr', _VNR))),
+    Capacidad('pronostico', 'la demanda de cada año del estudio',
+              'convertersmartgrid.adaptadores.proyeccion_anual:pronosticar_estudio',
+              (('proyeccion', _WEB), ('obras', _WEB), ('pide', _WEB)), (('largo_plazo', 'pide'), ('vad', 'pide')),
+              (('pit', _PIT_DEMANDA), ('vnr', _VNR))),
+    Capacidad('crecimiento', 'la tasa de cada alimentador existente, con su origen y su banda',
+              'convertersmartgrid.aplicacion.crecimiento_existente:crecimiento_del_existente',
+              (('obras', _WEB), ('pide', _WEB)), (('largo_plazo', 'pide'), ('vad', 'pide')),
+              (('pit', _PIT_DEMANDA), ('vnr', _VNR))),
+    Capacidad('tiempo_por_etapa', 'cuánto tarda cada etapa de un trabajo y cuál pasa de su presupuesto',
+              'convertersmartgrid.aplicacion.tiempos_etapa:Cronometro',
+              tuple((m, 'presentacion/web/jobs.py') for m in PLANEAMIENTO)),
 )
 
 

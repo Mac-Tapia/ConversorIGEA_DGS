@@ -154,7 +154,7 @@ def test_el_ensayo_entre_alimentadores_no_autoriza_el_uso(monkeypatch):
 
 
 def test_el_examen_no_entrena_con_el_sistema_apartado(monkeypatch):
-    """118:RF-97, RF-103 — ni el sistema ni la empresa apartados entran, tampoco su misma red leída en otro proyecto."""
+    """118:RF-97, 118:RF-103 — ni el sistema ni la empresa apartados entran, tampoco su misma red leída en otro proyecto."""
     ts = [tarea(k, f's{k % 2}', f'e{k % 2}') for k in range(4)]
     ts[1].huella = ts[0].huella
     vistos = []
@@ -184,7 +184,7 @@ def test_se_usa_solo_si_mejora_un_diez_por_ciento_sin_empeorar_ningun_sistema():
 
 
 def test_lo_que_predice_es_una_propuesta_y_fuera_de_lo_aprendido_decide_la_fisica():
-    """118:RF-100, RF-101"""
+    """118:RF-100, 118:RF-101"""
     ts = [tarea(k) for k in range(3)]
     m = mt.entrenar(ts, mt.Configuracion(epocas=1, **CHICA))
     p = mt.predecir(m, ts[0])
@@ -244,7 +244,7 @@ def test_los_datos_no_llevan_el_nombre_del_alimentador_ni_de_la_empresa(tmp_path
 
 
 def test_el_candidato_de_colab_se_vuelve_a_examinar_aqui_con_sus_modelos(tmp_path, monkeypatch):
-    """118:RF-106, RF-107 — la orden de Colab y la puerta local, por el camino de los guiones; la decisión sale de medir
+    """118:RF-106, 118:RF-107 — la orden de Colab y la puerta local, por el camino de los guiones; la decisión sale de medir
     otra vez, no del ``modelo.json`` que trae, y un modelo que vio el grupo de su examen tumba la versión."""
     import importlib.util
     from pathlib import Path
@@ -299,3 +299,103 @@ def test_el_paquete_de_colab_sale_del_ultimo_conjunto_y_cuenta_sus_calibraciones
     assert {f['ruta'] for f in m['ficheros']} == {'manifiesto.json', 'tareas.npz'}
     paquete = next((tmp_path / 'paquetes').glob('multitarea_red_*'))
     assert len(mt.leer_tareas(paquete / 'datos')) == 4 and er.verificar_paquete(paquete)
+
+
+def _version(tmp_path, monkeypatch, *, se_usa: bool = False):
+    """Una versión pequeña, instalada como la deja el examen de este equipo."""
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    ts = [tarea(k) for k in range(3)]
+    for t in ts:
+        t.usuarios[0] = 0.0                                             # la cabecera no es una SED: no tiene clientes
+    m = mt.entrenar(ts, mt.Configuracion(epocas=1, **CHICA))
+    mt.guardar(m, {'decision': {'se_usa': True, 'motivos': []}}, tmp_path / 'cand' / 'modelo')
+    return datos.instalar_version(tmp_path / 'cand' / 'modelo', {'se_usa': se_usa, 'motivos': [] if se_usa else ['x']})
+
+
+def _calibrado(monkeypatch, b, *, feeder='F1'):
+    """La lectura del gemelo y el informe de calibración de una red sorteada: 10 SED medidas y 4 repartidas."""
+    from types import SimpleNamespace
+
+    n = len(b.kva)
+    m = SimpleNamespace(**{a: getattr(b, a) for a in ('x', 'aristas', 'z', 'inom', 'ru', 'rw', 's_carga', 's_shunt', 'fuente',
+                                                      'alimentado', 'v', 'mascara')},
+                        ids=[f'n{i}' for i in range(n)], ramas=['r'] * b.aristas.shape[1], alimentador=f'CAB_{feeder}.ElmCoup')
+    monkeypatch.setattr(datos, 'muestras_por_alimentador', lambda *a, **k: ([m], {}))
+    kw = b.s_carga.real * S * 1000.0
+    inf = informe(feeder=feeder, sed=[
+        {'sed': f'SE{i}', 'kva': float(b.kva[i]), 'origen': 'cliente' if b.medida[i] else 'escala',
+         'avisos': ['demanda medida de la SED'] if b.medida[i] else [], 'despues': {'kw': float(kw[i])}}
+        for i in range(1, n)])
+    lectura = {'project': 'P', 'flujo_converge': True, 'flujo': {}, 'topologia': {
+        'grafo': {'nodos': {}}, 'barras': {f'n{i}': {'nombre': f'SE{i}_BT'} for i in range(n)}}}
+    return lectura, inf
+
+
+def test_la_propuesta_dice_cuantas_mediciones_uso_y_no_se_escribe(tmp_path, monkeypatch):
+    """118:RF-96, RF-100, 118:RF-101 — la demanda de las SED sin medición, con las mediciones que usó; en sombra mientras no
+    pase su examen aquí, diga lo que diga la versión; una red que no conoce va con la física, y se dice."""
+    destino = _version(tmp_path, monkeypatch)
+    ruta, aprobada = datos.version_instalada()
+    assert ruta == destino and not aprobada, 'decide el examen de este equipo, no el que trae la versión'
+    b = tarea(0)
+    lectura, inf = _calibrado(monkeypatch, b)
+    modelo = mt.cargar(ruta, en_sombra=True)
+    energia = {f'SE{i}': (0.0, 5.0) for i in range(1, 15)}
+    p = datos.proponer(lectura, [inf], modelo, aprobado=False, energia=energia)['F1']
+    assert p['mediciones_usadas'] == 10 and p['calculo'] == 'modelo' and p['en_sombra'] and p['confirmar_en_digsilent']
+    assert {x['sed'] for x in p['sed']} == {f'SE{i}' for i in range(1, 15) if not b.medida[i]}
+    assert sum(x['kw_calibracion'] for x in p['sed']) == pytest.approx(
+        float(b.s_carga.real[(b.kva > 0) & ~b.medida].sum()) * S * 1000.0, abs=0.05)
+    assert '10 SED medidas' in datos.frase_de_propuesta('F1', p) and 'En sombra' in datos.frase_de_propuesta('F1', p)
+
+    b.x[:, 0] = 3.0                                                    # una tensión que la red no vio nunca
+    lejos = datos.proponer(lectura, [inf], modelo, aprobado=True, energia=energia)['F1']
+    assert lejos['calculo'] == 'fisica' and lejos['mediciones_usadas'] == 0 and 'cálculo físico' in \
+        datos.frase_de_propuesta('F1', lejos)
+    assert datos.proponer(lectura, [{**inf, 'cuadrado': False}], modelo, aprobado=True)['F1'] == {'sin_propuesta': 'no cuadra'}
+    otras = {**inf, 'sed': [{**s, 'despues': {'kw': 2 * s['despues']['kw'] + 10}} for s in inf['sed']]}
+    assert 'otras cargas' in datos.proponer(lectura, [otras], modelo, aprobado=True)['F1']['sin_propuesta']
+
+
+def test_la_calibracion_de_la_web_trae_la_propuesta_en_su_informe(tmp_path, monkeypatch):
+    """118:RF-96, RF-100 — tras calibrar, el informe en disco y el del trabajo llevan la propuesta; sin versión instalada la
+    calibración queda exactamente igual, y un fallo del modelo se dice y no la tumba."""
+    import os
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+
+    b = tarea(0)
+    lectura, inf = _calibrado(monkeypatch, b)
+    salida = tmp_path / 'salida'
+    salida.mkdir()
+    report = salida / 'ajuste_cabecera_aplicacion_x.json'
+    report.write_text(json.dumps(inf), encoding='utf-8')
+    ruta = salida / 'gemelo_lectura_x.json'
+    ruta.write_text(json.dumps({**lectura, 'relleno': ' ' * datos.LECTURA_MINIMA}), encoding='utf-8')
+    os.utime(report, (1000, 1000))
+    textos: list[str] = []
+    cargas = tmp_path / 'cargas.txt'
+    cargas.write_text('', encoding='utf-8')
+    monkeypatch.setattr(datos, 'energia_de_txt', lambda ruta: {f'SE{i}': (0.0, 5.0) for i in range(1, 15)})
+    ws = SimpleNamespace(out_dir=salida, input_path=lambda ranura: str(cargas) if ranura == 'loads' else '')
+    ctx = SimpleNamespace(log=textos.append)
+
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'vacio'))
+    informes = [json.loads(json.dumps(inf))]
+    services._propuesta_multitarea(ws, ctx, informes, [report])
+    assert textos == [] and 'propuesta_multitarea' not in informes[0] and report.stat().st_mtime == 1000
+
+    version = _version(tmp_path, monkeypatch, se_usa=True)
+    services._propuesta_multitarea(ws, ctx, informes, [report])
+    guardada = json.loads(report.read_text(encoding='utf-8'))
+    assert guardada['propuesta_multitarea'] == informes[0]['propuesta_multitarea']
+    assert guardada['propuesta_multitarea']['mediciones_usadas'] == 10 and not guardada['propuesta_multitarea']['en_sombra']
+    assert guardada['propuesta_multitarea']['version'] == version.name and guardada['sed'] == inf['sed']
+    assert any('no se escribe sin confirmarla' in t for t in textos)
+
+    textos.clear()
+    os.utime(report, (1000, 1000))                                      # otra calibración, anterior a su lectura
+    monkeypatch.setattr(datos, 'proponer', lambda *a, **k: 1 / 0)
+    services._propuesta_multitarea(ws, ctx, [json.loads(json.dumps(inf))], [report])
+    assert len(textos) == 1 and 'ZeroDivisionError' in textos[0]

@@ -88,7 +88,7 @@ retirada.
 | [079](079-afinado-del-interprete-de-ordenes/spec.md) | Afinado real del intérprete de órdenes: las últimas capas del codificador junto con sus cabezas | cumplida | 64 | 64 | — |
 | [080](080-acceso-directo-a-paquetes-vnrgis/spec.md) | Acceso directo a los paquetes VNR-GIS de cada distribuidora | cumplida | 64 | 64 | — |
 | [081](081-regresiones-permanentes/spec.md) | Los fallos reales no se repiten: comprobaciones permanentes, solución con los oráculos y mejora continua | cumplida | 104 | 104 | — |
-| [082](082-oraculo-completo-y-por-fases/spec.md) | El oráculo calcula todo lo del modelo, y por fases | aprobada | 135 | 123 | T13 (DIgSILENT), T18, T25 (DIgSILENT), T26 (DIgSILENT), T24, T30 (DIgSILENT), T33 (DIgSILENT), T34 (DIgSILENT), T35, T39, T43, T44 (DIgSILENT), T46 (DIgSILENT) |
+| [082](082-oraculo-completo-y-por-fases/spec.md) | El oráculo calcula todo lo del modelo, y por fases | aprobada | 136 | 124 | T13 (DIgSILENT), T18, T25 (DIgSILENT), T26 (DIgSILENT), T24, T30 (DIgSILENT), T33 (DIgSILENT), T34 (DIgSILENT), T35, T39, T43, T44 (DIgSILENT), T46 (DIgSILENT) |
 | [083](083-oraculo-antes-de-calibrar/spec.md) | El oráculo antes de calibrar y recalibrar | cumplida | 38 | 38 | — |
 | [084](084-seis-reglas-con-requisito/spec.md) | Seis reglas del operador pasan de notas a requisitos con prueba | cumplida | 30 | 30 | — |
 | [085](085-ordenes-del-maestro-con-grupos-apartados/spec.md) | Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida | 33 | 33 | — |
@@ -108,7 +108,7 @@ retirada.
 | [099](099-cargas-del-libro-duplicadas-por-el-nombre-del-cliente/spec.md) | Cargas del libro duplicadas por el nombre del cliente | cumplida | 14 | 14 | — |
 | [100](100-aceptacion-automatica-por-version/spec.md) | Aceptación automática por versión, sin tareas pendientes por proyecto | cumplida | 32 | 32 | — |
 | [101](101-calibracion-cambia-los-transformadores-sola/spec.md) | La calibración cambia sola los transformadores que impiden converger | implementada | 29 | 29 | T12 (DIgSILENT), T14 (DIgSILENT) |
-| [102](102-puerta-de-calidad-ci-cd/spec.md) | Puerta de calidad: ningún commit ni subida con la suite en rojo | aprobada | 57 | 57 | T20 |
+| [102](102-puerta-de-calidad-ci-cd/spec.md) | Puerta de calidad: ningún commit ni subida con la suite en rojo | aprobada | 58 | 58 | T20 |
 | [103](103-digsilent-de-cualquier-version/spec.md) | DIgSILENT de cualquier versión instalada | cumplida | 7 | 7 | — |
 | [104](104-libros-nuevos-se-reconocen-solos/spec.md) | Los libros nuevos de demanda se reconocen solos | cumplida | 48 | 48 | — |
 | [105](105-evolucion-de-clientes-fijos-por-alimentador/spec.md) | Evolución de los clientes fijos de cualquier alimentador | cumplida | 40 | 40 | — |
@@ -119,9 +119,9 @@ retirada.
 | [110](110-envio-de-informes-por-correo-desde-la-web/spec.md) | Envío de informes por correo (Gmail y Outlook) desde la web | cumplida | 14 | 14 | — |
 | [111](111-editor-electrico-sobre-el-plano-gis/spec.md) | Editor eléctrico sobre el plano GIS, con los resultados en el mismo trazo | cumplida | 39 | 39 | — |
 | [112](112-datasets-de-referencia-anonimizados-y-benchmarks/spec.md) | Datasets de referencia anonimizados y benchmarks reproducibles | aprobada | 23 | 23 | T16 |
-| [113](113-entrenamiento-remoto-en-colab/spec.md) | Entrenamiento remoto en Colab con evaluación local | aprobada | 175 | 152 | T8, T26, T28, T30, T34, T37, T39, T51 |
+| [113](113-entrenamiento-remoto-en-colab/spec.md) | Entrenamiento remoto en Colab con evaluación local | aprobada | 176 | 153 | T8, T26, T28, T30, T34, T37, T39, T51 |
 | [114](114-agente-masac-del-conversor/spec.md) | Agente MASAC que aprende a operar el conversor | aprobada | 156 | 146 | T2, T5, T6, T12, T14, T15, T8, T16, T17, T18, T19, T20, T21, T27, T28, T39 (DIgSILENT), T40 (DIgSILENT), T53, T57, T61, T63 (DIgSILENT), T64, T65, T66, T67, T75 |
 | [115](115-elementos-y-tipos-de-digsilent-segun-su-manual/spec.md) | Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | implementada | 9 | 9 | T7 (DIgSILENT) |
 | [116](116-antecedentes-vigentes-de-vad-vnr-y-pide/spec.md) | Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | 61 | 52 | T7b, T15, T24 |
 | [117](117-motor-abierto-en-paralelo-a-digsilent/spec.md) | Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | implementada | 31 | 31 | T12 (DIgSILENT), T16 (DIgSILENT) |
-| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 108 | 96 | T19, T16, T18, T8, T10, T12, T20, T23, T24, T21 (DIgSILENT), T13 (DIgSILENT), T14, T30 (DIgSILENT), T33, T37, T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T72 (DIgSILENT), T82, T83, T84 (DIgSILENT), T85 |
+| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 108 | 108 | T21 (DIgSILENT), T13 (DIgSILENT), T30 (DIgSILENT), T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T72 (DIgSILENT), T82, T84 (DIgSILENT), T85 |

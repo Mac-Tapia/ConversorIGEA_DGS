@@ -871,5 +871,6 @@ def test_catalogo_de_obras_en_la_web_y_en_excel(client, tmp_path):
     r = client.get('/api/obras/catalogo.xlsx')
     assert r.status_code == 200
     libro = load_workbook(BytesIO(r.content))
-    assert libro.sheetnames == ['Tipos de obra', 'Conductores', 'Obras posibles', 'Aplicadas', 'Cartera']
+    assert libro.sheetnames == ['Tipos de obra', 'Conductores', 'Obras posibles', 'Aplicadas', 'Cartera',
+                                'Medidas en DIgSILENT']
     assert libro['Tipos de obra'].max_row == 12

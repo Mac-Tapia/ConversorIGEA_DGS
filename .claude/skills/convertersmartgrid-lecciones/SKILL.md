@@ -188,8 +188,69 @@ agentes aprenden lo mismo.
   con su causa (022:RF-129). Comparar la lista de la estructura con el libro de medidores: un alimentador nuevo (CHN101)
   puede tener medidor y no estar en la lista vieja de la web.
 
+## Tasa de crecimiento y traslados entre alimentadores (18-12, Ica y Pisco)
+
+- **Un caso que no converge no se guarda** (004:RF-162): el 10 % tumbó «Cargas nuevas» de Ica (IN111 y SM117 sin obras) y
+  el guion lo había guardado antes de mirar. Primero el flujo, después guardar; si un alimentador no admite la tasa entera,
+  lleva la parte que converge y se dice cuál y cuánta.
+- **«Cargas nuevas» se renueva aunque el alimentador de la orden no tenga cargas nuevas** (118:RF-104): SL142 quedó con 41
+  cargas viejas. La tasa va la última: toda orden de estudios vuelve a copiar «Cargas nuevas» de «Sin proyecto» y la borra.
+- **Si el operador dice que un cliente o una parte de la red pasó a otro alimentador y el archivo es anterior**, la máxima de
+  hoy no se reparte entre las cargas de antes: primero el traslado en DIgSILENT (`tools/transferencia_definitiva_pf.py`,
+  098:RF-72) y su registro (098:RF-71), después calibrar los dos alimentadores.
+- La máxima de un alimentador que cedió o recibió carga se toma solo desde la fecha del traslado.
+- **Una etapa adelantada conserva su orden, haya o no segundos libres** (118:RF-105; Pisco, 18-12): crear una variación baja
+  la hora del caso, y treinta etapas quedaron del revés; la migración de SI112 dejó de mandar y «Con proyecto» no calculaba.
+- **Restituir no es solo borrar lo creado**: la hora del caso y las fechas de las etapas también cambian. Que converja no
+  prueba que la red sea la de antes: comparar tipos, tensiones y maniobras con la lectura previa (al restaurar a mano, una
+  obra quedó antes de las fichas, 70 tramos de AL105 perdieron su sección y los tres casos convergían igual).
+
+## Máximas de 15 minutos del año (18-12, los cuatro sistemas)
+
+- Antes de calibrar un sistema, listar las cinco mayores de cada alimentador y mirar los días de alrededor: pico de un
+  día = falla o maniobra; nivel que dura hasta el último registro = carga que entró (los meses de antes se declaran en
+  `calibracion.dias_atipicos`, CA206: 6,9 kW en vez de 136); nivel que dura días y vuelve = transferencia.
+- Un exceso de menos del 5 % sobre lo demás no es atípico (004:RF-165; CO101, NA205).
+- Un registro de 3 276,7 kW es un medidor en su tope (32 767): la máxima real es algo mayor.
+- Máxima en un mes sin libro de clientes: sus fijas no tienen registro de ese instante y el alimentador no se calibra
+  (LL202). Pedir desde la primera orden `--maximo-mes` para los que tengan fijas y caigan en ese mes.
+- Una guardia compara las máximas leídas con las esperadas y cancela antes de que se escriba en DIgSILENT.
+
 ## Llevar la lección a los agentes
 
 - Toda regla nueva del conversor entra en `reglas_conversor.REGLAS` con su cita y una prueba que la nombre por su id; su
   huella cambia y una política entrenada con otra huella no se usa (114:RF-113).
 - Lo que el conversor no da por bueno (no cuadra, sin diagnóstico, no converge, obra en una recalibración) no entrena.
+
+## Cargas en su instante, sin confundir lo del conversor con lo del operador (18-12, Ica)
+
+- Toda orden que escribe demandas registra lo que escribió (`guardar_lo_escrito`, 083:RF-27). El 17-12 se pusieron 883 SED
+  medidas sin registrarlo; el 18-12 la recalibración tomó 1 100 cargas por cambios a mano y 23 de 24 alimentadores no
+  cuadraron. Al recalibrar, la medición nueva manda (014:RF-36).
+- Antes de escribir en DIgSILENT, sumar por alimentador fijas + medidas + lo conservado «a mano» contra su cabecera: es
+  cuestión de segundos con el plan y el escaneo. El oráculo lo dijo a los 16 s y la orden siguió 20 minutos más.
+- «N cargas cambiadas» en el escaneo, con N casi igual al total de SED, es una escritura del conversor, no del operador.
+
+## Lo que falla en silencio (18-12, Ica)
+
+- Un plan B callado es un fallo: el reparto en paralelo caía a serie (`cannot pickle 'SuperLU' object`) y solo lo decía al
+  final del informe; 96 minutos. Todo plan B se dice en el registro en el momento, con `AVISO:` (041:RF-12).
+- La prueba del paralelo usaba un oráculo de mentira que sí se serializaba: estaba en verde con el real roto. Lo que cruza
+  de proceso se prueba con el objeto real (`entrada_oraculo.json` lo reproduce sin DIgSILENT en un minuto).
+- Antes de lanzar un sistema, comparar por alimentador fijas + SED medidas con su cabecera: lo que no cabe cede solo
+  (004:RF-161), no para la orden.
+- Una regla de plausibilidad compara las mismas unidades: kVA con kVA (039:RF-63). Una fija liberada se dice al usuario.
+- Al empezar el siguiente sistema, buscar `AVISO:` en el registro en los primeros minutos.
+- El servidor de DIgSILENT recarga los guiones de `tools/` en cada orden, pero no los módulos del paquete: con código
+  corregido se reabre solo (019:RF-31). No editar `src/` con una orden en curso.
+- Un guion de edición calcula y comprueba el texto nuevo **antes** de abrir el fichero para escribir: `open(f, 'w')` antes
+  de un `assert` que falla lo deja vacío (18-12, una prueba, recuperada de la sesión).
+
+## Tasas, memoria y cierre (19-12)
+
+- La tasa medida en la cabecera es bruta: cuenta dos veces los clientes que ya entran en bloque. Todo plan por años (corto
+  plazo, PIDE y SET nueva) toma la neta o la vegetativa del perfil, por un solo punto de entrada (118:RF-18).
+- Ninguna edición del árbol mientras corre un pytest, aunque parezca en otro módulo: las pruebas de gobierno leen todo.
+- El asunto de un `feat` cita `NNN:RF-n`; `feat(NNN,…)` no vale y la puerta no lo ve, porque mira el commit antes de que
+  exista (033:RF-21).
+- Una medida por versión sale de las filas crudas: el recuento por versión del oráculo daba siempre vacío (082:RF-142).

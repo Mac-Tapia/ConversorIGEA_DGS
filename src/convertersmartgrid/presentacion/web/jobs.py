@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable
 from convertersmartgrid.dominio.util import cuenta
 
+from ...aplicacion.tiempos_etapa import Cronometro, excedidos, frase
 from ...dominio import traza as referencia_soporte
 
 #: 002:RF-40: un carril por módulo, cada uno con su cola y su hilo. Hasta el 2026-12-04 había dos comunes, ``engine`` y
@@ -720,6 +721,8 @@ class JobContext:
         self.pendientes: Callable[[], list[Job]] = list
         #: 113:RF-114: en los trabajos de ``DIGSILENT_AL_USARLO``, cómo tomar DIgSILENT en su primera orden a él.
         self.tomar_digsilent: Callable[[], bool] | None = None
+        #: 118:RF-20, RF-24: el tiempo por etapa y alimentador de este trabajo, sea del módulo que sea.
+        self.cronometro = Cronometro()
 
     @property
     def cancel(self) -> threading.Event:
@@ -1692,6 +1695,22 @@ class JobManager:
             job.progress = None
         return True
 
+    @staticmethod
+    def _decir_tiempos(ctx: JobContext) -> None:
+        """118:RF-20, RF-21: al final de cada trabajo, sus etapas más largas y las que pasan del presupuesto del perfil.
+        Informa y nunca decide el resultado: si el perfil no se lee, el trabajo termina igual."""
+        if not ctx.cronometro.resumen():
+            return
+        try:
+            from ...dominio.perfil_empresa import completar_planeamiento, datos_perfil
+
+            ctx.log(frase(ctx.cronometro))
+            presupuesto = (completar_planeamiento(datos_perfil())[0].get('escalera') or {}).get('presupuesto_s')
+            for aviso in excedidos(ctx.cronometro, presupuesto):
+                ctx.log(f'Aviso: {aviso}')
+        except Exception as exc:  # noqa: BLE001 - justificado: el tiempo informa, no decide el trabajo
+            logging.getLogger(__name__).warning('Tiempo por etapa sin decir: %r', exc)
+
     def _ejecutar(self, job: Job, ctx: JobContext) -> None:
         from .suspension import sin_suspender, suspendido_s
 
@@ -1701,8 +1720,10 @@ class JobManager:
             try:
                 with sin_suspender(), referencia_soporte.en_traza(job.traza):          # 096:RF-1, 086:RF-127
                     job.result = job.fn(ctx)
+                self._decir_tiempos(ctx)
                 break
             except JobCancelled:
+                self._decir_tiempos(ctx)
                 ctx.log(f'--- {job.title}: cancelado ---')
                 self._finish(job, CANCELLED)
                 return
@@ -1716,6 +1737,7 @@ class JobManager:
                     ctx.log(f'El equipo estuvo suspendido {dormido / 60:.1f} min durante «{job.title}» y falló: '
                             f'se repite una vez, solo. Error: {str(exc) or exc.__class__.__name__}')  # 096:RF-2
                     continue
+                self._decir_tiempos(ctx)
                 job.error = str(exc) or exc.__class__.__name__
                 self._finish(job, FAILED)
                 return

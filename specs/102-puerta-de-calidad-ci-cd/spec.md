@@ -217,6 +217,10 @@ línea costaban otra suite entera.
   la condición que la retira, EL SISTEMA no la contará en la puerta del commit y la dirá con su excepción; las
   demás omitidas con los datos reales lo siguen deteniendo, y la subida a main no admite ninguna (RF-18). La
   primera: la concordancia de la 082:RF-18, hasta que pase con las variantes medidas de la 082 T13.
+- RF-58: (2026-12-19: un commit de 572 ficheros de prueba cayó en una sola y su arreglo repitió las 2 h) CUANDO la
+  puerta del commit corra una selección que no es la suite entera y caiga, EL SISTEMA guardará su veredicto con
+  fallidas (RF-49) con la selección que pidió el commit; el commit siguiente correrá lo de RF-50 y, además, lo que él
+  pida y esa selección no probó. Valen los mismos plazos, firmas, topes y prohibiciones de RF-50 a RF-55.
 
 ## Requisitos no funcionales
 

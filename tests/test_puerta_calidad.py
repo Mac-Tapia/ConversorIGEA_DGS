@@ -1645,6 +1645,35 @@ def test_102_rf50_rf52_el_arreglo_corre_solo_fallidas_seleccion_del_diff_y_gobie
     assert f'fallidas_{arbol}.json' in salida and '1 fallidas' in salida and 'corrió 3 pruebas' in salida, salida
 
 
+def test_102_rf58_una_seleccion_que_cae_no_se_repite_entera(tmp_path, monkeypatch):
+    """102:RF-58 — el 19-12 un commit de 572 ficheros de prueba cayó en una y su arreglo repitió las 2 h: corre las
+    fallidas, la selección del diff y lo que el commit nuevo pide y aquella corrida no probó; nada más."""
+    import json
+
+    raiz = _repo_diferencia(tmp_path, monkeypatch)
+    _git_t(raiz, 'reset', '-q', 'tests/conftest.py')
+    _arreglo(raiz)
+    corridas: list = []
+    estado = {'falla': True}
+    _pytest_por_corrida(monkeypatch, corridas, estado)
+    monkeypatch.setattr(PC, 'sesiones_del_commit', lambda _p, _r=None: None)
+    normal = PC.pruebas_del_commit
+    pedidas = ['tests/test_a.py', 'tests/test_b.py']
+    monkeypatch.setattr(PC, 'pruebas_del_commit', lambda f, r=None: (
+        list(pedidas) if 'src/convertersmartgrid/modulo_x.py' in list(f) else normal(f, raiz)))
+    assert PC.puerta_commit(raiz) == 1
+    datos = json.loads(PC.ruta_veredicto_con_fallidas(_git_t(raiz, 'write-tree'), raiz).read_text(encoding='utf-8'))
+    assert datos['seleccion'] == sorted(pedidas) and datos['fallidas'] == ['tests/test_a.py::test_1']
+    (raiz / 'nota.txt').write_text('arreglo', encoding='utf-8')          # el diff A→B no toca el módulo
+    _git_t(raiz, 'add', 'nota.txt')
+    pedidas.append('tests/test_c.py')                                    # lo que el commit nuevo pide y A no probó
+    estado['falla'] = False
+    assert PC.puerta_commit(raiz) == 0
+    corrida = _ficheros(corridas[-1])
+    assert 'tests/test_a.py::test_1' in corrida and 'tests/test_c.py' in corrida, corrida
+    assert 'tests/test_b.py' not in corrida and 'tests/test_a.py' not in corrida, corrida
+
+
 def test_102_rf50_las_fallidas_cuyo_fichero_ya_corre_no_se_repiten(tmp_path, monkeypatch):
     """102:RF-50 — si el diff toca el fichero de una fallida, ese fichero corre entero y su nodeid no se repite."""
     raiz, corridas, estado, _arbol = _suite_que_cae(tmp_path, monkeypatch)

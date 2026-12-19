@@ -231,3 +231,78 @@ def test_113_rf172_el_conocimiento_y_las_cabeceras_no_releen_los_espacios(tmp_pa
         return real(self, *a, **k)
     monkeypatch.setattr(Path, 'read_text', vigilada)
     assert (ee.fuentes_presentes(raiz), ac.cabeceras_de_espacios(raiz)) == primera
+
+
+def test_113_rf178_la_lista_del_gemelo_no_vuelve_a_cargar_las_redes(tmp_path, monkeypatch):
+    """113:RF-178 — el 19-12 la lista del gemelo cargaba los 1224 episodios con su red en cada visita (4,7 GB): la
+    segunda no lee ninguno, da lo mismo, y los de un proyecto que no se ve no se leen nunca."""
+    from test_entrenamiento_remoto import _grafo_con_nombres, _guardar_red
+
+    from convertersmartgrid.adaptadores.digital_twin import buffer as bf
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    monkeypatch.setenv('CSG_CACHE_HOME', str(tmp_path / 'cache'))
+    monkeypatch.setattr(bf, '_RESUMEN', MemoPorFichero('episodios_resumen'))
+    _guardar_red('VISIBLE', _grafo_con_nombres())
+    _guardar_red('AJENO', _grafo_con_nombres())
+    _envejecer(*(tmp_path / 'gemelo' / 'objetos').glob('*/*.json'))
+    esperado = bf.BuferEpisodios().consultar(bf.Consulta(proyecto='VISIBLE'))
+    leidos = []
+    original = bf.BuferEpisodios.leer
+    monkeypatch.setattr(bf.BuferEpisodios, 'leer', lambda self, i: leidos.append(i) or original(self, i))
+    primera = bf.BuferEpisodios().resumenes(bf.Consulta(), lambda p: p == 'VISIBLE')
+    assert [f['episode_id'] for f in primera] == [e.episode_id for e in esperado] == leidos
+    assert {f['project'] for f in primera} == {'VISIBLE'}
+    leidos.clear()
+    assert bf.BuferEpisodios().resumenes(bf.Consulta(), lambda p: p == 'VISIBLE') == primera and leidos == []
+
+
+def test_113_rf178_solo_se_abre_el_flujo_que_se_busca(tmp_path, monkeypatch):
+    """113:RF-178 — el 19-12 cada vista abría los 151 flujos del espacio (197 MB) por alimentador: indexados, se abre
+    solo el del alimentador y el proyecto pedidos, y sigue ganando el más reciente."""
+    import json
+    import os
+    import time
+    from types import SimpleNamespace
+
+    from convertersmartgrid.presentacion.web import services
+    monkeypatch.setenv('CSG_CACHE_HOME', str(tmp_path / 'cache'))
+    monkeypatch.setattr(services, '_INDICE_FLUJOS', MemoPorFichero('flujos_de_estudio'))
+    antes = time.time() - 1000
+    for i, (project, feeder) in enumerate([('P', 'A1'), ('P', 'A2'), ('Q', 'A1'), ('P', 'A1')]):
+        f = tmp_path / f'estudio_sin_flujo_{i}.json'
+        f.write_text(json.dumps({'project': project, 'medidas': {feeder: {'cabecera_kw': i}}}), encoding='utf-8')
+        os.utime(f, (antes + i, antes + i))
+    (tmp_path / 'estudio_sin_flujo_9.json').write_text('{a medias', encoding='utf-8')
+    os.utime(tmp_path / 'estudio_sin_flujo_9.json', (antes + 9, antes + 9))
+    ws = SimpleNamespace(out_dir=tmp_path)
+    assert services.ultimo_estudio(ws, 'sin', 'P', 'A1')['_fichero'] == 'estudio_sin_flujo_3.json'
+    abiertos = []
+    original = json.loads
+    monkeypatch.setattr(services.json, 'loads', lambda t, *a, **k: abiertos.append(t) or original(t, *a, **k))
+    assert services.ultimo_estudio(ws, 'sin', 'P', 'A1')['medidas'] == {'A1': {'cabecera_kw': 3, 'vm_min_fases': None}}
+    assert len(abiertos) == 1
+    assert services.ultimo_estudio(ws, 'sin', 'Q', 'A2') is None
+
+
+def test_113_rf178_la_red_del_proyecto_sale_de_un_solo_episodio(tmp_path, monkeypatch):
+    """113:RF-178 — la red del gemelo es la misma que con todos los episodios cargados, y la segunda vez se lee solo
+    el que la trae; sin ninguna red, no hay episodio."""
+    from test_entrenamiento_remoto import _grafo_con_nombres, _guardar_red
+
+    from convertersmartgrid.adaptadores.digital_twin import buffer as bf
+    from convertersmartgrid.adaptadores.digital_twin.evolutivo import red_del_gemelo
+    monkeypatch.setenv('CSG_TWIN_DATA', str(tmp_path / 'gemelo'))
+    monkeypatch.setenv('CSG_CACHE_HOME', str(tmp_path / 'cache'))
+    monkeypatch.setattr(bf, '_RED_DE', MemoPorFichero('episodios_red'))
+    _guardar_red('P', _grafo_con_nombres())
+    _guardar_red('P', None)
+    _guardar_red('SIN_RED', None)
+    _envejecer(*(tmp_path / 'gemelo' / 'objetos').glob('*/*.json'))
+    consulta = bf.Consulta(proyecto='P', caso='sin_proyecto')
+    esperada = red_del_gemelo(bf.BuferEpisodios().consultar(consulta))
+    assert esperada and red_del_gemelo(bf.BuferEpisodios().con_la_red(consulta)) == esperada
+    leidos = []
+    original = bf.BuferEpisodios.leer
+    monkeypatch.setattr(bf.BuferEpisodios, 'leer', lambda self, i: leidos.append(i) or original(self, i))
+    assert red_del_gemelo(bf.BuferEpisodios().con_la_red(consulta)) == esperada and len(leidos) == 1
+    assert bf.BuferEpisodios().con_la_red(bf.Consulta(proyecto='SIN_RED', caso='sin_proyecto')) == []

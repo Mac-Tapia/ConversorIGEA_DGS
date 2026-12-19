@@ -145,3 +145,26 @@ def test_118_rf4_no_vale_si_los_rechazos_no_son_de_tension():
     r2 = cor.validar_por_grupos([*filas, *viejas], TMIN)
     assert cor.vale(r2) and not cor.vale(r2, 'v9')
     assert set(r2['por_version']) == {'v9', co.SIN_VERSION}
+
+
+def test_118_rf3_el_residuo_compara_las_mismas_barras():
+    """118:RF-3 — con la tensión de DIgSILENT en las barras de las cargas nuevas, el residuo compara esas y no la mínima
+    de toda la media, que es de otra barra; una fila de antes, sin ella, se compara como siempre."""
+    from convertersmartgrid.dominio import modelo_obras as mo
+
+    rng = random.Random(118)
+    for _ in range(30):
+        otras, suyas = rng.uniform(0.90, 0.94), [rng.uniform(0.95, 1.0) for _ in range(rng.randrange(1, 6))]
+        t = {'maxima': True, 'u_min_mt': otras, 'u_max_mt': 1.01, 'fraccion': 1.0, 'carga_max_pct': 50.0,
+             'u_cargas': {f'B{i}': u for i, u in enumerate(suyas)},
+             'certeza': {'probabilidad': 0.97, 'sorteos_usados': 50}}
+        medido = mo.medido_en_digsilent(t)
+        assert medido['u_min_juzgadas'] == min(suyas) and medido['certeza'] == 0.97 and medido['sorteos_usados'] == 50
+        v = min(suyas) + 0.01
+        f = _fila('S1', True, True, v=v, u=otras)
+        assert cor.residuo(f) == pytest.approx(v - otras)
+        f['digsilent'] = {**f['digsilent'], **medido}
+        assert cor.residuo(f) == pytest.approx(0.01)
+    # Una carga nueva sin tensión: no hay mínima de las barras juzgadas, no la de las demás.
+    assert mo.medido_en_digsilent({'u_cargas': {'A': 0.97, 'B': None}})['u_min_juzgadas'] is None
+    assert mo.medido_en_digsilent({})['u_min_juzgadas'] is None

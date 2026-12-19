@@ -734,11 +734,8 @@ def red_del_gemelo(episodios: Sequence[Any]) -> dict | None:
     if not con_red:
         return None
 
-    def perturbado(e) -> bool:
-        esc = (e.accion or {}).get('escenario') or {}
-        return float(esc.get('factor_carga') or 1.0) != 1.0 or bool(esc.get('tramos_abiertos'))
-
-    limpios = [e for e in con_red if not perturbado(e)]
+    from .buffer import perturbado_por_escenario
+    limpios = [e for e in con_red if not perturbado_por_escenario(e)]
     e = (limpios or con_red)[-1]
     grafo = e.topologia['grafo']
     esc = (e.accion or {}).get('escenario') or {}

@@ -62,9 +62,14 @@ def tension_del_oraculo(fila: Mapping[str, Any]) -> float | None:
 
 
 def residuo(fila: Mapping[str, Any]) -> float | None:
-    """118:RF-3: la tensión del oráculo menos la mínima de media que midió DIgSILENT; ``None`` sin las dos."""
+    """118:RF-3: la tensión del oráculo menos la que midió DIgSILENT; ``None`` sin las dos.
+
+    Las dos en las mismas barras, las de las cargas nuevas (``u_min_juzgadas``). Las filas de antes del 2026-12-19 no la
+    traen y se comparan, como entonces, con la mínima de toda la media."""
     v = tension_del_oraculo(fila)
-    u = (fila.get('digsilent') or {}).get('u_min_mt')
+    medido = fila.get('digsilent') or {}
+    u = medido.get('u_min_juzgadas') if (fila.get('rasgos') or {}).get('v_min_juzgadas') else None
+    u = medido.get('u_min_mt') if u is None else u
     if v is None or u is None or isinstance(u, bool):
         return None
     return v - float(u)

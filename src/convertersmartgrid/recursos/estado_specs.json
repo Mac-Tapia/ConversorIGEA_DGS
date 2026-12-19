@@ -552,42 +552,6 @@
   ],
   "118": [
    {
-    "digsilent": false,
-    "id": "T19"
-   },
-   {
-    "digsilent": false,
-    "id": "T16"
-   },
-   {
-    "digsilent": false,
-    "id": "T18"
-   },
-   {
-    "digsilent": false,
-    "id": "T8"
-   },
-   {
-    "digsilent": false,
-    "id": "T10"
-   },
-   {
-    "digsilent": false,
-    "id": "T12"
-   },
-   {
-    "digsilent": false,
-    "id": "T20"
-   },
-   {
-    "digsilent": false,
-    "id": "T23"
-   },
-   {
-    "digsilent": false,
-    "id": "T24"
-   },
-   {
     "digsilent": true,
     "id": "T21"
    },
@@ -596,20 +560,8 @@
     "id": "T13"
    },
    {
-    "digsilent": false,
-    "id": "T14"
-   },
-   {
     "digsilent": true,
     "id": "T30"
-   },
-   {
-    "digsilent": false,
-    "id": "T33"
-   },
-   {
-    "digsilent": false,
-    "id": "T37"
    },
    {
     "digsilent": true,
@@ -630,10 +582,6 @@
    {
     "digsilent": false,
     "id": "T82"
-   },
-   {
-    "digsilent": false,
-    "id": "T83"
    },
    {
     "digsilent": true,
@@ -765,6 +713,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "3d731f3cb949945ac4e475bb0273ec3af17e3cdd6b3387cc044a581e08232aeb",
+ "huella_readme": "22923dfa5024e7bc7bbcf0bac6d4297308c0708b09f2d651c03e85c88753f730",
  "version": 1
 }

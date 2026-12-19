@@ -439,7 +439,7 @@ def _grafo_del_gemelo(proyecto: str) -> dict[str, Any]:
     """113:RF-26: la red que el gemelo capturó del «Sin proyecto» del proyecto, o lo que falta."""
     from ...adaptadores.digital_twin.buffer import BuferEpisodios, Consulta
     from ...adaptadores.digital_twin.evolutivo import red_del_gemelo
-    grafo = red_del_gemelo(BuferEpisodios().consultar(Consulta(proyecto=proyecto, caso='sin_proyecto')))
+    grafo = red_del_gemelo(BuferEpisodios().con_la_red(Consulta(proyecto=proyecto, caso='sin_proyecto')))
     if grafo is None:
         raise UserError(f'No hay red capturada de «{proyecto}»: calíbralo antes y el gemelo la guarda.')
     return grafo

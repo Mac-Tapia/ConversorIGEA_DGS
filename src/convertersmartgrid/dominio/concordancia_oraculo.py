@@ -73,13 +73,24 @@ def cargar(ruta: Path | str) -> dict[str, Any]:
     ruta = Path(ruta)
     if ruta.is_file() and ruta.suffix == '.json':
         return json.loads(ruta.read_text(encoding='utf-8'))
+    return congelar(leer_medidas(ruta))
+
+
+def leer_medidas(ruta: Path | str) -> list[dict[str, Any]]:
+    """Las filas de ``variantes_medidas.jsonl`` (un fichero o los de una carpeta) tal como se midieron, sin repetir.
+
+    118:RF-1: la cuenta por versión y por motivo sale de aquí. Las congeladas no guardan el motivo y llaman de otra forma
+    a los dos veredictos: contada sobre ellas salía siempre vacía, y el registro no decía nunca cómo iba la versión
+    vigente (2026-12-19)."""
+    ruta = Path(ruta)
     ficheros = [ruta] if ruta.is_file() else sorted(ruta.rglob('variantes_medidas.jsonl'))
-    filas = []
+    unicas: dict[str, dict[str, Any]] = {}
     for f in ficheros:
         for linea in f.read_text(encoding='utf-8').splitlines():
             if linea.strip():
-                filas.append(json.loads(linea))
-    return congelar(filas)
+                medida = json.loads(linea)
+                unicas.setdefault(json.dumps(fila(medida), sort_keys=True), medida)
+    return list(unicas.values())
 
 
 def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:

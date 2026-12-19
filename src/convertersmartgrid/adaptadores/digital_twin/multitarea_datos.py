@@ -65,6 +65,17 @@ def codigo_de(identidad: str) -> str:
     return re.split(r'[\\/:]', str(identidad))[-1].rsplit('.Elm', 1)[0].removeprefix('CAB_')
 
 
+def informe_util(d: Mapping[str, Any]) -> dict[str, Any]:
+    """Lo que una tarea necesita de un informe de calibración válido; el resto son megas por informe."""
+    util = {k: d.get(k) for k in ('feeder', 'project', 'cuadrado', 'cancelado', 'perdidas')}
+    util['validacion_posterior_nativa'] = {'correcta': True}
+    util['sed'] = [{'sed': s.get('sed'), 'origen': s.get('origen'), 'kva': s.get('kva'),
+                    'kva_grupo': s.get('kva_grupo'), 'clientes': bool(s.get('clientes')),
+                    'medida': any('demanda medida' in str(a) for a in s.get('avisos') or ()),
+                    'kw': (s.get('despues') or {}).get('kw')} for s in d.get('sed') or []]
+    return util
+
+
 def informes_por_alimentador(raices: Iterable[Path], motivos: Counter) -> dict[tuple[str, str], list[tuple[float, dict]]]:
     """(proyecto, alimentador) → sus calibraciones válidas, de la más nueva a la más vieja (RF-94)."""
     out: dict[tuple[str, str], list[tuple[float, dict]]] = {}
@@ -76,13 +87,7 @@ def informes_por_alimentador(raices: Iterable[Path], motivos: Counter) -> dict[t
             if motivo := por_que_no_es_tarea(d):
                 motivos[motivo.split(':')[0]] += 1
                 continue
-            util = {k: d.get(k) for k in ('feeder', 'project', 'cuadrado', 'cancelado', 'perdidas')}
-            util['validacion_posterior_nativa'] = {'correcta': True}      # sin sus cargas: son megas por informe
-            util['sed'] = [{'sed': s.get('sed'), 'origen': s.get('origen'), 'kva': s.get('kva'),
-                            'kva_grupo': s.get('kva_grupo'), 'clientes': bool(s.get('clientes')),
-                            'medida': any('demanda medida' in str(a) for a in s.get('avisos') or ()),
-                            'kw': (s.get('despues') or {}).get('kw')} for s in d.get('sed') or []]
-            out.setdefault((d['project'], d['feeder']), []).append((ruta.stat().st_mtime, util))
+            out.setdefault((d['project'], d['feeder']), []).append((ruta.stat().st_mtime, informe_util(d)))
     for v in out.values():
         v.sort(key=lambda x: -x[0])
     return out
@@ -96,6 +101,16 @@ def lleva_la_calibracion(cargas_kw: Mapping[str, float], informe: Mapping[str, A
         return False
     a, b = np.array(pares).T
     return float(np.mean(np.abs(a - b) <= np.maximum(MARGEN_KW, MARGEN * np.abs(b)))) >= COINCIDENTES
+
+
+def _cargas_kw(m: Any, nombres: Mapping[str, str]) -> dict[str, float]:
+    """SED → kW que lleva en la lectura."""
+    cargas: dict[str, float] = {}
+    for i, n in enumerate(m.ids):
+        if m.s_carga[i].real:
+            sed = str(nombres.get(n) or '').upper().removesuffix('_BT')
+            cargas[sed] = cargas.get(sed, 0.0) + float(m.s_carga[i].real) * S_BASE * 1000.0
+    return cargas
 
 
 def reunir(raices: Iterable[Path], *, sal: str, empresa: str = '', por_alimentador: int = 3,
@@ -135,12 +150,7 @@ def reunir(raices: Iterable[Path], *, sal: str, empresa: str = '', por_alimentad
             if codigo not in faltan:
                 continue
             informe = next((i for t, i in informes[proyecto, codigo] if t <= cuando), None)
-            cargas: dict[str, float] = {}
-            for i, n in enumerate(m.ids):
-                if m.s_carga[i].real:
-                    sed = str(nombres.get(n) or '').upper().removesuffix('_BT')
-                    cargas[sed] = cargas.get(sed, 0.0) + float(m.s_carga[i].real) * S_BASE * 1000.0
-            if informe is None or not lleva_la_calibracion(cargas, informe):
+            if informe is None or not lleva_la_calibracion(_cargas_kw(m, nombres), informe):
                 motivos['lectura con otras cargas que su calibración'] += 1
                 continue
             t = tarea_de(m, informe, nombres, flujo, sistema=sistema[proyecto], sal=sal, empresa=empresa,
@@ -163,3 +173,99 @@ def conjunto_vigente() -> Path | None:
     raiz = raiz_buffer() / 'multitarea'
     listos = [m for m in raiz.glob('*/manifiesto.json') if (m.parent / 'tareas.npz').is_file()]
     return max(listos, key=lambda m: m.stat().st_mtime).parent if listos else None
+
+
+# ------------------------------------------------------------------------- la propuesta en la calibración (RF-96, RF-100)
+def _versiones() -> Path:
+    from .buffer import raiz_buffer
+    return raiz_buffer() / 'multitarea_modelos'
+
+
+def instalar_version(modelo: Path | str, decision: Mapping[str, Any]) -> Path:
+    """118:RF-96: la versión traída de Colab y examinada aquí, para que la calibración la lea; nunca pisa otra.
+
+    Se instala también la que no pasó el examen: solo acompaña en sombra. Lo que decide es la ``decision`` de este equipo,
+    no la que trae su ``modelo.json`` (RF-106)."""
+    import os
+    import shutil
+
+    from ...dominio.util import write_json_atomic
+
+    origen = Path(modelo)
+    sha = str(json.loads((origen / 'modelo.json').read_text(encoding='utf-8'))['sha256'])
+    destino = _versiones() / sha[:16]
+    if not destino.is_dir():
+        provisional = destino.with_name(f'{destino.name}.{os.getpid()}.tmp')
+        shutil.copytree(origen, provisional)
+        os.replace(provisional, destino)
+    write_json_atomic(destino / 'puerta.json', dict(decision))
+    return destino
+
+
+def version_instalada() -> tuple[Path, bool] | None:
+    """La última versión instalada y si pasó su examen en este equipo (RF-99); ``None`` sin ninguna."""
+    listas = [p for p in _versiones().glob('*/puerta.json') if (p.parent / 'pesos.pt').is_file()]
+    if not listas:
+        return None
+    puerta = max(listas, key=lambda p: p.stat().st_mtime)
+    return puerta.parent, bool(_json(puerta).get('se_usa'))
+
+
+def proponer(lectura: Mapping[str, Any], informes: Iterable[Mapping[str, Any]], modelo: Any, *, aprobado: bool,
+             energia: Mapping[str, tuple[float, float]] | None = None) -> dict[str, dict[str, Any]]:
+    """118:RF-96, RF-100, RF-101: de cada alimentador recién calibrado, la demanda que el modelo propone para sus SED sin
+    medición, con cuántas mediciones se adaptó y quién calculó (el modelo o la física).
+
+    ``lectura`` es la del gemelo tras la calibración. Nada de esto se escribe en el proyecto: la propuesta lleva
+    ``confirmar_en_digsilent`` y, si la versión no pasó su examen, ``en_sombra``."""
+    from .multitarea import predecir
+
+    grafo = (lectura.get('topologia') or {}).get('grafo')
+    if not lectura.get('flujo_converge') or not grafo:
+        return {}
+    flujo = lectura.get('flujo') or {}
+    nombres = {i: b.get('nombre', '') for i, b in ((lectura['topologia'].get('barras')) or {}).items()}
+    muestras, fuera = muestras_por_alimentador(grafo, (flujo.get('tensiones') or {}).get('valores') or {},
+                                               proyecto=str(lectura.get('project')))
+    de = {codigo_de(m.alimentador): m for m in muestras}
+    no_leidos = {codigo_de(k): v for k, v in fuera.items()}
+    out: dict[str, dict[str, Any]] = {}
+    for d in informes:
+        f = str(d.get('feeder') or '')
+        if motivo := por_que_no_es_tarea(d):
+            out[f] = {'sin_propuesta': motivo}
+            continue
+        informe, m = informe_util(d), de.get(f)
+        if m is None:
+            out[f] = {'sin_propuesta': no_leidos.get(f) or 'la lectura no trae su red'}
+            continue
+        if not lleva_la_calibracion(_cargas_kw(m, nombres), informe):
+            out[f] = {'sin_propuesta': 'la lectura lleva otras cargas que su calibración'}
+            continue
+        t = tarea_de(m, informe, nombres, flujo, sistema='', sal='', energia=energia)
+        if t is None:
+            out[f] = {'sin_propuesta': 'sin SED con potencia instalada'}
+            continue
+        p = predecir(modelo, t)
+        calibrada = np.real(t.s_carga[p['nodos']]) * S_BASE * 1000.0
+        seds = [str(nombres.get(m.ids[i]) or '').upper().removesuffix('_BT') for i in p['nodos']]
+        out[f] = {'sed': [{'sed': s, 'kw_calibracion': round(float(a), 2), 'kw_propuesta': round(float(b), 2)}
+                          for s, a, b in zip(seds, calibrada, p['demanda_kw'])],
+                  'mediciones_usadas': int(p['mediciones_usadas']), 'calculo': p['calculo'], 'motivo': p['motivo'],
+                  'perdidas_kw': round(float(p['perdidas_kw']), 2), 'en_sombra': not aprobado,
+                  'confirmar_en_digsilent': True}
+    return out
+
+
+def frase_de_propuesta(feeder: str, p: Mapping[str, Any]) -> str:
+    """La línea del registro de una propuesta."""
+    if p.get('sin_propuesta'):
+        return f"{feeder}: sin propuesta del modelo multitarea ({p['sin_propuesta']})."
+    quien = (f"adaptado con {p['mediciones_usadas']} SED medidas" if p['calculo'] == 'modelo'
+             else f"con el cálculo físico: {p['motivo']}")
+    cambio = sum(abs(s['kw_propuesta'] - s['kw_calibracion']) for s in p['sed'])
+    total = sum(s['kw_calibracion'] for s in p['sed'])
+    return (f"{feeder}: demanda propuesta para {len(p['sed'])} SED sin medición, {quien}; mueve el "
+            f"{100 * cambio / total if total else 0:.0f} % de su demanda. "
+            + ('En sombra: no pasó su examen y no se usa.' if p['en_sombra'] else
+               'Es una propuesta: no se escribe sin confirmarla en DIgSILENT.'))

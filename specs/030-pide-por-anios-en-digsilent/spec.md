@@ -112,6 +112,9 @@ servidor. La proyección y las tasas manuales son de la 031 (RF-32, RF-34, RF-35
   perfil (RF-17), y lo dirá. Pisco (2026-12-07): la escalera iba con la proyección (3,5 %/año, factor 1,146 en el año
   04) y los años, sin la «aceptada», con la tasa de la cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con
   proyecto» no convergían del año 02 al 04.
+- Aclaración de RF-17 y RF-28 (118:RF-18; usuario, 2026-12-10): la tasa medida en la cabecera entra neta de lo que entró
+  en bloque; sin ese dato no se usa, y el alimentador crece con la vegetativa del perfil. La bruta contaba dos veces a los
+  clientes grandes, que ya entran como cargas en bloque.
 
 - RF-29: CUANDO el libro de cargas nuevas vaya a DIgSILENT, EL SISTEMA nombrará cada carga con un nombre corto: las
   iniciales de lo que distingue al cliente en su descripción (sin «SU», la razón social, la potencia ni el lugar), o la

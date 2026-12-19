@@ -288,8 +288,9 @@ def test_con_proyecto_deja_los_anios_del_corto_plazo(tmp_path, monkeypatch):
     plan = planes[0][1]
     assert plan['anios'] == list(range(periodo + 1)) and plan['casos_por_anio'] and plan['anio_casos'] == 2026
     origen = plan['corto_plazo']['origen']
-    assert origen[feeders[1]] == 'tasa_del_alimentador' and origen[feeders[0]] == 'perfil'
-    assert plan['corto_plazo']['factores'][str(periodo)][feeders[1]] == pytest.approx(1.02 ** periodo)
+    # 118:RF-18 (usuario, 2026-12-10): la tasa bruta de la cabecera cuenta dos veces las cargas en bloque; va la vegetativa.
+    assert origen[feeders[1]] == origen[feeders[0]] == 'perfil'
+    assert plan['corto_plazo']['factores'][str(periodo)][feeders[1]] == pytest.approx(1.03 ** periodo)
     assert [(o['variacion'], o['anio']) for o in plan['corto_plazo']['obras']] == [('Obra_b', 0), ('Obra_t', 2)]
     assert plan['cargas_nuevas'][0]['variacion'] == 'Carga_X'
     assert r['pide_por_anios']['resumen'] == ['r'] and r['pide_por_anios']['anios'] == list(range(periodo + 1))
@@ -301,7 +302,7 @@ def test_con_proyecto_deja_los_anios_del_corto_plazo(tmp_path, monkeypatch):
 def test_030_rf28_los_anios_con_el_mismo_factor_que_la_escalera(tmp_path, monkeypatch):
     """030:RF-28 — Pisco (2026-12-07): la escalera eligió las obras con la proyección del modelo (3,5 %/año) y el PIDE por
     años, sin la «aceptada», las midió con la tasa de la cabecera (14,71 %/año): del año 02 al 04 no convergía. Con
-    proyección o tasa manual para un alimentador, sus años llevan ese mismo factor; sin ella, la tasa de su cabecera."""
+    proyección o tasa manual para un alimentador, sus años llevan ese mismo factor; sin ella, la vegetativa."""
     from convertersmartgrid.adaptadores import proyeccion_anual
     from convertersmartgrid.adaptadores.digital_twin import integration
     from convertersmartgrid.dominio import perfil_empresa
@@ -350,8 +351,8 @@ def test_030_rf28_los_anios_con_el_mismo_factor_que_la_escalera(tmp_path, monkey
     for f in feeders[:-1]:
         assert origen[f] == 'sin_validar'
         assert factores[str(periodo)][f] == pytest.approx(1.035 ** periodo), 'no la tasa de la cabecera'
-    assert origen[feeders[-1]] == 'tasa_del_alimentador'
-    assert factores[str(periodo)][feeders[-1]] == pytest.approx(1.1471 ** periodo)
+    assert origen[feeders[-1]] == 'perfil'
+    assert factores[str(periodo)][feeders[-1]] == pytest.approx(1.03 ** periodo), 'nunca la bruta de la cabecera (118:RF-18)'
     with pytest.raises(ValueError, match='todos los años'):
         pcp.factores_de_la_escalera('F1', 4, {'factores': {1: 1.0}, 'origen': 'manual'})
 

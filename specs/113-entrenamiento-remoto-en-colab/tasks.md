@@ -382,3 +382,7 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
 - [x] T58 AGENTES-DESDE-SU-CANDIDATO (14-12). El criterio de reentreno de MAPPO-GAT y MASAC cuenta los episodios
       nuevos desde el `dataset_vigente` de su último candidato, no desde el corte del ciclo. (RF-177)
       Hecho cuando: `pytest -q tests/test_criterios_reentreno.py -k rf177` en verde.
+- [x] T59 LISTAS-SIN-RELEER (19-12). La lista del gemelo, los flujos de los estudios y las cuentas de los datasets se
+      indexan por fichero y la web no los carga enteros en cada vista. (RF-178)
+      Hecho cuando: `pytest -q tests/test_colab_orden_y_rapidez.py -k rf178` en verde y el panel del espacio real
+      responde en menos de 10 s con la página abierta (medido el 19-12: 4,5 s; la web, de 4,8 a 0,7 GB).

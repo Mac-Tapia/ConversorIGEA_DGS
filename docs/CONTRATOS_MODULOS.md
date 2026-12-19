@@ -18,7 +18,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`calibracion`](#calibracion) | 5 | calibracion, recalibracion | digsilent | 3 | 13 | 0 |
 | [`proyeccion`](#proyeccion) | 2 | gemelo | gpu | 4 | 4 | 0 |
 | [`cargas_nuevas`](#cargas-nuevas) | 4 | cargas | digsilent | 2 | 7 | 0 |
-| [`obras`](#obras) | 8 | obras | digsilent | 4 | 29 | 0 |
+| [`obras`](#obras) | 8 | obras | digsilent | 4 | 31 | 0 |
 | [`estudios`](#estudios) | 9 | abierto, obras | digsilent | 2 | 12 | 0 |
 | [`informes`](#informes) | 4 | obras | digsilent | 2 | 5 | 3 |
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
@@ -286,6 +286,7 @@ Recursos: digsilent.
 | `cargas_apartadas.json` | .json | no | cargas nuevas que el operador aparta, por proyecto (042:RF-201) |
 | `planes/conjunto_*.json` | .json | no | datos y evaluación de un conjunto de obras |
 | `<salida>/conjunto_*.json` | .json | no | informes del conjunto de obras |
+| `planes/refuerzo_*.json` | .json | no | plan del refuerzo de la rama que recibe cargas trasladadas |
 | `planes/anio_problemas_*.json` | .json | no | año en que aparecen los problemas |
 | `planes/alimentador_nuevo_cumple_*.json` | .json | no | si un alimentador nuevo resuelve la zona (042) |
 | `<salida>/alimentador_nuevo_cumple_*.json` | .json | no | informe del alimentador nuevo |
@@ -293,6 +294,7 @@ Recursos: digsilent.
 | `<salida>/oraculo_previo_*.json` | .json | no | informe del oráculo previo |
 | `planes/oraculo_expreso_*.json` | .json | no | grafo de la zona para medir la troncal nueva con el oráculo |
 | `<salida>/oraculo_expreso_*.json` | .json | no | informe del grafo de la troncal nueva |
+| `<salida>/refuerzo_*.json` | .json | no | informe del refuerzo de la rama trasladada |
 | `<salida>/anio_problemas_*.json` | .json | no | informe del año de los problemas |
 | `planes/set_nueva_*.json` | .json | no | datos y operación de una SET nueva |
 | `<salida>/set_nueva_*.json` | .json | no | informe de la SET nueva |
@@ -724,3 +726,20 @@ No son de un módulo: el estado del espacio, el diario de trabajos y la retenci�
 | `<web>/_trabajos/` | carpeta | diario durable de los trabajos (jobs.py) |
 | `<web>/_mantenimiento/` | carpeta | estado de la retención diaria (062) |
 | `<web>/vinculos_pf.json` | .json | vínculo de proyectos de DIgSILENT entre espacios (018) |
+
+## Capacidades compartidas
+
+Un solo punto de entrada por cálculo, el mismo para todos los módulos (118:RF-22, RF-24).
+
+| Capacidad | Punto de entrada | La llaman | La reciben de otro | No la usan |
+| --- | --- | --- | --- | --- |
+| oraculo: el flujo de la red y su veredicto de norma sin DIgSILENT | `convertersmartgrid.adaptadores.optimizacion_oraculo:Oraculo` | obras | pide (de obras), largo_plazo (de pide), vad (de pide) | pit: la red de transmisión del área es mallada y se calcula con el motor del PIT (adaptadores/pit/motores.py); vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| sorteos: los sorteos de la demanda, juzgados como los juzga DIgSILENT | `convertersmartgrid.adaptadores.optimizacion_oraculo:sorteos_como_digsilent` | obras | pide (de obras), largo_plazo (de pide), vad (de pide) | pit: su diagnóstico es determinista, con la máxima y el N-1 de cada año; vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| diagnostico: qué incumple un alimentador y qué obra lo corrige | `convertersmartgrid.dominio.diagnostico_obras:diagnosticar` | obras | pide (de obras), largo_plazo (de pide), vad (de pide) | pit: diagnostica el área con el N-1 y la norma de transmisión (adaptadores/pit/diagnostico.py); vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| busqueda_global: la búsqueda de combinaciones de obras con el oráculo | `convertersmartgrid.aplicacion.busqueda_global_obras:buscar` | obras | pide (de obras), largo_plazo (de pide), vad (de pide) | pit: la red de transmisión del área es mallada y se calcula con el motor del PIT (adaptadores/pit/motores.py); vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| optimizador_evolutivo: el algoritmo genético de varios objetivos | `convertersmartgrid.adaptadores.digital_twin.evolutivo:nsga2` | obras | pide (de obras), largo_plazo (de pide), vad (de pide) | pit: compara las alternativas de cada problema una por una; vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| eleccion: la elección de la obra entre las que cumplen | `convertersmartgrid.aplicacion.escalera_optima:elegir` | obras, pit | pide (de obras), largo_plazo (de pide), vad (de pide) | vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| calibracion_abierta: la calibración de las demandas sin DIgSILENT | `convertersmartgrid.adaptadores.motores_estudio.calibracion:calibrar` | calibracion | obras (de calibracion), pide (de calibracion), largo_plazo (de pide), vad (de calibracion) | pit: su demanda es la del F-100 del área; vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| pronostico: la demanda de cada año del estudio | `convertersmartgrid.adaptadores.proyeccion_anual:pronosticar_estudio` | proyeccion, obras, pide | largo_plazo (de pide), vad (de pide) | pit: su demanda es la del F-100 del área; vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| crecimiento: la tasa de cada alimentador existente, con su origen y su banda | `convertersmartgrid.aplicacion.crecimiento_existente:crecimiento_del_existente` | obras, pide | largo_plazo (de pide), vad (de pide) | pit: su demanda es la del F-100 del área; vnr: valora lo que existe con el SICODI: no calcula flujo, demanda ni obras |
+| tiempo_por_etapa: cuánto tarda cada etapa de un trabajo y cuál pasa de su presupuesto | `convertersmartgrid.aplicacion.tiempos_etapa:Cronometro` | obras, pide, largo_plazo, pit, vad, vnr | — | — |

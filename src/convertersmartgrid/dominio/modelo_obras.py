@@ -35,7 +35,25 @@ CLASES_DE_MOTIVO = (('no converge', 'no_converge'), ('aislad', 'aisladas'), ('la
 
 #: 082:RF-112: lo que se guarda de la medida de DIgSILENT junto a su veredicto, para reevaluar el oráculo sin volver a
 #: medir: si cumplió con la máxima, la carga máxima, la tensión mínima y máxima de media y la fracción de los sorteos.
-MEDIDO_DE_DIGSILENT = ('maxima', 'carga_max_pct', 'u_min_mt', 'u_max_mt', 'fraccion')
+#: 118:RF-3: ``u_min_juzgadas``, la mínima en las barras de las cargas nuevas, las que juzga el oráculo; 118:RF-2: la
+#: certeza de sus sorteos (087:RF-9).
+MEDIDO_DE_DIGSILENT = ('maxima', 'carga_max_pct', 'u_min_mt', 'u_max_mt', 'fraccion', 'u_min_juzgadas', 'certeza',
+                       'sorteos_usados')
+#: Lo medido que solo va en la fila si DIgSILENT lo dio: las filas de antes y las no sorteadas no lo traen.
+SOLO_SI_HAY = frozenset({'u_min_juzgadas', 'certeza', 'sorteos_usados'})
+#: 118:RF-2: lo que el oráculo sabe de sus sorteos y se guarda con la variante, si lo da.
+SORTEO_DEL_ORACULO = ('fraccion', 'sorteos_usados', 'sorteos_total', 'semilla', 'secuencia', 'factor', 'clases_fallidas')
+
+
+def medido_en_digsilent(t: Mapping[str, Any]) -> dict[str, Any]:
+    """118:RF-2, RF-3: lo medido de una variante (una fila de la tabla de ``obras_pf.py``) en la forma de
+    :data:`MEDIDO_DE_DIGSILENT`: la mínima de las barras que juzga el criterio y la certeza de sus sorteos, en números.
+    Una barra sin tensión no da mínima: la de las demás no es la de las barras juzgadas."""
+    us = list((t.get('u_cargas') or {}).values())
+    certeza = t.get('certeza') or {}
+    return {**{k: t.get(k) for k in MEDIDO_DE_DIGSILENT},
+            'u_min_juzgadas': min(float(u) for u in us) if us and all(u is not None for u in us) else None,
+            'certeza': certeza.get('probabilidad'), 'sorteos_usados': certeza.get('sorteos_usados')}
 
 
 def clases_de_motivo(motivos: Any) -> list[str]:
@@ -147,7 +165,8 @@ def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: b
     if medido is not None:
         fila['digsilent'] = {k: (_numero(medido.get(k), 1) if k == 'carga_max_pct' else
                                  bool(medido[k]) if k == 'maxima' and medido.get(k) is not None else
-                                 _numero(medido.get(k), 4)) for k in MEDIDO_DE_DIGSILENT}
+                                 _numero(medido.get(k), 4)) for k in MEDIDO_DE_DIGSILENT
+                             if k not in SOLO_SI_HAY or medido.get(k) is not None}
     if version_oraculo:
         fila['version_oraculo'] = str(version_oraculo)
     if fecha:
@@ -162,7 +181,8 @@ def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: b
     # modelo de obras (087:RF-17) y una columna nueva cambiaría la de los modelos ya entrenados.
     if oraculo is not None:
         fila['oraculo'] = {'dudosa': bool(oraculo.get('dudosa')),
-                           'carga_max_pct': _numero(oraculo.get('carga_max_pct'), 1)}
+                           'carga_max_pct': _numero(oraculo.get('carga_max_pct'), 1),
+                           **{k: oraculo[k] for k in SORTEO_DEL_ORACULO if oraculo.get(k) is not None}}   # 118:RF-2
     return fila
 
 

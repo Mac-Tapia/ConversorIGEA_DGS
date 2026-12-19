@@ -3567,7 +3567,8 @@ def create_app(
         from ...aplicacion import catalogo_obras
         from ...dominio.runtime_paths import ruta_datos
         try:
-            path = catalogo_obras.exportar_excel(ruta_datos('tmp', 'catalogo_obras.xlsx'))
+            path = catalogo_obras.exportar_excel(ruta_datos('tmp', 'catalogo_obras.xlsx'),
+                                                 variantes=services.variantes_medidas_de_la_maquina())
         except catalogo_obras.CatalogoError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return FileResponse(path, filename='catalogo_obras.xlsx',

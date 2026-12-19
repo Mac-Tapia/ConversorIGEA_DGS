@@ -272,7 +272,7 @@ def test_obra_fija_fuera_de_rango_se_rechaza():
 
 
 def test_118_rf15_sombra_en_services_diagnostica_los_dos_casos_y_busca_con_la_base(monkeypatch):
-    """118:RF-15, RF-43, RF-48 — la búsqueda en sombra de «Con proyecto»: diagnostica cada alimentador con el oráculo sin y
+    """118:RF-15, RF-43, 118:RF-48 — la búsqueda en sombra de «Con proyecto»: diagnostica cada alimentador con el oráculo sin y
     con las cargas nuevas, arma los genes con las variantes de la escalera y elige con el genético sin tocar la elegida
     del oráculo; si algo falla, lo dice y devuelve None."""
     from types import SimpleNamespace

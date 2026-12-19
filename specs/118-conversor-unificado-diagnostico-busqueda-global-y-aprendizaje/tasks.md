@@ -8,12 +8,12 @@
 - [x] T3. Corrección aprendida del oráculo con validación dejando fuera cada sistema. (RF-3, RF-4)
       Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py` en verde (15-12: dejando fuera cada sistema sube de
       545 a 641 de 842, pero baja en las dos últimas versiones; `vale(r, version)` la deja apagada para el oráculo vigente).
-- [ ] T19. Cada variante medida guarda la fracción, los sorteos usados, la secuencia y la semilla del oráculo; la certeza
+- [x] T19. Cada variante medida guarda la fracción, los sorteos usados, la secuencia y la semilla del oráculo; la certeza
       y la `u_max_mt` de DIgSILENT; las clases de los sorteos fallidos y la procedencia del factor. (RF-1, RF-2)
-      Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k guarda` en verde.
-- [ ] T16. Cada variante medida guarda la tensión de DIgSILENT en las mismas barras que juzga el oráculo (las de sus
+      Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k guarda` en verde (19-12).
+- [x] T16. Cada variante medida guarda la tensión de DIgSILENT en las mismas barras que juzga el oráculo (las de sus
       cargas nuevas), para que el residuo compare la misma magnitud (hoy `u_min_mt` es la mínima de toda la media). (RF-3)
-      Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py -k barras` en verde.
+      Hecho cuando: `pytest -q tests/test_correccion_oraculo_118.py -k barras` en verde (19-12).
 - [x] T4. Búsqueda global con pymoo: genes por familia y alimentador, reparación y evaluación en lote. (RF-10 a RF-13)
       Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py` en verde (15-12: 17 pasan; en 80 redes sorteadas, con
       el refinado local, el óptimo exacto de la fuerza bruta).
@@ -22,14 +22,14 @@
 - [x] T17. El oráculo evalúa en un lote las variantes de una generación: agrupa las que comparten red (solo bancos) y
       resuelve cada grupo de una vez, con el «cumple» de la escalera. (RF-12)
       Hecho cuando: `pytest -q tests/test_oraculo_lote_118.py` en verde (15-12: 11 pasan; igual que `evaluar` uno a uno).
-- [ ] T18. Las candidatas de cada familia salen de la escalera (`escalera_optima.variantes`) filtradas por el diagnóstico,
+- [x] T18. Las candidatas de cada familia salen de la escalera (`escalera_optima.variantes`) filtradas por el diagnóstico,
       y la búsqueda corre en `services` junto a la escalera, en sombra. (RF-7, RF-15)
-      Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py -k sombra` en verde.
+      Hecho cuando: `pytest -q tests/test_busqueda_global_obras_118.py -k sombra` en verde (19-12).
 - [x] T6. Tiempo por etapa y presupuesto del perfil. (RF-20, RF-21)
       Hecho cuando: `pytest -q tests/test_tiempos_etapa_118.py` en verde (15-12: 7 pasan).
 - [x] T7. Sorteos con Sobol y semilla del trabajo. (RF-17)
       Hecho cuando: `pytest -q tests/test_sorteos_sobol_118.py tests/test_optimizacion_oraculo.py` en verde (15-12: 34 pasan).
-- [ ] T8. Las cargas de una escalera guardada sin «cumple» se apartan desde el principio. (RF-8, RF-9)
+- [x] T8. Las cargas de una escalera guardada sin «cumple» se apartan desde el principio. (RF-8, RF-9)
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf8 or rf9"` en verde.
 - [x] T9. Sorteos del oráculo con el criterio de DIgSILENT. (RF-2) (15-12: `tests/test_sorteos_criterio_118.py`, 8 pasan;
       la diferencia de regla e instantes explica 0,34 de los 39 falsos factibles por «sorteos»: el resto es la demanda
@@ -38,31 +38,31 @@
       factor de cada alimentador)
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k rf2` en verde y la concordancia de la versión
       nueva, recalculada con las variantes congeladas, sin falsos factibles por «sorteos».
-- [ ] T10. La corrección y la búsqueda en el flujo: en sombra hasta el 95 %, DIgSILENT solo la élite. (RF-5, RF-15, RF-16)
+- [x] T10. La corrección y la búsqueda en el flujo: en sombra hasta el 95 %, DIgSILENT solo la élite. (RF-5, RF-15, RF-16)
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf5 or rf15 or rf16"` en verde.
 - [x] T11. Crecimiento del existente desde la proyección o la cabecera, con banda. (RF-18, RF-19) (15-12:
       `tests/test_crecimiento_existente_118.py`, 25 pasan; se conecta en T10, también donde services pasa hoy la tasa
       bruta de cabecera: `pide_corto_plazo_por_anios`, `pide_ejecutar`, `_tasa_del_alimentador`, `set_nueva_proponer`)
       Hecho cuando: `pytest -q tests/test_conversor_unificado_118.py -k "rf18 or rf19"` en verde.
-- [ ] T12. Un punto de entrada por capacidad en los contratos, el mismo para corto plazo, PIDE, largo plazo, PIT, VAD y VNR. (RF-22, RF-24)
+- [x] T12. Un punto de entrada por capacidad en los contratos, el mismo para corto plazo, PIDE, largo plazo, PIT, VAD y VNR. (RF-22, RF-24)
       Hecho cuando: `pytest -q tests/test_contratos_modulos.py tests/test_conversor_unificado_118.py -k rf22` en verde.
 - [x] T15. Cada módulo sobre un proyecto existente: su carpeta de DIgSILENT por módulo y tipo de estudio, y sus casos, con el flujo existente. (RF-25)
       Hecho cuando: `pytest -q tests/test_carpetas_estudio_118.py tests/test_seis_reglas.py` en verde (15-12: la regla, sin
       `Delete` en PIDE ni PIT y el largo plazo aparte; falta que `services.pide_ejecutar` pase `tipo_estudio`, en T10).
       Cerrada el 2026-12-16: `pide_ejecutar` pone `'tipo_estudio': plazo or 'pide'` en el plan de `pide_pf.py` y el largo
       plazo va a su carpeta; `test_carpetas_estudio_118.py`, `test_seis_reglas.py` y las del PIDE pasan (82).
-- [ ] T20. Si el expreso no deja la zona en norma por tensión o por no converger, se refuerza con el conductor de la troncal
+- [x] T20. Si el expreso no deja la zona en norma por tensión o por no converger, se refuerza con el conductor de la troncal
       el camino de la rama trasladada hasta cada carga nueva y se mide otra vez antes de la SET nueva. (RF-26)
       Hecho cuando: `pytest -q tests/test_refuerzo_rama_expreso_118.py` en verde (15-12: la función, 8 pasan) y
-      `_probar_un_expreso` la llama (prueba en `tests/test_troncal_y_seccion_escalonada.py -k rf26`).
+      `_probar_un_expreso` la llama (prueba en `tests/test_troncal_y_seccion_escalonada.py -k rf26`; 19-12, en verde).
 - [x] T22. El motor abierto calcula en el modo del ComLdf del proyecto (equilibrado con `iopt_net` = 0, por fases con
       1), en `muestra_radial.sistema_de`, por donde pasa todo flujo del gemelo. (RF-29)
       Hecho cuando: `pytest -q tests/test_modo_flujo_118.py tests/test_oraculo_fases_gemelo.py` en verde.
-- [ ] T23. La troncal nueva sale de una celda de la barra de la SET hasta las barras de media de las cargas nuevas de
+- [x] T23. La troncal nueva sale de una celda de la barra de la SET hasta las barras de media de las cargas nuevas de
       la zona, con su derivación abierta; el existente conserva su carga. (RF-27)
       Hecho cuando: una prueba sobre una red sorteada comprueba que la troncal llega a cada barra de carga nueva, que
       solo esas derivaciones se abren y que la carga del existente no cambia.
-- [ ] T24. Si el existente está fuera de norma en «Sin proyecto», su escalera sin las cargas nuevas va primero, y la
+- [x] T24. Si el existente está fuera de norma en «Sin proyecto», su escalera sin las cargas nuevas va primero, y la
       zona se mide con el existente corregido y la troncal juntos antes de la SET nueva. (RF-28)
       Hecho cuando: una prueba con un existente fuera de norma comprueba ese orden y que la SET nueva no se propone si
       la combinación cumple.
@@ -71,7 +71,7 @@
 - [ ] T13. [DIgSILENT] Un sistema entero por la web con la búsqueda en sombra y el tiempo por etapa, frente a la
       escalera. (RF-15, RF-20)
       Hecho cuando: el registro del trabajo da el tiempo por etapa y alimentador y la comparación de elegidas.
-- [ ] T14. Validación: cada RF citado por al menos una prueba y en verde. (Todos)
+- [x] T14. Validación: cada RF citado por al menos una prueba y en verde. (Todos)
       Hecho cuando: `grep -rnoE "118:RF-[0-9]+" tests | sort -u` lista todos los RF.
 - [x] T25. El oráculo mide cada forma de la troncal con cada conductor, juzgando solo los alimentadores de la zona, y
       DIgSILENT construye solo las que da por buenas (`services._expreso_con_oraculo`). (RF-30)
@@ -109,7 +109,7 @@
       Cerrada el 2026-12-16 con la evidencia existente: `test_catalogo_obras` (22) y `test_escalera_optima` (151)
       pasan; la escalera y la troncal nueva toman las candidatas de la base (`preparar_escalera`,
       `costos_de_la_base`).
-- [ ] T33. El catálogo en la web y como libro Excel, con lo medido en DIgSILENT de cada obra. (RF-37)
+- [x] T33. El catálogo en la web y como libro Excel, con lo medido en DIgSILENT de cada obra. (RF-37)
       Hecho cuando: `pytest -q tests/test_web_api.py -k catalogo` en verde y el libro abre con una fila por obra.
 - [x] T34. Las obras aplicadas: la elegida de cada alimentador entra en el catálogo al terminar la escalera, y
       ``tools/catalogo_obras.py --importar`` trae las de los índices de todos los espacios. (RF-38)
@@ -127,7 +127,7 @@
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf40` en verde y la base tiene la cartera del corpus.
       Cerrada el 2026-12-16 con la evidencia existente: `-k rf40` pasa (2) y la base tiene la cartera del corpus: 885
       obras del PIDE y 4017 del PIT.
-- [ ] T37. El conjunto del MADRL de obras sale de la base con ``tools/catalogo_obras.py --madrl <destino>`` y se sube
+- [x] T37. El conjunto del MADRL de obras sale de la base con ``tools/catalogo_obras.py --madrl <destino>`` y se sube
       a Colab con los demás. (RF-41)
       Hecho cuando: `pytest -q tests/test_catalogo_obras.py -k rf41` en verde.
 - [x] T38. PIDE y PIT separados en la cartera, el oráculo y el MADRL. (RF-42)
@@ -292,8 +292,9 @@
   verde (2026-12-19).
 - [ ] T82. Entrenado en Colab con los cuatro sistemas calibrados y examinado apartando cada uno. (RF-97, RF-98, RF-99)
       Hecho cuando: el examen dice, sistema por sistema, el error frente a lo que hay en uso, también frente al PINN vigente.
-- [ ] T83. La propuesta del modelo en la calibración de la web, en sombra hasta pasar su examen. (RF-96, RF-100, RF-101)
+- [x] T83. La propuesta del modelo en la calibración de la web, en sombra hasta pasar su examen. (RF-96, RF-100, RF-101)
       Hecho cuando: el informe de calibración de un alimentador trae la demanda propuesta, con cuántas mediciones se adaptó.
+      (19-12: `pytest -q tests/test_multitarea.py -k propuesta`; la versión traída se instala al examinarla en este equipo.)
 - [ ] T84. [DIgSILENT] La propuesta confirmada en un alimentador antes de escribirla. (RF-100)
       Hecho cuando: un alimentador converge en DIgSILENT con las demandas propuestas y las cuatro magnitudes se comparan.
 - [ ] T85. El examen con otra empresa apartada. (RF-103)

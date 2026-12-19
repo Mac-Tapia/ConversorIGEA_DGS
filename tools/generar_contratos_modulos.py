@@ -334,6 +334,12 @@ def documento(fuente: GA.Fuente, ctx: Contexto | None = None) -> str:
     lineas += ['', '## Rutas del propio espacio', '', 'No son de un módulo: el estado del espacio, el diario de trabajos y la retención.', '']
     lineas += GA._tabla(('Ruta', 'Formato', 'Qué'), [(f'`{s.ruta}`', s.formato, _celda(s.que))
                                                      for s in ctx.registro.RUTAS_DEL_ESPACIO])
+    lineas += ['', '## Capacidades compartidas', '',
+               'Un solo punto de entrada por cálculo, el mismo para todos los módulos (118:RF-22, RF-24).', '']
+    lineas += GA._tabla(('Capacidad', 'Punto de entrada', 'La llaman', 'La reciben de otro', 'No la usan'), [
+        (f'{c.nombre}: {_celda(c.que)}', f'`{c.entrada}`', ', '.join(m for m, _f in c.directo),
+         ', '.join(f'{m} (de {v})' for m, v in c.por) or '—',
+         '; '.join(f'{m}: {_celda(x)}' for m, x in c.no_aplica) or '—') for c in ctx.registro.CAPACIDADES])
     return '\n'.join(lineas) + '\n'
 
 

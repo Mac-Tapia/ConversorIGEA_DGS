@@ -403,6 +403,9 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   veredictos; los 755 s incluían el medidor de tiempos y 194 s de la búsqueda en sombra, que al medir no se hace.)
 - RF-141: CUANDO se mida para la concordancia, EL SISTEMA medirá en DIgSILENT todas las variantes pedidas con sus sorteos,
   sin parar por tener bastantes alternativas, en órdenes de hasta 15: cada orden vuelve a leer la red entera.
+- RF-142: EL SISTEMA (oráculo) juzgará cada sorteo con el factor de cada alimentador igual que juzga la máxima: la barra
+  de baja de una carga nueva con la de media de su SED (042:RF-191), el objetivo absoluto (098:RF-60) y el peor caso de
+  su error (RF-133).
 
 ## Fuera de alcance
 

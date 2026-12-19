@@ -60,7 +60,9 @@ KV_MEDIA_MIN = 1.0
 #: y la decide DIgSILENT (RF-133 a RF-135); el regulador se juzga con su carga, como el ElmVoltreg (RF-136).
 #: 2026-12-16.1: la carga de las líneas nuevas de la obra también se juzga (118:RF-55).
 #: 2026-12-17.1: en valle solo se juzgan las variantes con bancos, como en DIgSILENT (RF-138, 042:RF-120).
-VERSION_ORACULO = '2026-12-17.1'
+#: 2026-12-19.1: los sorteos con el factor de cada alimentador se juzgan como la máxima: la barra de baja de una carga
+#: nueva con la de media de su SED, el ``objetivo_absoluto`` y la fracción en el peor caso (RF-142).
+VERSION_ORACULO = '2026-12-19.1'
 #: 118:RF-55: el id de una línea nueva de la obra en el grafo del oráculo.
 PREFIJO_LINEA_NUEVA = 'ElmLne:linea_nueva\\'
 
@@ -1090,9 +1092,12 @@ class Oraculo:
             # factor del sorteo y no solo los alimentadores que DIgSILENT escala.
             plan = sorted({str(x) for f in factores for x in f})
             j = sorteos_como_digsilent(self, obras, k, p, [{'factores': dict(f)} for f in factores], plan,
-                                       alimentador, bayesiana=bayesiana)
+                                       alimentador, bayesiana=bayesiana, absoluto=absoluto)
             fraccion, medidos = j['fraccion'], j['sorteos_usados']
-            fallidos = [{'sorteo': i, 'factores': dict(factores[i]), 'motivos': []} for i in j['fallidos']]
+            fallidos = [{'sorteo': i, 'factores': dict(factores[i]), 'motivos': j['motivos'].get(i, [])[:3]}
+                        for i in j['fallidos']]
+            # 082:RF-133, RF-142: la fracción en el peor caso, sobre lo ya medido: sin flujos nuevos.
+            dudosa = dudosa or bool(j['cumple'] and medidos and j['seguros'] / medidos < p.cumplimiento)
         elif ok and factores:
             # 082:RF-125: cada sorteo con el factor de cada alimentador que se mide, como ``obras_pf._Sorteo.escalar``,
             # el mismo en «sin» y en «con».
@@ -1123,6 +1128,7 @@ class Oraculo:
         juzgadas = [u_con[b] for b in barras if b in u_con]
         return {'maxima': ok, 'fraccion': fraccion, 'motivos': motivos,
                 'sorteos_medidos': medidos, 'sorteos_fallidos': fallidos,                              # 082:RF-127
+                'clases_fallidas': _clases_fallidas(fallidos),                                         # 118:RF-2
                 'dudosa': bool(dudosa),                                                                # 082:RF-133
                 'carga_max': max(con.carga.values(), default=None),                                    # 082:RF-135
                 'perdidas_kw': con.perdidas_kw, 'v_min': con.v_min, 'aproximada': con.aproximada,
@@ -2414,6 +2420,27 @@ def cargas_que_no_caben(oraculo: Oraculo, fichas: Mapping[str, Any] | None = Non
             'criterio': 'solas' if solas else 'basta_quitar' if basta else 'las_mayores', **extra}
 
 
+def _clases_fallidas(fallidos: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+    """118:RF-2: cuántos sorteos fallan por cada clase de motivo, sin nombres: lo que se guarda con la variante medida."""
+    from ..dominio.modelo_obras import clases_de_motivo
+
+    cuenta_de: dict[str, int] = {}
+    for x in fallidos:
+        for c in clases_de_motivo(x.get('motivos') or ()):
+            cuenta_de[c] = cuenta_de.get(c, 0) + 1
+    return dict(sorted(cuenta_de.items()))
+
+
+def procedencia_de_sorteos(factores: Sequence[Any], p: Parametros) -> dict[str, Any]:
+    """118:RF-2: con qué sorteos juzgó el oráculo: cuántos, su semilla, su secuencia y de dónde sale el factor (el de cada
+    alimentador en ese instante de la curva de cabecera, el mismo de DIgSILENT, o uno común a toda la red)."""
+    if not factores:
+        return {'total': 0, 'semilla': None, 'secuencia': None, 'factor': 'maxima'}
+    por_alimentador = all(isinstance(f, Mapping) for f in factores)
+    return {'total': len(factores), 'semilla': int(p.semilla), 'secuencia': 'aleatorio',
+            'factor': 'alimentador' if por_alimentador else 'comun'}
+
+
 def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int, p: Parametros,
                   factores: Sequence[float] = (), *, evaluaciones_bayes: int = EVALUACIONES_BAYES,
                   permutaciones: int = PERMUTACIONES_SHAPLEY, semilla: int = 0,
@@ -2429,7 +2456,8 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
     campos = ('maxima', 'fraccion', 'motivos', 'perdidas_kw', 'v_min', 'aproximada', 'valle', 'valle_motivos',
               'valle_u_max', 'valle_nodo', 'valle_fecha', 'valle_sin_comprobar', 'valle_casos',   # 073:RF-30
               'v_min_juzgadas',                                                                    # 087:RF-69
-              'dudosa', 'carga_max')                                                               # 082:RF-133, RF-135
+              'dudosa', 'carga_max',                                                               # 082:RF-133, RF-135
+              'sorteos_medidos', 'clases_fallidas')                                                # 118:RF-2
     # Explorar (bayesiana, frente, Shapley) con el flujo físico, en milisegundos; el PINN juzga solo
     # las candidatas (RF-17). Con el PINN en cada combinación, NA293 + NA295 (2026-11-01) pasaba de 7 min.
     rapido = _con_solo(oraculo, frozenset(str(c.get('variacion')) for c in oraculo.nuevas))
@@ -2520,7 +2548,8 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
         out[a.nombre] = {'orden': [t['variante'] for t in buenas + cercanas], 'elegida': elegida,
                          'tabla': [{**{x: t.get(x) for x in t if x != 'variante'}, 'nombre': t['variante'].nombre}
                                    for t in buenas + cercanas],
-                         'bayesiana': resumen_bayes, 'pareto': frente, 'shapley': shapley}
+                         'bayesiana': resumen_bayes, 'pareto': frente, 'shapley': shapley,
+                         'sorteo': procedencia_de_sorteos(factores, p)}                          # 118:RF-2
     return out
 
 
@@ -2838,7 +2867,7 @@ def medir_demandas(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int,
 
 def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros,
                            sorteos: Sequence[Mapping[str, Any]], alimentadores: Sequence[str],
-                           alimentador: str | None = None, *, bayesiana: bool = True,
+                           alimentador: str | None = None, *, bayesiana: bool = True, absoluto: bool = False,
                            sin_de: dict[int, Medida] | None = None) -> dict[str, Any]:
     """118:RF-2: los sorteos de una variante juzgados como en DIgSILENT: los mismos instantes (los ``sorteos`` del plan,
     ``escalera_optima.sorteos_o_maxima``), la misma demanda de cada uno (:func:`medir_con_demanda` con los
@@ -2847,7 +2876,11 @@ def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]],
     bayesiana (``sorteos_criterio.juzgar_sorteos``).
 
     ``sin_de``: lo medido sin obras en cada sorteo, que no cambia entre variantes (DIgSILENT también lo mide una vez,
-    087:RF-28); se rellena al pedirlo."""
+    087:RF-28); se rellena al pedirlo.
+
+    082:RF-142: cada sorteo se juzga como la máxima: la barra de baja de una carga nueva con la de media de su SED y
+    ``absoluto`` (098:RF-60), que ``obras_pf.py`` también aplica a los sorteos. Devuelve además ``motivos`` (por sorteo
+    fallido) y ``seguros`` (los que cumplen también en el peor caso)."""
     from ..dominio import sorteos_criterio as sc
 
     base = getattr(oraculo, '_padre', oraculo)
@@ -2878,7 +2911,16 @@ def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]],
     def cumple_en(i: int) -> bool:
         if i not in con_de:
             medir_desde(i)
-        return cumple(oraculo._solo(oraculo._sin_lo_creado(sin_de[i].para_criterio()), juzgadas),
-                      oraculo._solo(con_de.pop(i).para_criterio(), juzgadas), barras, p)[0]
+        s = oraculo._solo(oraculo._sin_lo_creado(oraculo._con_barras_de_carga(sin_de[i].para_criterio(), barras)), juzgadas)
+        c = oraculo._solo(oraculo._con_barras_de_carga(con_de.pop(i).para_criterio(), barras), juzgadas)
+        bien, por_que = cumple(s, c, barras, p, absoluto=absoluto)
+        if not bien:
+            motivos[i] = list(por_que)
+        elif cumple_con_margen(s, c, barras, p, absoluto=absoluto):
+            seguros.add(i)
+        return bien
 
-    return sc.juzgar_sorteos(cumple_en, len(sorteos), sc.CriterioSorteos.de_parametros(p, bayesiana=bayesiana))
+    motivos: dict[int, list[str]] = {}
+    seguros: set[int] = set()
+    j = sc.juzgar_sorteos(cumple_en, len(sorteos), sc.CriterioSorteos.de_parametros(p, bayesiana=bayesiana))
+    return {**j, 'motivos': motivos, 'seguros': len(seguros)}

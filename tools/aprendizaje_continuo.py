@@ -269,7 +269,8 @@ def _decision_de_informes(codigo: int, r: dict | None) -> dict:
 def _examinar_multitarea(carpeta: Path, _m: dict, preparado: dict) -> dict:
     """118:RF-106: repite aquí el examen del modelo multitarea traído de Colab, con el conjunto de este equipo.
 
-    Aprobar no lo pone en uso: la calibración aún no lo lee (118 T83)."""
+    Queda instalado para que la calibración enseñe su propuesta (118:RF-96): en sombra si no aprueba y, si aprueba, como
+    propuesta que se confirma en DIgSILENT antes de escribirla (RF-100). Nunca sustituye a la calibración."""
     origen = Path(str(preparado.get('origen') or ''))
     if not (origen / 'tareas.npz').is_file():
         return {'falta': 'falta el conjunto de tareas de este equipo con que se preparó el paquete'}
@@ -279,6 +280,9 @@ def _examinar_multitarea(carpeta: Path, _m: dict, preparado: dict) -> dict:
     if r is None or 'decision' not in r:
         return {'reintentar': str((r or {}).get('error') or f'la puerta terminó con el código {codigo} sin informe')}
     d = r['decision']
+    from convertersmartgrid.adaptadores.digital_twin.multitarea_datos import instalar_version
+
+    instalar_version(carpeta / 'modelo', d)
     return {'registrado': {'status': 'APROBADO_EN_SOMBRA' if d['se_usa'] else 'RECHAZADO', 'promovido': False,
                            'candidate_id': None, 'motivo': '; '.join(d['motivos']) or None, 'fallos': d['motivos']}}
 

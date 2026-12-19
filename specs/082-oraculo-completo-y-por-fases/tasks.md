@@ -405,3 +405,5 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k rf140` en verde.
 - [x] T50. La medida de la concordancia sin paradas y en órdenes de 15. (RF-141)
       Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k "rf137 or rf141"` en verde.
+- [x] T51. Los sorteos del oráculo, juzgados como la máxima. (RF-142)
+      Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k rf142` en verde (19-12).

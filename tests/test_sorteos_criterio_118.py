@@ -272,3 +272,57 @@ def test_082_rf140_los_sorteos_por_lote_son_los_de_uno_en_uno(monkeypatch):
         sin_obras.extend(ds) if k == 0 else None) or de_siempre(o, obras, k, ds, *a, **kw))
     oo.sorteos_como_digsilent(ora, [], 1, p, sorteos, ['F1', 'F2'], 'F1')
     assert sin_obras == [], 'lo medido sin obras se reutiliza entre variantes'
+
+
+def test_118_rf2_guarda_los_sorteos_de_los_dos_lados_con_la_variante_medida():
+    """118:RF-2 — la variante medida guarda la fracción, los sorteos usados, la semilla y la secuencia del oráculo, las
+    clases de los que fallan y de dónde sale el factor; y de DIgSILENT, la certeza y la tensión máxima. Sin nombres."""
+    from convertersmartgrid.aplicacion.escalera_optima import Variante
+    from convertersmartgrid.presentacion.web import services
+
+    oo, ora = _oraculo()
+    p = _p(sorteos=20, sorteos_etapa=50)
+    v = Variante('v1', ('bancos',), [], {'bancos': 1.0})
+    a = oo.Alimentador('F1', [v], lambda *_: 1.0)
+    factores = [{'F1': 3.0, 'F2': 1.0} if i % 2 else {'F1': 0.6, 'F2': 0.6} for i in range(20)]
+    e = oo.elegir_para_k(ora, [a], 1, p, factores, evaluaciones_bayes=0, permutaciones=0, pareto=False)['F1']
+    assert e['sorteo'] == {'total': 20, 'semilla': p.semilla, 'secuencia': 'aleatorio', 'factor': 'alimentador'}
+    t = e['tabla'][0]
+    assert t['maxima'] and t['fraccion'] < p.cumplimiento and t['clases_fallidas']['tension_carga_nueva'] >= 1
+    fila = {'elegida': None, 'tabla': [{'nombre': 'v1', 'maxima': True, 'fraccion': 0.5, 'factible': False,
+                                        'carga_max_pct': 60.0, 'u_min_mt': 0.93, 'u_max_mt': 1.03, 'u_cargas': {'B1': 0.95},
+                                        'certeza': {'probabilidad': 0.01, 'sorteos_usados': 12}}]}
+    [f] = services._variantes_medidas('P', 'F1', fila, [v], e, cumplimiento=p.cumplimiento)
+    assert f['oraculo']['fraccion'] == round(t['fraccion'], 4) and f['oraculo']['sorteos_usados'] == t['sorteos_medidos']
+    assert f['oraculo']['semilla'] == p.semilla and f['oraculo']['secuencia'] == 'aleatorio'
+    assert f['oraculo']['factor'] == 'alimentador' and f['oraculo']['clases_fallidas'] == t['clases_fallidas']
+    d = f['digsilent']
+    assert (d['u_max_mt'], d['u_min_juzgadas'], d['certeza'], d['sorteos_usados']) == (1.03, 0.95, 0.01, 12)
+    assert 'B1' not in str(f)
+    # La tabla de la escalera lleva la tensión máxima que midió DIgSILENT: sin ella la fila la guardaba siempre vacía.
+    assert "'u_max_mt'," in (Path(services.__file__)).read_text(encoding='utf-8')
+
+
+def test_082_rf142_el_sorteo_se_juzga_como_la_maxima():
+    """082:RF-142 — en los sorteos con el factor de cada alimentador, la barra de baja de una carga nueva se juzga con la
+    de media de su SED y ``absoluto`` también cuenta, como en la máxima; lo que cumple solo al borde es «dudosa»."""
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+
+    grafo, nueva = _red_de_dos()
+    ora = oo.Oraculo(grafo, [nueva], barras_alimentador={'F1': ['H1', 'A1', 'B1'], 'F2': ['H2', 'A2']})
+    p = _p(sorteos=20, sorteos_etapa=50)
+    factores = [{'F1': 0.8, 'F2': 0.8}] * 20
+    assert ora.evaluar([], 1, p, factores, 'F1')['fraccion'] == 1.0
+    # La carga en la barra de baja de su SED: sin tensión propia en el oráculo, que mide media.
+    ora.barras_de = lambda k, alimentador=None: ['BT_de_B1']
+    ora._media_de_baja = lambda: {'BT_de_B1': 'B1'}
+    e = ora.evaluar([], 1, p, factores, 'F1')
+    assert e['maxima'] and e['fraccion'] == 1.0 and e['sorteos_fallidos'] == []
+    # 098:RF-60: lo que ya está bajo el límite y sigue así rechaza solo con ``absoluto``, sorteo a sorteo.
+    del ora.barras_de
+    bajo = [{'F1': 3.0, 'F2': 1.0}] * 20
+    sorteos = [{'factores': f} for f in bajo]
+    sin_cargas = oo.sorteos_como_digsilent(ora, [], 0, p, sorteos, ['F1', 'F2'], 'F1')
+    con_absoluto = oo.sorteos_como_digsilent(ora, [], 0, p, sorteos, ['F1', 'F2'], 'F1', absoluto=True)
+    assert sin_cargas['cumple'] and not con_absoluto['cumple'] and con_absoluto['motivos'][0]
+    assert 0 <= con_absoluto['seguros'] <= sin_cargas['seguros'] <= 20

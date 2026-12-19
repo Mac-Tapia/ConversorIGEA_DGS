@@ -31,7 +31,7 @@ from typing import Any
 
 from ..dominio import reglas_conversor
 from ..dominio.runtime_paths import DRIVE_PROYECTO
-from ..dominio.util import write_json_atomic
+from ..dominio.util import MemoPorFichero, write_json_atomic
 from .asistente.corpus_redaccion import ARCHIVO_PROCEDENCIA_LOCAL, rutas_del_equipo, sin_nombres
 
 #: 114:RF-113: las familias de los agentes de obras; su paquete lleva la huella del registro de reglas del conversor
@@ -1216,6 +1216,15 @@ def hay_datos_nuevos(actuales: int, al_entrenar: int, *, minimo_relativo: float 
 REGISTRO_PREPARADOS = 'preparados.json'
 
 
+#: 113:RF-178: las líneas de cada JSONL; los de los agentes pasan de cientos de MB y el panel los contaba en cada vista.
+_LINEAS = MemoPorFichero('lineas_de_dataset')
+
+
+def _lineas_no_vacias(ruta: Path) -> int:
+    with ruta.open(encoding='utf-8', errors='replace') as f:
+        return sum(1 for linea in f if linea.strip())
+
+
 def ejemplos_de(carpeta: Path | str) -> int:
     """Los ejemplos de un dataset: líneas no vacías de sus JSONL, sin contar los conjuntos sellados (113:RF-6)."""
     carpeta = Path(carpeta)
@@ -1223,8 +1232,8 @@ def ejemplos_de(carpeta: Path | str) -> int:
     for ruta in sorted(carpeta.rglob('*.jsonl')) if carpeta.is_dir() else ():
         if any(_SELLADO.search(parte) for parte in ruta.relative_to(carpeta).parts):
             continue
-        with ruta.open(encoding='utf-8', errors='replace') as f:
-            total += sum(1 for linea in f if linea.strip())
+        total += _LINEAS(ruta, _lineas_no_vacias)
+    _LINEAS.guardar()
     if (carpeta / 'tareas.npz').is_file():          # 118:RF-102: su unidad es el alimentador calibrado, en el manifiesto
         total += len(json.loads((carpeta / 'manifiesto.json').read_text(encoding='utf-8'))['tareas'])
     return total

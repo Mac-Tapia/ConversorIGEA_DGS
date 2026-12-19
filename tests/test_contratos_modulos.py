@@ -316,3 +316,44 @@ def test_002_rf64_la_herramienta_revisa_un_espacio_sin_escribir_en_el(tmp_path, 
     (espacio / 'planes' / 'plan_sembrado.json').unlink()
     assert GC.main(['--espacio', str(espacio)]) == 0
     assert 'todo declarado' in capsys.readouterr().out
+
+
+def test_118_rf22_rf24_cada_capacidad_tiene_una_sola_entrada_y_los_modulos_la_usan():
+    """118:RF-22, 118:RF-24 — cada capacidad, una entrada que existe; el fichero que dice llamarla la nombra; y los seis
+    módulos de planeamiento están en ella: directo, por otro módulo que la usa, o con el motivo de no usarla."""
+    import importlib
+
+    nombres, entradas = [c.nombre for c in CM.CAPACIDADES], [c.entrada for c in CM.CAPACIDADES]
+    assert len(set(nombres)) == len(nombres) and len(set(entradas)) == len(entradas)
+    assert {'oraculo', 'diagnostico', 'busqueda_global', 'sorteos', 'crecimiento', 'tiempo_por_etapa', 'calibracion_abierta',
+            'pronostico', 'optimizador_evolutivo'} <= set(nombres)
+    conocidos = {m.nombre for m in CM.MODULOS}
+    for c in CM.CAPACIDADES:
+        ruta, _, nombre = c.entrada.partition(':')
+        assert callable(getattr(importlib.import_module(ruta), nombre)), c.entrada
+        directo, por, no = dict(c.directo), dict(c.por), dict(c.no_aplica)
+        todos = {*directo, *por, *no}
+        assert todos <= conocidos, (c.nombre, todos - conocidos)
+        assert len(directo) + len(por) + len(no) == len(todos), f'{c.nombre}: un módulo dos veces'
+        assert set(CM.PLANEAMIENTO) <= todos, (c.nombre, set(CM.PLANEAMIENTO) - todos)
+        for m, fichero in c.directo:
+            assert nombre in (RAIZ / 'src/convertersmartgrid' / fichero).read_text(encoding='utf-8'), (c.nombre, m, fichero)
+        for m, via in c.por:
+            visto = {m}
+            while via not in directo:                          # la cadena acaba en un módulo que sí la llama
+                assert via in por and via not in visto, (c.nombre, m, via)
+                visto.add(via)
+                via = por[via]
+        assert all(len(x) > 20 for x in no.values()), f'{c.nombre}: no usarla se explica'
+
+
+def test_118_rf22_ninguna_capacidad_tiene_una_copia_en_otro_modulo():
+    """118:RF-22 — el nombre propio de cada cálculo se define una vez en ``src``: una segunda definición es una copia."""
+    import re
+
+    propios = ('sorteos_como_digsilent', 'crecimiento_del_existente', 'Cronometro', 'nsga2', 'pronosticar_estudio',
+               'cargas_que_no_caben', 'refuerzo_hasta_cumplir')
+    textos = {p: p.read_text(encoding='utf-8') for p in (RAIZ / 'src/convertersmartgrid').rglob('*.py')}
+    for nombre in propios:
+        donde = [p.name for p, t in textos.items() if re.search(rf'^(?:def|class) {nombre}\b', t, re.M)]
+        assert len(donde) == 1, (nombre, donde)

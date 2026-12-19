@@ -949,16 +949,34 @@ def genes_de_la_elegida(familias: Iterable[Any], elegidas: Mapping[str, Any]) ->
         out.append(mejor)
     return out
 
-def exportar_excel(destino: Path, ruta: Path | None = None) -> Path:
+def medidas_en_digsilent(variantes: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """118:RF-37: en qué sistema y alimentador se midió cada variante de obras y con qué resultado, desde las filas de
+    ``variantes_medidas.jsonl``; una fila por variante medida."""
+    filas = []
+    for v in variantes:
+        r, d = v.get('rasgos') or {}, v.get('digsilent') or {}
+        filas.append({'sistema': v.get('sistema'), 'alimentador': str(v.get('grupo') or '').rpartition('/')[2],
+                      'fecha': v.get('fecha'), 'bancos': r.get('bancos'), 'km_seccion': r.get('km_seccion'),
+                      'km_terna': r.get('km_terna'), 'reguladores': r.get('reguladores'),
+                      'costo_anual': r.get('costo_anual'), 'cumple': bool(v.get('cumple')),
+                      'elegida': bool(v.get('elegida')), 'u_min_mt': d.get('u_min_mt'), 'u_max_mt': d.get('u_max_mt'),
+                      'carga_max_pct': d.get('carga_max_pct'), 'fraccion_sorteos': d.get('fraccion'),
+                      'motivo': ', '.join(v.get('motivo_digsilent') or []), 'version_oraculo': v.get('version_oraculo')})
+    return filas
+
+
+def exportar_excel(destino: Path, ruta: Path | None = None, *, variantes: Iterable[Mapping[str, Any]] = ()) -> Path:
     """118:RF-37: el catálogo como libro Excel, una hoja por tabla: tipos de obra, conductores, obras posibles por tipo,
-    aplicadas (con lo medido en DIgSILENT) y cartera del PIDE y del PIT. Lo usan la web y ``tools/catalogo_obras.py``."""
+    aplicadas (con lo medido en DIgSILENT) y cartera del PIDE y del PIT; con ``variantes``, otra con todas las medidas en
+    DIgSILENT (:func:`medidas_en_digsilent`). Lo usan la web y ``tools/catalogo_obras.py``."""
     from openpyxl import Workbook
 
     libro = Workbook()
     libro.remove(libro.active)
     hojas = (('Tipos de obra', tipos_de_obra(ruta)), ('Conductores', conductores(ruta=ruta)),
              ('Obras posibles', [o for t in ORDEN_ESCALERA for o in candidatas(t, ruta=ruta)]),
-             ('Aplicadas', aplicadas(ruta=ruta)), ('Cartera', cartera(ruta=ruta)))
+             ('Aplicadas', aplicadas(ruta=ruta)), ('Cartera', cartera(ruta=ruta)),
+             ('Medidas en DIgSILENT', medidas_en_digsilent(variantes)))
     for nombre, filas in hojas:
         hoja = libro.create_sheet(nombre)
         columnas = list(dict.fromkeys(k for f in filas for k in f)) or ['(vacía)']

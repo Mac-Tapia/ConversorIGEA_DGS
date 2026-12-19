@@ -198,6 +198,8 @@ FEAT_HISTORICOS = {
     # 11-12: el lote de la rama de cargas por año entró con un asunto sin spec; su cuerpo cita los RF de la 021, 028,
     # 039, 042, 087, 091, 107, 114 y 116.
     '7abcf881': 'cuerpo con sus RF: 118 RF-1 a RF-4, RF-18 a RF-21 y RF-49 a RF-54, 082 RF-133 a RF-136, 116 RF-28 a RF-30',
+    # 19-12: el asunto nombra sus siete specs como «feat(118,…)»; la puerta mira el commit antes de que exista.
+    '25ee3f36': 'asunto con «(118,086,004,014,031,039,098)»',
     'c374b294': 'cuerpo con sus RF: 022 T68, 042 RF-195 a RF-201, 073 RF-43 y RF-44, 087 RF-111 a RF-113',
     '2e4334ad':'cuerpo con sus RF: 021, 028, 039, 042, 087, 091, 107, 114, 116 y 117',
 }

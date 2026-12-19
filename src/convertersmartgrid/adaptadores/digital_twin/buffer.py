@@ -38,6 +38,16 @@ _SHA256 = re.compile(r'[0-9a-f]{64}')
 #: 113:RF-172: si cada episodio trae la red de su proyecto. Un episodio no cambia nunca (su nombre es su huella), así que
 #: se lee y se verifica una sola vez: el 2026-12-09 el panel de Colab releía 140 episodios en cada vista (8 s).
 _CON_RED = MemoPorFichero('episodios_con_red')
+#: 113:RF-178: lo que la lista del gemelo enseña de cada episodio, sin volver a cargar su red en memoria.
+_RESUMEN = MemoPorFichero('episodios_resumen')
+#: 113:RF-178: si cada episodio trae su red y si un escenario del aprendizaje activo la perturbó.
+_RED_DE = MemoPorFichero('episodios_red')
+
+
+def perturbado_por_escenario(e: Episodio) -> bool:
+    """Si el episodio es de un escenario del aprendizaje activo: demanda escalada o tramos abiertos."""
+    esc = (e.accion or {}).get('escenario') or {}
+    return float(esc.get('factor_carga') or 1.0) != 1.0 or bool(esc.get('tramos_abiertos'))
 
 
 class ColisionEpisodio(RuntimeError):
@@ -367,6 +377,50 @@ class BuferEpisodios:
 
     def consultar(self, consulta: Consulta) -> list[Episodio]:
         """Episodios que cumplen todos los filtros, por fecha y huella (RF-8)."""
+        return [self.leer(i) for i, _ in self._hallados(consulta)]
+
+    def resumenes(self, consulta: Consulta, admite=lambda _proyecto: True) -> list[dict]:
+        """113:RF-178: lo que la web lista de cada episodio de los proyectos que ``admite``, leído y verificado una vez.
+
+        El 2026-12-19 la lista del gemelo cargaba en memoria los 1224 episodios con su red en cada visita: la web pasaba
+        de 4,7 GB y las demás pestañas esperaban minutos. Aquí se lee uno cada vez y solo se guarda su resumen."""
+        try:
+            return [{'episode_id': i, **_RESUMEN(self._ruta(i), lambda _r, i=i: self._resumen(i))}
+                    for i, proyecto in self._hallados(consulta) if _SHA256.fullmatch(str(i)) and admite(proyecto)]
+        finally:
+            _RESUMEN.guardar()
+
+    def _resumen(self, episode_id: str) -> dict:
+        e = self.leer(episode_id)
+        return {'clase': e.clase.value, 'caso': e.caso.value, 'creado': e.creado, 'project': e.nativo['project'],
+                'feeders': list(e.nativo['feeders']), 'accion': e.accion.get('tipo'),
+                'bloqueos': list(e.aceptacion.get('bloqueos') or []),
+                'violaciones': list(e.aceptacion.get('violaciones') or [])}
+
+    def con_la_red(self, consulta: Consulta) -> list[Episodio]:
+        """113:RF-178: solo el episodio del que ``evolutivo.red_del_gemelo`` toma la red: el más reciente que la trae, mejor
+        sin perturbar; ninguno, si no hay. Antes se cargaban todos los del proyecto, con su red, para quedarse con uno."""
+        ids = [i for i, _ in self._hallados(consulta) if _SHA256.fullmatch(str(i))]
+        perturbado = None
+        try:
+            for i in reversed(ids):
+                red = _RED_DE(self._ruta(i), lambda _r, i=i: self._red_que_trae(i))
+                if red == 'limpia':
+                    return [self.leer(i)]
+                if red == 'perturbada' and perturbado is None:
+                    perturbado = i
+        finally:
+            _RED_DE.guardar()
+        return [self.leer(perturbado)] if perturbado else []
+
+    def _red_que_trae(self, episode_id: str) -> str | None:
+        e = self.leer(episode_id)
+        if not ((e.topologia or {}).get('grafo') or {}).get('nodos'):
+            return None
+        return 'perturbada' if perturbado_por_escenario(e) else 'limpia'
+
+    def _hallados(self, consulta: Consulta) -> list[tuple[str, str]]:
+        """La huella y el proyecto de cada episodio que cumple los filtros, del índice, por fecha y huella."""
         donde, args = [], []
         for campo in ('proyecto', 'caso', 'clase', 'accion', 'fuente', 'pf_version'):
             valor = getattr(consulta, campo)
@@ -376,10 +430,9 @@ class BuferEpisodios:
         if consulta.alimentador is not None:
             donde.append('e.episode_id IN (SELECT episode_id FROM alimentadores WHERE alimentador = ?)')
             args.append(consulta.alimentador)
-        sql = 'SELECT e.episode_id FROM episodios e'
+        sql = 'SELECT e.episode_id, e.proyecto FROM episodios e'
         if donde:
             sql += ' WHERE ' + ' AND '.join(donde)
         sql += ' ORDER BY e.creado, e.episode_id'
         with closing(self._conectar()) as con:
-            ids = [fila[0] for fila in con.execute(sql, args)]
-        return [self.leer(i) for i in ids]
+            return [(i, p) for i, p in con.execute(sql, args)]

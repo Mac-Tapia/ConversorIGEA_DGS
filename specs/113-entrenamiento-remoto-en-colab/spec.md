@@ -710,6 +710,9 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
   `dataset_vigente`, aprobado o rechazado), fichero por fichero, y sin candidato todos serán nuevos; nunca desde el
   corte de `vigilancia.json`, que avanza cada vez que el ciclo anota el dataset aunque no se entrene (cambia RF-95
   para estas dos familias). Caso real: 288 episodios de cuatro sistemas daban «0 nuevos, de los 288 con que entrenó».
+- RF-178: (2026-12-19: con el espacio abierto, el panel no respondía en 80 s y la web pasaba de 4,7 GB) EL SISTEMA
+  abrirá entero, de los informes de flujo, los episodios del gemelo y los datasets preparados, solo el que enseña; de
+  los demás usará lo que guardó al leerlos una vez (RF-172).
 
 ## Casos límite
 
