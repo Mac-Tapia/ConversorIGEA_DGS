@@ -993,6 +993,10 @@ PIT; nunca se supone.
   como fuentes del cortocircuito del motor abierto según IEC 60909: la síncrona con su reactancia subtransitoria, su
   tensión nominal y su factor de potencia, y el generador estático con su factor k. No pedirá la S″k de la red externa que
   representa a una máquina en el flujo, ni la de un compensador estático, y nombrará la máquina y el dato que le falte.
+- RF-239: DONDE el tipo de una línea de DIgSILENT no dé su resistencia, su reactancia o su tensión (un tipo de torre,
+  geométrico o de cable, o una línea por tramos sin tipo propio), EL SISTEMA la exportará con la impedancia, la
+  susceptancia, la tensión y la corriente nominal que DIgSILENT calcula para el elemento, y una rama sin tensión propia
+  tomará en el ámbito la de sus barras en vez de quedar fuera como «menor que la mínima».
 
 ## Todas las hojas del expediente vigente y el diagnóstico que espera al F-121 (orden del usuario del 2026-12-09, RF-190 a RF-205)
 

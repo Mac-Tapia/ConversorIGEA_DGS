@@ -61,11 +61,13 @@
       Hecho cuando: `pytest -q tests/test_recalibracion_sin_cambios_fisicos.py tests/test_restituir_fisico_pf.py` en
       verde. Hecho el 2026-12-11: 7 y 6 pasadas; con los ficheros de las pruebas afectadas por `escaladas_casi_cero` y el
       inventario, 446 pasadas.
-- [ ] T14 [DIgSILENT] Nasca(1) con LL203 validado: el regulador «ReguladorVoltaje22.9KV» y la variación «EBC» del
-      proyecto original repuestos en la copia (el usuario lo eligió el 2026-12-11), LL203 recalibrado solo, los otros
-      12 saltados por su huella, y «Cargas nuevas» con sus 51 cargas convergiendo. (RF-23, RF-27)
-      Hecho cuando: el registro de `tools/sistema_web.py` sobre NA(1) dice 13 válidos y «Cargas nuevas: done» sin
-      `no_convergen`.
+- [ ] T14 [DIgSILENT] Nasca, en su proyecto vinculado, con LL203 validado: el regulador «ReguladorVoltaje22.9KV» y la
+      variación «EBC» del proyecto en servicio, LL203 recalibrado solo, los otros 12 saltados por su huella, y «Cargas
+      nuevas» con sus cargas convergiendo. (RF-23, RF-27)
+      Hecho cuando: el registro de `tools/sistema_web.py` sobre el proyecto de Nasca dice 13 válidos y «Cargas nuevas:
+      done» sin `no_convergen`.
+      Texto corregido el 2026-12-21: la copia NA(1) ya no existe y no se hacen copias (orden del 11-12); el 11-12 dio
+      10 de 13 válidos en NA(1) (`903b4b8fc9f8`).
 - [x] T15 PROYECTO-EXISTENTE-SIN-FISICO (11-12, auditoría). Fichas, bancos a su máxima, cabeceras abiertas, puesta en
       operación del escaneo y la duda de la relectura, sin cambios físicos en recalibración y en proyecto existente;
       tipos comparados por su nombre completo. (RF-28)

@@ -721,9 +721,23 @@ operativos y se supone que ellos también calculan»). Registros en
       DIgSILENT (`sens2.py`), 1 119 dentro del 5 % y La Joya 12,8 kA: queda otra causa, en la suma de las fuentes de
       corriente lejanas del motor abierto (sin los estáticos da la mitad de DIgSILENT). Además, 1 134 barras quedan sin
       camino a una fuente en el motor abierto y no en DIgSILENT. Falta: hallar esa causa y volver a comparar. No se cierra.
+      Corrida del 21-12 (tarde), copia `CSG_T73_lineas_estaticas` (borrada), evidencia en
+      `D:/converter/evidencia_pit_t73_20261221/t73b.json`: las barras sin fuente eran 292 líneas con tipo de torre o por
+      tramos que el ámbito dejaba fuera (T113, RF-239); con ellas salen las 1 479 líneas con su impedancia y se comparan
+      8 147 barras. Queda el modelo de los generadores estáticos: su Ik″ en DIgSILENT depende del punto de falla
+      (CE San Juan aporta 114 A en una falla en La Joya 138 kV y 1 552 A en una falla cercana; Wayra II, 94 y 1 128), así
+      que no es una fuente de corriente k·In y tampoco basta una lectura en una sola falla: con esa lectura la mediana de
+      diferencia fue 0,38. Sin DIgSILENT, con la corriente de cada estática en la falla lejana, 6 634 de 8 137 barras
+      quedan dentro del 10 %. Falta: leer en DIgSILENT el modelo de cortocircuito de cada ElmGenstat y modelarlo igual
+      en el motor abierto. No se cierra.
 - [x] T112. Las máquinas como fuentes del cortocircuito del motor abierto. (RF-238)
       Hecho cuando: `pytest -q tests/test_pit_motores.py -k rf238` en verde, con la Ik″ de una máquina igual al 1 % que
       IEC 60909-0 hecha a mano (ec. 17 y 18, con K_G).
+- [x] T113. Las líneas con tipo de torre o por tramos, con la impedancia del elemento. (RF-239)
+      Hecho cuando: `pytest -q tests/test_pit_pf_guion.py tests/test_pit_ambito.py -k rf239` en verde.
+      Cerrada el 2026-12-21: la sonda del 21-12 en una copia del área (borrada) leyó las 292 líneas sin «rline»
+      (92 TypTow, 1 TypGeo, 3 TypCabsys, 196 sin tipo, 68 con tramos): todas con R1, X1, B1, Unom e Inom_a y un solo
+      circuito. Con ellas, 288 entran en la red y las barras casi sin corriente bajan de 504 a 5.
 
 ## Toda la Norma Tarifas, unidad por unidad (2026-12-08)
 

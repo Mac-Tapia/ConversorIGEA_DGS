@@ -119,6 +119,12 @@
       `tools/corpus_regulatorio.py` corrido sobre él. (RF-18)
       Hecho cuando: `--resumen` lista todas las empresas y periodos publicados, por clase.
       Falta: el permiso del usuario para descargar y el catálogo de URL del sitio del regulador.
+      Avance (2026-12-21): el usuario pidió usar las descargas que ya están en su Drive en vez de bajar otra vez. El
+      `--resumen` sobre el corpus del Drive da 640 ficheros de la clase `pit_proceso`, de 74 empresas y los periodos
+      2013-2017 a 2025-2029 (fuera de git: `D:/converter/evidencia_116_t7b_resumen.json`). Con el catálogo del regulador
+      del 09-12 (5 350 publicados), le faltan 709: 462 de `pit_liquidacion`, 146 del VAD, 57 de `pit_proceso`, 43 del VNR
+      y 1 de supervisión (`D:/converter/evidencia_116_t7b_faltan.json`). Falta: indexar lo que ya está bajado del VAD y
+      del VNR, o bajar lo que falta si el usuario lo pide.
 - [x] T8. Dataset tabular por empresa, área, periodo y elemento (estado, retraso, sanción), anonimizado para Colab,
       partido por empresa para validar fuera de la empresa de entrenamiento. (RF-18, RF-19)
       Hecho cuando: una prueba con datos inventados arma las tablas y deja fuera del entrenamiento las empresas de prueba.

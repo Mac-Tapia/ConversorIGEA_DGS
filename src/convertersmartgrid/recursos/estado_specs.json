@@ -87,10 +87,6 @@
    },
    {
     "digsilent": true,
-    "id": "T134"
-   },
-   {
-    "digsilent": true,
     "id": "T163"
    },
    {
@@ -224,10 +220,6 @@
    {
     "digsilent": false,
     "id": "T35"
-   },
-   {
-    "digsilent": true,
-    "id": "T44"
    },
    {
     "digsilent": true,
@@ -673,6 +665,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "a3802830a9be85ea4631251dbd3854c29fd547fecfa7289a8fd8145e8b7cd278",
+ "huella_readme": "63d7101922ce72279a938212e192114662da5bebfb93531ba06426f3fce221c1",
  "version": 1
 }

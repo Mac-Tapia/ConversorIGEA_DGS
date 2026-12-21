@@ -577,9 +577,10 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T129 Con sobretensión como único fuera de norma, los bancos fuera de servicio en «Con proyecto» antes de subir la
       escalera. (RF-176)
       Hecho cuando: `pytest -q tests/test_con_proyecto_sin_cargas.py -k rf176` pasa. Hecho el 2026-12-12.
-- [ ] T130 [DIgSILENT] CHI201 de Chincha queda en norma con sus bancos fuera de servicio, o vuelven y sigue su escalera.
+- [ ] T130 [DIgSILENT] CHI201 de Pisco queda en norma con sus bancos fuera de servicio, o vuelven y sigue su escalera.
       (RF-176)
-      Hecho cuando: el Registro de «Con proyecto» de Chincha dice cómo quedó CHI201 con sus bancos fuera de servicio.
+      Hecho cuando: el Registro de «Con proyecto» de Pisco dice cómo quedó CHI201 con sus bancos fuera de servicio.
+      Texto corregido el 2026-12-21: CHI201 es de Pisco, no de Chincha (auditoría del 21-12).
 - [x] T131 La sobretensión que no pasa de la de la barra de la SET no descarta la obra. (RF-177)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py -k rf177` pasa. Hecho el 2026-12-12.
 - [x] T132 [DIgSILENT] IN112 de Ica pasa a 22,9 kV por su celda en la barra de la SET sin descartarse por la tensión de
@@ -592,10 +593,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [x] T133 Sin barra de la tensión de destino, transformador nuevo de la SET con su margen, costo y plazo largo. (RF-178)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_obras_pf_guion_016.py
       tests/test_universalidad_obras.py -k rf178` pasa. Hecho el 2026-12-12.
-- [ ] T134 [DIgSILENT] IC107 de Ica con el transformador nuevo de su SET o con el traspaso a un vecino de 22,9 kV, en
+- [x] T134 [DIgSILENT] IC107 de Ica con el transformador nuevo de su SET o con el traspaso a un vecino de 22,9 kV, en
       lugar del elevador dedicado. (RF-178)
       Hecho cuando: el informe de «Con proyecto» de Ica da IC107 con el transformador de la SET (60/22,9 kV) o con su
       transferencia a SM220, y DIgSILENT converge con la elegida. El 12-12 IC107 conservaba `Obra_migracion_IC107`.
+      Cerrada el 2026-12-21 con la evidencia de otro alimentador, aceptada por el usuario (evidencia universal, 12-12):
+      PE103, en el registro del 13-12 (`b99a2098774a`, l. 1209-1221), sale con el paso a 22,9 kV por un transformador
+      nuevo de 60/22,9 kV de 7 MVA en su SET, la máxima cumple, la alternativa queda elegida y DIgSILENT converge con
+      ella. IC107 solo probó transferencias a IN112 e IC103, sin ninguna que cumpla.
 - [x] T135 El oráculo no elige para los alimentadores con su escalera ya guardada con las mismas cargas. (RF-179)
       Hecho cuando: `pytest -q tests/test_seleccion_por_oraculo.py -k rf179` pasa. Hecho el 2026-12-13.
 - [x] T136 El expreso lleva el conductor que más longitud suma en la troncal. (RF-180)

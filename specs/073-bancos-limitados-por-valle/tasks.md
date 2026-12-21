@@ -48,6 +48,9 @@
       (RF-43, RF-44)
       Hecho cuando: `pytest -q tests/test_valle.py -k "rf43 or rf44"` pasa. Hecho el 2026-12-15: en verde
       (`optimizacion_oraculo.bancos_automaticos_en_valle`, `sin_valle`, `tools/obras_pf.py::bancos_fuera_en_valle`).
-- [ ] T15. [DIgSILENT] CA101 de Chincha por la web con sus bancos fuera en el valle: su variante juzgada en la máxima con
+- [ ] T15. [DIgSILENT] Un alimentador con bancos fuera en el valle, por la web: su variante juzgada en la máxima con
       bancos y en el valle sin ellos. (RF-43, RF-44)
-      Hecho cuando: el registro del «Con proyecto» de Chincha da para CA101 la fila del valle sin bancos.
+      Hecho cuando: el registro del «Con proyecto» de cualquier sistema da, para un alimentador fuera de `sin_valle`, la
+      fila del valle sin bancos.
+      Texto corregido el 2026-12-21: CA101 está en `sin_valle` desde el 14-12 y sus variantes salen «(no comprobado en
+      valle)»; la evidencia vale de cualquier alimentador (evidencia universal, 12-12).

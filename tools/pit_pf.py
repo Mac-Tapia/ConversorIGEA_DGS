@@ -243,6 +243,32 @@ def _capacitancia_nf_km(tipo) -> float | None:
     return c * _A_NF_POR_KM.get(unidad, 1e3)
 
 
+def _impedancia_del_elemento(lineas: list, exportados: list[dict[str, Any]]) -> None:
+    """107:RF-239: una línea cuyo tipo no da ``rline`` ni ``xline`` (un tipo de torre ``TypTow`` o geométrico
+    ``TypGeo``, un cable ``TypCabsys``, o una línea por tramos sin tipo propio) sale con la impedancia que DIgSILENT
+    calcula para el elemento: ``R1`` y ``X1`` en ohmios, ``B1`` en µS, ``Inom_a`` y ``Unom``, repartidos por su largo.
+    En la copia del área del 21-12 eran 292 líneas; sin ellas, el cortocircuito del motor abierto dejaba 504 barras
+    casi sin corriente. La capacitancia sale de ``B1`` con la frecuencia de las líneas con tipo (la de la red). Con
+    varios circuitos (``nlnum`` > 1) no se sabe si DIgSILENT da el valor de uno o del conjunto: queda en faltantes."""
+    frecuencias = [float(e['f_hz']) for e in exportados if e.get('tipo') == 'linea' and e.get('f_hz')]
+    for ln, datos in lineas:
+        largo = datos.get('longitud_km')
+        if not largo or largo <= 0 or (datos.get('paralelo') or 1) > 1:
+            continue
+        r1, x1, b1 = _num(ln, 'R1'), _num(ln, 'X1'), _num(ln, 'B1')
+        if r1 is None or x1 is None:
+            continue
+        datos['r_ohm_per_km'], datos['x_ohm_per_km'] = r1 / largo, x1 / largo
+        f = datos.get('f_hz') or (frecuencias[0] if frecuencias else None)
+        if b1 is not None and f:
+            datos['c_nf_per_km'] = b1 / (2 * math.pi * f) / largo * 1e3
+            datos['f_hz'] = f
+        if datos.get('kv') is None:
+            datos['kv'] = _num(ln, 'Unom') or _kv_barra(ln, 'bus1')
+        # La corriente de un TypTow no es su «sline» (L-6524A: sline 1 kA, Inom_a 0,575 kA): la que carga DIgSILENT.
+        datos['max_i_ka'] = _num(ln, 'Inom_a') or datos.get('max_i_ka')
+
+
 def _abiertos(obj, lados: tuple[tuple[str, str], ...]) -> list[str] | None:
     """107:RF-27: los lados (con el nombre del contrato) cuyo cubículo tiene un interruptor (``StaSwitch``) abierto:
     DIgSILENT deja la rama desconectada de ese lado aunque esté en servicio."""
@@ -517,17 +543,25 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
             out.append(_sin_vacios({**ident(s), 'tipo': 'serie', 'desde': _barra(s, 'bus1'), 'hasta': _barra(s, 'bus2'),
                                     'kv': _kv_barra(s, 'bus1'), 'r_ohm': _num(s, attr_r) or 0.0,
                                     'x_ohm': None if x is None else signo * x, **comun, 'fuente': fuente(s)}))
+    lineas_del_elemento = []
     for ln in _objetos(app, '*.ElmLne'):
         if _fuera_de_servicio(ln):                     # 107:RF-27: lo que DIgSILENT tiene fuera no se modela
             continue
         t = getattr(ln, 'typ_id', None)
-        out.append(_sin_vacios({
+        datos = {
             **ident(ln), 'tipo': 'linea', 'desde': _barra(ln, 'bus1'), 'hasta': _barra(ln, 'bus2'),
             'kv': _num(t, 'uline'), 'longitud_km': _num(ln, 'dline'), 'r_ohm_per_km': _num(t, 'rline'),
             'x_ohm_per_km': _num(t, 'xline'), 'c_nf_per_km': _capacitancia_nf_km(t), 'f_hz': _num(t, 'frnom'),
             'g_us_per_km': _conductancia_us_km(t),
             'max_i_ka': _corriente_nominal_ka(ln, t), 'paralelo': _paralelo(ln, 'nlnum'),
-            'abierto_en': _abiertos(ln, (('bus1', 'desde'), ('bus2', 'hasta'))), **comun, 'fuente': fuente(ln)}))
+            'abierto_en': _abiertos(ln, (('bus1', 'desde'), ('bus2', 'hasta'))), **comun, 'fuente': fuente(ln)}
+        if datos['r_ohm_per_km'] is None or datos['x_ohm_per_km'] is None:
+            lineas_del_elemento.append((ln, datos))
+        out.append(datos)
+    _impedancia_del_elemento(lineas_del_elemento, out)
+    for i, e in enumerate(out):
+        if e.get('tipo') == 'linea':
+            out[i] = _sin_vacios(e)
     for tr in _objetos(app, '*.ElmTr2'):
         if _fuera_de_servicio(tr):
             continue

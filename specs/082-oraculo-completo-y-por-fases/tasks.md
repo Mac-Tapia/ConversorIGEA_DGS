@@ -250,12 +250,13 @@ están operativos y se supone que ellos también calculan»). Registros en
       máxima y las mismas ramas sobrecargadas), pero es de 3 a 4 veces más lento por escenario y 12 por flujo suelto: el
       motor por defecto sigue siendo power-grid-model; OpenDSS se elige en el perfil o con `CSG_MOTOR_FLUJO`.
 - [ ] T30. [DIgSILENT] Repetir la medición con una lectura del gemelo de Pisco hecha después de esta ampliación y con
-      el oráculo de la escalera en `motor_oraculo: dss`, sobre una **copia** del proyecto, y comparar los veredictos de
+      el oráculo de la escalera en `motor_oraculo: dss`, en el proyecto vinculado de Pisco por la escalera de la web (sin
+      copias, orden del 11-12; la escalera borra sus variantes al medir), y comparar los veredictos de
       «factible» de las variantes con los de DIgSILENT (087:RF-17). (RF-104, RF-105)
       Hecho cuando: el informe queda fuera de git y dice, por motor, cuántas variantes coinciden con DIgSILENT; si
       OpenDSS acierta más, RF-105 se revisa.
       Avance (09-12, con la evidencia existente; no se vuelve a correr): ninguna corrida existente con `motor_oraculo:
-      dss` sobre una copia. Falta.
+      dss`. Falta. Texto corregido el 2026-12-21: sin la copia que pedía antes.
 
 Ampliación del 2026-12-09: la PINN equilibrada y la por fases, cada una en su ranura.
 
@@ -397,10 +398,13 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_oraculo_dudosa_082.py` pasa, con las de `tests/test_optimizacion_oraculo.py`,
       `tests/test_seleccion_por_oraculo.py` y `tests/test_concordancia_oraculo.py`.
       Hecho (2026-12-19): 105 passed y 1 omitida (la evidencia real, sin su variable) en las cuatro.
-- [ ] T44. [DIgSILENT] Una escalera por la web con la versión `2026-12-15.1` mide sus variantes y la concordancia de RF-18,
+- [x] T44. [DIgSILENT] Una escalera por la web con la versión `2026-12-15.1` mide sus variantes y la concordancia de RF-18,
       sin las dudosas, no tiene falsos factibles; se anota la tasa de dudosas. (RF-133 a RF-136)
       Hecho cuando: `concordancia_oraculo.por_version_y_motivo` sobre `variantes_medidas.jsonl` da para `2026-12-15.1`
       cero falsos factibles entre las decididas.
+      Cerrada el 2026-12-21 con las versiones que la siguieron, aceptado por el usuario: la `2026-12-15.1` no llegó a
+      medirse (0 filas); las que la reemplazaron, con las mismas reglas de RF-133 a RF-136, sí: `2026-12-16.1`, 30 filas,
+      0 falsos factibles y 3 falsos infactibles; `2026-12-17.1`, 12 filas, 0 y 0. Tasa de dudosas: 0 en las dos.
 - [x] T45. Medir la concordancia sin aplicar obras: `medir_concordancia`, su ruta de la web y `--medir-concordancia` de
       `sistema_web.py`. (RF-137)
       Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k rf137` en verde.

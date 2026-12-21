@@ -84,3 +84,19 @@ def test_seccion_pit_del_perfil_valida(fabrica):
     r = validar_perfil(fabrica(11)['perfil'])
     assert r.errores == [] and not [c for c in r.desconocidas if c.startswith('pit')]
     assert 'pit.areas' in {f.clave for f in validar_perfil({}).faltan}
+
+
+def test_107_rf239_la_rama_sin_tension_toma_la_de_sus_barras():
+    """107:RF-239 — una línea sin «kv» (tipo de torre o por tramos) entra con la tensión de sus barras; sin barras con
+    tensión, queda fuera con ese motivo y no como «menor que la mínima»."""
+    from convertersmartgrid.dominio.pit.ambito import AreaPit
+
+    area = AreaPit(codigo='A1', titulares=('T',), set=(), set_alimentadores={}, tension_min_kv=100.0, compartidos={})
+    elementos = [{'id': 'B1', 'tipo': 'barra', 'kv': 220.0, 'areas': ['A1']},
+                 {'id': 'B2', 'tipo': 'barra', 'kv': 220.0, 'areas': ['A1']},
+                 {'id': 'L1', 'tipo': 'linea', 'desde': 'B1', 'hasta': 'B2', 'areas': ['A1']},
+                 {'id': 'L2', 'tipo': 'linea', 'desde': 'X1', 'hasta': 'X2', 'areas': ['A1']}]
+    amb = reunir(area, elementos)
+    l1 = next(e for e in amb.elementos if e['id'] == 'L1')
+    assert l1['kv'] == 220.0 and 'kv' not in elementos[2]
+    assert 'L2' in amb.excluidos and 'sin tensión' in amb.excluidos['L2']

@@ -18,6 +18,9 @@ from . import PitError
 
 __all__ = ['AreaPit', 'Ambito', 'PitError', 'areas_del_perfil', 'reunir']
 
+#: Las claves con las que un elemento nombra sus barras (107:RF-239).
+_EXTREMOS = ('barra', 'desde', 'hasta', 'hv', 'mv', 'lv')
+
 
 @dataclass(frozen=True)
 class AreaPit:
@@ -107,6 +110,11 @@ def reunir(area: AreaPit, elementos: Iterable[Mapping[str, Any]]) -> Ambito:
     """Los elementos del área, en el orden de entrada (determinista), sin los de otras áreas."""
     amb = Ambito(area)
     sets = set(area.set)
+    elementos = list(elementos)
+    # 107:RF-239: una rama sin tensión propia (una línea con tipo de torre o por tramos, sin «uline» en su tipo) toma la
+    # de sus barras. En la copia del área del 21-12 salían así 292 líneas; se quedaban fuera como «menor que la mínima»
+    # y 504 barras de Cotaruse, Huancavelica o Balnearios quedaban sin fuente en el cortocircuito del motor abierto.
+    kv_barra = {str(e.get('id')): e.get('kv') for e in elementos if e.get('tipo') == 'barra' and e.get('kv') is not None}
     for e in elementos:
         areas = [str(a) for a in (e.get('areas') or ())]
         if area.codigo not in areas:
@@ -123,9 +131,15 @@ def reunir(area: AreaPit, elementos: Iterable[Mapping[str, Any]]) -> Ambito:
                                   'perfil no lo asigna (pit.areas[].compartidos): su diagnóstico no será completo')
         de_set = e.get('set') is not None and str(e.get('set')) in sets
         kv = e.get('kv')
-        if not de_set and (kv is None or float(kv) < area.tension_min_kv):
+        if kv is None and e.get('tipo') != 'barra':
+            de_barras = [float(kv_barra[str(e[k])]) for k in _EXTREMOS if e.get(k) is not None and str(e[k]) in kv_barra]
+            kv = max(de_barras) if de_barras else None
+        if kv is None and not de_set:
+            amb.excluidos[eid] = 'sin tensión propia ni barras con tensión en el ámbito'
+            continue
+        if not de_set and float(kv) < area.tension_min_kv:
             amb.excluidos[eid] = (f'tensión {kv} kV menor que la mínima del ámbito ({area.tension_min_kv} kV) y '
                                   'fuera de las SET del área')
             continue
-        amb.elementos.append(dict(e))
+        amb.elementos.append(dict(e) if e.get('kv') is not None or kv is None else {**e, 'kv': kv})
     return amb

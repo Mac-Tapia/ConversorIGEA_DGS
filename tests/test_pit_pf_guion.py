@@ -1282,3 +1282,35 @@ def test_107_t64_el_anio_sin_su_caso_de_demanda_se_nombra():
                                                {'anio': 2032, 'relativo': 2, 'carpeta': 'PIT/Año 02'}], 'obras': []},
                                     {'2031': 'Demanda 2031'})
     assert [a['anio'] for a in plan['anios']] == [2031] and '2032' in plan['avisos'][0]
+
+
+# --- 107:RF-239: líneas con tipo de torre o por tramos (corrida de 107 T73, 21-12) --------------------------------------
+# En la copia del área 292 líneas tenían un TypTow, un TypGeo, un TypCabsys o tramos sin tipo propio: sin «rline» ni
+# «uline», quedaban fuera y 504 barras casi sin corriente en el cortocircuito del motor abierto.
+
+def _linea_de_torre(app, **extra):
+    torre = Obj(None, 'TypTow', 'torre', sline=1.0, frnom=60.0)
+    ln = _linea_l1(app)
+    for k, v in {'typ_id': torre, 'R1': 4.0, 'X1': 32.0, 'B1': 240.0, 'Inom_a': 0.4, 'Unom': 220.0, **extra}.items():
+        object.__setattr__(ln, k, v)
+    return ln
+
+
+def test_107_rf239_la_linea_de_torre_sale_con_la_impedancia_del_elemento():
+    """107:RF-239 — sin «rline» en su tipo, la línea sale con R1, X1 y B1 del elemento por su largo, la tensión de
+    «Unom» y la corriente de «Inom_a» (no la «sline» del TypTow); con dos circuitos no se reparte: queda en faltantes."""
+    import math
+
+    app = _AppTransmision()
+    ln = _linea_de_torre(app)
+    largo = ln.dline
+    e = next(x for x in guion.exportar_red(app, _PLAN_T) if x['tipo'] == 'linea')
+    assert e['r_ohm_per_km'] == pytest.approx(4.0 / largo) and e['x_ohm_per_km'] == pytest.approx(32.0 / largo)
+    assert e['c_nf_per_km'] == pytest.approx(240.0 / (2 * math.pi * 60.0) / largo * 1e3)
+    assert e['kv'] == 220.0 and e['max_i_ka'] == pytest.approx(0.4) and e['f_hz'] == 60.0
+    assert [x['id'] for x in _red_t(app).de_tipo('linea')] == [e['id']]
+    doble = _AppTransmision()
+    _linea_de_torre(doble, nlnum=2)
+    e2 = next(x for x in guion.exportar_red(doble, _PLAN_T) if x['tipo'] == 'linea')
+    assert 'r_ohm_per_km' not in e2
+    assert any(f['id'] == e2['id'] and 'r_ohm_per_km' in f['falta'] for f in _red_t(doble).faltantes)

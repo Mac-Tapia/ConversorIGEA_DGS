@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 14 |
 | retirada | 1 |
 
-118 specs con 5983 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 5984 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
