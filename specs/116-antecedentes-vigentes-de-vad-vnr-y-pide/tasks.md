@@ -229,6 +229,8 @@
       para que entren solos como episodios (hoy los trabajos solo viven en memoria, 086:RF-114). (RF-54, RF-55)
       Hecho cuando: una corrida de la web deja su registro y `tools/dataset_regulatorio.py --espacios` lo lleva a
       `pasos`.
+      Avance (2026-12-19): código y prueba hechos (`terminados.jsonl` y `correcciones_convergencia.jsonl`); falta la
+      corrida, con la web reiniciada con esta versión.
 
 - [x] T25. Cada libro del corpus se abre en un proceso aparte: si su lector aborta o no termina, el fichero queda no
       leído con su causa y la lectura sigue. (RF-57)

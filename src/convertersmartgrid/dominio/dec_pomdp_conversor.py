@@ -184,9 +184,12 @@ TERMINOS: tuple[Termino, ...] = (
     Termino('no_converge', -1, 'correcciones_convergencia.penalidad_no_convergencia', '114:RF-113'),
     Termino('n1', -1, 'n1_motor_abierto.penalidad_n1', '114 (escudo N-1)'),
     Termino('criterio_pide', 1, 'madrl_pide.recompensa_por_criterio_pide', '114:RF-126'),
-    Termino('flujos_digsilent', -1, None, '087:RF-48: el oráculo filtra y DIgSILENT confirma; falta contarlo'),
-    Termino('medir_dos_veces', -1, None, '098:RF-32 reutiliza lo medido con la misma huella; falta penalizarlo'),
-    Termino('tiempo_digsilent', -1, None, 'segundos de DIgSILENT por alimentador; falta medirlo por paso'),
+    Termino('flujos_digsilent', -1, 'coordinacion_agentes.costo_de_medir (flujos_digsilent)',
+            '087:RF-48: el oráculo filtra y DIgSILENT confirma'),
+    Termino('medir_dos_veces', -1, 'coordinacion_agentes.costo_de_medir (medir_dos_veces)',
+            '098:RF-32 reutiliza lo medido con la misma huella'),
+    Termino('tiempo_digsilent', -1, 'coordinacion_agentes.costo_de_medir (tiempo_digsilent)',
+            'segundos de DIgSILENT por alimentador frente al presupuesto del perfil (118:RF-21)'),
 )
 FAMILIAS: tuple[Familia, ...] = (
     Familia('oraculo_pinn', 'grafo de la red, cargas y obras candidatas', 'tensiones, cargas y factibilidad (045, 082)',

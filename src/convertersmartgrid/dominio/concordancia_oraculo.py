@@ -14,10 +14,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
+
+from . import reglas_conversor
 
 #: 082:RF-18: el límite inferior de Wilson al 95 % que debe alcanzar la concordancia.
 CONCORDANCIA_MINIMA = 0.95
@@ -27,6 +29,9 @@ Z_95 = 1.959963984540054
 FICHERO_CONGELADO = 'concordancia_congelada.json'
 #: 082:RF-112: la versión de las filas medidas antes de que guardaran con qué oráculo se juzgaron.
 SIN_VERSION = 'sin versión'
+#: 082:RF-124, 087:RF-63: las variantes que DIgSILENT rechazó sin juzgar la obra («no aplicada», «carga nueva sin
+#: tensión»). Aparte de ``variantes_medidas.jsonl``: el modelo de obras y los agentes las aprenderían como «no cumple».
+FICHERO_SIN_JUICIO = 'variantes_sin_juicio.jsonl'
 #: 082:RF-118: las filas que necesita la versión vigente del oráculo para que su concordancia decida. Con 200 aciertos de
 #: 200 la cota de Wilson es 0,981, y con 5 desacuerdos todavía 0,943: menos filas no distinguen un oráculo bueno de uno
 #: con suerte.
@@ -46,11 +51,20 @@ def wilson_inferior(aciertos: int, n: int, z: float = Z_95) -> float:
 def fila(f: Mapping[str, Any]) -> dict[str, Any] | None:
     """Una fila de 087:RF-17 en la forma del conjunto; ``None`` si no trae los dos veredictos."""
     rasgos = f.get('rasgos') or {}
-    if 'oraculo_cumple' not in rasgos or 'cumple' not in f:
+    medida = f.get('medida') if isinstance(f.get('medida'), Mapping) else None
+    if 'oraculo_cumple' not in rasgos or ('cumple' not in f and medida is None):
         return None
+    # 082:RF-124 (Pisco, 12-12: de 563, 57 no aplicadas y 18 sin tensión que nadie contaba): «no aplicada» y «carga nueva
+    # sin tensión» son rechazos de DIgSILENT; un error al crear la obra no juzga a nadie y la fila no entra.
+    clase = f.get('clase') or (reglas_conversor.clase_de_medida(medida) if medida is not None else None)
+    if clase is not None and clase != 'cumple' and clase not in reglas_conversor.CLASES_NEGATIVAS_DEL_ORACULO:
+        return None
+    digsilent = bool(f['cumple']) if clase is None else clase == 'cumple'
     out = {'sistema': str(f.get('sistema') or ''), 'alimentador': str(f.get('grupo') or ''),
-           'oraculo': bool(float(rasgos['oraculo_cumple'])), 'digsilent': bool(f['cumple']),
+           'oraculo': bool(float(rasgos['oraculo_cumple'])), 'digsilent': digsilent,
            'rasgos': {k: float(v) for k, v in sorted(rasgos.items())}}
+    if clase is not None:
+        out['clase'] = str(clase)
     # 082:RF-112: la versión del oráculo que juzgó, si la fila la trae; las de antes quedan como estaban (y su huella).
     if f.get('version_oraculo'):
         out['version_oraculo'] = str(f['version_oraculo'])
@@ -84,6 +98,11 @@ def leer_medidas(ruta: Path | str) -> list[dict[str, Any]]:
     vigente (2026-12-19)."""
     ruta = Path(ruta)
     ficheros = [ruta] if ruta.is_file() else sorted(ruta.rglob('variantes_medidas.jsonl'))
+    # 082:RF-124: junto a lo medido, lo que DIgSILENT rechazó sin juzgar la obra; solo lo lee la concordancia.
+    juntos = [f.with_name(FICHERO_SIN_JUICIO) for f in ficheros if f.name == 'variantes_medidas.jsonl']
+    if not ruta.is_file():
+        juntos += sorted(ruta.rglob(FICHERO_SIN_JUICIO))
+    ficheros += [f for f in dict.fromkeys(juntos) if f.is_file()]
     unicas: dict[str, dict[str, Any]] = {}
     for f in ficheros:
         for linea in f.read_text(encoding='utf-8').splitlines():
@@ -117,9 +136,11 @@ def concordancia(filas: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     versiones: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for f in todas:
         versiones[str(f.get('version_oraculo') or SIN_VERSION)].append(f)
+    por_clase = dict(sorted(Counter(str(f['clase']) for f in todas if f.get('clase')).items()))        # 082:RF-124
     # 082:RF-112: por versión del oráculo, para ver si una corrección sube la concordancia sin mezclarla con lo de antes.
     return {**medir(todas), 'por_alimentador': {g: medir(fs) for g, fs in sorted(grupos.items())},
-            'por_version': {v: medir(fs) for v, fs in sorted(versiones.items())}}
+            'por_version': {v: medir(fs) for v, fs in sorted(versiones.items())},
+            **({'por_clase': por_clase} if por_clase else {})}
 
 
 #: 118:RF-1: la clase que se cuenta cuando DIgSILENT rechazó sin decir por qué (filas de antes de 087:RF-64).

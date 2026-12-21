@@ -11,6 +11,7 @@ Se lee con ``ast``, sin importar nada: la prueba no carga FastAPI ni torch.
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import tomllib
 from pathlib import Path
@@ -46,6 +47,9 @@ def _resolver(nombres: set[str]) -> set[str]:
     return salida
 
 
+#: El mismo texto da siempre lo mismo: sin memoria, el cierre de cada herramienta volvía a leer medio paquete y
+#: ``test_009_rf21`` pasaba de los 40 s (2026-12-19). Quien lo llama no modifica el conjunto.
+@functools.lru_cache(maxsize=None)
 def _importados(texto: str, modulo: str | None = None, es_paquete: bool = False) -> set[str]:
     try:
         arbol = ast.parse(texto)

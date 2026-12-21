@@ -149,7 +149,7 @@ cuando el usuario ponga a mano la central de NA295.
       `escaneo_1c4b96576292.json` en «Sin proyecto» corrige EBCIN114_1 y EBCIN114_2(1) en `Operacion_20261212_170041`
       con el flujo convergido, antes de calibrar IN112 («en operación antes de calibrar (Operacion_20261212_170041):
       EBCIN114_…», `ica_1212_rf63.log` l. 77-79).
-- [ ] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
+- [x] T25. La calibración interrumpida se retoma desde su último flujo bueno. (RF-51)
       Hecho cuando: `pytest -q tests/test_retoma_calibracion.py -k 028` en verde (hecho el 2026-12-04) y, en DIgSILENT,
       Ica, cancelada el 04-12 para que Nasca fuera primero, vuelve sin repetir lo calibrado ni empezar de nuevo lo demás.
       Código y pruebas hechos (también por la web: 028:RF-57, T28); falta solo la corrida de Ica en DIgSILENT.
@@ -164,6 +164,9 @@ cuando el usuario ponga a mano la central de NA295.
       `tools/ajuste_cabecera_pf.py`), y las `retomas` guardadas de los espacios están vacías. Lo daría: una calibración
       de Ica por la web cancelada a mitad, después de algún flujo bueno, y relanzada con la misma medida, cuyo Registro
       diga la retoma de ese alimentador y no repita los ya calibrados.
+      Hecho (2026-12-18, Ica por la web, trabajo 76a1d69df630): 11 alimentadores con «se retoma la calibración interrumpida
+      desde su factor …»; 10 quedaron válidos y SL143 no, por SED fijas sobre su potencia y no por la retoma. También
+      c6cd69af3305 (Pisco, 5 alimentadores).
 - [x] T26. La lectura de la operación en el escaneo, su variación pedida al aplicar, y el escaneo cancelable y retomable.
       (RF-52, RF-53, RF-54, RF-55)
       Hecho cuando: `pytest -q tests/test_sistema_web_cadena.py -k "operacion or escaneo"` en verde: un banco fuera de

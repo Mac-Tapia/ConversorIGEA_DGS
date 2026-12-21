@@ -75,12 +75,14 @@ def _empresa_del_perfil() -> str:
 
 
 def _episodios_de_la_web(espacios: Path, empresa: str, sal: bytes, prueba, periodos_prueba=()) -> tuple[list, list]:
-    """116:RF-54, RF-55: los estudios de los espacios y sus ``variantes_medidas.jsonl`` como episodios del conversor."""
+    """116:RF-54, RF-55: los estudios de los espacios, sus variantes medidas, sus correcciones de convergencia y los
+    trabajos terminados de la web, como episodios del conversor; el mismo registro leído dos veces, una vez."""
     import hashlib
 
     from convertersmartgrid.adaptadores.estudios_elaborados import estudios_de
     from convertersmartgrid.aplicacion import dataset_regulatorio as dr
     from convertersmartgrid.dominio import episodios_conversor as ec
+    from convertersmartgrid.dominio.runtime_paths import junto_a_espacios
     emp = dr.seudonimo(dr.clave_empresa(empresa), sal)
     particion = dr.particion_de(dr.clave_empresa(empresa), prueba={dr.clave_empresa(p) for p in prueba}, sal=sal,
                                 periodos_prueba=periodos_prueba)
@@ -93,12 +95,23 @@ def _episodios_de_la_web(espacios: Path, empresa: str, sal: bytes, prueba, perio
     for ruta in sorted(espacios.rglob('variantes_medidas.jsonl')):
         fuentes += [(ec.episodio_de_variante, json.loads(l)) for l in ruta.read_text(encoding='utf-8').splitlines()
                     if l.strip()]
+    for ruta in sorted(espacios.rglob('correcciones_convergencia.jsonl')):
+        fuentes += [(ec.episodio_de_correccion, json.loads(l)) for l in ruta.read_text(encoding='utf-8').splitlines()
+                    if l.strip()]
+    trabajos = junto_a_espacios(espacios, '_trabajos') / 'terminados.jsonl'
+    if trabajos.is_file():
+        fuentes += [(ec.episodio_de_trabajo, json.loads(l)) for l in trabajos.read_text(encoding='utf-8').splitlines()
+                    if l.strip()]
+    vistos: set[str] = set()
     for hacer, registro in fuentes:
         try:
             e, p = hacer(registro, empresa=emp, particion=particion, alias=alias)
         except ec.EpisodioError:
             malos += 1
             continue
+        if e['episodio'] in vistos:
+            continue
+        vistos.add(e['episodio'])
         episodios.append(e)
         pasos.append(p)
     if malos:

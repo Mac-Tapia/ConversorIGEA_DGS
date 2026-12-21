@@ -573,7 +573,7 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
                       demanda_calibrada: Mapping[str, Any] | None = None, demanda: ContextoDemanda | None = None,
                       correcciones: Sequence[Mapping[str, Any]] = (), contrato: ContratoVersiones | None = None,
                       instante: str | None = None, cuadre: Mapping[str, Any] | None = None,
-                      modo: str = 'desde_cero') -> dict[str, Any]:
+                      modo: str = 'desde_cero', costo_medir: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """114:RF-45: el episodio de un alimentador al terminar su escalera, con o sin obra, y su procedencia (050:RF-2).
 
     Lleva el estado de su red (el grafo por su huella, la demanda calibrada y su pronóstico por año), las variantes que
@@ -640,6 +640,7 @@ def episodio_de_obras(fila: Mapping[str, Any], *, proyecto: str, anio_casos: int
         # 114:RF-110 ('flujo_que_converge'): sin esta señal la regla admitía todo episodio de obras y lo empaquetaba
         # para Colab, porque «sin señal se admite».
         **({'flujo': flujo} if flujo else {}),
+        **({'costo_medir': dict(costo_medir)} if costo_medir else {}),                   # 114:RF-153
     }
 
 
@@ -661,6 +662,23 @@ def diagnostico_de_escalera(fila: Mapping[str, Any], resultado: str) -> dict[str
         return {'estado': 'fuera de norma', 'origen': 'escalera',
                 **({'mas_cercana': str(fila['mas_cercana'])} if fila.get('mas_cercana') else {})}
     return None
+
+
+def costo_de_medir(tabla: Sequence[Mapping[str, Any]], segundos: float | None, presupuesto_s: float | None) -> dict[str, Any]:
+    """114:RF-153: lo que costó en DIgSILENT decidir un alimentador, para que el agente aprenda a medir poco.
+
+    - ``flujos_digsilent``: las variantes que DIgSILENT calculó (087:RF-48: el oráculo filtra y DIgSILENT confirma);
+    - ``medir_dos_veces``: las que ya estaban medidas en esa misma escalera (098:RF-32 las reutiliza);
+    - ``tiempo_digsilent``: los segundos, y su fracción del presupuesto del perfil (118:RF-21).
+
+    La penalidad va en presupuestos: cada flujo cuesta su tiempo medio y cada repetido, otra vez el suyo. Sin el tiempo o
+    sin presupuesto en el perfil no hay penalidad (``None``): no se inventa un peso."""
+    nombres = [str(t.get('nombre')) for t in tabla if not t.get('no_aplicada')]
+    repetidas = len(nombres) - len(set(nombres))
+    fraccion = float(segundos) / float(presupuesto_s) if segundos is not None and presupuesto_s else None
+    return {'flujos_digsilent': len(nombres), 'medir_dos_veces': repetidas,
+            'tiempo_digsilent': None if segundos is None else round(float(segundos), 1), 'fraccion_presupuesto': fraccion,
+            'penalidad': None if fraccion is None else round(fraccion * (1.0 + (repetidas / len(nombres) if nombres else 0.0)), 6)}
 
 
 def flujo_de_variante(medida: Mapping[str, Any]) -> dict[str, str] | None:
@@ -717,7 +735,9 @@ def episodios_de_escalera(resultado: Mapping[str, Any], almacen: AlmacenEpisodio
                           correcciones_de: Callable[[str], Sequence[Mapping[str, Any]]] | None = None,
                           contrato: ContratoVersiones | None = None,
                           cuadres: Mapping[str, Mapping[str, Any]] | None = None,
-                          modos: Mapping[str, str] | None = None) -> dict[str, Any]:
+                          modos: Mapping[str, str] | None = None,
+                          segundos: Mapping[str, float] | None = None,
+                          presupuesto_s: float | None = None) -> dict[str, Any]:
     """114:RF-45: un episodio por alimentador de la escalera, con obra o sin ella; lo que no se guarda se dice.
 
     114:RF-127: ``cuadres`` es el cuadre de la calibración de cada alimentador y ``modos`` su modo de trabajo (sin
@@ -740,7 +760,9 @@ def episodios_de_escalera(resultado: Mapping[str, Any], almacen: AlmacenEpisodio
                                grafo_huella=grafo_h, sin_grafo=sin_grafo,
                                demanda_calibrada=(objetivos or {}).get(f), demanda=demanda,
                                correcciones=correcciones_de(f) if correcciones_de else (), contrato=contrato,
-                               cuadre=(cuadres or {}).get(f), modo=(modos or {}).get(f, 'desde_cero'))
+                               cuadre=(cuadres or {}).get(f), modo=(modos or {}).get(f, 'desde_cero'),
+                               costo_medir=costo_de_medir(fila.get('tabla') or [], (segundos or {}).get(f),
+                                                          presupuesto_s))
         (guardados if almacen.guardar(ep) else repetidos).append(f)
         if sin_grafo:
             avisos.append(f'{f}: episodio sin grafo: {sin_grafo}')

@@ -1151,22 +1151,32 @@ def problemas_tecnicos(*, anio: int, lineas: Iterable[Mapping[str, Any]] = (), e
     - ``confiabilidad``: un alimentador con SAIFI, SAIDI, N o D del histórico (``continuidad``, de
       :func:`indicadores_de_continuidad`) sobre su ``tolerancia``.
 
-    Lo que falta para juzgar (la temperatura, la vida útil de un tipo) no se supone: se anota en los avisos."""
+    Lo que falta para juzgar (la temperatura, la vida útil de un tipo) no se supone: se anota en los avisos.
+
+    042:RF-158 (T111b): un tramo o un transformador medido por DIgSILENT trae su carga en % de la nominal
+    (``cargabilidad_pct``, el ``c:loading``) y no su corriente: la ampacidad se juzga igual, con la nominal como 100 %, y
+    la capacidad con ese porcentaje."""
     problemas: list[Problema] = []
     avisos: list[str] = []
     for ln in lineas:
-        nombre, i = str(ln.get('nombre')), ln.get('corriente_a')
-        faltan = [k for k in ('inom_a', 't_max_c', 't_ref_c') if ln.get(k) is None]
+        nombre = str(ln.get('nombre'))
+        en_pct = ln.get('cargabilidad_pct') is not None and ln.get('corriente_a') is None
+        i = ln.get('cargabilidad_pct') if en_pct else ln.get('corriente_a')
+        inom = 100.0 if en_pct else ln.get('inom_a')
+        faltan = [k for k, v in (('inom_a', inom), ('t_max_c', ln.get('t_max_c')), ('t_ref_c', ln.get('t_ref_c')))
+                  if v is None]
         if t_ambiente_c is None or faltan:
             avisos.append(f'{nombre}: sin {", ".join(faltan or ["la temperatura ambiente"])}; la ampacidad no se '
                           'corrige por temperatura')
             continue
-        admisible = ampacidad_a_temperatura(float(ln['inom_a']), t_conductor_max_c=float(ln['t_max_c']),
+        admisible = ampacidad_a_temperatura(float(inom), t_conductor_max_c=float(ln['t_max_c']),
                                             t_ambiente_ref_c=float(ln['t_ref_c']), t_ambiente_c=float(t_ambiente_c))
         if i is not None and float(i) > admisible:
+            unidad = '%' if en_pct else 'A'
             problemas.append(Problema('ampacidad', nombre, round(float(i), 3), round(admisible, 3),
                                       'ampacidad_por_temperatura',
-                                      f'{float(i):.0f} A sobre {admisible:.0f} A admisibles a {t_ambiente_c:g} °C'))
+                                      f'{float(i):.0f} {unidad} sobre {admisible:.0f} {unidad} admisibles a '
+                                      f'{t_ambiente_c:g} °C'))
     for e in equipos:
         nombre, tipo, fab = str(e.get('nombre')), str(e.get('tipo') or ''), e.get('anio_fabricacion')
         vida = (vida_util_por_tipo or {}).get(tipo)
@@ -1179,12 +1189,165 @@ def problemas_tecnicos(*, anio: int, lineas: Iterable[Mapping[str, Any]] = (), e
                                       f'{tipo} de {int(fab)}: {edad} años, su vida útil es {float(vida):g}'))
     for t in transformadores:
         kva, carga = t.get('kva'), t.get('carga_kva')
-        if transformador_max_pct is None or not kva or carga is None:
+        if transformador_max_pct is None:
             continue
-        pct = 100.0 * float(carga) / float(kva)
+        if t.get('cargabilidad_pct') is not None and carga is None:
+            pct, evidencia = float(t['cargabilidad_pct']), f"{float(t['cargabilidad_pct']):.0f} % de su potencia nominal"
+        elif kva and carga is not None:
+            pct, evidencia = 100.0 * float(carga) / float(kva), f'{float(carga):.0f} kVA en {float(kva):.0f} kVA'
+        else:
+            continue
         if pct > transformador_max_pct:
             problemas.append(Problema('capacidad', str(t.get('nombre')), round(pct, 3), float(transformador_max_pct),
-                                      'transformador_sobrecargado', f'{float(carga):.0f} kVA en {float(kva):.0f} kVA'))
+                                      'transformador_sobrecargado', evidencia))
     if continuidad is not None:
         problemas += confiabilidad_inadecuada(continuidad, tolerancia)
     return problemas, avisos
+
+
+#: 042:RF-158: los cuatro tipos de problema técnico que el flujo no juzga por sí solo (los de :func:`problemas_tecnicos`).
+TIPOS_TECNICOS = ('ampacidad', 'vida_util', 'capacidad', 'confiabilidad')
+
+
+def equipos_de_instalaciones(instalaciones: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """042:RF-158 (T111b): los equipos de :func:`problemas_tecnicos` desde las instalaciones de
+    :func:`instalaciones_del_expediente`: el nombre es el elemento («tramo_mt 12»), el tipo su clase (la clave de
+    ``planificacion.vida_util_por_tipo``) y el año, la cota de su instalación. Las filas sin antigüedad (las de las fallas
+    frecuentes) no son equipos que juzgar por su edad y se dejan fuera.
+
+    Hasta el 09-12 el diagnóstico del PIDE leía ``nombre``, ``tipo`` y ``anio_instalacion``, que esas filas no traen:
+    toda instalación salía «sin año de fabricación» y la vida útil nunca se juzgaba."""
+    out = []
+    for i in instalaciones:
+        anio = i.get('anio_instalacion', i.get('anio_instalacion_max'))
+        if anio is None and 'anio_instalacion_max' not in i:
+            continue
+        elemento = str(i.get('elemento') or i.get('nombre') or i.get('codigo') or '')
+        out.append({'nombre': elemento, 'tipo': i.get('tipo') or i.get('clase') or elemento.split(' ', 1)[0],
+                    'anio_fabricacion': anio, 'alimentador': i.get('alimentador')})
+    return out
+
+
+def continuidad_del_historico(historico: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """042:RF-158 (T111b): SAIFI, SAIDI, N y D de cada alimentador por año desde el histórico de interrupciones que ya
+    leyó la spec 012 (``base.conteos``: por alimentador y clase, sostenidas, momentáneas y horas; ``base.anios``: el
+    periodo). El conteo no dice a qué clientes tocó cada interrupción: se toma que a todos los del alimentador, la cota
+    superior de :func:`indicadores_de_continuidad`, y así se marca. Sin histórico reconocido o sin periodo, None."""
+    base = (historico or {}).get('base') or {}
+    anios = _num(base.get('anios'))
+    if not (historico or {}).get('reconocido') or not base.get('conteos') or not anios or anios <= 0:
+        return None
+    out = {}
+    for alim, por_clase in sorted(base['conteos'].items()):
+        n = sum(float(v[0] or 0) for v in por_clase.values())
+        h = sum(float(v[2] or 0) for v in por_clase.values())
+        out[str(alim)] = {'clientes': None, 'saifi': n / anios, 'saidi': h / anios, 'n': n / anios, 'd': h / anios,
+                          'n_d_cota_superior': True}
+    return {'anio': None, 'alimentadores': out, 'excluidas': {},
+            'nota': (f'Por año, con las interrupciones sostenidas del histórico de {anios:g} años; sin las SED de cada '
+                     'interrupción se toma que tocó a todos los clientes del alimentador (cota superior).')}
+
+
+def problemas_de_la_red(*, anio: int, limites: Mapping[str, Any], plan: Mapping[str, Any] | None = None,
+                        u: Mapping[str, float] | None = None, carga_lineas: Mapping[str, float] | None = None,
+                        carga_transformadores: Mapping[str, float] | None = None,
+                        equipos: Iterable[Mapping[str, Any]] = (), continuidad: Mapping[str, Any] | None = None
+                        ) -> tuple[list[Problema], list[str]]:
+    """042:RF-158 (T111b): todos los problemas de una red medida, con una sola medida para el diagnóstico de «Con
+    proyecto» y para la mejora de cada alternativa de la escalera: la tensión y la cargabilidad de :func:`pide.diagnosticar`
+    (``limites``: ``tension_min_pu``, ``tension_max_pu``, ``cargabilidad_max_pct``) y los cuatro de
+    :func:`problemas_tecnicos` con lo del perfil (``plan``, la clave ``planificacion``: ``t_ambiente_c``, ``conductor``
+    con ``t_max_c`` y ``t_ref_c``, ``vida_util_por_tipo``, ``transformador_max_pct`` y ``tolerancia_continuidad``).
+
+    ``u`` es la tensión de cada barra en p.u.; ``carga_lineas`` y ``carga_transformadores``, la carga de cada uno en % de
+    su nominal. La capacidad de los transformadores la juzga solo :func:`problemas_tecnicos` (tipo ``capacidad``), con el
+    límite del perfil o, sin él, el de cargabilidad de los estudios: el flujo no la cuenta dos veces."""
+    from .pide import diagnosticar
+
+    plan = plan or {}
+    lectura = {'flujo': {'tensiones': {'valores': dict(u or {})},
+                         'cargabilidad': {'valores': {'lineas': {k: float(v) for k, v in (carga_lineas or {}).items()
+                                                                 if v is not None}}}}}
+    problemas = diagnosticar(lectura, tension_min_pu=float(limites['tension_min_pu']),
+                             tension_max_pu=float(limites['tension_max_pu']),
+                             cargabilidad_max_pct=float(limites['cargabilidad_max_pct']), transformador_max_pct=None)
+    conductor = plan.get('conductor') or {}
+    t_max = plan.get('transformador_max_pct', limites.get('transformador_max_pct', limites.get('cargabilidad_max_pct')))
+    tecnicos, avisos = problemas_tecnicos(
+        anio=int(anio),
+        lineas=[{'nombre': n, 'cargabilidad_pct': c, 't_max_c': conductor.get('t_max_c'),
+                 't_ref_c': conductor.get('t_ref_c')} for n, c in sorted((carga_lineas or {}).items()) if c is not None],
+        equipos=equipos,
+        transformadores=[{'nombre': n, 'cargabilidad_pct': c} for n, c in sorted((carga_transformadores or {}).items())
+                         if c is not None],
+        t_ambiente_c=plan.get('t_ambiente_c'), vida_util_por_tipo=plan.get('vida_util_por_tipo'),
+        transformador_max_pct=t_max, continuidad=continuidad, tolerancia=plan.get('tolerancia_continuidad'))
+    return problemas + tecnicos, avisos
+
+
+def avisos_por_motivo(avisos: Iterable[str]) -> dict[str, int]:
+    """Los avisos de :func:`problemas_tecnicos` son uno por elemento (miles en una red real): se cuentan por motivo."""
+    return dict(sorted(Counter(str(a).split(': ', 1)[-1] for a in avisos).items()))
+
+
+def problemas_de_la_escalera(alimentador: str, datos: Mapping[str, Any], *, anio: int, planificacion: Mapping[str, Any],
+                             tension_min_pu: float, cargabilidad_max_pct: float, transformador_max_pct: float | None = None,
+                             seds: Iterable[Mapping[str, Any]] = (), confiabilidad: Mapping[str, Any] | None = None
+                             ) -> tuple[list[Problema], list[str]]:
+    """042:RF-158 (T111b): todos los problemas técnicos de un alimentador antes de su escalera de «Con proyecto».
+
+    ``datos`` es lo que leyó DIgSILENT (tramos con su corriente, barras bajo el límite, sobrecargas); ``seds``, la carga
+    y los kVA de cada SED de su calibración; ``confiabilidad``, su fila del último estudio de la 012. La tensión y la
+    cargabilidad van por alimentador, con su peor valor: es lo que DIgSILENT devuelve de cada variante, y así se comparan."""
+    conductor = planificacion.get('conductor') or {}
+    tramos = {str(t.get('nombre')): t for t in [*(datos.get('troncal') or []), *(datos.get('sobrecargados') or []),
+                                                *(x for c in (datos.get('caminos') or {}).values() for x in c)]
+              if t.get('corriente_a') is not None and t.get('inom_a')}
+    problemas, avisos = problemas_tecnicos(
+        anio=anio,
+        lineas=[{'nombre': n, 'corriente_a': t['corriente_a'], 'inom_a': t['inom_a'], 't_max_c': conductor.get('t_max_c'),
+                 't_ref_c': conductor.get('t_ref_c')} for n, t in sorted(tramos.items())],
+        equipos=[{'nombre': n, 'tipo': 'conductor_aereo', 'anio_fabricacion': t.get('anio_instalacion')}
+                 for n, t in sorted(tramos.items())],
+        transformadores=seds, t_ambiente_c=planificacion.get('t_ambiente_c'),
+        vida_util_por_tipo=planificacion.get('vida_util_por_tipo'), transformador_max_pct=transformador_max_pct,
+        continuidad={'alimentadores': {alimentador: dict(confiabilidad)}} if confiabilidad else None,
+        tolerancia=planificacion.get('tolerancia_continuidad'))
+    bajas = [float(b['u']) for b in datos.get('bajas') or [] if b.get('u') is not None]
+    if bajas and min(bajas) < tension_min_pu:
+        problemas.append(Problema('tension', alimentador, min(bajas), tension_min_pu, 'caida_de_tension',
+                                  f'{len(bajas)} barras de media bajo el límite'))
+    cargas = [float(t['carga_pct']) for t in datos.get('sobrecargados') or [] if t.get('carga_pct') is not None]
+    if cargas and max(cargas) > cargabilidad_max_pct:
+        problemas.append(Problema('cargabilidad', alimentador, max(cargas), cargabilidad_max_pct, 'conductor_insuficiente',
+                                  f'{len(cargas)} tramos sobre su capacidad'))
+    # Los avisos por elemento serían uno por tramo: se dice una vez por motivo.
+    return problemas, sorted({a.split(': ', 1)[-1] for a in avisos})
+
+
+def problemas_con_la_variante(antes: Iterable[Problema], alimentador: str, medida: Mapping[str, Any],
+                              obras: Iterable[Mapping[str, Any]], *, planificacion: Mapping[str, Any], tension_min_pu: float,
+                              cargabilidad_max_pct: float) -> list[Problema] | None:
+    """042:RF-158: los problemas que quedan con una variante ya medida en DIgSILENT; ``None`` si no se midió entera.
+
+    La tensión y la carga son las que midió. La ampacidad de un tramo solo se da por resuelta si la obra lo cambia o si el
+    tramo más cargado de todos cabe en su admisible a esa temperatura; la vida útil, si la obra lo cambia. Las
+    interrupciones no cambian con una obra de capacidad."""
+    u, carga = medida.get('u_min_mt'), medida.get('carga_max_pct')
+    if medida.get('error') or medida.get('no_aplicada') or u is None or carga is None:
+        return None
+    nuevos = {str(t) for o in obras if o.get('clase') == 'seccion' for t in o.get('tramos') or []}
+    trafos = {str(o.get('transformador')) for o in obras if o.get('transformador')}
+    conductor = planificacion.get('conductor') or {}
+    datos = (planificacion.get('t_ambiente_c'), conductor.get('t_max_c'), conductor.get('t_ref_c'))
+    cabe = None not in datos and float(carga) <= ampacidad_a_temperatura(
+        100.0, t_ambiente_c=float(datos[0]), t_conductor_max_c=float(datos[1]), t_ambiente_ref_c=float(datos[2]))
+    quedan = [p for p in antes if p.tipo not in ('tension', 'cargabilidad') and not (
+        (p.tipo in ('ampacidad', 'vida_util') and p.elemento in nuevos) or (p.tipo == 'ampacidad' and cabe)
+        or (p.tipo == 'capacidad' and p.elemento in trafos))]
+    if float(u) < tension_min_pu:
+        quedan.append(Problema('tension', alimentador, float(u), tension_min_pu, 'caida_de_tension', 'medida en DIgSILENT'))
+    if float(carga) > cargabilidad_max_pct:
+        quedan.append(Problema('cargabilidad', alimentador, float(carga), cargabilidad_max_pct, 'conductor_insuficiente',
+                               'medida en DIgSILENT'))
+    return quedan

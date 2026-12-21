@@ -1180,6 +1180,10 @@ ETIQUETA_PREVIO = 'déficit previo'
 ETIQUETA_SIN_COMPARACION = 'sin comparación'
 
 
+def _hasta_cinco(xs: Sequence[str]) -> str:
+    return ', '.join(xs[:5]).replace('_', ' ') + (f' y {len(xs) - 5} más' if len(xs) > 5 else '')
+
+
 def notas_alternativas_escalera(por_alimentador) -> list[str]:
     """Lo que hay que saber para leer esas filas: no son efecto de una obra aplicada (042:RF-67)."""
     etiquetas = [e for e in (ETIQUETA_PREVIO, ETIQUETA_SIN_COMPARACION) if any(f.endswith(f'· {e}') for f in por_alimentador)]
@@ -1196,6 +1200,13 @@ def notas_alternativas_escalera(por_alimentador) -> list[str]:
                      'de largo plazo, la más barata que aguanta el horizonte, que se plantea para el año en que la de corto '
                      'plazo deja de aguantar (098:RF-37).')
     factores = sorted({float(a['factor']) for lista in por_alimentador.values() for a in lista if a.get('factor')})
+    for f, lista in sorted(por_alimentador.items()):                            # 042:RF-158
+        for a in lista:
+            m = a.get('mejora') or {}
+            if m.get('resuelve') or m.get('quedan') or m.get('nuevos'):
+                notas.append(f"{f}, alternativa {a.get('numero')}: " + '; '.join(
+                    f"{rotulo} {_hasta_cinco(m[k])}" for k, rotulo in (('resuelve', 'resuelve'), ('quedan', 'quedan'),
+                                                                     ('nuevos', 'aparecen')) if m.get(k)) + '.')
     if factores:                                                                # 042:RF-72
         cuales = ' y '.join(f'{x:g}'.replace('.', ',') for x in factores)
         notas.append(f'Los reguladores y elevadores se dimensionaron con un factor de {cuales} sobre la corriente medida, '

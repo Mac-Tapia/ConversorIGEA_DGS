@@ -25,6 +25,7 @@ import json
 import logging
 import math
 import os
+import re
 import queue
 import subprocess
 import threading
@@ -1153,6 +1154,18 @@ def proceso_pendiente(identidad: dict | None) -> bool:
         return True
 
 
+#: 116:RF-54: los trabajos terminados, uno por línea, junto al diario.
+TRABAJOS_TERMINADOS = 'terminados.jsonl'
+
+
+def _ficheros_del_resultado(resultado: Any) -> list[str]:
+    """Los ficheros que nombra el resultado de un trabajo (sus informes y libros), sin su contenido."""
+    if not isinstance(resultado, dict):
+        return []
+    textos = [x for v in resultado.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+    return sorted({Path(x).name for x in textos if re.fullmatch(r'[^\r\n]{1,255}\.(json|xlsx|docx|pdf|dgs|csv|zip)', x)})
+
+
 class DiarioTrabajos:
     """Lo que sobrevive a un reinicio de los trabajos sin terminar (086:RF-9).
 
@@ -1230,6 +1243,20 @@ class DiarioTrabajos:
             self._avance.pop(job_id, None)
         if fichero is not None:
             fichero.close()
+
+    def episodio(self, job: Job) -> None:
+        """116:RF-54: una línea por trabajo terminado, para que entre como episodio: qué se pidió, qué dejó y cómo acabó.
+
+        Los trabajos solo vivían en memoria (086:RF-114) y ninguna corrida de la web llegaba a los agentes."""
+        datos = (job.reanudar or {}).get('datos')
+        fila = {'id': job.id, 'kind': job.kind, 'status': job.status, 'workspace_id': job.workspace_id,
+                'duracion_s': round(job.finished_at - job.started_at, 1) if job.finished_at and job.started_at else None,
+                'parametros': datos if isinstance(datos, dict) else {}, 'salidas': _ficheros_del_resultado(job.result),
+                'error': job.error}
+        with self._lock:
+            self.carpeta.mkdir(parents=True, exist_ok=True)
+            with (self.carpeta / TRABAJOS_TERMINADOS).open('a', encoding='utf-8') as f:
+                f.write(json.dumps(fila, ensure_ascii=False, default=str) + '\n')
 
     def terminar(self, job: Job) -> None:
         """096:RF-6: conservar el recibo final de un sucesor; el registro largo ya no hace falta.
@@ -1765,6 +1792,7 @@ class JobManager:
         try:
             if self._diario is not None:
                 self._diario.terminar(job)
+                self._diario.episodio(job)                                        # 116:RF-54
         except Exception as exc:  # noqa: BLE001 - ver arriba
             logging.getLogger(__name__).error('Diario del trabajo %s sin cerrar: %r', job.id, exc)
         if status == DONE:

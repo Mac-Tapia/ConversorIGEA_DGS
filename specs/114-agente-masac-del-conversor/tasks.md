@@ -597,9 +597,10 @@
       Hecho cuando: `pytest -q tests/test_dec_pomdp_conversor.py -k "rf154 or rf156"` en verde con su rojo.
       Hecho (2026-12-17): `docs/DEC_POMDP_CONVERSOR.md` generado y `--comprobar` en 0; rojo: `ImportError: cannot import name 'dec_pomdp_conversor' from 'convertersmartgrid.dominio'` al recoger `tests/test_dec_pomdp_conversor.py` sobre HEAD b168d0339; verde: `tests/test_dec_pomdp_conversor.py` 10 passed; con la lista enfocada (116, inventario, piezas sueltas, trazabilidad, capas, contratos de los módulos y piezas enganchadas) 319 passed y 2 ajenas o por git (`test_commits_feat_nombran_su_spec` y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos).
 
-- [ ] T75. Los términos pendientes de la recompensa: contar los flujos y el tiempo de DIgSILENT por paso y penalizar
+- [x] T75. Los términos pendientes de la recompensa: contar los flujos y el tiempo de DIgSILENT por paso y penalizar
       medir dos veces lo ya medido (087:RF-48, 098:RF-32). (RF-153)
       Hecho cuando: los tres términos tienen `en_codigo` en `dec_pomdp_conversor.TERMINOS` y su prueba.
+      Hecho (2026-12-19): `coordinacion_agentes.costo_de_medir`; `tests/test_dec_pomdp_conversor.py` en verde.
 
 Avance del 2026-12-07 (rama integracion/ia-0712, código y pruebas en CPU; cada tarea sigue abierta hasta su «Hecho cuando»):
 - T48: MotorAbiertoFases con la tensión y la carga de cada fase en MASAC y MAPPO-GAT (gatv2-escalera-fases-v1), reguladores
@@ -646,3 +647,7 @@ CPU, ninguna tarea cambia de estado porque a todas les falta DIgSILENT, Colab o 
 - RF-122 (T56): al instalar una política (`madrl_puerta.py`, `aprendizaje_continuo.py`) se registra su puerta de control
   con la evaluación por sistema que traiga (`evidencia_control.json`) y la concordancia congelada; la tarjeta y
   `decidir` dicen el modo. La evaluación por sistema no vista sale de Colab: sin ella, la política se queda en sombra.
+- [ ] T76. Las nueve reglas de las lecciones del 12-12 en `reglas_conversor.REGLAS`. Entran después de traer los candidatos
+      de Colab del 19-12: cambian la huella del registro y una política entrenada con otra no se usa (RF-113). El código y
+      sus pruebas, sin integrar, están en la copia `wt_1212_ia` y en su respaldo. (RF-157)
+      Hecho cuando: cada regla está en `REGLAS` con una prueba que la nombra por su id.

@@ -449,12 +449,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       tipo, capacidad de transformadores y SED, y confiabilidad del histórico con `confiabilidad_inadecuada`) y
       `pide.mejora_por_alternativa` (lo que resuelve, lo que queda y la mejora por indicador), que la escalera lleva en
       cada alternativa (`mejora`). Lo que falta para juzgar se anota, no se supone. EVIDENCIA_T111
-- [ ] T111b. Conectar `problemas_tecnicos` al diagnóstico del «Con proyecto» de la web, con la temperatura ambiente y la
-      vida útil del perfil y el histórico de la 012, y `mejora_por_alternativa` a cada alternativa medida; y
-      [DIgSILENT] Nasca con esos problemas en su informe. (RF-158)
-      Hecho cuando: el informe de Nasca trae los cuatro tipos de problema y la mejora de cada alternativa.
+- [x] T111b. Conectar `problemas_tecnicos` al diagnóstico del «Con proyecto» de la web, con la temperatura ambiente y la
+      vida útil del perfil y el histórico de la 012, y `mejora_por_alternativa` a cada alternativa medida. (RF-158)
+      Hecho cuando: `pytest -q tests/test_diagnostico_tecnico_042.py` en verde. Su informe real, en la T164.
       Avance (09-12, con la evidencia existente; no se vuelve a correr): ningún informe de Nasca terminado existe (el
       «Con proyecto» del 06 y del 08-12 no terminó). Falta el código del enlace y el informe.
+      Hecho (2026-12-19): los Estudios dejan `tecnicos` en su resultado y su CSV, y los leen el diagnóstico de la cadena y
+      el resumen ejecutivo; la escalera da a cada variante medida lo que resuelve y lo que queda; el PIDE juzga la vida
+      útil (leía campos que no existen) y la confiabilidad (nadie le daba el histórico). 8 passed.
 - [x] T112. Capacidad de los transformadores de potencia de cada SET del PIT vigente y de VNR-GIS, contrastadas; la
       escalera plantea transformador nuevo, ampliación o SET nueva cuando la SET pasa su capacidad firme. (RF-159)
       Hecho cuando: con los F-200 de la empresa de referencia y su CentroTransformacion, una prueba da la capacidad de cada
@@ -666,3 +668,7 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       rehacer CA101, y TM105 a la troncal nueva desde su celda medida antes de la SET nueva. (RF-203, RF-204)
       Hecho cuando: el registro del «Con proyecto» de Chincha dice las obras reactivadas, la conjunta sin la carga
       de TM105 y lo medido con la troncal de 120 y 240 mm².
+- [ ] T164. [DIgSILENT] Un «Con proyecto» por la web con los problemas técnicos en su resumen ejecutivo y la mejora de
+      cada alternativa. (RF-158)
+      Hecho cuando: el informe de un alimentador de cualquier sistema trae los cuatro tipos (o dice cuál quedó sin juzgar)
+      y la mejora de cada alternativa.

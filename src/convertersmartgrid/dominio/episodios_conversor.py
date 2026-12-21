@@ -48,11 +48,10 @@ FUENTES_DE_EPISODIOS: tuple[FuenteDeEpisodios, ...] = (
                       'con lector: episodio_de_variante; el 2026-12-03 no había ninguna en este equipo'),
     FuenteDeEpisodios('correcciones de lo que no converge (correcciones_convergencia.demostraciones)',
                       'correccion_convergencia', 'medido_digsilent u oraculo',
-                      'con lector: episodio_de_correccion; sin fichero propio: se arman desde el resultado de la '
-                      'calibración, falta guardarlas al calibrar'),
+                      'con lector: episodio_de_correccion; la calibración de la web las guarda en '
+                      'correcciones_convergencia.jsonl'),
     FuenteDeEpisodios('trabajos de la web, uno por corrida (jobs)', 'el módulo del trabajo', 'medido_digsilent',
-                      'con lector: episodio_de_trabajo; declarado sin registros: los trabajos terminados solo viven en '
-                      'memoria (086:RF-114), falta guardarlos en disco'),
+                      'con lector: episodio_de_trabajo; la web anota cada trabajo terminado en terminados.jsonl'),
 )
 
 

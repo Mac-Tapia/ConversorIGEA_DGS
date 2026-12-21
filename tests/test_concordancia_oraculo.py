@@ -127,7 +127,7 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     monkeypatch.setattr(services, 'obras_escalera', escalera)
     vistos = iter(range(1000))
 
-    def medidas(_p, f, _fila, tanda, _e, _kw, _c):
+    def medidas(_p, f, _fila, tanda, _e, _kw, _c, sin_juicio=None):
         return [{'sistema': 'S', 'grupo': f, 'cumple': True, 'version_oraculo': VERSION_ORACULO,
                  'rasgos': {'oraculo_cumple': 1.0, 'v_min': 0.9 + next(vistos) / 1e5}} for _v in tanda]
 

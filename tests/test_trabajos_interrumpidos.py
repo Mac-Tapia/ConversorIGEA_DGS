@@ -576,7 +576,7 @@ def test_terminar_con_normalidad_retira_su_diario(tmp_path):
     _esperar(jobs, uno, dos, tres, cancelado)
     jobs.shutdown(10)
     assert (uno.status, dos.status, tres.status, cancelado.status) == ('done', 'failed', 'done', 'cancelled')
-    quedan = {r.name for r in diario.iterdir()}
+    quedan = {r.name for r in diario.iterdir()} - {'terminados.jsonl'}      # 116:RF-55
     assert f'{dos.id}.log' in quedan and quedan <= {f'{dos.id}.log', f'{cancelado.id}.log'}
     assert (diario / f'{dos.id}.log').read_text(encoding='utf-8').count('otra') == 1
     assert JobManager(lambda *a: None, diario=diario).list() == []

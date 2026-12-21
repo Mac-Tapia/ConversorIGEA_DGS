@@ -739,6 +739,11 @@ con ellas cuando están completas; sin ellas, mide con los límites declarados d
 - Pocas corridas reales de un módulo: se queda en modo sombra (RF-7).
 - Recompensa que premia obras desproporcionadas: las puertas frente al método actual y la confirmación lo detectan.
 - Red de una distribuidora sin demanda medida: escenarios generados, nunca como validación final.
+- RF-157: (lecciones de Pisco del 2026-12-11 y 12) EL SISTEMA llevará al registro común de reglas, con su función y su
+  prueba: partir de la última elección de obras sin repetirla, los bancos en módulos normalizados, todo costo con su
+  moneda y qué es, la sobretensión de la fuente que no se cobra a la obra, la cadena detenida si la auditoría del bloque
+  no cuadra, el margen solo en la cabecera, validar sin trabajo repetido, DIgSILENT solo por su arnés y el reentreno con
+  datos nuevos en Colab.
 
 ## Fuera de alcance
 

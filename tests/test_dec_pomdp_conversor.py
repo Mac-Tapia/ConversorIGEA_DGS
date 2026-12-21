@@ -106,7 +106,7 @@ def test_rf153_la_norma_como_restricciones_y_la_recompensa_del_codigo():
                    else 'convertersmartgrid.adaptadores.')
         assert hasattr(importlib.import_module(paquete + modulo), funcion), termino
     pendientes = {x.nombre for x in dp.TERMINOS if x.en_codigo is None}
-    assert pendientes == {'flujos_digsilent', 'medir_dos_veces', 'tiempo_digsilent'}
+    assert pendientes == set(), 'los tres de medir en DIgSILENT los da coordinacion_agentes.costo_de_medir'
     assert {x.nombre for x in dp.TERMINOS} >= set(dp.COMPONENTES)
     p = _comprobar(dp.Tupla(_tupla()[0].agentes, (), _tupla()[0].peticiones,
                             restricciones=(dp.Restriccion('inventada', 'campo_que_no_hay', '≤', ''),),
@@ -136,7 +136,7 @@ def test_rf156_el_documento_es_el_que_sale_del_codigo():
     """114:RF-156 — ``docs/DEC_POMDP_CONVERSOR.md`` está al día, lleva la tupla y cada fuente con su enlace."""
     assert _herramienta().main(['--comprobar']) == 0
     texto = (RAIZ / 'docs' / 'DEC_POMDP_CONVERSOR.md').read_text(encoding='utf-8')
-    assert '\\langle I, S' in texto and '**pendiente**' in texto
+    assert '\\langle I, S' in texto and '**pendiente**' not in texto
     assert all(u in texto for _n, u, _q in dp.FUENTES)
 
 
@@ -195,4 +195,54 @@ def test_rf56_sin_nombres_y_con_las_fuentes_declaradas():
     _limpias, cuarentena = cd.limpiar({'episodios': [e], 'pasos': [p]}, {t: dr.CAMPOS[t] for t in ('episodios', 'pasos')})
     assert cuarentena == []
     estados = ' '.join(f.estado for f in ec.FUENTES_DE_EPISODIOS)
-    assert 'declarado sin registros' in estados and 'falta guardarlas' in estados
+    assert estados.count('con lector') == len(ec.FUENTES_DE_EPISODIOS) and 'falta' not in estados
+
+
+def test_114_rf153_lo_que_cuesta_medir_en_digsilent_penaliza_y_no_se_inventa():
+    """114:RF-153 — los flujos, los repetidos y el tiempo, en presupuestos del perfil; repetir cuesta más que no repetir, y
+    sin tiempo o sin presupuesto no hay penalidad."""
+    from convertersmartgrid.adaptadores.coordinacion_agentes import costo_de_medir
+    from convertersmartgrid.aplicacion.tiempos_etapa import Cronometro
+
+    una = costo_de_medir([{'nombre': 'a'}, {'nombre': 'b'}, {'nombre': 'c', 'no_aplicada': True}], 60.0, 600.0)
+    assert (una['flujos_digsilent'], una['medir_dos_veces'], una['penalidad']) == (2, 0, 0.1)
+    dos = costo_de_medir([{'nombre': 'a'}, {'nombre': 'a'}], 60.0, 600.0)
+    assert dos['medir_dos_veces'] == 1 and dos['penalidad'] > una['penalidad']
+    assert costo_de_medir([{'nombre': 'a'}], None, 600.0)['penalidad'] is None
+    assert costo_de_medir([{'nombre': 'a'}], 60.0, None)['penalidad'] is None
+    reloj = Cronometro()
+    reloj.anotar('DIgSILENT escalera_evaluar', 30.0, 'F1')
+    reloj.anotar('oráculo', 99.0, 'F1')
+    assert reloj.de_digsilent() == {'F1': 30.0}
+
+
+def test_116_rf54_rf55_los_trabajos_y_las_correcciones_de_la_web_llegan_a_los_pasos(tmp_path, monkeypatch):
+    """116:RF-54, 116:RF-55 — un trabajo terminado deja su línea en disco y el dataset la lleva a ``pasos`` con las
+    correcciones de la calibración; leer dos veces lo mismo no lo duplica."""
+    from types import SimpleNamespace
+
+    from apoyo import cargar_herramienta
+    from convertersmartgrid.dominio.runtime_paths import junto_a_espacios
+    from convertersmartgrid.presentacion.web import agente_sombra, jobs
+
+    espacios = tmp_path / 'espacios'
+    salida = espacios / 'w1' / 'salida'
+    salida.mkdir(parents=True)
+    gestor = jobs.JobManager(lambda *a: None, diario=junto_a_espacios(espacios, '_trabajos'))
+    try:
+        j = gestor.submit('w1', 'ajuste_aplicar', 'Calibración', lambda ctx: {'report': 'ajuste_x.json', 'nota': 'sin más'})
+        for _ in range(200):
+            if (junto_a_espacios(espacios, '_trabajos') / jobs.TRABAJOS_TERMINADOS).is_file():
+                break
+            __import__('time').sleep(0.02)
+    finally:
+        gestor.shutdown()
+    fila = json.loads((junto_a_espacios(espacios, '_trabajos') / jobs.TRABAJOS_TERMINADOS).read_text(encoding='utf-8'))
+    assert fila['id'] == j.id and fila['status'] == 'done' and fila['salidas'] == ['ajuste_x.json']
+    demo = {'tipo': 'demostracion_convergencia', 'origen': 'digsilent', 'alimentador': 'NORTE01',
+            'antes': {'estado': 'NO_CONVERGE'}, 'correccion': {'tipo': 'transformador'}, 'convergio': True}
+    for _ in range(2):
+        agente_sombra._correcciones_en_disco(SimpleNamespace(out_dir=salida), 'P', [demo])
+    episodios, pasos = cargar_herramienta('dataset_regulatorio.py')._episodios_de_la_web(espacios, 'Empresa X', b'sal', set())
+    assert sorted(e['agente'] for e in episodios) == sorted([ec.modulo_de_tipo('ajuste_aplicar'), 'corrector'])
+    assert len(pasos) == 2 and 'NORTE01' not in json.dumps(pasos)

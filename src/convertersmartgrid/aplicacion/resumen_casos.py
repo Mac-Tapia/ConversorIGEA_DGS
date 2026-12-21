@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable, Mapping, Sequence
 
+from .pide_diagnostico import TIPOS_TECNICOS
+
 #: Los casos que se resumen, con su nombre para el operador.
 CASOS = {'sin_proyecto': 'Sin proyecto', 'cargas_nuevas': 'Cargas nuevas', 'con_proyecto': 'Con proyecto'}
 
@@ -575,11 +577,16 @@ def _cuadre_dedicado_valido(fila: dict[str, Any], obj: Mapping[str, Any], maxima
 
 def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violaciones: Iterable[Mapping[str, Any]],
                              alimentadores: Iterable[str],
-                             fuentes_pu: Mapping[str, float] | None = None) -> list[dict[str, Any]]:
+                             fuentes_pu: Mapping[str, float] | None = None,
+                             tecnicos: Mapping[str, Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
     """091:RF-40: por alimentador, si «Con proyecto» converge y qué queda fuera de los límites de la norma (tensión y
     cargabilidad del estudio de flujo), sin cambiar nada: es el diagnóstico con que termina la recalibración o la
     actualización del bloque. Usuario (2026-12-07): «al final se debe hacer un diagnóstico para ver si con proyecto no
-    existen problemas o están fuera de los límites de la normativa»."""
+    existen problemas o están fuera de los límites de la normativa».
+
+    042:RF-158 (T111b): con ``tecnicos`` (por alimentador, lo que dejan los estudios: ``problemas`` y ``sin_juzgar``), cada
+    fila lleva además la ampacidad por temperatura, la vida útil, la capacidad de los transformadores y la confiabilidad.
+    El estado sigue siendo el del flujo frente a la norma: lo técnico se dice aparte y no lo cambia."""
     con = {str(r.get('alimentador')): r for r in resultados
            if r.get('caso') == CASOS['con_proyecto'] and r.get('estudio') == ESTUDIO_DEL_CUADRE}
     fuera: dict[str, list[dict[str, Any]]] = {}
@@ -598,7 +605,56 @@ def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violacione
                   else 'fuera de norma' if lista else 'en norma')
         filas.append({'alimentador': str(f), 'converge': converge, 'estado': estado, 'violaciones': lista,
                       **({'informativas': informativas[str(f)]} if informativas.get(str(f)) else {})})
+        if tecnicos is not None:
+            t = tecnicos.get(str(f)) or {}
+            filas[-1]['tecnicos'] = [dict(p) for p in t.get('problemas') or [] if p.get('tipo') in TIPOS_TECNICOS]
+            filas[-1]['sin_juzgar'] = dict(t.get('sin_juzgar') or {})
     return filas
+
+
+#: 042:RF-158: el nombre de cada tipo de problema técnico (``pide_diagnostico.TIPOS_TECNICOS``) para el operador.
+NOMBRE_TECNICO = {'ampacidad': 'ampacidad a la temperatura ambiente', 'vida_util': 'vida útil cumplida',
+                  'capacidad': 'capacidad del transformador', 'confiabilidad': 'confiabilidad (interrupciones)'}
+
+
+def seccion_de_problemas_tecnicos(diagnostico: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """042:RF-158 (T111b): los problemas técnicos de «Con proyecto» como sección del resumen ejecutivo y de su libro:
+    uno por fila, con su valor, su límite y la evidencia; y por alimentador, cuántos de cada tipo y qué quedó sin juzgar
+    por falta de un dato del perfil o de la fuente."""
+    filas, conclusiones = [], []
+    for d in diagnostico:
+        propios = list(d.get('tecnicos') or [])
+        for p in sorted(propios, key=lambda p: (TIPOS_TECNICOS.index(p['tipo']) if p.get('tipo') in TIPOS_TECNICOS
+                                                else 9, str(p.get('elemento')))):
+            filas.append((d['alimentador'], NOMBRE_TECNICO.get(p.get('tipo'), str(p.get('tipo'))),
+                          str(p.get('elemento') or '—'), _num(p.get('valor'), 2), _num(p.get('limite'), 2),
+                          str(p.get('evidencia') or '')))
+        if propios:
+            cuenta = {}
+            for p in propios:
+                cuenta[p.get('tipo')] = cuenta.get(p.get('tipo'), 0) + 1
+            conclusiones.append(f"{d['alimentador']}: " + ', '.join(
+                f'{n} de {NOMBRE_TECNICO.get(t, t)}' for t, n in sorted(cuenta.items(), key=lambda x: str(x[0]))) + '.')
+        for motivo, n in sorted((d.get('sin_juzgar') or {}).items()):
+            conclusiones.append(f"{d['alimentador']}: {n} sin juzgar ({motivo}).")
+    if not filas and not conclusiones:
+        return None
+    return {'caso': 'Problemas técnicos de «Con proyecto»',
+            'cabecera': ('Alimentador', 'Problema', 'Elemento', 'Valor', 'Límite', 'Evidencia'),
+            'filas': filas, 'conclusiones': conclusiones or ['Ningún problema técnico en «Con proyecto».']}
+
+
+def con_problemas_tecnicos(datos: Mapping[str, Any], diagnostico: Iterable[Mapping[str, Any]] | None
+                           ) -> dict[str, Any]:
+    """042:RF-158 (T111b): el resumen de «Con proyecto» o del sistema con la sección de los problemas técnicos del último
+    diagnóstico guardado y sus conclusiones al final; sin diagnóstico, el mismo resumen."""
+    seccion = seccion_de_problemas_tecnicos(diagnostico or [])
+    if seccion is None:
+        return dict(datos)
+    secciones = list(datos.get('secciones') or [{k: v for k, v in datos.items() if k != 'conclusiones'}])
+    return {**datos, 'secciones': [*secciones, seccion],
+            'conclusiones': [*(datos.get('conclusiones') or []),
+                             *(f"{seccion['caso']}: {c}" for c in seccion['conclusiones'])]}
 
 
 #: 091:RF-57: las clases de DIgSILENT de los transformadores (de las SED, dentro del alimentador).

@@ -342,7 +342,7 @@ Ampliación del 2026-12-09 (c): las causas del oráculo que deja T35 y la decisi
       R y X iguales a las del ElmLne releído en los 51 tramos de la obra aplicada, el oráculo da 0,0006 a 0,0023 p.u. más
       en todo el alimentador y unos 20 kW menos de pérdidas; los 23 quedan entre 0,9500 y 0,9517 frente a 0,944 a
       0,9493. La causa sigue abierta en T33.
-- [ ] T39. La clase de cada medida de DIgSILENT en la concordancia: «no aplicada» y «carga nueva sin tensión» como
+- [x] T39. La clase de cada medida de DIgSILENT en la concordancia: «no aplicada» y «carga nueva sin tensión» como
       etiquetas negativas, y el error al crear la obra fuera. (RF-124)
       Hecho cuando: `pytest -q tests/test_lecciones_ia_1212.py -k rf124` en verde, con su rojo en la base sin el cambio.
       Pendiente (2026-12-12): el cambio toca `concordancia_oraculo.py`, y la puerta corre entonces la concordancia
@@ -351,6 +351,8 @@ Ampliación del 2026-12-09 (c): las causas del oráculo que deja T35 y la decisi
       `clase`, y `concordancia` con `por_clase`; el dataset de la escalera (114:RF-156) lleva la misma etiqueta. Falta
       que la escalera escriba las filas con el veredicto del oráculo y la medida juntos (`variantes_medidas.jsonl`, que
       el 12-12 no existía en ningún espacio): lo cierra la T33 con DIgSILENT.
+      Hecho (2026-12-19): las que no juzgan la obra van a `variantes_sin_juicio.jsonl` con su clase (087:RF-63: el modelo
+      de obras y los agentes no las aprenden) y la concordancia las cuenta; la que no se pudo crear no entra. 2 passed.
 
 Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
 
@@ -380,11 +382,12 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       `tests/test_seleccion_por_oraculo.py` y `tests/test_pinn_subred.py`.
       Hecho el 2026-12-13: en verde; el segundo alimentador de la SET no repite el flujo del sistema y da la misma
       tensión.
-- [ ] T43. El oráculo juzga lo que cumple en el peor caso de su error y lo marca «dudosa»; el regulador, con su carga; la
+- [x] T43. El oráculo juzga lo que cumple en el peor caso de su error y lo marca «dudosa»; el regulador, con su carga; la
       fila medida guarda la duda y la concordancia la cuenta aparte. `VERSION_ORACULO` pasa a `2026-12-15.1`.
       (RF-133, RF-134, RF-135, RF-136)
       Hecho cuando: `pytest -q tests/test_oraculo_dudosa_082.py` pasa, con las de `tests/test_optimizacion_oraculo.py`,
       `tests/test_seleccion_por_oraculo.py` y `tests/test_concordancia_oraculo.py`.
+      Hecho (2026-12-19): 105 passed y 1 omitida (la evidencia real, sin su variable) en las cuatro.
 - [ ] T44. [DIgSILENT] Una escalera por la web con la versión `2026-12-15.1` mide sus variantes y la concordancia de RF-18,
       sin las dudosas, no tiene falsos factibles; se anota la tasa de dudosas. (RF-133 a RF-136)
       Hecho cuando: `concordancia_oraculo.por_version_y_motivo` sobre `variantes_medidas.jsonl` da para `2026-12-15.1`

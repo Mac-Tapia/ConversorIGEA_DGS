@@ -228,3 +228,30 @@ def resumen(ids: Iterable[str] | None = None) -> list[dict[str, str]]:
     pedidas = set(ids) if ids is not None else None
     return [{'id': r.id, 'cita': r.cita, 'ambito': r.ambito, 'texto': r.texto}
             for r in REGLAS if pedidas is None or r.id in pedidas]
+
+
+#: 082:RF-124: las clases de una medida de DIgSILENT de una variante (``medidas_por_variante.jsonl`` de la escalera).
+CLASES_DE_MEDIDA = ('cumple', 'no_cumple', 'no_aplicada', 'carga_nueva_sin_tension', 'error_de_creacion')
+#: Las que no juzgan la obra: para los agentes no entrenan; para el oráculo, ``no_aplicada`` y
+#: ``carga_nueva_sin_tension`` son etiquetas negativas de DIgSILENT (082:RF-124).
+CLASES_SIN_JUICIO_DE_OBRA = frozenset({'no_aplicada', 'carga_nueva_sin_tension', 'error_de_creacion'})
+CLASES_NEGATIVAS_DEL_ORACULO = frozenset({'no_cumple', 'no_aplicada', 'carga_nueva_sin_tension'})
+
+
+def clase_de_medida(medida: Mapping[str, Any]) -> str:
+    """082:RF-124, 081:RF-101: la clase de una medida de una variante en DIgSILENT.
+
+    ``no_aplicada``: la obra quedó inactiva en «Con proyecto» (su ``error`` empieza por «no aplicada»).
+    ``carga_nueva_sin_tension``: alguna carga nueva sin tensión (``u_cargas`` con ``None``, o un motivo «a ? p.u.»).
+    ``error_de_creacion``: otro error al crear la obra. Si no, ``cumple`` o ``no_cumple`` por ``maxima`` o ``cumple``."""
+    error = str(medida.get('error') or '').strip()
+    if medida.get('no_aplicada') or error.lower().startswith('no aplicada'):
+        return 'no_aplicada'
+    u_cargas = medida.get('u_cargas')
+    sin_tension = isinstance(u_cargas, Mapping) and any(v is None for v in u_cargas.values())
+    if sin_tension or any('? p.u.' in str(m) for m in medida.get('motivos') or ()):
+        return 'carga_nueva_sin_tension'
+    if error:
+        return 'error_de_creacion'
+    cumple = medida.get('cumple', medida.get('maxima'))
+    return 'cumple' if cumple is True else 'no_cumple'

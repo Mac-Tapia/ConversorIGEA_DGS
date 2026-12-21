@@ -132,9 +132,9 @@ $$\mathcal{M} = \langle I, S, \{A_i\}_{i\in I}, T, R, \{C_k\}, \{\Omega_i\}_{i\i
 | `no_converge` | − | correcciones_convergencia.penalidad_no_convergencia | 114:RF-113 |
 | `n1` | − | n1_motor_abierto.penalidad_n1 | 114 (escudo N-1) |
 | `criterio_pide` | + | madrl_pide.recompensa_por_criterio_pide | 114:RF-126 |
-| `flujos_digsilent` | − | **pendiente** | 087:RF-48: el oráculo filtra y DIgSILENT confirma; falta contarlo |
-| `medir_dos_veces` | − | **pendiente** | 098:RF-32 reutiliza lo medido con la misma huella; falta penalizarlo |
-| `tiempo_digsilent` | − | **pendiente** | segundos de DIgSILENT por alimentador; falta medirlo por paso |
+| `flujos_digsilent` | − | coordinacion_agentes.costo_de_medir (flujos_digsilent) | 087:RF-48: el oráculo filtra y DIgSILENT confirma |
+| `medir_dos_veces` | − | coordinacion_agentes.costo_de_medir (medir_dos_veces) | 098:RF-32 reutiliza lo medido con la misma huella |
+| `tiempo_digsilent` | − | coordinacion_agentes.costo_de_medir (tiempo_digsilent) | segundos de DIgSILENT por alimentador frente al presupuesto del perfil (118:RF-21) |
 
 ## Familias de apoyo
 
@@ -304,8 +304,8 @@ Cada petición es el parámetro de la macroacción del agente cuyo trabajo lanza
 | carteras de obras de los expedientes del corpus (116:RF-53) | `pit, pide, vad, vnr` | `expediente` | con lector: adaptadores/episodios_regulatorios.py |
 | estudios que la web elaboró (estudios_elaborados.estudios_de) | `estudio_electrico` | `elaborado_conversor` | con lector: episodios_de_estudios |
 | variantes medidas de la escalera y de las transferencias (variantes_medidas.jsonl, 087:RF-17) | `escalera_obras, transferencia` | `medido_digsilent` | con lector: episodio_de_variante; el 2026-12-03 no había ninguna en este equipo |
-| correcciones de lo que no converge (correcciones_convergencia.demostraciones) | `correccion_convergencia` | `medido_digsilent u oraculo` | con lector: episodio_de_correccion; sin fichero propio: se arman desde el resultado de la calibración, falta guardarlas al calibrar |
-| trabajos de la web, uno por corrida (jobs) | `el módulo del trabajo` | `medido_digsilent` | con lector: episodio_de_trabajo; declarado sin registros: los trabajos terminados solo viven en memoria (086:RF-114), falta guardarlos en disco |
+| correcciones de lo que no converge (correcciones_convergencia.demostraciones) | `correccion_convergencia` | `medido_digsilent u oraculo` | con lector: episodio_de_correccion; la calibración de la web las guarda en correcciones_convergencia.jsonl |
+| trabajos de la web, uno por corrida (jobs) | `el módulo del trabajo` | `medido_digsilent` | con lector: episodio_de_trabajo; la web anota cada trabajo terminado en terminados.jsonl |
 
 ## Fuentes
 

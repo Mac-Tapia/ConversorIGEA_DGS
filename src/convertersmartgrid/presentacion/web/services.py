@@ -28,7 +28,7 @@ import threading
 import time
 import uuid
 from copy import copy, deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from collections.abc import Iterable, Mapping, Sequence
@@ -36,6 +36,7 @@ from contextlib import nullcontext
 from typing import Any, Callable
 
 from ...aplicacion.asistente.equipo import recibo_directo
+from ...dominio.concordancia_oraculo import FICHERO_SIN_JUICIO
 from ...dominio.naming import feeder_short_name
 from ...dominio.runtime_paths import raiz_local
 from ...adaptadores.powerfactory_env import (
@@ -8546,9 +8547,7 @@ def _anexo_del_pide(ws: Workspace, token: str, formatos: dict, datos: dict, perf
         lineas=[{'nombre': t.get('tramo'), 'corriente_a': t.get('corriente_a'), 'inom_a': t.get('inom_a'),
                  't_max_c': conductor.get('t_max_c'), 't_ref_c': conductor.get('t_ref_c')}
                 for t in red.get('tramos') or [] if t.get('corriente_a') is not None],
-        equipos=[{'nombre': i.get('nombre') or i.get('codigo'), 'tipo': i.get('tipo') or i.get('clase'),
-                  'anio_fabricacion': i.get('anio_instalacion')}
-                 for i in datos.get('instalaciones') or [] if datos.get('anio_00')],
+        equipos=dg.equipos_de_instalaciones(datos.get('instalaciones') or []) if datos.get('anio_00') else [],
         transformadores=[{'nombre': n, **t} for n, t in (red.get('trafos') or {}).items()],
         t_ambiente_c=plan_pide.get('t_ambiente_c'), vida_util_por_tipo=plan_pide.get('vida_util_por_tipo'),
         transformador_max_pct=limites.get('transformador_max_pct') or plan_pide.get('transformador_max_pct'),
@@ -8610,6 +8609,67 @@ def _anexo_del_pide(ws: Workspace, token: str, formatos: dict, datos: dict, perf
         return None
 
 
+def _contexto_tecnico(ws: Workspace, project: str, avisos: list[str]) -> dict:
+    """042:RF-158 (T111b): lo que el diagnóstico técnico de «Con proyecto» y la mejora de cada alternativa toman del
+    espacio, lo mismo que el diagnóstico del PIDE: la clave ``planificacion`` del perfil (temperatura ambiente, conductor,
+    vida útil por tipo, límite de los transformadores y tolerancias de continuidad), las instalaciones del expediente
+    VNR-GIS con su antigüedad y la continuidad del histórico de interrupciones de la 012. Lo que falta no detiene nada:
+    se anota y su problema queda sin juzgar."""
+    from ...aplicacion import pide_diagnostico as dg
+    from ...dominio.perfil_empresa import datos_perfil
+
+    try:
+        plan = dict((datos_perfil() or {}).get('planificacion') or {})
+    except Exception as exc:  # noqa: BLE001 - sin perfil legible, los problemas técnicos quedan sin juzgar
+        avisos.append(f'Problemas técnicos: el perfil no se pudo leer ({exc}).')
+        plan = {}
+    equipos: list[dict] = []
+    inv = _inventario_vnr_del_espacio(ws, avisos)
+    if inv is not None:
+        filas, _av = dg.instalaciones_del_expediente(inv.elementos, anio_fijacion=inv.anio_fijacion)
+        equipos = dg.equipos_de_instalaciones(filas)
+    try:
+        historico = getattr(_libro_empresa(ws, project), 'historico', None)
+    except Exception as exc:  # noqa: BLE001 - sin libro de la 012, sin confiabilidad
+        avisos.append(f'Problemas técnicos: el libro de la empresa no se pudo leer ({exc}).')
+        historico = None
+    return {'plan': plan, 'equipos': equipos, 'continuidad': dg.continuidad_del_historico(historico)}
+
+
+def _tecnicos_por_alimentador(medidas: Mapping[str, Mapping], limites: Mapping, anio: int, contexto: Mapping
+                              ) -> dict[str, dict]:
+    """042:RF-158 (T111b): de la medida del flujo de cada alimentador (``estudios_pf.medida``: la carga de cada tramo y
+    transformador en %), sus problemas técnicos con :func:`pide_diagnostico.problemas_de_la_red`, y lo que quedó sin
+    juzgar contado por motivo."""
+    from dataclasses import asdict
+
+    from ...aplicacion import pide_diagnostico as dg
+
+    cont = contexto.get('continuidad')
+    out: dict[str, dict] = {}
+    for f, m in sorted(medidas.items()):
+        if not m.get('converge', True):
+            out[f] = {'problemas': [], 'sin_juzgar': {'el flujo de «Con proyecto» no converge': 1}}
+            continue
+        lineas = {str(n): c for n, clase, c, *_r in m.get('elementos') or [] if clase == 'ElmLne' and c is not None}
+        trafos = {str(n): c for n, clase, c, *_r in m.get('elementos') or []
+                  if str(clase).startswith('ElmTr') and c is not None}
+        equipos = [e for e in contexto.get('equipos') or [] if str(e.get('alimentador')) == str(f)]
+        propia = ({**cont, 'alimentadores': {f: cont['alimentadores'][f]}}
+                  if cont and f in (cont.get('alimentadores') or {}) else None)
+        problemas, avisos = dg.problemas_de_la_red(anio=anio, limites=limites, plan=contexto.get('plan'),
+                                                   carga_lineas=lineas, carga_transformadores=trafos,
+                                                   equipos=equipos, continuidad=propia)
+        sin_juzgar = dg.avisos_por_motivo(avisos)
+        if not equipos:
+            sin_juzgar['vida útil: sin instalaciones del expediente VNR-GIS con su antigüedad'] = 1
+        if propia is None:
+            sin_juzgar['confiabilidad: sin el histórico de interrupciones de la 012'] = 1
+        out[f] = {'problemas': [asdict(p) for p in problemas if p.tipo in dg.TIPOS_TECNICOS],
+                  'sin_juzgar': sin_juzgar}
+    return out
+
+
 def _inventario_vnr_del_espacio(ws: Workspace, avisos: list[str]):
     """072:RF-182: el inventario del expediente VNR-GIS que dejó la carga del espacio (108:RF-71); sin él, None."""
     from ...adaptadores.vad.vnr_expediente import del_espacio
@@ -8657,6 +8717,7 @@ def _instalaciones_del_pide(ws: Workspace, project: str, datos: dict, avisos: li
                                                 primer_anio=int(primer)) if fallas else ([], [])
     avisos.extend(f'Fallas frecuentes: {a}.' for a in av)
     datos['por_fallas'] = por_fallas
+    datos['continuidad'] = dg.continuidad_del_historico(historico)          # 042:RF-158: antes nadie la daba al anexo
     for a in por_fallas:
         instalaciones.append({'elemento': a.get('elemento'), 'alimentador': a.get('alimentador'),
                               'fallas_frecuentes': a.get('motivo')})
@@ -12622,6 +12683,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                 except eo.EscaleraError as exc:
                     e['sin_costo'] = str(exc)
             evaluadas.append(e)
+        _mejora_de_cada_variante(ws, ctx, project, f, datos, fila, evaluadas, p, anio_casos)      # 042:RF-158
         decision = eo.elegir(evaluadas, p)
         if vieja and not (solo and f in solo) and not solo_medir:
             # 098:RF-36: la obra vieja, medida como una variante más con la red sin ella y juzgada con la misma regla.
@@ -12817,6 +12879,39 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             except Exception as exc:  # noqa: BLE001 - se informa al operador y la escalera sigue
                 ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
     return salida
+
+
+def _mejora_de_cada_variante(ws: Workspace, ctx: JobContext, project: str, f: str, datos: Mapping[str, Any], fila: dict,
+                             evaluadas: list[dict], p: Any, anio_casos: int | None) -> None:
+    """042:RF-158 (T111b): los problemas técnicos del alimentador en ``fila`` y, en cada variante medida, cuáles resuelve y
+    cuánto mejora. Informa y no elige: si algo falta se dice, y la escalera decide como siempre."""
+    from ...aplicacion import pide
+    from ...aplicacion import pide_diagnostico as dg
+    from ...dominio.perfil_empresa import datos_perfil
+
+    try:
+        d = (datos.get('alimentadores') or {}).get(f) or {}
+        plan = datos_perfil().get('planificacion') or {}
+        informe = next((i for i in _informes_de_la_calibracion_vigente(ws, project) if i.get('feeder') == f), {})
+        seds = [{'nombre': s.get('sed'), 'kva': s.get('kva_grupo') or s.get('kva'),
+                 'carga_kva': math.hypot((s.get('despues') or {}).get('kw') or 0.0, (s.get('despues') or {}).get('kvar') or 0.0)}
+                for s in informe.get('sed') or []]
+        limites = {'tension_min_pu': p.tension_min_pu, 'cargabilidad_max_pct': p.cargabilidad_max_pct}
+        antes, avisos = dg.problemas_de_la_escalera(
+            f, d, anio=int(anio_casos or time.localtime().tm_year), planificacion=plan, seds=seds,
+            transformador_max_pct=plan.get('transformador_max_pct'),
+            confiabilidad=((_ultimo_estudio_012(ws, project, 'fiabilidad') or {}).get('red') or {}).get(f), **limites)
+        fila['problemas_tecnicos'] = [asdict(x) for x in antes]
+        fila['avisos'] += [f'{f}: problemas técnicos: {a}.' for a in avisos]
+        if antes:
+            tipos = {t: sum(x.tipo == t for x in antes) for t in sorted({x.tipo for x in antes})}
+            ctx.log(f'{f}: problemas técnicos antes de las obras: ' + ', '.join(f'{t} {n}' for t, n in tipos.items()) + '.')
+        for e in evaluadas:
+            con = dg.problemas_con_la_variante(antes, f, e, e.get('obras') or [], planificacion=plan, **limites)
+            if con is not None:
+                e['mejora'] = pide.mejora_por_alternativa(antes, con)
+    except Exception as exc:  # noqa: BLE001 - justificado: el diagnóstico acompaña a una medida de DIgSILENT ya hecha
+        ctx.log(f'{f}: sin la mejora por alternativa ({type(exc).__name__}: {exc}); la escalera sigue.')
 
 
 def _anio_de_los_casos(base: Mapping[str, Any] | None) -> int | None:
@@ -13654,7 +13749,10 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
                                memo=memo, por_alternativas=True, variantes_de={f: tanda}, solo_medir=True,
                                **de_eval, **opciones)
             fila = next(iter(r.get('alimentadores') or []), {})
-            nuevas = _variantes_medidas(project, f, fila, tanda, e_or, kw_f, getattr(p, 'cumplimiento', None))
+            sin_juicio: list = []
+            nuevas = _variantes_medidas(project, f, fila, tanda, e_or, kw_f, getattr(p, 'cumplimiento', None),
+                                        sin_juicio=sin_juicio)
+            mo.anadir(_ruta_de_medicion(FICHERO_SIN_JUICIO), sin_juicio)              # 082:RF-124
             mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)              # 087:RF-75
             medidas += len(nuevas)
             de_f += len(nuevas)
@@ -13690,7 +13788,7 @@ def _modelo_de_obras(ctx: JobContext):
 
 
 def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict, kw_nuevas: float = 0.0,
-                       cumplimiento: float | None = None) -> list[dict]:
+                       cumplimiento: float | None = None, sin_juicio: list | None = None) -> list[dict]:
     """087:RF-17: lo que se sabía de cada variante medida y si cumplió en DIgSILENT, sin nombres.
 
     087:RF-62 a RF-64: Pisco (2026-12-03), ``cumple`` era «fue la elegida» y con dos factibles en una tanda el modelo
@@ -13698,10 +13796,14 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict, k
     resultado, cada variante cuenta una vez, y van la elegida y los motivos del oráculo y de DIgSILENT, sin nombres.
 
     082:RF-130: con ``cumplimiento`` (el del perfil), ``cumple`` es el criterio de hoy, sin el costo; ``factible`` y
-    ``definitiva`` van aparte. 082:RF-131: ``primer_motivo``, el de cada lado con su valor."""
+    ``definitiva`` van aparte. 082:RF-131: ``primer_motivo``, el de cada lado con su valor.
+
+    082:RF-124: en ``sin_juicio`` quedan, con su clase, las que DIgSILENT rechazó sin juzgar la obra («no aplicada»,
+    «carga nueva sin tensión»): solo las cuenta la concordancia. La que no se pudo crear no va a ningún sitio."""
     from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
     from ...aplicacion import escalera_optima as eo
     from ...dominio import modelo_obras as mo
+    from ...dominio import reglas_conversor as rc
 
     por = {v.nombre: v for v in tanda}
     fecha = time.strftime('%Y-%m-%d')
@@ -13712,9 +13814,12 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict, k
     filas, vistas = [], set()
     for t in fila.get('tabla') or []:
         nombre = t.get('nombre')
-        if nombre not in por or nombre in vistas or t.get('no_aplicada'):
+        if nombre not in por or nombre in vistas:
             continue
-        if t.get('maxima') and t.get('fraccion') is None and not t.get('factible'):
+        clase = rc.clase_de_medida(t)
+        if clase == 'error_de_creacion' or (clase == 'no_aplicada' and sin_juicio is None):
+            continue
+        if clase != 'no_aplicada' and t.get('maxima') and t.get('fraccion') is None and not t.get('factible'):
             # 082:RF-113: cumplió con la máxima y sus sorteos no se midieron (la corrida se canceló o paró antes): no es un
             # «no cumple» de DIgSILENT. Ica (IN113, 2026-12-09): tres así contaban como falsos factibles del oráculo.
             continue
@@ -13735,6 +13840,10 @@ def _variantes_medidas(project: str, f: str, fila: dict, tanda: list, e: dict, k
         # 082:RF-131: el primer motivo de cada lado, con su valor y sin nombres.
         fila_m['primer_motivo'] = {'oraculo': _primer_motivo(o, cumplimiento),
                                    'digsilent': _primer_motivo(t, cumplimiento)}
+        if clase in rc.CLASES_SIN_JUICIO_DE_OBRA:                                          # 082:RF-124, 087:RF-63
+            if sin_juicio is not None:
+                sin_juicio.append({**fila_m, 'cumple': False, 'clase': clase, 'motivo_digsilent': [clase]})
+            continue
         filas.append(fila_m)
     return filas
 
@@ -15024,8 +15133,11 @@ def escalera_por_alimentador(ws: Workspace, ctx: JobContext, project: str, feede
                     reg['cumplen'] += sum(1 for t in medidas_t if t.get('factible'))
                     if e_or and tanda and not fila_e.get('conserva'):
                         comparacion += _lo_predicho_y_lo_medido(fila_e, e_or)
+                        sin_juicio: list = []
                         nuevas = _variantes_medidas(project, f, fila_e, tanda or [], e_or, kw_f,   # 087:RF-102
-                                                    getattr(p_escalera, 'cumplimiento', None))   # 082:RF-130
+                                                    getattr(p_escalera, 'cumplimiento', None),   # 082:RF-130
+                                                    sin_juicio=sin_juicio)
+                        mo.anadir(_ruta_de_medicion(FICHERO_SIN_JUICIO), sin_juicio)              # 082:RF-124
                         # 087:RF-75: cada tanda se guarda en cuanto DIgSILENT la mide. El 06-12 Nasca cayó en el alimentador
                         # 12 de 14 (MemoryError de la web) y, como se escribía al final, se perdieron las variantes de los 12.
                         mo.anadir(_ruta_de_medicion('variantes_medidas.jsonl'), nuevas)          # 087:RF-17
@@ -18895,6 +19007,22 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
                 ('violaciones', violation_rows, COLUMNAS_VIOLACIONES)):
             destino = escribir_csv(filas, columnas, ws.out_dir / f'estudios_{nombre}_{token}.csv')
             ficheros.append(destino.name)
+    # 042:RF-158 (T111b): los problemas técnicos de «Con proyecto» con su flujo: ampacidad a la temperatura del perfil,
+    # vida útil, capacidad de los transformadores y confiabilidad del histórico. Van al resultado (el diagnóstico de la
+    # cadena y el resumen ejecutivo los leen de ahí) y a su CSV.
+    medidas_con = {r['alimentador']: r for r in resultados if r['caso'] == CON_PROYECTO and r['estudio'] == 'flujo'}
+    tecnicos: dict[str, dict] = {}
+    if medidas_con:
+        avisos_t: list[str] = []
+        tecnicos = _tecnicos_por_alimentador(medidas_con, plan['limites'], int(anio or datetime.now().year),
+                                             _contexto_tecnico(ws, plan['project'], avisos_t))
+        for a in avisos_t:
+            ctx.log(a)
+        filas_t = [{'alimentador': f, **p} for f, t in tecnicos.items() for p in t['problemas']]
+        filas_t += [{'alimentador': f, 'tipo': 'sin juzgar', 'elemento': n, 'evidencia': motivo}
+                    for f, t in tecnicos.items() for motivo, n in t['sin_juzgar'].items()]
+        ficheros.append(escribir_csv(filas_t, ('alimentador', 'tipo', 'elemento', 'valor', 'limite', 'causa',
+                                               'evidencia'), ws.out_dir / f'estudios_tecnicos_{token}.csv').name)
     from ...aplicacion.estudios_red_pf import COLUMNAS_CAPACIDAD, COLUMNAS_RED, comparar, filas_red
 
     red_rows = filas_red(red) if red else []
@@ -18909,6 +19037,7 @@ def _correr_estudios(ws: Workspace, ctx: JobContext, token: str, plan: dict, cor
         'casos_report': casos_report.name if casos_report is not None else None,
         'estudios': informes, 'ficheros': ficheros,
         'medidas': resultados, 'resultados': result_rows, 'violaciones': violation_rows,
+        'tecnicos': tecnicos,                                                          # 042:RF-158
         'red': red_rows, 'capacidad': capacidad, 'propuestas': propuestas,
         'comparacion_ens': (comparar(fiab[SIN_PROYECTO], fiab[CON_PROYECTO])            # 012:RF-68
                             if any(fiab.values()) else None),
@@ -23294,6 +23423,22 @@ def cuadro_de_perdidas(ws: Workspace, project: str | None = None) -> dict:
     return cuadro(estudios, calibradas)
 
 
+def _diagnostico_tecnico_guardado(ws: Workspace, project: str) -> list[dict] | None:
+    """042:RF-158 (T111b): el diagnóstico de «Con proyecto» del último resultado de Estudios del proyecto que trae sus
+    problemas técnicos (``estudios_resultado_*.json``); sin ninguno, None. No se recalcula."""
+    from ...aplicacion.resumen_casos import diagnostico_con_proyecto
+
+    for ruta in sorted(ws.out_dir.glob('estudios_resultado_*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            r = json.loads(ruta.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if str(r.get('project') or '').strip() == project.strip() and r.get('tecnicos'):
+            return diagnostico_con_proyecto(r.get('resultados') or [], r.get('violaciones') or [],
+                                            sorted(r['tecnicos']), tecnicos=r['tecnicos'])
+    return None
+
+
 def resumen_caso(ws: Workspace, project: str, caso: str) -> dict:
     """017:RF-144 a RF-149: el resumen ejecutivo de «Sin proyecto», «Cargas nuevas» o «Con proyecto» con lo guardado en
     el espacio (la calibración aplicada, las cargas aplicadas, las alternativas de la escalera), sin DIgSILENT; en una
@@ -23334,6 +23479,9 @@ def resumen_caso(ws: Workspace, project: str, caso: str) -> dict:
         datos = rc.resumen_del_sistema(**datos_caso) if todos else rc.resumen(caso, **datos_caso)
     except rc.ResumenError as exc:
         raise UserError(str(exc)) from exc
+    if todos or caso == 'con_proyecto':
+        # 042:RF-158 (T111b): los problemas técnicos del último flujo de «Con proyecto» guardado en Estudios.
+        datos = rc.con_problemas_tecnicos(datos, _diagnostico_tecnico_guardado(ws, project))
     perfil = datos_perfil()
     con_libro = ConfigLibro.de_perfil(perfil, raiz_local(project_root())) is not None
     modelo, rotulos, aviso = None, {}, None

@@ -10,6 +10,7 @@ el siguiente entrenamiento (114:RF-11). Aplicar una obra sigue siendo lo de siem
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -513,8 +514,6 @@ def instalar_promovida(modelo: Path, *, familia: str, version: str, origen: str,
 
 def promocion_de(carpeta: Path) -> dict[str, Any] | None:
     """114:RF-138: la familia y la versión de la política promovida de ``carpeta``; ``None`` si no pasó su puerta."""
-    import json
-
     try:
         datos = json.loads((carpeta / PROMOCION).read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -528,8 +527,6 @@ def obras_del_agente_para_la_escalera(grafo: dict[str, Any], log=lambda _m: None
     """114:RF-138: lo que propone la política MAPPO-GAT promovida en la red de «Con proyecto» que lee el oráculo, para
     que la escalera lo mida como una alternativa más. ``None`` (la escalera sigue como hoy) sin política promovida o si
     no se puede proponer; nunca para la escalera."""
-    import json
-
     from ...adaptadores.madrl_obras import EntornoError, exigir_contrato, exigir_reglas
     from ...adaptadores.madrl_puerta import obras_de_la_politica, parametros_de
 
@@ -569,8 +566,6 @@ def politica_de_obras() -> Any:
 
 def exigir_politica_de_obras() -> Path:
     """114:RF-57: antes de encolar, que haya una política MAPPO-GAT instalada y de esta observación, sin abrir torch."""
-    import json
-
     from ...adaptadores.madrl_obras import EntornoError, exigir_contrato, exigir_reglas
     from ...adaptadores.madrl_politica import NOMBRE_METODO, OBSERVACIONES
 
@@ -687,7 +682,6 @@ def cartera_del_agente_en_el_pide(ws: Any, ctx: Any, project: str, feeders: list
     La demanda entra como factor de cada alimentador y año, no en la observación: la política se entrenó sin ella y
     con ella cambiaría de tamaño. Sin la política, sin sus reglas vigentes o sin la proyección, se dice y el PIDE
     sigue."""
-    import json
     from datetime import date
 
     from ...adaptadores.madrl_anios import AniosError, EntornoAnios, jugar_anios
@@ -785,8 +779,6 @@ def registrar_control(carpeta: Path, log=lambda _m: None) -> dict[str, Any]:
     congelada por la escalera de esta máquina. Lo que falte no se inventa: la puerta deja la política en sombra y dice
     qué faltó.
     """
-    import json
-
     from ...adaptadores import pf_arnes
     from ...adaptadores.registro_control import modo_registrado, registrar_veredicto
     from ...dominio import concordancia_oraculo as co
@@ -905,11 +897,15 @@ def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[
         regla = aporte_de('regla', f'escalera 042 ({REGLA_DE_PLAZOS}, código {revision})', revision,
                           'código del conversor (087:RF-50)')
         contrato = ContratoVersiones((*(demanda.aportes if demanda else ()), regla))
+        crono = getattr(ctx, 'cronometro', None)
+        presupuesto = (datos_perfil().get('escalera') or {}).get('presupuesto_s') or {}
         r = episodios_de_escalera(resultado, AlmacenEpisodios(raiz_agente() / 'episodios'), proyecto=project,
                                   contexto_nativo=nativo, empresa=str(datos_perfil().get('codigo_empresa') or ''),
                                   fase=fase, ofrecidas=ofrecidas, grafo_de=grafo_de, objetivos=objetivos,
                                   demanda=demanda, correcciones_de=correcciones_de, contrato=contrato,
-                                  cuadres=cuadres_de_la_calibracion(ws, project, feeders))       # 114:RF-127
+                                  cuadres=cuadres_de_la_calibracion(ws, project, feeders),       # 114:RF-127
+                                  segundos=crono.de_digsilent() if crono else None,              # 114:RF-153
+                                  presupuesto_s=presupuesto.get('por_alimentador'))
     except (UserError, CoordinacionError, OSError, ValueError, KeyError, TypeError) as exc:
         ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
         return None
@@ -918,6 +914,14 @@ def guardar_episodios_de_obras(ws: Any, ctx: Any, project: str, resultado: dict[
     for aviso in r['avisos']:
         ctx.log(f'Episodios del agente: {aviso}.')
     return r
+
+
+def _correcciones_en_disco(ws: Any, project: str, demos: list[dict[str, Any]]) -> None:
+    """116:RF-55: las correcciones de lo que no converge, junto a las variantes medidas, para ``dataset_regulatorio``."""
+    if getattr(ws, 'out_dir', None) is None:
+        return
+    with (Path(ws.out_dir) / 'correcciones_convergencia.jsonl').open('a', encoding='utf-8') as f:
+        f.writelines(json.dumps({**d, 'proyecto': project}, ensure_ascii=False, default=str) + '\n' for d in demos)
 
 
 def guardar_demostraciones(ws: Any, ctx: Any, project: str, resultado: dict[str, Any]) -> dict[str, Any] | None:
@@ -943,6 +947,7 @@ def guardar_demostraciones(ws: Any, ctx: Any, project: str, resultado: dict[str,
                                informes_digsilent={str(i['feeder']): i for i in informes})
         if not demos:
             return None
+        _correcciones_en_disco(ws, project, demos)                                    # 116:RF-55
         nativo = services.native_action_context(ws, project, [str(i['feeder']) for i in informes], 'calibracion')
         separacion = separacion_de(nativo, str(datos_perfil().get('codigo_empresa') or ''))
         almacen = AlmacenEpisodios(raiz_agente() / 'episodios')

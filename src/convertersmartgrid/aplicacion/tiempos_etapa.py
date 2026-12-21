@@ -51,6 +51,14 @@ class Cronometro:
             out[a] = out.get(a, 0.0) + s
         return out
 
+    def de_digsilent(self) -> dict[str, float]:
+        """Los segundos que cada alimentador tuvo a DIgSILENT calculando (114:RF-153)."""
+        out: dict[str, float] = {}
+        for (a, e), s in self._seg.items():
+            if e.startswith('DIgSILENT '):
+                out[a] = out.get(a, 0.0) + s
+        return out
+
     def total(self) -> float:
         return sum(self._seg.values())
 

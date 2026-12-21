@@ -1856,7 +1856,8 @@ def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado:
              # 091:RF-58: la tensión de la fuente de cada uno, la medida en el instante de su máxima (su calibración).
              'diagnostico': diagnostico_con_proyecto(filas, resultado.get('violaciones') or [], alims, fuentes_pu={
                  f: float(i['tension_fuente']['pu']) for f, i in informes.items()
-                 if isinstance((i.get('tension_fuente') or {}).get('pu'), (int, float))})}
+                 if isinstance((i.get('tension_fuente') or {}).get('pu'), (int, float))},
+                 tecnicos=resultado.get('tecnicos'))}                                  # 042:RF-158
     return imprimir_cuadre_y_diagnostico(hecho), hecho
 
 

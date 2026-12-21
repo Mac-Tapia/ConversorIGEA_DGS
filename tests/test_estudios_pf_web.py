@@ -245,7 +245,7 @@ def test_casos_y_luego_cada_estudio_sin_y_con_proyecto(client):
     assert {e['caso']: e['obras_activas'] for e in res['estudios']} == {
         SIN: [], 'Cargas nuevas': [], CON: ['Obra_terna_A1']}
     assert sorted(res['ficheros']) == sorted(f'estudios_{n}_{token}.csv'
-                                             for n in ('resultados', 'violaciones'))
+                                             for n in ('resultados', 'violaciones', 'tecnicos'))
     for nombre in res['ficheros']:
         assert client.get(f'/api/workspaces/{wid}/files/{nombre}').status_code == 200
 
