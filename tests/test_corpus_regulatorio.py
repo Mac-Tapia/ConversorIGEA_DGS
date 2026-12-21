@@ -74,6 +74,28 @@ def test_116_rf18_lo_ya_bajado_con_su_huella_no_se_baja_otra_vez(tmp_path):
     assert danado.read_bytes() == b'%PDF supervision'
 
 
+def test_116_rf18_un_fichero_de_la_nube_que_no_se_deja_leer_no_corta_la_descarga(tmp_path, monkeypatch):
+    """116:RF-18 — en una carpeta de la nube un fichero ya bajado puede no dejarse leer (Google Drive en streaming, 21-12:
+    «Invalid argument» tras dos horas de descarga): con su tamaño intacto cuenta como bajado y no se pide otra vez; con el
+    tamaño cambiado se baja de nuevo."""
+    sitio = _sitio()
+    publicados = cr.leer_catalogo(_catalogo())
+    cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+
+    def sin_leer(_ruta):
+        raise OSError(22, 'Invalid argument')
+
+    monkeypatch.setattr(cr, '_sha', sin_leer)
+    sitio.pedidos.clear()
+    r = cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+    assert sitio.pedidos == [] and len(r['ya_estaban']) == 5
+    indice = cr.leer_indice(tmp_path)
+    (tmp_path / indice['ficheros']['https://regulador.invalid/sup/2026-06.pdf']['fichero']).write_bytes(b'corto')
+    monkeypatch.undo()
+    cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+    assert [u for u, _ in sitio.pedidos] == ['https://regulador.invalid/sup/2026-06.pdf']
+
+
 def test_116_rf18_una_descarga_cortada_se_reanuda_desde_su_ultimo_byte(tmp_path):
     """116:RF-18 — si el sitio corta la descarga, queda el ``.part`` y el fallo con su motivo; la siguiente vuelta pide
     solo el resto (``desde`` = lo que ya tenía) y el fichero sale entero, con su huella."""

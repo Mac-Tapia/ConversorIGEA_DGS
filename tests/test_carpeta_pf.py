@@ -1241,3 +1241,20 @@ def test_100_rf16_la_web_pasa_a_la_importacion_los_proyectos_de_sus_trabajos_pen
             return [J()]
     assert services.proyectos_con_trabajos_pendientes(Ctx()) == ['20411125-000000_CSG_X1']
     assert services.proyectos_con_trabajos_pendientes(object()) == []
+
+def test_086_rf191_la_web_de_prueba_importa_en_la_carpeta_de_su_perfil(web, monkeypatch, tmp_path):
+    """086:RF-191 — con ``CSG_PERFIL_EMPRESA`` apuntando a un perfil que existe, la carpeta es la suya, no la del checkout.
+
+    2026-12-21: una web de prueba con su perfil (carpeta propia) importó en la carpeta del operador, y la retirada de
+    versiones anteriores (005:RF-22) actúa en esa carpeta.
+    """
+    from convertersmartgrid.dominio.perfil_empresa import VARIABLE_RUTA
+
+    web.perfil.write_text(json.dumps({CLAVE_PERFIL: 'Operador'}), encoding='utf-8')
+    propio = tmp_path / 'perfil_de_prueba.json'
+    propio.write_text(json.dumps({CLAVE_PERFIL: 'Pruebas'}), encoding='utf-8')
+    monkeypatch.setenv(VARIABLE_RUTA, str(propio))
+    assert web.services.carpeta_pf() == 'Pruebas'
+    # La variable que apunta a un fichero que no existe (la de las pruebas) deja el perfil del checkout.
+    monkeypatch.setenv(VARIABLE_RUTA, str(tmp_path / 'no_existe.json'))
+    assert web.services.carpeta_pf() == 'Operador'

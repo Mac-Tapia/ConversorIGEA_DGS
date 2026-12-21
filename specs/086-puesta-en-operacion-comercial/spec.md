@@ -808,6 +808,10 @@ que otra distribuidora recibía sin saberlo (P13).
 - RF-190: (usuario, 2026-12-19: «validar por qué están esas alertas») EL SISTEMA recordará al reiniciarse qué trabajos
   interrumpidos quedaron resueltos (RF-73), y tampoco avisará de uno interrumpido o cancelado de un proyecto calibrado
   después; el fallido seguirá avisando.
+- RF-191: CUANDO la web corre con un perfil de empresa propio (`CSG_PERFIL_EMPRESA` apunta a un fichero que existe),
+  EL SISTEMA importará en la carpeta de DIgSILENT de ese perfil, no en la del perfil del checkout. Caso real
+  (2026-12-21): una web de prueba con su carpeta propia importó en la del operador, donde la retirada de versiones
+  anteriores (005:RF-22) actúa.
 
 ## Fuera de alcance
 

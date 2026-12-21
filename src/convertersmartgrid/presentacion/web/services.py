@@ -1095,9 +1095,17 @@ def carpeta_pf() -> str:
     lectura no la encontraría.
     """
     from ...adaptadores.carpeta_pf import CarpetaError, nombre_de_perfil
+    import os
 
+    from ...dominio.perfil_empresa import VARIABLE_RUTA
+
+    # 086:RF-191: el perfil que nombra ``CSG_PERFIL_EMPRESA``, si existe, como el resto de la web. El 2026-12-21 una web
+    # de prueba con su perfil propio (carpeta «CSG_PRUEBAS_2112») importó AL104 en la carpeta del operador: esta función
+    # leía siempre el perfil del checkout, y la retirada de versiones anteriores (005:RF-22) actúa en esa carpeta.
+    otra = os.environ.get(VARIABLE_RUTA, '').strip()
+    ruta = Path(otra) if otra and Path(otra).is_file() else raiz_local(project_root()) / 'config' / 'perfil_empresa.json'
     try:
-        return nombre_de_perfil(raiz_local(project_root()) / 'config' / 'perfil_empresa.json')
+        return nombre_de_perfil(ruta)
     except CarpetaError as exc:
         raise UserError(str(exc)) from exc
 

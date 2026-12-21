@@ -753,7 +753,7 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T123. Las opciones de la consola en «Más opciones» de la recalibración (D5). (RF-156, RF-157, RF-158)
       Hecho cuando: la prueba RF-156 a RF-158 del frontend en verde. Depende de la cadena
       (`feat/l6-cadena-sistema-web`), que recibe los campos en `RecalibrarIn`: se integra antes que esta rama.
-- [ ] T124. «Recalibrar por año» en la calibración, contra el contrato de la 030. (RF-159, RF-160, RF-161, RF-162, RF-163)
+- [x] T124. «Recalibrar por año» en la calibración, contra el contrato de la 030. (RF-159, RF-160, RF-161, RF-162, RF-163)
       Hecho cuando: las pruebas RF-159 a RF-163 de `frontend/test/operadorWeb.test.mjs` y
       `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde (rutas de la 030 confirmadas el 05-12 y puestas en
       `RUTAS_POR_ANIO`), y con la 030 integrada (`feat/030-casos-por-anio-corto-plazo`) una corrida real por la web.
@@ -770,6 +770,16 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       están en las e2e con servidor de prueba.
       Falta (09-12): «Recalibrar por año» lanzado desde la web real sobre un sistema calibrado (Pisco o Nasca), con su
       trabajo «done» y los casos por año en el proyecto.
+      Cerrada el 2026-12-21 con la evidencia universal (cualquier alimentador calibrado): desde una web de prueba del
+      mismo código (puerto 8766, espacio y carpeta de DIgSILENT propios, nunca los del operador), AL104 convertido, con
+      su «Caso base» verificado y calibrado (−0,02 %; máxima 2 155,0 kW, DIgSILENT 2 154,5 kW). `GET
+      /api/demanda/proyeccion` dio el corto plazo 2026–2030; `POST /api/demanda/proyeccion/generar` (trabajo
+      `d8fc1b312c28`) y `POST /api/demanda/recalibrar-anios` con todos los años, casos y alimentadores (trabajo
+      `6a2421eee272`, «done», sin avisos): DIgSILENT dejó «PIDE/Año 01» a «PIDE/Año 04», cada uno con «Sin proyecto» y
+      «Con proyecto», los ocho convergen y cumplen, con pérdidas de 30,3 kW (2027) a 34,5 kW (2030); «Cargas nuevas» se
+      salta con su motivo (el proyecto no tiene bloque). Evidencia fuera de git, con datos de la distribuidora:
+      `t124.log` y `t124_trabajo.json` de la carpeta de evidencias de la web de prueba del 21-12. La web de prueba
+      importó en la carpeta del perfil del checkout, no en la suya: ese fallo lo corrige la RF-191 (T135).
 - [x] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
       Hecho cuando: las pruebas RF-164 a RF-166 de `frontend/test/operadorWeb.test.mjs` y el paso 3 de
       `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde, y con las rutas de la 031 integradas
@@ -855,3 +865,6 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T134. Los avisos de trabajos ya superados no vuelven al reiniciar la web. (RF-190)
       Hecho cuando: `pytest -q tests/test_trabajos_interrumpidos.py -k rf190` y `node --test test/avisosEnSuPaso.test.mjs` en
       verde (2026-12-19).
+- [x] T135. La carpeta de DIgSILENT de la web sale del perfil activo. (RF-191)
+      Hecho cuando: `pytest -q tests/test_carpeta_pf.py -k rf191` en verde (rojo sin el arreglo; 2026-12-21, con
+      `test_carpeta_pf.py` y `test_carpeta_por_empresa.py`: 139 passed).

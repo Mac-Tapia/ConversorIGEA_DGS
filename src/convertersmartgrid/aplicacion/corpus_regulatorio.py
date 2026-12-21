@@ -109,7 +109,15 @@ def _vigente(carpeta: Path, entrada: Mapping[str, Any] | None) -> bool:
     if not entrada:
         return False
     ruta = carpeta / entrada['fichero']
-    return ruta.is_file() and ruta.stat().st_size == entrada['tamano'] and _sha(ruta) == entrada['sha256']
+    if not (ruta.is_file() and ruta.stat().st_size == entrada['tamano']):
+        return False
+    try:
+        return _sha(ruta) == entrada['sha256']
+    except OSError:
+        # 116:RF-18: en una carpeta de la nube (Google Drive en streaming, 21-12) un fichero que solo está en la nube
+        # puede no dejarse leer («Invalid argument») aunque esté entero: la descarga de 1 712 ficheros se cortó en él
+        # tras dos horas. Con su tamaño intacto cuenta como bajado, no se pide otra vez y no corta lo demás.
+        return True
 
 
 def descargar(publicados: Iterable[Publicado], carpeta: Path | str, *, obtener: Obtener,
