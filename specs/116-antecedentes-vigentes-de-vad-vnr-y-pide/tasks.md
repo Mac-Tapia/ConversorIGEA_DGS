@@ -231,12 +231,17 @@
       Hecho cuando: `pytest -q tests/test_dec_pomdp_conversor.py -k "rf54 or rf55 or rf56"` en verde con su rojo.
       Hecho (2026-12-17): `dominio/episodios_conversor.py` y `tools/dataset_regulatorio.py --espacios`; rojo: `ImportError: cannot import name 'dec_pomdp_conversor' from 'convertersmartgrid.dominio'` al recoger `tests/test_dec_pomdp_conversor.py` sobre HEAD b168d0339; verde: `tests/test_dec_pomdp_conversor.py` 10 passed; con la lista enfocada (116, inventario, piezas sueltas, trazabilidad, capas, contratos de los módulos y piezas enganchadas) 319 passed y 2 ajenas o por git (`test_commits_feat_nombran_su_spec` y `test_sin_definiciones_que_nada_use`, que no ve los ficheros nuevos).
 
-- [ ] T24. Guardar en disco los trabajos terminados de la web y las correcciones de convergencia de cada calibración,
+- [x] T24. Guardar en disco los trabajos terminados de la web y las correcciones de convergencia de cada calibración,
       para que entren solos como episodios (hoy los trabajos solo viven en memoria, 086:RF-114). (RF-54, RF-55)
       Hecho cuando: una corrida de la web deja su registro y `tools/dataset_regulatorio.py --espacios` lo lleva a
       `pasos`.
       Avance (2026-12-19): código y prueba hechos (`terminados.jsonl` y `correcciones_convergencia.jsonl`); falta la
       corrida, con la web reiniciada con esta versión.
+      Cerrada el 2026-12-21 con una web propia de esta versión (puerto 8766, carpeta de datos aparte, espacio de prueba;
+      evidencia fuera de git en `D:/converter/evidencia_web_prueba_2112`): la carga de los TXT y la conversión de AL104
+      quedaron en `_trabajos/terminados.jsonl` (`f7fd2c06a5fc` y `88382e5ca7aa`, «done»), y
+      `tools/dataset_regulatorio.py --espacios` con la empresa propia llevó el trabajo a `pasos` (macroacción «load»,
+      origen «conversor», recompensa 1) y a `episodios`.
 
 - [x] T25. Cada libro del corpus se abre en un proceso aparte: si su lector aborta o no termina, el fichero queda no
       leído con su causa y la lectura sigue. (RF-57)

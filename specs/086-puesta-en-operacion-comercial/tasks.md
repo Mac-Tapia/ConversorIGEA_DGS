@@ -770,7 +770,7 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       están en las e2e con servidor de prueba.
       Falta (09-12): «Recalibrar por año» lanzado desde la web real sobre un sistema calibrado (Pisco o Nasca), con su
       trabajo «done» y los casos por año en el proyecto.
-- [ ] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
+- [x] T125. La tasa manual opcional por alimentador y por cliente fijo, con el modelo por defecto. (RF-164, RF-165, RF-166)
       Hecho cuando: las pruebas RF-164 a RF-166 de `frontend/test/operadorWeb.test.mjs` y el paso 3 de
       `frontend/test/e2e/f11_recalibrar_por_anio.e2e.mjs` en verde, y con las rutas de la 031 integradas
       (`feat/031-proyeccion-desde-la-calibracion`) una tasa guardada y borrada desde la web real.
@@ -783,6 +783,12 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
       (`GET /api/demanda/tasas`, 09-12, sistema Nasca), ningún `PUT` ni borrado de una tasa, y ningún espacio de datos
       tiene `tasas_manuales.json`.
       Falta (09-12): una tasa guardada y borrada desde la web real, con su efecto en la proyección.
+      Cerrada el 2026-12-21 con la web real (una web propia de esta versión en el puerto 8766, con su carpeta de datos y
+      un espacio de prueba, nunca uno del operador; evidencia en `D:/converter/evidencia_web_prueba_2112/t125.txt`):
+      `PUT /api/demanda/tasas` guardó 3,5 % en AL104 y 2 % en un cliente fijo (AL104 con origen «manual» y su aviso),
+      el mismo PUT con `null` las borró y la relectura dio las dos listas vacías.
+      En verde el mismo día: las tres pruebas RF-164 a RF-166 de `operadorWeb.test.mjs` y la e2e
+      `f11_recalibrar_por_anio` (1 de 1).
 - [x] T126 REPRODUCIR-INFORME (recorrido B del Plan Maestro, lote L8 del 2026-12-05). Cada informe de estudio, «Con
       proyecto», factibilidad y resumen guarda su sobre de reproducción y su libro el suyo; `tools/reproducir_informe.py`
       lo regenera sin DIgSILENT y dice si coincide, qué difiere y por qué, o qué falta. (RF-167, RF-168, RF-169, RF-170,
