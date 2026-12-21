@@ -51,7 +51,7 @@ que se importan en PowerFactory, un alimentador por fichero o todos en una red u
   | 022 Red unida por zonal y SET | implementada | falta T47 (DIgSILENT), T56 (DIgSILENT), T58 (DIgSILENT), T60 (DIgSILENT), T62 (DIgSILENT), T71 (DIgSILENT) |
   | 023 VNR-GIS desde la copia de SQL Server de cualquier concesionaria | cumplida |  |
   | 024 PINN como oráculo y gemelo digital de la red calibrada | cumplida |  |
-  | 025 Calibración por año de medición | implementada | falta T34 (DIgSILENT: «Cargas nuevas» de Pisco y Nasca con sus cargas en la red); T33 cerrada (06-12, RF-89: la etapa de cada carga nueva al día al activarla) |
+  | 025 Calibración por año de medición | cumplida | T34 cerrada (21-12, con las sondas de Pisco y Nasca del 18-12); todas sus tareas cerradas |
   | 026 Asistente de órdenes en lenguaje natural que conoce, vigila y mejora el conversor | cumplida | T16 cerrada (21-11, e2e F04 ampliada de MEJ19b); todas sus tareas cerradas |
   | 027 Cierre del agente en producción: datos, entrenamiento robusto, verificación y operación | aprobada | T11 (T26 cerrada el 22-11 sin Codex, por orden del usuario) |
   | 028 Escaneo del alimentador antes de recalibrar | cumplida | T25 cerrada (18-12, Ica por la web: 11 calibraciones cortadas retomadas desde su factor); todas sus tareas cerradas |

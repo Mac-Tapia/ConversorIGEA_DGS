@@ -261,9 +261,15 @@
       Hecho cuando: `pytest -q tests/test_casos_convergen_118.py` en verde.
 - [ ] T76. [DIgSILENT] La cadena de años de un sistema por la web. (RF-90, RF-91)
       Hecho cuando: todos los años de un sistema convergen y cada alimentador cumple o se dice por qué no.
-- [ ] T72. [DIgSILENT] La recalibración por la web con una carpeta de perfiles. (RF-78, RF-80, RF-85)
+- [x] T72. [DIgSILENT] La recalibración por la web con una carpeta de perfiles. (RF-78, RF-80, RF-85)
       Hecho cuando: un alimentador recalibrado así queda cuadrado con su máxima, con cada SED medida en su valor del libro
       y con los mismos transformadores que antes.
+      Cerrada (21-12): recalibración de Ica del 18-12 por `tools/sistema_web.py` con la carpeta de perfiles por SED
+      indexada (`datos/registros/ica_maximas_nov_20261218/indexar_sed.log`, 945 SED); `orden_10_29alimentadores.log`
+      l. 2 «Solo recalibrar: la red del proyecto no se toca; solo demandas», l. 54 «IC105: 22 SED con su medición en la
+      máxima del 07/12/2026 18:45 … conservan su potencia instalada» y l. 162 «IC105: máxima 2,093.8 kW, DIgSILENT
+      2,094.0 kW (+0.01 %): cuadra». El valor del libro de cada SED medida es el máximo de su mes (orden del usuario del
+      18-12).
 
 - [x] T77. La obra de un año del PIDE aguanta los 4 años siguientes y se mide en la máxima del año. (RF-92)
       Hecho cuando: `pytest -q tests/test_casos_por_anio.py -k cuatro_anios` en verde con su rojo.

@@ -248,7 +248,7 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       «Con proyecto» sin cargas y ajuste por proyecto). Lo motivó la sonda de solo lectura de los casos de Pisco y Nasca
       (digsilent/sonda_casos_pisco.log y sonda_casos_nasca.log): «Cargas nuevas» con 16 y 43 variaciones activas y la
       demanda de «Sin proyecto» (57,9 MW frente a 81,2 MW en «Con proyecto», en Pisco).
-- [ ] T34. [DIgSILENT] Por la web, Pisco y Nasca con «Cargas nuevas» rehecho. (RF-89)
+- [x] T34. [DIgSILENT] Por la web, Pisco y Nasca con «Cargas nuevas» rehecho. (RF-89)
       Hecho cuando: la sonda de los casos lee en «Cargas nuevas» las mismas cargas en la red que en «Con proyecto» y la
       demanda de cada alimentador igual a la de «Con proyecto» sin sus obras, en los dos sistemas.
       Avance (09-12, con la evidencia existente; no se vuelve a correr): las sondas de casos existentes no lo cumplen:
@@ -260,3 +260,8 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
       casos (trabajo 4779cafae15c, 07-12, `datos/registros/puertas/puertas_0612/digsilent/c8_pisco.json`) da SI112 con
       3 929,2 kW en «Cargas nuevas» y 600,4 kW en «Con proyecto» con su transferencia a SI213, sin sonda que compare
       los dos casos sin las obras; Nasca no tiene sonda de casos posterior al 06-12. No se cierra.
+      Cerrada (21-12, con las sondas de casos del 18-12 tras rehacer los casos por la web): Pisco
+      (`datos/registros/pisco_maximas_20261218/diez_por_ciento/orden.log`) «Cargas nuevas» 79,5305 MW y 1320 cargas, igual
+      que «Con proyecto», con las mismas cargas («distintas 0»); Nasca (`nasca_maximas_20261218/diez_por_ciento/orden.log`)
+      67,0526 MW y 1065 cargas en los dos casos. En `antes.json` cada carga tiene los mismos parámetros en los dos casos,
+      así que la demanda de cada alimentador es la misma.

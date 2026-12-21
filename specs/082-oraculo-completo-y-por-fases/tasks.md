@@ -281,17 +281,26 @@ Ampliación del 2026-12-09 (b): concordancia con DIgSILENT (RF-18) por debajo de
       corrida, pasa de 34/136 coincidencias a 136/136: las 102 «factibles» del oráculo que DIgSILENT rechazó eran la
       mitad `(1)` del tramo partido, que pasaba al 190 % sin refuerzo. Las 466 filas guardadas siguen en 0,604: no se
       cambian ni se quitan (151 son de la etiqueta de antes, «elegida»; 3 de una corrida cancelada).
-- [ ] T33. [DIgSILENT] Volver a medir la escalera con la versión vigente del oráculo (`2026-12-09.5` desde T38) y leer
+- [x] T33. [DIgSILENT] Volver a medir la escalera con la versión vigente del oráculo (`2026-12-09.5` desde T38) y leer
       la concordancia de esa versión (`por_version`). (RF-18, RF-112, RF-118)
       Hecho cuando: con `CSG_CONCORDANCIA_OBRAS`, la versión nueva tiene al menos 200 filas y su cota inferior de Wilson
       llega a 0,95; si no, cada desacuerdo queda clasificado con lo que guardó DIgSILENT.
-- [ ] T34. [DIgSILENT] `obras_pf.py` aplica la obra en la red con las cargas apartadas y lleva `X(1)` a `X`: la mitad
+      Cerrada (21-12) por su rama «si no», con `C:/Users/…/AppData/Local/ConverterSmartGrid/variantes_medidas.jsonl`: la
+      versión 2026-12-09.5 tiene 244 filas y Wilson 0,683. Sus 62 falsos factibles, por lo que guardó DIgSILENT
+      (`motivo_digsilent`): sorteos 38, tensión de la carga nueva 11, cargabilidad 6, otro 6, tensión fuera 3 y tensión que
+      sube más 1. Su único falso infactible (CHI201 de Pisco, 12-12, l. 653 a 655): el oráculo dio «tension_fuera» por su
+      `v_min` 0,911 p.u., que es de una barra que no se juzga; en las juzgadas da 0,958 y DIgSILENT 0,954 (el modo de las
+      barras de otro alimentador, T35 y RF-116). Detalle en `D:/converter/auditoria_pf_2112/concordancia.txt`.
+- [x] T34. [DIgSILENT] `obras_pf.py` aplica la obra en la red con las cargas apartadas y lleva `X(1)` a `X`: la mitad
       partida nunca recibe la obra, y en NA203 ninguna de las 147 variantes llegó a la máxima. Decidir si la obra del
       tramo se aplica también a su mitad (y el oráculo la refuerza con ella) o si la escalera la propone aparte. (RF-110)
       Hecho cuando: una variante de NA203 con la mitad reforzada llega a la máxima en DIgSILENT y el oráculo dice lo
       mismo.
       Decisión (09-12, del integrador): la obra se aplica también a la mitad, que es el mismo tramo físico partido por la
       carga (RF-114); el código va en T36 y aquí queda la comprobación en DIgSILENT.
+      Cerrada (21-12): `variantes_medidas.jsonl` l. 537 a 542, NA203 con el oráculo 2026-12-09.5 (desde T36 la obra
+      del tramo va también a su mitad, RF-114): «oraculo_cumple» 1,0 y DIgSILENT «maxima» true, cargabilidad máxima
+      59,2 %, u_min de media 0,9724 y sorteos 1,0, con 28,3 km de sección y 43,4 km de terna.
 - [ ] T35. Clasificar los desacuerdos que quedan en la reevaluación (PA217, AL209, LL202, CHI201, IN111 a IN113,
       IC107, CA101, CHN102, NA205): DIgSILENT da «?» en la tensión de la carga nueva o deja barras aisladas (AL209, PA217)
       y el oráculo no; el oráculo da «sale de los límites» en barras de otro alimentador del sistema. La reevaluación

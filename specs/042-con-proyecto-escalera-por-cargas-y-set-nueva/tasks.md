@@ -651,8 +651,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
       Hecho cuando: `pytest -q tests/test_informe_factibilidad_un_paso.py -k rf194` pasa. Hecho el 2026-12-13: en verde.
 - [x] T156 SIN-VERIFICAR-CON-PROYECTO (13-12). En el proyecto nuevo, el paso de cargas no busca en «Con proyecto» las que no convergen juntas ni lo verifica; el bloque se verifica en «Cargas nuevas». (RF-194)
       Hecho cuando: `pytest -q tests/test_cargas_pf_guion.py -k rf194` pasa. Hecho el 2026-12-13: en verde.
-- [ ] T155 [DIgSILENT] Un sistema convertido desde cero llega a «Con proyecto» copiado de «Con cargas» y allí solo se ponen obras. (RF-194)
+- [x] T155 [DIgSILENT] Un sistema convertido desde cero llega a «Con proyecto» copiado de «Con cargas» y allí solo se ponen obras. (RF-194)
       Hecho cuando: en el Registro de su «Con proyecto» no hay «reponer cargas» ni «solas no convergen», y sus cargas son las de «Con cargas».
+      Cerrada (21-12): Chincha, convertido desde cero (`D:/converter/pendientes_1212/chincha_cp_1612.log` l. 1:
+      «proyecto nuevo del conversor: «Con proyecto» es copia de «Cargas nuevas» con sus obras»); los registros de su «Con
+      proyecto» del 16-12 (trabajos 7be21d0a7516, 5a07c7ac6653 y fa56549fc1fb) sin «reponer cargas» ni «solas no
+      convergen» (`reponer_cargas_*.json`: «repuestas» vacío), y la sonda del 19-12
+      (`datos/registros/chincha_maximas_20261218/diez_por_ciento/orden.log`) con 1248 cargas y 95,9568 MW en los dos
+      casos.
 - [x] T159. La escalera del proyecto nuevo no repite a los resueltos, prueba la troncal nueva con 120 y 240 mm², la
       sección escalonada y la sección antes que los bancos donde el perfil lo pide. (RF-195, RF-196, RF-197, RF-198)
       Hecho cuando: `pytest -q tests/test_reponer_eleccion.py -k rf195` y `pytest -q

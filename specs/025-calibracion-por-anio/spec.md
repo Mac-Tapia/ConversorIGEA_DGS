@@ -1,6 +1,6 @@
 # Spec 025 — Calibración por año de medición
 
-Estado: implementada (2026-12-06: RF-89, T33 cerrada; falta T34 en DIgSILENT) · cumplida (2026-11-22: T27 en DIgSILENT y T30; todas sus tareas cerradas) · antes implementada (2026-11-12: RF-79 a RF-83 por PA297, falta la prueba en DIgSILENT T27; T22 con la suite completa sin omitidas; RF-26 a RF-35 añadidos el 2026-10-23) · Fecha: 2026-10-23
+Estado: cumplida (2026-12-21: T34 cerrada con las sondas de Pisco y Nasca del 18-12; todas sus tareas cerradas) · antes implementada (2026-12-06: RF-89, T33 cerrada; falta T34 en DIgSILENT) · cumplida (2026-11-22: T27 en DIgSILENT y T30; todas sus tareas cerradas) · antes implementada (2026-11-12: RF-79 a RF-83 por PA297, falta la prueba en DIgSILENT T27; T22 con la suite completa sin omitidas; RF-26 a RF-35 añadidos el 2026-10-23) · Fecha: 2026-10-23
 
 ## Contexto y objetivo
 

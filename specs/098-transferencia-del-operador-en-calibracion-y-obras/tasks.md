@@ -209,5 +209,10 @@
       Hecho cuando: `pytest -q tests/test_ajuste_cabecera_web.py -k rf71` pasa. Hecho el 2026-12-18.
 - [x] T51 TRASLADO-EN-DIGSILENT (18-12). `tools/transferencia_definitiva_pf.py`. (RF-72)
       Hecho cuando: `pytest -q tests/test_transferencia_definitiva.py` pasa. Hecho el 2026-12-18.
-- [ ] T52 [DIgSILENT] Pisco: AL105 a PO101 y PA217 a AL209, calibrados con su máxima de hoy. (RF-71, RF-72)
+- [x] T52 [DIgSILENT] Pisco: AL105 a PO101 y PA217 a AL209, calibrados con su máxima de hoy. (RF-71, RF-72)
       Hecho cuando: los cuatro cuadran en ±1 % y las SED trasladadas consumen en su alimentador nuevo.
+
+      Cerrada (21-12, auditoría de la evidencia del 18-12): recalibración de Pisco por `tools/sistema_web.py`,
+      `datos/registros/pisco_maximas_20261218/orden_g2.log`: cuadre AL105 −0,08 %, PO101 −0,01 %, PA217 −0,03 % y AL209
+      −0,07 % (tolerancia 1 %); «PO101 … 182 escaladas … 182 consumen en el flujo» y «AL209 … 67 escaladas … 67 consumen»,
+      con los traslados de `hecho_AL105_PO101.json` (186 reciben) y `hecho_PA217_AL209.json` (75 reciben).
