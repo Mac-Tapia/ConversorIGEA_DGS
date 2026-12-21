@@ -42,8 +42,12 @@ REQUERIDOS: dict[str, tuple[str, ...]] = {
     # 107:RF-26: una rama serie entre dos barras (condensador serie ``ElmScap`` o reactancia serie ``ElmSind`` de
     # DIgSILENT), con su resistencia y su reactancia en ohmios; la de un condensador, negativa.
     'serie': ('desde', 'hasta', 'r_ohm', 'x_ohm'),
+    # 107:RF-238: una máquina en servicio como fuente del cortocircuito (IEC 60909): la síncrona con su reactancia
+    # subtransitoria y la estática con su factor k. No entra en el flujo: allí es la red externa PV o una inyección.
+    # Sus datos los pide el cortocircuito (``red_pandapower.faltan_para_cortocircuito``), no el flujo.
+    'maquina_cc': ('barra',),
 }
-_BARRAS = {'red_externa': ('barra',), 'linea': ('desde', 'hasta'), 'trafo2': ('hv', 'lv'),
+_BARRAS = {'maquina_cc': ('barra',), 'red_externa': ('barra',), 'linea': ('desde', 'hasta'), 'trafo2': ('hv', 'lv'),
            'trafo3': ('hv', 'mv', 'lv'), 'compensacion': ('barra',), 'union': ('desde', 'hasta'),
            'serie': ('desde', 'hasta')}
 _TEXTO = {'id', 'tipo', 'set', 'rol', 'titular', 'desde', 'hasta', 'hv', 'mv', 'lv', 'barra', 'funcion', 'areas'}
@@ -56,14 +60,16 @@ _CONTRATO = _TEXTO | {k for claves in REQUERIDOS.values() for k in claves}
 #: red trae más de una (``red_pandapower.referencias``, 107:RF-3).
 #: ``abierto_en`` (107:RF-27) son los lados de una rama con el interruptor de cubículo abierto, separados por comas: sin
 #: ella, el libro escrito desde DIgSILENT (:func:`escribir_libro_red`) cerraría al leerse lo que el proyecto tiene abierto.
-OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra', 'abierto_en'})
+OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra', 'abierto_en', 'clase'})
 #: ``p_mw`` (con ``q_mvar``) es la consigna de una red externa PQ o PV que no es la referencia: entra como inyección
 #: (107:RF-25).
 OPCIONALES = OPCIONALES_TEXTO | {'tap_min', 'tap_max', 'tap_neutral', 'tap_step_percent', 'tension_operacion_kv',
                                  'p_mw', 'tap_pos', 'paralelo', 'f_hz', 'shift_degree', 'shift_mv_degree',
                                  'shift_lv_degree', 'q_min_mvar', 'q_max_mvar',
                                  # 107:RF-61: la potencia de cortocircuito máxima de la red externa y su R/X (IEC 60909).
-                                 's_sc_max_mva', 'rx_max'}
+                                 's_sc_max_mva', 'rx_max',
+                                 # 107:RF-238: los datos de cortocircuito de una máquina (``maquina_cc``).
+                                 'vn_kv', 'xdss_pu', 'rdss_pu', 'cos_phi', 'k_sc'}
 #: 107:RF-27: los lados de una rama cuyo interruptor de cubículo está abierto («desde», «hasta», «hv», «mv», «lv» o
 #: «barra»); DIgSILENT la deja desconectada de ese lado.
 ABIERTO_EN = 'abierto_en'

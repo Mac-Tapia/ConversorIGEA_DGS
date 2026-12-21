@@ -541,6 +541,14 @@ Nota U02, 2026-11-08: aclaración universal RF-39/RF-50 y regresión permanente 
 - [ ] T122 Las variantes de varios alimentadores medidas a la vez, en un solo flujo del sistema por tanda. (RF-169)
       Hecho cuando: una prueba con tres alimentadores pendientes mide sus primeras variantes en una sola orden `--evaluar`
       y da a cada uno el veredicto que daba su escalera propia; y en DIgSILENT, una corrida real lo confirma.
+      Código (21-12): `obras_escalera` prepara antes cada alimentador cuando evalúa varios sin aplicar nada y
+      `_primeras_en_conjunto` manda en una sola orden `--evaluar` (`primeras_en_conjunto` del plan) sus variantes de obras
+      solo suyas (bancos, sección, terna, transformador de SED) hasta la primera que cumple con la máxima; el guion pone
+      una de cada uno por ronda, corre un flujo, lee a cada alimentador por separado y lo juzga con sus barras y tramos
+      (lo compartido, aparte). Lo que no cumple se guarda con la huella de su escalera (098:RF-32) y no se mide otra vez;
+      el que cumple, el que no se puede juzgar así y el de obras de otro tipo siguen con su escalera propia. Pruebas:
+      `pytest -q -p no:cacheprovider tests/test_obras_pf_guion.py tests/test_casos_por_anio.py -k rf169`. Falta la
+      corrida en DIgSILENT.
 - [x] T123 La consigna de cabecera como primera variante cuando la fuente pasa el máximo, y sin «ya cumple» mientras esté
       ofrecida con barras sobre el máximo. (RF-171)
       Hecho cuando: `pytest -q tests/test_escalera_optima.py tests/test_obras_pf_web.py -k rf171` pasa. Hecho el 2026-12-12.

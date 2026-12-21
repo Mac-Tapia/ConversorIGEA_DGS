@@ -1884,3 +1884,83 @@ def test_042_rf165_la_red_y_los_tipos_se_leen_una_vez_por_orden(monkeypatch):
     _actual_no_cumple(monkeypatch)
     guion.evaluar(otra, _plan(alims2, variantes=variantes[:1], sorteos=[], barras_cargas=[], parametros=PERFIL_ESCALERA))
     assert len(tipos) == 2
+
+
+# =========================================================================== 042:RF-169
+def _tres_con_su_demanda(mw: dict[str, float]):
+    """Tres alimentadores con «Sin proyecto» y «Con proyecto», cada uno con la demanda que se le da (MW, repartida entre
+    sus tres cargas): en el doble la caída de cada barra crece con ella, y una obra en el alimentador la baja un 2 %."""
+    alims = tuple(mw)
+    app = fake_pf.proyecto(alimentadores=alims, cargas_por_alim=3, bt=True, flujo=True, escenario=True)
+    for f, total in mw.items():
+        for c in _elm(app, f).GetObjs('ElmLod'):
+            c.plini = total / 3
+    base = {'variaciones': [], 'feeders': list(alims), 'excluidos': [],
+            'ajustes': [{'feeder': f, 'cuadrado': True} for f in alims]}
+    informe, codigo = casos_pf.preparar(app, {'project': 'P', 'feeders': list(alims), 'base': base,
+                                              'caso_base_sin_verificar': {}})
+    assert codigo == 0, informe
+    return app, list(alims)
+
+
+#: Con la carga nueva al final de la troncal (B3) y 0,95 p.u. de mínima: 1,69 MW no cumple sin obra y sí con la terna;
+#: 2,0 MW no cumple con ninguna de las dos.
+PERFIL_RF169 = {**PERFIL_ESCALERA, 'estudios': {'tension_min_pu': 0.95, 'tension_max_pu': 1.05,
+                                                'cargabilidad_max_pct': 1000}}
+
+
+def test_042_rf169_tres_alimentadores_miden_sus_primeras_variantes_en_una_orden(monkeypatch):
+    """042:RF-169 — con tres alimentadores con variantes por medir, una sola orden ``--evaluar`` pone la primera variante
+    de cada uno y las mide en un mismo flujo del sistema; cada una se juzga con las barras y los tramos de su
+    alimentador y sale con el mismo veredicto, motivos y medida que en su escalera propia. El que cumple con la máxima
+    deja el conjunto (sus sorteos, en su escalera); el que tiene más variantes sigue en la ronda siguiente; al terminar no
+    queda ninguna obra y los casos siguen como estaban."""
+    monkeypatch.setitem(guion.CONSTRUCTORES, 'terna', _terna)
+    app, alims = _tres_con_su_demanda({'F1': 1.69, 'F2': 2.0, 'F3': 2.0})
+    variantes = {'F1': [{'nombre': 'terna F1', 'obras': [_obra_terna('F1', [CON])], 'costo_base': 1.0}],
+                 'F2': [{'nombre': 'terna F2', 'obras': [_obra_terna('F2', [CON])], 'costo_base': 1.0}],
+                 'F3': [{'nombre': 'terna F3', 'obras': [_obra_terna('F3', [CON])], 'costo_base': 1.0},
+                        {'nombre': 'dos ternas F3', 'obras': [_obra_terna('F3', [CON], ('L1', 'L2'))],
+                         'costo_base': 2.0}]}
+    barras = {f: [f'{f}_B3'] for f in alims}
+    # Lo que da la escalera propia de cada uno, una orden por alimentador.
+    propia = {}
+    for f in alims:
+        informe, codigo = guion.evaluar(app, _plan([f], variantes=variantes[f], sorteos=[], barras_cargas=barras[f],
+                                                   parametros=PERFIL_RF169))
+        assert codigo == 0 and 'ya_cumple' not in informe, informe
+        propia[f] = {x['nombre']: x for x in informe['variantes']}
+    assert propia['F1']['terna F1']['maxima'] and not propia['F2']['terna F2']['maxima']
+    assert not any(x['maxima'] for x in propia['F3'].values())
+    antes = (_activas(app, SIN), _activas(app, CON), _variaciones(app))
+    # De qué flujo sale la medida de cada alimentador y cuántas obras había puestas en él.
+    medir = guion.medida_para_criterio
+    lecturas = []
+
+    def medida(app_, alims_, feeders, **k):
+        if k.get('flujo') is not None:
+            puestas = sum(1 for v in app_.GetActiveNetworkVariations() if v.loc_name.startswith('Obra_'))
+            lecturas.append((id(k['flujo']), tuple(feeders), puestas))
+        return medir(app_, alims_, feeders, **k)
+
+    monkeypatch.setattr(guion, 'medida_para_criterio', medida)
+    plan = _plan(alims, variantes=[], sorteos=[], barras_cargas=[b for f in alims for b in barras[f]],
+                 parametros=PERFIL_RF169,
+                 primeras_en_conjunto={f: {'variantes': variantes[f], 'barras_cargas': barras[f]} for f in alims})
+    informe, codigo = guion.evaluar(app, plan)
+    assert codigo == 0, informe
+    primeras = informe['primeras']
+    # La primera ronda: las tres variantes puestas a la vez y un solo flujo para medir a los tres, cada uno por separado.
+    con_las_tres = [x for x in lecturas if x[2] == 3]
+    assert sorted(f for _id, (f,), _n in con_las_tres) == ['F1', 'F2', 'F3'], lecturas
+    assert len({i for i, _f, _n in con_las_tres}) == 1, lecturas
+    claves = ('maxima', 'motivos', 'perdidas_kw', 'u_cargas', 'u_min_mt', 'u_max_mt', 'bajo_limite', 'carga_max_pct',
+              'puntos_criticos')
+    for f in alims:
+        assert [x['nombre'] for x in primeras[f]['filas']] == list(propia[f]), (f, primeras[f])
+        for x in primeras[f]['filas']:
+            assert {k: x[k] for k in claves} == {k: propia[f][x['nombre']][k] for k in claves}, (f, x)
+    assert primeras['F1']['filas'][0]['en_conjunto'] == ['F1', 'F2', 'F3']
+    assert primeras['F3']['filas'][1]['en_conjunto'] == ['F3']
+    assert 'cumple con la máxima' in primeras['F1']['sigue']
+    assert (_activas(app, SIN), _activas(app, CON), _variaciones(app)) == antes

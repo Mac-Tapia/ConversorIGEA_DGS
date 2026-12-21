@@ -12413,7 +12413,9 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     # los alimentadores del trabajo; de mayor a menor potencia para aislar en DIgSILENT.
     partida = memo.setdefault('partida_no_converge', {}) if memo is not None else {}
     orden_kw = [str(c['variacion']) for c in sorted(cargas, key=lambda c: -float(c.get('kw') or 0)) if c.get('variacion')]
-    for f in con_cargas:
+    def preparar(f: str) -> dict[str, Any]:
+        """042:RF-169: lo de ``f`` hasta el plan de su evaluación: su lectura, sus variantes y lo que ya se sabe. Sin plan
+        (``fila`` sola), el alimentador ya terminó aquí; ``resuelto``, además, queda resuelto."""
         ctx.check_cancel()
         # 087:RF-78: las que no caben de otros alimentadores, apartadas solo mientras se mide y aplica este; las suyas
         # quedan: su escalera es lo que las corrige.
@@ -12488,12 +12490,10 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                          'sigue con el siguiente alimentador.')
                 fila['avisos'].append(texto)
                 ctx.log(texto)
-                resultado.append(fila)
-                continue
+                return {'fila': fila}
         if rc or not d:
             fila['avisos'].append(f'{f}: no se pudo leer su troncal en DIgSILENT.')
-            resultado.append(fila)
-            continue
+            return {'fila': fila}
         # 042: la barra de media de cada carga; la de una ampliación es la de baja de su SED.
         media = d.get('media') or {}
         barras = list(dict.fromkeys(media.get(b, b) for b in barras))
@@ -12567,8 +12567,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
                 fila['alternativas'] = [{'numero': 1, 'nombre': f'ninguna obra corrige; no hay variante que probar hasta {hasta}',
                                          'escalones': [], 'inversion': None, 'costo_anual': None, 'fraccion': None, 'elegida': False}]
                 _guardar_alternativas_escalera(ws, project, f'{f} · {etiqueta_previas}', fila['alternativas'])
-            resultado.append(fila)
-            continue
+            return {'fila': fila}
         ctx.log(f"{f}: {len(vs)} variantes en el orden {', '.join(eo.ORDEN)}…")   # 063:RF-21
         # 025:RF-71: el guion sortea de la más barata a la más cara; para ordenar, el costo anual
         # sin pérdidas de cada variante y lo que cuesta al año cada kW perdido en la máxima.
@@ -12627,11 +12626,47 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             fila['conserva'] = vieja.get('nombre')
             ctx.log(f"{f}: «{vieja.get('nombre')}» se eligió con esta misma red, cargas y costos: se conserva sin medir "
                     'de nuevo.')  # 098:RF-36
-            resultado.append(fila)
-            resueltos.append(f)
-            continue
+            return {'fila': fila, 'resuelto': True}
         # 025:RF-73: sin el estado de «Con proyecto» no se sabe si es la misma red: se mide.
         ev = _evaluacion_hecha(ws, plan_ev) if datos.get('variaciones_activas') is not None else None
+        return {'fila': fila, 'datos': datos, 'vs': vs, 'plan_ev': plan_ev, 'comun': comun, 'vecinos_f': vecinos_f,
+                'objetivo_previo': objetivo_previo, 'vieja': vieja, 'a_medir': a_medir, 'ev': ev}
+
+    # 042:RF-169 (usuario, 2026-12-12: «DIgSILENT puede validar todo el sistema en una sola ejecución de flujos, no
+    # necesariamente por cada alimentador, y lo hace en segundos»): al evaluar varios alimentadores sin aplicar nada,
+    # primero se prepara cada uno y sus variantes se miden juntas, una de cada uno por flujo; después cada escalera sigue
+    # como siempre y no repite lo medido (098:RF-32). Al aplicar no: la obra de uno cambia la red que lee el siguiente.
+    preparados: dict[str, Any] = {}
+    if not aplicar and memo is not None and len(con_cargas) > 1:
+        for f in con_cargas:
+            try:
+                preparados[f] = preparar(f)
+            except Exception as exc:  # noqa: BLE001 - se lanza en su turno, como sin el conjunto
+                if type(exc).__name__ in NO_SE_AISLAN:
+                    raise
+                preparados[f] = exc
+                break
+        try:
+            _primeras_en_conjunto(ws, ctx, project, {f: e for f, e in preparados.items()
+                                                     if isinstance(e, dict) and 'plan_ev' in e}, memo, valle)
+        except Exception as exc:  # noqa: BLE001 - 042:RF-156: medir juntos ahorra órdenes; si falla, cada uno la suya
+            if type(exc).__name__ in NO_SE_AISLAN:
+                raise
+            ctx.log(f'La medida conjunta no se pudo preparar ({type(exc).__name__}: {exc}); cada alimentador sigue con su '
+                    'escalera.')  # 042:RF-169
+    for f in con_cargas:
+        ctx.check_cancel()
+        est = preparados.pop(f) if f in preparados else preparar(f)
+        if isinstance(est, Exception):
+            raise est
+        if 'plan_ev' not in est:
+            resultado.append(est['fila'])
+            if est.get('resuelto'):
+                resueltos.append(f)
+            continue
+        fila, datos, vs, plan_ev, comun = est['fila'], est['datos'], est['vs'], est['plan_ev'], est['comun']
+        vecinos_f, objetivo_previo, vieja, a_medir, ev = (est['vecinos_f'], est['objetivo_previo'], est['vieja'],
+                                                          est['a_medir'], est['ev'])
         if ev is not None:
             ctx.log(f'{f}: se reutiliza su evaluación ya terminada con los mismos datos.')  # 025:RF-73
         else:
@@ -12879,6 +12914,108 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             except Exception as exc:  # noqa: BLE001 - se informa al operador y la escalera sigue
                 ctx.log(f'Episodios del agente: no se guardan ({exc}); la escalera sigue.')
     return salida
+
+
+#: 042:RF-169: las obras que solo cambian la red de su alimentador. Con las demás (la consigna de la SET, el enlace, la
+#: migración, el cambio de nivel, la transferencia o el regulador, que se compara con la misma variante sin él, 098:RF-34)
+#: la variante no se juzga con las barras y los tramos de uno solo, y sigue en su escalera.
+OBRAS_DE_UN_ALIMENTADOR = frozenset({'condensador', 'terna', 'seccion', 'transformador'})
+#: 042:RF-169: lo que tiene que ser igual en los planes de los alimentadores que se miden juntos: el proyecto, los casos,
+#: lo apartado y el criterio. Un alimentador con otras cargas apartadas (087:RF-78) se mide en otro grupo.
+_CLAVES_DEL_CONJUNTO = ('project', 'folder', 'anio_casos', 'casos_de_anio', 'procedencia_capex', 'apartar_cargas_de',
+                        'apartar_variaciones', 'ajustes_solo_diagnostico', 'objetivo_absoluto', 'parametros', 'tipo_cambio',
+                        'otro_proyecto')
+
+
+def _primeras_en_conjunto(ws: Workspace, ctx: JobContext, project: str, preparados: Mapping[str, Mapping[str, Any]],
+                          memo: dict, valle: Mapping[str, Any] | None) -> None:
+    """042:RF-169: las variantes por medir de varios alimentadores del mismo trabajo, en una sola orden ``--evaluar``.
+
+    Usuario (2026-12-12): «DIgSILENT puede validar todo el sistema en una sola ejecución de flujos, no necesariamente por
+    cada alimentador, y lo hace en segundos». Antes cada alimentador abría su orden y medía sus variantes una a una, aunque
+    los demás esperaran con las suyas. Aquí el guion pone una variante de cada uno por flujo y juzga cada una con las
+    barras y los tramos de su alimentador. Lo que no cumple con la máxima queda guardado con la huella de su escalera
+    (098:RF-32) y su escalera no lo mide otra vez; la que cumple se sortea y se mide en su escalera, con su variante sola.
+    Las tres alternativas por problema y la elección por coste son las de siempre: las hace cada escalera con lo medido.
+
+    Fuera del conjunto, y con su escalera de siempre: el que ya se evaluó con los mismos datos (025:RF-73), el de un
+    déficit previo (042:RF-64), el que se mide con un vecino (098:RF-25) o con obras o cargas apartadas solo para él
+    (098:RF-36, 087:RF-78), el que ofrece la consigna de cabecera (042:RF-171), el que no tiene huella de su red, y desde
+    la primera variante con una obra que no es solo suya o con bancos que piden el valle (042:RF-120). Si la orden
+    conjunta falla, cada uno sigue con su escalera (042:RF-156).
+    """
+    candidatos: dict[str, list[dict]] = {}
+    guardadas = memo.get('medidas_por_variante') or {}
+    for f, est in preparados.items():
+        plan_ev = est['plan_ev']
+        if est.get('ev') is not None or est.get('objetivo_previo') or list(plan_ev.get('feeders') or []) != [f]:
+            continue
+        if any(plan_ev.get(k) for k in ('apartar_obras', 'enlaces_del_operador', 'apartadas_por_no_converger',
+                                        'aplicando_elegida')):
+            continue
+        huella = _huella_de_la_medida(plan_ev)
+        variantes = list(plan_ev.get('variantes') or [])
+        if huella is None or not plan_ev.get('barras_cargas') or any(
+                o.get('clase') == 'consigna' for v in variantes for o in v.get('obras') or []):
+            continue
+        pendientes = []
+        for v in variantes:
+            x = guardadas.get(_clave_variante(huella, v))
+            if x is not None and _medida_segura(x) is None:
+                if x.get('maxima'):
+                    break                                   # desde la primera que cumple, su escalera
+                continue
+            obras = list(v.get('obras') or [])
+            if not obras or any(o.get('clase') not in OBRAS_DE_UN_ALIMENTADOR or (o.get('alimentador') or f) != f
+                                for o in obras):
+                break
+            if ((plan_ev.get('valle') or valle or {}).get('puntos')
+                    and any(o.get('clase') == 'condensador' for o in obras)):
+                break                                       # 042:RF-120: sus bancos, también en valle
+            pendientes.append(v)
+        if pendientes:
+            candidatos[f] = pendientes
+    grupos: dict[str, list[str]] = {}
+    for f in candidatos:
+        plan_ev = preparados[f]['plan_ev']
+        grupos.setdefault(json.dumps({k: plan_ev.get(k) for k in _CLAVES_DEL_CONJUNTO}, sort_keys=True, ensure_ascii=False,
+                                     default=str), []).append(f)
+    for fs in grupos.values():
+        if len(fs) < 2:
+            continue
+        ctx.check_cancel()
+        planes = {f: preparados[f]['plan_ev'] for f in fs}
+        base = planes[fs[0]]
+        plan = {**{k: base[k] for k in _CLAVES_DEL_CONJUNTO if k in base}, 'feeders': list(fs),
+                'native_action_context': native_action_context(ws, project, list(fs), 'obras'),
+                'variantes': [], 'sorteos': [],
+                'barras_cargas': list(dict.fromkeys(b for f in fs for b in planes[f].get('barras_cargas') or [])),
+                'cargas_sed': {f: (planes[f].get('cargas_sed') or {}).get(f) or {} for f in fs},
+                'primeras_en_conjunto': {f: {'variantes': candidatos[f],
+                                             'barras_cargas': list(planes[f].get('barras_cargas') or []),
+                                             'cargas_sed': (planes[f].get('cargas_sed') or {}).get(f) or {}} for f in fs}}
+        ctx.log(f"{', '.join(fs)}: sus variantes por medir, una de cada uno en un mismo flujo del sistema, en una sola orden "
+                f"({sum(len(candidatos[f]) for f in fs)} variantes).")  # 042:RF-169
+        try:
+            rc, ev, _rep = _guion_pf(ws, ctx, 'obras_pf.py', plan, nombre='escalera_conjunto', args=('--evaluar',))
+        except Exception as exc:  # noqa: BLE001 - 042:RF-156: cada uno sigue con su escalera; se dice
+            if type(exc).__name__ in NO_SE_AISLAN:
+                raise
+            rc, ev = 1, {'error': f'{type(exc).__name__}: {exc}'}
+        if rc or ev.get('error'):
+            ctx.log(f"{', '.join(fs)}: la medida conjunta no se pudo hacer ({ev.get('error') or f'código {rc}'}); cada uno "
+                    'sigue con su escalera.')  # 042:RF-169
+            continue
+        for f in fs:
+            r = (ev.get('primeras') or {}).get(f) or {}
+            filas = list(r.get('filas') or [])
+            no_cumplen = [x for x in filas if not x.get('maxima')]
+            if no_cumplen:
+                _guardar_medidas(planes[f], {'variantes': no_cumplen}, memo)          # 098:RF-32
+            cumple = next((x['nombre'] for x in filas if x.get('maxima')), None)
+            ctx.log(f"{f}: {_cuenta(len(no_cumplen), 'variante medida', 'variantes medidas')} en el conjunto sin cumplir con la "
+                    'máxima' + (f"; «{cumple}» cumple con la máxima y se sortea en su escalera" if cumple else '')
+                    + (f"; sigue con su escalera: {r['sigue']}" if r.get('sigue') and not cumple else '') + '.')  # 042:RF-169
 
 
 def _mejora_de_cada_variante(ws: Workspace, ctx: JobContext, project: str, f: str, datos: Mapping[str, Any], fila: dict,

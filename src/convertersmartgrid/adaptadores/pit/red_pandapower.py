@@ -471,7 +471,9 @@ def comparar_cortocircuito(abierto: ResultadoCortocircuito, digsilent_ikss_ka: M
     """107:RF-61, T73: la diferencia relativa de la Ik″ por barra entre el motor abierto y DIgSILENT, con las mismas
     claves (el id de ``exportar_red``). El criterio se mide en las barras con red externa de S″k conocida: lejos de
     ellas la Ik″ depende de la K_T de cada transformador y de las máquinas, que DIgSILENT trata con su propio modelo."""
-    con_skq = {str(g.get('barra')) for g in red.de_tipo('red_externa') if g.get('s_sc_max_mva') not in (None, '')}
+    con_skq = {str(g.get('barra')) for g in _equivalentes(red) if g.get('s_sc_max_mva') not in (None, '')}
+    # 107:RF-238: también las barras de las máquinas síncronas con su x″d: allí la Ik″ la fija casi solo la máquina.
+    con_skq |= {str(m['barra']) for m in _maquinas_cc(red) if m.get('clase') != 'estatica'}
     filas = []
     for barra in sorted(set(abierto.ikss_ka) | {str(b) for b, v in digsilent_ikss_ka.items() if v}):
         a, d = abierto.ikss_ka.get(barra), digsilent_ikss_ka.get(barra)
@@ -509,10 +511,59 @@ def comparar_con_digsilent(informe: Mapping, area: str, titular: str) -> dict:
     return comparar_cortocircuito(cortocircuito(red), (informe.get('cortocircuito') or {}).get('ikss_ka') or {}, red)
 
 
+#: 107:RF-238: lo que IEC 60909 pide de cada máquina, por clase: la síncrona, su reactancia subtransitoria y su tensión
+#: nominal y su cos φ (la corrección K_G, 6.6.1); la estática, el cociente k entre su corriente de cortocircuito y la nominal.
+DATOS_MAQUINA = {'sincrona': ('sn_mva', 'vn_kv', 'xdss_pu', 'cos_phi'), 'estatica': ('sn_mva', 'k_sc')}
+
+
+def _equivalentes(red: RedArea) -> list[dict]:
+    """107:RF-238: las redes externas que son una red equivalente. Una máquina exportada como red externa del flujo
+    (``maquina`` o ``maquina_referencia``) aporta por su ``maquina_cc``, y un SVC (``compensador``) no aporta corriente de
+    cortocircuito en IEC 60909; si la red no trae ninguna ``maquina_cc`` (un libro de antes), todas cuentan como
+    equivalentes, como hasta ahora."""
+    if not _maquinas_cc(red):
+        return list(red.de_tipo('red_externa'))
+    return [g for g in red.de_tipo('red_externa')
+            if not (g.get('maquina') or g.get('maquina_referencia') or g.get('compensador'))]
+
+
+def _maquinas_cc(red: RedArea) -> list[dict]:
+    return list(red.de_tipo('maquina_cc'))
+
+
 def faltan_para_cortocircuito(red: RedArea) -> list[str]:
-    """107:RF-62: lo que le falta a la red para el cortocircuito de IEC 60909, por red externa («RE-1: s_sc_max_mva»)."""
-    return [f"{g['id']}: {clave}" for g in red.de_tipo('red_externa') for clave in DATOS_CORTOCIRCUITO
-            if g.get(clave) in (None, '')]
+    """107:RF-62: lo que le falta a la red para el cortocircuito de IEC 60909, por red externa («RE-1: s_sc_max_mva»);
+    107:RF-238: y por máquina, el dato de su clase."""
+    faltan = [f"{g['id']}: {clave}" for g in _equivalentes(red) for clave in DATOS_CORTOCIRCUITO
+              if g.get(clave) in (None, '')]
+    for m in _maquinas_cc(red):
+        faltan += [f"{m['id']}: {clave}" for clave in DATOS_MAQUINA[_clase(m)] if m.get(clave) in (None, '')]
+    return faltan
+
+
+def _clase(m: Mapping) -> str:
+    return 'estatica' if m.get('clase') == 'estatica' else 'sincrona'
+
+
+def _maquinas_en_cortocircuito(pp, net, bus, red: RedArea, fuera: set[str], *, hay_equivalente: bool) -> None:
+    """107:RF-238: cada ``maquina_cc`` como fuente de IEC 60909 en pandapower. La síncrona, un ``gen`` con su x″d, su
+    resistencia (de p.u. en su base a ohmios) y su cos φ, con los que pandapower aplica la corrección K_G (6.6.1); la
+    estática, un ``sgen`` de fuente de corriente con su k (6.6). Sin red equivalente, la primera síncrona es la referencia
+    del cálculo: el cortocircuito no depende de cuál."""
+    primera = not hay_equivalente
+    for m in _maquinas_cc(red):
+        servicio = m['id'] not in fuera
+        sn = float(m['sn_mva'])
+        if _clase(m) == 'estatica':
+            pp.create_sgen(net, bus[m['barra']], p_mw=0.0, sn_mva=sn, k=float(m['k_sc']),
+                           generator_type='current_source', name=m['id'], in_service=servicio)
+            continue
+        vn = float(m['vn_kv'])
+        rdss = float(m.get('rdss_pu') or 0.0) * vn ** 2 / sn
+        pp.create_gen(net, bus[m['barra']], p_mw=0.0, vm_pu=1.0, sn_mva=sn, vn_kv=vn, xdss_pu=float(m['xdss_pu']),
+                      rdss_ohm=rdss, cos_phi=float(m['cos_phi']), name=m['id'], in_service=servicio,
+                      slack=primera and servicio)
+        primera = primera and not servicio
 
 
 def cortocircuito(red: RedArea, *, fuera: Iterable[str] = ()) -> ResultadoCortocircuito:
@@ -534,7 +585,7 @@ def cortocircuito(red: RedArea, *, fuera: Iterable[str] = ()) -> ResultadoCortoc
     fuera = set(fuera)
     net, bus, _lineas, _trafos, _trafos3 = _red(pp, red, {}, fuera)
     res = ResultadoCortocircuito('abierto')
-    externas = {g['id']: g for g in red.de_tipo('red_externa')}
+    externas = {g['id']: g for g in _equivalentes(red)}
     sin_rx = sorted(i for i, g in externas.items() if g.get('rx_max') in (None, ''))
     if sin_rx:
         res.avisos.append(f"{', '.join(sin_rx)}: sin R/X de la red equivalente; se toma R = "
@@ -543,14 +594,22 @@ def cortocircuito(red: RedArea, *, fuera: Iterable[str] = ()) -> ResultadoCortoc
     for tabla in ('gen', 'sgen'):
         if len(net[tabla]):
             net[tabla]['in_service'] = False
+    # 107:RF-238: la referencia del flujo que es una máquina (o un SVC) no es una red equivalente: sale y aporta, si es
+    # máquina, por su ``maquina_cc``.
+    for i, nombre in zip(net.ext_grid.index, net.ext_grid.name):
+        if str(nombre) not in externas:
+            net.ext_grid.at[i, 'in_service'] = False
     referencias_ids = set(net.ext_grid.name)
     for g in externas.values():
         if g['id'] not in referencias_ids:
             pp.create_ext_grid(net, bus[g['barra']], vm_pu=1.0, name=g['id'], in_service=g['id'] not in fuera)
     for i, nombre in zip(net.ext_grid.index, net.ext_grid.name):
-        g = externas[str(nombre)]
+        g = externas.get(str(nombre))
+        if g is None:
+            continue
         net.ext_grid.at[i, 's_sc_max_mva'] = float(g['s_sc_max_mva'])
         net.ext_grid.at[i, 'rx_max'] = float(g['rx_max']) if g.get('rx_max') not in (None, '') else RX_SIN_DATO
+    _maquinas_en_cortocircuito(pp, net, bus, red, fuera, hay_equivalente=bool(externas))
     import warnings
 
     # 057:RF-7; el FutureWarning es de pandas dentro de pandapower (``build_branch``), no del cálculo.

@@ -5783,14 +5783,18 @@ TOPOLOGIA = frozenset({'enlace', 'migracion', 'tension', 'expreso', 'set_nueva'}
 
 
 def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False,
-                         barras: Iterable[str] = ()) -> dict[str, Any]:
+                         barras: Iterable[str] = (), flujo: dict | None = None) -> dict[str, Any]:
     """Lo que juzga ``escalera_optima.cumple``: si converge, la tensión de cada barra de media
     y la carga de cada tramo de los alimentadores, y sus pérdidas (025:RF-50, RF-53).
 
     ``barras``: las de las cargas nuevas, que se miden estén en el alimentador que estén (042:RF-148).
+    ``flujo``: el flujo ya corrido con lo que está activo; se leen sus resultados sin correr otro (042:RF-169: un flujo
+    del sistema y la lectura de cada alimentador por separado).
     """
     inicio = time.perf_counter()
-    flujo = flujo_de_carga(app, extremos=False, monofasicos=_monofasicos_del_caso(app)) if ligera else flujo_de_carga(app)
+    if flujo is None:
+        flujo = (flujo_de_carga(app, extremos=False, monofasicos=_monofasicos_del_caso(app)) if ligera
+                 else flujo_de_carga(app))
     medio = time.perf_counter()
     out: dict[str, Any] = {'converge': bool(flujo['converged']), 'u': {}, 'carga': {}, 'perdidas_kw': None}
     if ligera:
@@ -6468,6 +6472,147 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
                 # nuevas lo rompen y qué dice DIgSILENT. Nasca (2026-12-03) rehacía la escalera de los 17 por una.
                 informe['conjunto']['no_converge'] = por_que_no_converge(app, casos['con'], flujo_con_mensajes,
                                                                          list(feeders))
+            return informe, 0
+        def primeras_en_conjunto() -> dict[str, Any]:
+            """042:RF-169: las variantes de varios alimentadores, una de cada uno por ronda, en un mismo flujo del sistema.
+
+            Usuario (2026-12-12): «DIgSILENT puede validar todo el sistema en una sola ejecución de flujos, no
+            necesariamente por cada alimentador, y lo hace en segundos». Cada ronda pone la siguiente variante de cada
+            alimentador que sigue en el conjunto, corre un flujo y lee a cada uno por separado: su variante se juzga con
+            sus barras y sus tramos frente a su «Sin proyecto», con el mismo criterio que su escalera. Lo que miden dos
+            alimentadores (el transformador de la SET que comparten) se juzga aparte: si no cumple, la variante no es solo
+            suya y cada uno la mide en su escalera. Un alimentador deja el conjunto en su primera variante que cumple con
+            la máxima (sus sorteos, su alcance y su valle los mide su escalera) o en la que no se puede juzgar así (no se
+            crea, el flujo de todos no converge, deja barras de sus cargas sin tensión o no cambia nada en él): desde ahí
+            sigue con su escalera propia, que no repite lo medido aquí (098:RF-32).
+            """
+            pedidas = plan.get('primeras_en_conjunto') or {}
+            pendientes = [f for f in feeders if (pedidas.get(f) or {}).get('variantes')]
+            salida: dict[str, dict[str, Any]] = {f: {'filas': [], 'sigue': None} for f in pendientes}
+            medias = [t.loc_name for t in app.GetCalcRelevantObjects('*.ElmTerm') or []
+                      if float(getattr(t, 'uknom', 0) or 0) > 1.0]
+            barras_de = {f: list(dict.fromkeys([str(b) for b in pedidas[f].get('barras_cargas') or []]
+                                               + barras_propias_de_cargas(medias, {f: pedidas[f].get('cargas_sed') or {}})))
+                         for f in pendientes}
+
+            def leer(activos: list[str]) -> dict[str, dict[str, Any]]:
+                """Un flujo del sistema y la medida de cada alimentador, como la toma su escalera."""
+                flujo = flujo_de_carga(app)
+                return {f: medida_para_criterio(app, alims, [f], barras=barras_de[f], flujo=flujo) for f in activos}
+
+            def a_su_escalera(fs, motivo: str) -> None:
+                for f in list(fs):
+                    if f in pendientes:
+                        pendientes.remove(f)
+                        salida[f]['sigue'] = motivo
+                        print(f'  {f}: sigue con su escalera: {motivo}', flush=True)
+
+            casos['sin'].Activate()
+            sin_de = leer(pendientes)
+            nombres = de_cada_alimentador()                       # con la red de «Sin proyecto», de quién es cada barra
+            casos['con'].Activate()
+            con_de = leer(pendientes)
+            # Sin obra, cada alimentador se mide igual que en su escalera: el mismo flujo de todo el sistema.
+            for f in list(pendientes):
+                if not con_de[f].get('converge'):
+                    a_su_escalera([f], f"«{NOMBRES['con']}» no converge sin obra")
+                elif cumple(sin_de[f], con_de[f], barras_de[f], p)[0]:
+                    a_su_escalera([f], 'ya cumple con la máxima sin obra; su escalera lo confirma con sus sorteos')
+            vistos: dict[str, int] = {}
+            for f in pendientes:
+                for k in set(con_de[f].get('u') or {}) | set(con_de[f].get('carga') or {}):
+                    vistos[k] = vistos.get(k, 0) + 1
+            compartidos = {k for k, n in vistos.items() if n > 1}
+
+            def parte(m: dict[str, Any], suyo) -> dict[str, Any]:
+                return {**m, 'u': {b: x for b, x in (m.get('u') or {}).items() if suyo(b)},
+                        'carga': {e: x for e, x in (m.get('carga') or {}).items() if suyo(e)}}
+
+            def propia(m: dict[str, Any], f: str) -> dict[str, Any]:
+                fuera = parte(m, lambda k: k not in compartidos)
+                if m.get('aisladas') is not None:
+                    fuera['aisladas'] = [b for b in m['aisladas'] if b in nombres.get(f, ())]
+                return fuera
+
+            ronda = 0
+            while pendientes:
+                if cancelado():
+                    informe['cancelado'] = True
+                    break
+                a_su_escalera([f for f in pendientes if ronda >= len(pedidas[f]['variantes'])], 'sin más variantes')
+                juntas = [(f, pedidas[f]['variantes'][ronda]) for f in pendientes]
+                if not juntas:
+                    break
+                errores: dict[str, str] = {}
+
+                def poner(resto, puestas):
+                    """Crea cada variante de la ronda dentro de la anterior y mide con todas; la que no se crea, fuera."""
+                    if not resto:
+                        return puestas, leer(puestas)
+                    f, v = resto[0]
+                    medido, error = con_variante(v, lambda: poner(resto[1:], puestas + [f]))
+                    if error is not None:
+                        errores[f] = error
+                        return poner(resto[1:], puestas)
+                    return medido
+
+                puestas, con_v = poner(juntas, [])
+                for f, error in errores.items():
+                    a_su_escalera([f], f"«{dict(juntas)[f]['nombre']}» no se crea con las de los demás: {error[:300]}")
+                if not all(con_v[f].get('converge') for f in puestas):
+                    a_su_escalera(puestas, 'el flujo con las variantes de todos no converge')
+                    break
+                aisladas = set(next(iter(con_v.values()), {}).get('aisladas') or ())
+                aisladas -= set(next(iter(sin_de.values()), {}).get('aisladas') or ())
+                if any(not any(b in propios for propios in nombres.values()) for b in aisladas):
+                    a_su_escalera(puestas, 'deja barras aisladas que no son de ningún alimentador del conjunto')
+                    break
+                if compartidos:
+                    juntos = {'converge': True, 'u': {}, 'carga': {}}
+                    antes = {'converge': True, 'u': {}, 'carga': {}}
+                    for f in puestas:
+                        for m, a in ((con_v[f], juntos), (sin_de[f], antes)):
+                            c = parte(m, lambda k: k in compartidos)
+                            a['u'].update(c['u'])
+                            a['carga'].update(c['carga'])
+                    bien_c, motivos_c = cumple(antes, juntos, [], p)
+                    if not bien_c:
+                        de_todos = [f for f in puestas if compartidos & (set(con_v[f].get('u') or {})
+                                                                         | set(con_v[f].get('carga') or {}))]
+                        a_su_escalera(de_todos, 'lo que comparte con los demás no cumple: ' + '; '.join(motivos_c[:3]))
+                for f in [f for f in puestas if f in pendientes]:
+                    v, con_f = dict(juntas)[f], con_v[f]
+                    u = con_f.get('u') or {}
+                    sin_tension = [b for b in barras_de[f] if u.get(b) is None]
+                    if sin_tension:
+                        a_su_escalera([f], f"«{v['nombre']}» deja sin tensión {', '.join(sin_tension[:6])} (081:RF-101)")
+                        continue
+                    if sin_cambio(propia(con_de[f], f), propia(con_f, f)):
+                        a_su_escalera([f], f"«{v['nombre']}» no cambia nada en él (098:RF-28)")
+                        continue
+                    bien, motivos = cumple(propia(sin_de[f], f), propia(con_f, f), barras_de[f], p)
+                    cargas_max = [float(c) for c in (con_f.get('carga') or {}).values() if c is not None]
+                    fila = {'nombre': v['nombre'], 'maxima': bool(bien), 'motivos': list(motivos), 'fraccion': None,
+                            'perdidas_kw': con_f.get('perdidas_kw'), 'error': None, 'sin_sortear': None,
+                            'u_cargas': {b: u.get(b) for b in barras_de[f]},
+                            'u_min_mt': min(u.values()) if u else None, 'u_max_mt': max(u.values()) if u else None,
+                            'puntos_criticos': _puntos_criticos(u, (sin_de[f] or {}).get('u'), u_min=p.tension_min_pu,
+                                                                u_max=p.tension_max_pu),
+                            'bajo_limite': clasificar_bajo_limite((sin_de[f] or {}).get('u') or {}, u, barras_de[f],
+                                                                  p.tension_min_pu, p.tolerancia_pu),
+                            'carga_max_pct': max(cargas_max) if cargas_max else None,
+                            'en_conjunto': sorted(puestas)}
+                    salida[f]['filas'].append(fila)
+                    print(f"  {f}: {v['nombre']}: máxima {'cumple' if bien else 'no cumple'}, medida con "
+                          f"{', '.join(g for g in sorted(puestas) if g != f) or 'ninguno más'}", flush=True)
+                    if bien:
+                        # Sus sorteos, su alcance y su valle, con su variante sola, en su escalera.
+                        a_su_escalera([f], f"«{v['nombre']}» cumple con la máxima")
+                ronda += 1
+            return salida
+
+        if plan.get('primeras_en_conjunto'):
+            informe['primeras'] = primeras_en_conjunto()                            # 042:RF-169
             return informe, 0
         # 087:RF-44: al aplicar la obra ya elegida no hay sorteos (042:RF-59) y sin ellos «ya cumple» con la máxima
         # salía al 100 %: CHI291 (Pisco, 2026-11-04) se dio por resuelto con su sección elegida y sin aplicarla.

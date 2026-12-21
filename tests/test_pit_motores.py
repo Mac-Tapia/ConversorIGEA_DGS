@@ -164,3 +164,58 @@ def test_eleccion_del_motor():
     assert elegir_motor('digsilent', licencia=True) == 'digsilent'
     with pytest.raises(PitError, match='no está disponible'):  # 107:RF-23: disponible, no licencia
         elegir_motor('digsilent', licencia=False)
+
+
+# ----------------------------------------------------------------- 107:RF-238, T73: las máquinas en el cortocircuito
+def _red_maquina(**extra):
+    """Una máquina síncrona de 100 MVA y 10,5 kV (x″d 0,2, R 0,005, cos φ 0,85) en su barra, sin red externa: la
+    referencia del flujo es la máquina, como en la copia de transmisión del 09-12."""
+    from convertersmartgrid.aplicacion.pit.red_area import RedArea
+
+    maquina = {'id': 'G1', 'tipo': 'maquina_cc', 'clase': 'sincrona', 'barra': 'B', 'sn_mva': 100.0, 'vn_kv': 10.5,
+               'xdss_pu': 0.2, 'rdss_pu': 0.005, 'cos_phi': 0.85, **extra}
+    return RedArea('A1', elementos={
+        'barra': [{'id': 'B', 'tipo': 'barra', 'kv': 10.5}],
+        'red_externa': [{'id': 'G1', 'tipo': 'red_externa', 'barra': 'B', 'vm_pu': 1.0, 'tipo_barra': 'SL',
+                         'maquina_referencia': True}],
+        'maquina_cc': [maquina]})
+
+
+def test_107_rf238_la_maquina_sincrona_aporta_con_su_reactancia_subtransitoria():
+    """107:RF-238 — una máquina síncrona sin red externa con S″k da su Ik″ según IEC 60909-0 (ec. 17 y 18, K_G) y no
+    pide la S″k de la red externa que la representa en el flujo."""
+    pytest.importorskip('pandapower')
+    import math
+
+    from convertersmartgrid.adaptadores.pit import red_pandapower as rp
+
+    red = _red_maquina()
+    assert rp.faltan_para_cortocircuito(red) == []
+    cc = rp.cortocircuito(red)
+    c, un, sn, xd, r = 1.1, 10.5, 100.0, 0.2, 0.005
+    kg = c / (1.0 + xd * math.sin(math.acos(0.85)))           # ec. 18 con Un = UrG
+    zg = kg * complex(r, xd) * un ** 2 / sn
+    assert cc.ikss_ka['B'] == pytest.approx(c * un / (math.sqrt(3.0) * abs(zg)), rel=0.01)
+
+
+def test_107_rf238_sin_reactancia_lo_nombra_y_el_svc_no_pide_potencia():
+    """107:RF-238 — sin la x″d de una máquina, el cortocircuito nombra la máquina y el dato; un SVC exportado como red
+    externa (``compensador``) no pide S″k."""
+    from convertersmartgrid.adaptadores.pit import red_pandapower as rp
+
+    red = _red_maquina(xdss_pu=None)
+    red.elementos['red_externa'].append({'id': 'SVC', 'tipo': 'red_externa', 'barra': 'B', 'vm_pu': 1.0,
+                                         'compensador': True})
+    assert rp.faltan_para_cortocircuito(red) == ['G1: xdss_pu']
+
+
+def test_107_rf238_comparacion_mide_en_las_barras_de_las_maquinas():
+    """107:RF-238 — la comparación con ComShc cuenta las barras de las máquinas síncronas en el criterio del 5 %."""
+    pytest.importorskip('pandapower')
+    from convertersmartgrid.adaptadores.pit import red_pandapower as rp
+
+    red = _red_maquina()
+    cc = rp.cortocircuito(red)
+    comp = rp.comparar_cortocircuito(cc, {'B': cc.ikss_ka['B'] * 1.02}, red)
+    assert comp['barras_con_red_externa'] == 1 and comp['cumple'] is True
+    assert rp.comparar_cortocircuito(cc, {'B': cc.ikss_ka['B'] * 1.2}, red)['cumple'] is False

@@ -989,6 +989,10 @@ PIT; nunca se supone.
   del operador, así que no se aplica otra vez. Una fila AT, un sistema sin proyección o un año fuera de su horizonte
   quedarán vacíos con su motivo. En las demás secciones, las pérdidas equivalentes en AT valdrán 1 (sin pérdidas en AT,
   RF-84), y lo que ninguna fuente da quedará vacío con su motivo.
+- RF-238: DONDE la red del área traiga máquinas síncronas o generadores estáticos en servicio, EL SISTEMA los tomará
+  como fuentes del cortocircuito del motor abierto según IEC 60909: la síncrona con su reactancia subtransitoria, su
+  tensión nominal y su factor de potencia, y el generador estático con su factor k. No pedirá la S″k de la red externa que
+  representa a una máquina en el flujo, ni la de un compensador estático, y nombrará la máquina y el dato que le falte.
 
 ## Todas las hojas del expediente vigente y el diagnóstico que espera al F-121 (orden del usuario del 2026-12-09, RF-190 a RF-205)
 

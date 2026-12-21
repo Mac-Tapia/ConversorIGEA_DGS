@@ -429,6 +429,29 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
                                         'kv': _kv_barra(m, 'bus1'), 'vm_pu': _num(m, 'usetp'), 'tipo_barra': 'PV',
                                         'p_mw': None if p is None else p * unidades, **_limites_q(m, unidades),
                                         'maquina': True, **_estacion(m), **comun, 'fuente': fuente(m)}))
+    for m in _objetos(app, '*.ElmSym'):
+        # 107:RF-238, T73: toda máquina síncrona en servicio aporta al cortocircuito con su x″d (IEC 60909-0, 3.6), sea
+        # cual sea su control en el flujo. El 09-12 la copia de transmisión traía 242 y ninguna red externa con S″k: el
+        # motor abierto se quedó sin comparar con ComShc.
+        if _fuera_de_servicio(m):
+            continue
+        tipo, unidades = _objeto(m, 'typ_id'), _num(m, 'ngnum') or 1.0
+        sgn = _num(tipo, 'sgn')
+        out.append(_sin_vacios({**ident(m), 'tipo': 'maquina_cc', 'clase': 'sincrona', 'barra': _barra(m, 'bus1'),
+                                'kv': _kv_barra(m, 'bus1'), 'sn_mva': None if sgn is None else sgn * unidades,
+                                'vn_kv': _num(tipo, 'ugn'), 'xdss_pu': _num(tipo, 'xdss'),
+                                'rdss_pu': _num(tipo, 'rstr'), 'cos_phi': _num(tipo, 'cosn'), **comun,
+                                'fuente': fuente(m)}))
+    for m in _objetos(app, '*.ElmGenstat'):
+        # 107:RF-238: el generador estático aporta k veces su corriente nominal (IEC 60909-0:2016, 6.6, ``Kfactor`` de
+        # DIgSILENT). Sin k no se supone: queda en faltantes del cortocircuito.
+        if _fuera_de_servicio(m):
+            continue
+        sgn = _num(m, 'sgn')
+        unidades = _num(m, 'ngnum') or 1.0
+        out.append(_sin_vacios({**ident(m), 'tipo': 'maquina_cc', 'clase': 'estatica', 'barra': _barra(m, 'bus1'),
+                                'kv': _kv_barra(m, 'bus1'), 'sn_mva': None if sgn is None else sgn * unidades,
+                                'k_sc': _num(m, 'Kfactor'), **comun, 'fuente': fuente(m)}))
     # 107:RF-41: el controlador de estación de cada SVC, por si el SVC no lo enlaza en c_pstac (los controladores de la
     # copia de transmisión nombran sus equipos en psym).
     ctrl_de_svc = {_id(x): c for c in _objetos(app, '*.ElmStactrl')
@@ -440,7 +463,7 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
         if _fuera_de_servicio(s) or _abiertos(s, (('bus1', 'barra'),)):
             continue
         base = {**ident(s), 'tipo': 'red_externa', 'barra': _barra(s, 'bus1'), 'kv': _kv_barra(s, 'bus1'),
-                'vm_pu': _num(s, 'usetp'), 'p_mw': 0.0, **comun, 'fuente': fuente(s)}
+                'vm_pu': _num(s, 'usetp'), 'p_mw': 0.0, 'compensador': True, **comun, 'fuente': fuente(s)}
         if _num(s, 'i_ctrl') == 2:
             # 107:RF-31: con control de Q, el SVC da su Q (qsetp, convenio de generación) y no regula tensión.
             out.append(_sin_vacios({**base, 'tipo_barra': 'PQ', 'q_mvar': _num(s, 'qsetp') or 0.0}))
@@ -1278,6 +1301,33 @@ NOMBRE_SHC = 'CSG_cortocircuito_pit'
 OPCIONES_SHC = {'iopt_mde': 1, 'iopt_cur': 0, 'iopt_shc': '3psc', 'iopt_allbus': 1}
 
 
+def _contribuciones(app, orden, barras, pedidas) -> dict[str, Any]:
+    """107:RF-238, T73: con una falla sola en cada barra pedida (``iopt_allbus`` 0 y ``shcobj``), la Ik″ que da cada
+    máquina síncrona y cada generador estático en su borne (``m:Ikss:bus1``). Con ella se ve cómo trata ``ComShc`` cada
+    clase de máquina, en vez de suponerlo: el 21-12 los generadores estáticos de la copia de transmisión sumaban 10 GW y
+    el motor abierto daba, sin ellos, la mitad de la Ik″ de DIgSILENT y, con ellos, 1,4 veces en el sur."""
+    por_id = {_id(b): b for b in barras}
+    maquinas = [m for patron in ('*.ElmSym', '*.ElmGenstat') for m in _objetos(app, patron)
+                if not _fuera_de_servicio(m)]
+    salida: dict[str, Any] = {}
+    for barra in pedidas:
+        objeto = por_id.get(str(barra))
+        if objeto is None:
+            salida[str(barra)] = {'error': 'barra no encontrada en la copia'}
+            continue
+        orden.iopt_allbus = 0
+        orden.shcobj = objeto
+        rc = orden.Execute()
+        if rc:
+            salida[str(barra)] = {'error': f'ComShc terminó con el código {rc}'}
+            continue
+        aportes = {_id(m): _num(m, 'm:Ikss:bus1') for m in maquinas}
+        salida[str(barra)] = {'ikss_ka': _num(objeto, 'm:Ikss'),
+                              'maquinas_ka': {k: v for k, v in aportes.items() if v}}
+    orden.iopt_allbus = OPCIONES_SHC['iopt_allbus']
+    return salida
+
+
 def cortocircuito(app, plan: dict) -> tuple[dict[str, Any], int]:
     """107:RF-61, T73: la red del área (``exportar_red``) y la Ik″ y S″k de cada barra con ``ComShc``, con los mismos
     ids, para compararlas con el motor abierto. Solo en una copia de trabajo: la orden se crea en su caso activo."""
@@ -1305,6 +1355,8 @@ def cortocircuito(app, plan: dict) -> tuple[dict[str, Any], int]:
         barras = _objetos(app, '*.ElmTerm')
         informe['cortocircuito'] = {'ikss_ka': {_id(b): _num(b, 'm:Ikss') for b in barras},
                                     'skss_mva': {_id(b): _num(b, 'm:Skss') for b in barras}}
+        if plan.get('contribuciones_en'):
+            informe['contribuciones'] = _contribuciones(app, orden, barras, plan['contribuciones_en'])
     finally:
         orden.Delete()
     try:

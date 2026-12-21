@@ -710,6 +710,20 @@ operativos y se supone que ellos también calculan»). Registros en
       pandapower. Falta.
       Comprobado (09-12, cierre con la evidencia existente, sin correr nada): ningún informe de `ComShc` frente a
       pandapower. No se cierra.
+      Causa (21-12, relectura de `t73_cortocircuito_b.json` del 09-12): `ComShc` sí corrió (código 0), pero la copia
+      del AD08 no trae ninguna red externa con S″k: sus fuentes son 242 máquinas síncronas, 85 generadores estáticos y
+      12 SVC, y el motor abierto pedía S″k a cada una, así que no comparó ninguna barra. Lo corrige la T112 (RF-238).
+      Corrida (21-12, `D:\converter\evidencia_pit_t73_20261221\t73.json`, copia borrada): con la T112 compara 7 079
+      barras; mediana del cociente abierto/DIgSILENT 1,03, pero solo 930 dentro del 5 % y 146 de 187 barras con máquina
+      fuera (sur: 1,40; La Joya 138 kV 14,6 kA frente a 5,96). Sonda de aportes por máquina (`contribuciones_en`,
+      `t73_contrib.json`): en `ComShc` el generador estático inyecta k·In/c (1,81·In con k = 2) igual para cualquier falla, y
+      21 de 85 no aportan (STATCOM, SVC PLUS y fotovoltaicas sin generación en el caso). Con esas dos reglas, fuera de
+      DIgSILENT (`sens2.py`), 1 119 dentro del 5 % y La Joya 12,8 kA: queda otra causa, en la suma de las fuentes de
+      corriente lejanas del motor abierto (sin los estáticos da la mitad de DIgSILENT). Además, 1 134 barras quedan sin
+      camino a una fuente en el motor abierto y no en DIgSILENT. Falta: hallar esa causa y volver a comparar. No se cierra.
+- [x] T112. Las máquinas como fuentes del cortocircuito del motor abierto. (RF-238)
+      Hecho cuando: `pytest -q tests/test_pit_motores.py -k rf238` en verde, con la Ik″ de una máquina igual al 1 % que
+      IEC 60909-0 hecha a mano (ec. 17 y 18, con K_G).
 
 ## Toda la Norma Tarifas, unidad por unidad (2026-12-08)
 

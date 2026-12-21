@@ -1143,3 +1143,71 @@ def test_114_rf45_la_escalera_del_con_proyecto_deja_sus_episodios(tmp_path, monk
     monkeypatch.setattr(services, 'AL_TERMINAR_ESCALERA', [lambda *_a, fase, **_k: avisados.append(fase)])
     services.obras_escalera(ws, ctx, 'P', ['F1'], anio_casos=2026, **kw)
     assert bool(avisados) is guarda
+
+
+def _escalera_de_tres(tmp_path, monkeypatch, evaluar, conjunto: bool):
+    """042:RF-169: la escalera de F1, F2 y F3 sin aplicar nada, con la huella de su red, y lo que pide cada orden."""
+    services, ws, ctx, planes, aplicadas, _apartadas = _escalera_falsa(
+        tmp_path, monkeypatch, evaluar, {'bancos': 9000, 'nueva_terna': 40000, 'cambio_seccion': 30000},
+        alimentadores=('F1', 'F2', 'F3'))
+    falso = services._guion_pf
+
+    def guion(ws_, ctx_, script, plan, *, nombre, args=(), **k):
+        if '--escalera-datos' in args:
+            rc, datos, rep = falso(ws_, ctx_, script, plan, nombre=nombre, args=args, **k)
+            return rc, {**datos, 'huella_red': 'misma red'}, rep
+        if plan.get('primeras_en_conjunto'):
+            planes.append((args, plan))
+            primeras = {}
+            for f, pedidas in plan['primeras_en_conjunto'].items():
+                filas = []
+                for v in pedidas['variantes']:          # como el guion: hasta la primera que cumple con la máxima
+                    filas.append({**evaluar(v['nombre']), 'fraccion': None, 'en_conjunto': sorted(plan['primeras_en_conjunto'])})
+                    if filas[-1]['maxima']:
+                        break
+                primeras[f] = {'filas': filas, 'sigue': 'cumple con la máxima' if filas[-1]['maxima'] else 'sin más variantes'}
+            return 0, {'primeras': primeras}, None
+        if '--evaluar' in args:
+            planes.append((args, plan))
+            ya = {x['nombre']: x for x in plan.get('ya_medidas') or []}
+            return 0, {'variantes': [ya.get(v['nombre']) or evaluar(v['nombre']) for v in plan['variantes']]}, None
+        return falso(ws_, ctx_, script, plan, nombre=nombre, args=args, **k)
+
+    guion.variaciones = falso.variaciones
+    monkeypatch.setattr(services, '_guion_pf', guion)
+    if not conjunto:
+        monkeypatch.setattr(services, '_primeras_en_conjunto', lambda *_a, **_k: None, raising=False)
+    r = services.obras_escalera(ws, ctx, 'P', ['F1', 'F2', 'F3'], anio_casos=ANIO, aplicar=False, memo={})
+    return r, planes, aplicadas
+
+
+def test_042_rf169_tres_alimentadores_miden_sus_variantes_en_una_orden_y_eligen_lo_mismo(tmp_path, monkeypatch):
+    """042:RF-169 — con tres alimentadores con variantes por medir, una sola orden ``--evaluar`` lleva las variantes de los
+    tres para medirlas juntas; lo que no cumple con la máxima no se mide otra vez en la orden de cada uno (098:RF-32), y
+    cada alimentador sale con la misma tabla, el mismo veredicto y la misma elegida que con su escalera propia."""
+    def evaluar(nombre):
+        cumple = nombre.startswith('sección') and '+' not in nombre
+        return {'nombre': nombre, 'maxima': cumple, 'fraccion': 1.0 if cumple else None, 'perdidas_kw': 10.0,
+                'motivos': [] if cumple else ['no converge'], 'u_cargas': {'B4': 0.97 if cumple else 0.91}}
+
+    junta, planes, aplicadas = _escalera_de_tres(tmp_path / 'junta', monkeypatch, evaluar, conjunto=True)
+    propia, planes_propia, aplicadas_propia = _escalera_de_tres(tmp_path / 'propia', monkeypatch, evaluar, conjunto=False)
+    assert not [p for _a, p in planes_propia if p.get('primeras_en_conjunto')]
+    (conjunta,) = [p for _a, p in planes if p.get('primeras_en_conjunto')]
+    assert conjunta['feeders'] == ['F1', 'F2', 'F3'] and conjunta['sorteos'] == [] and conjunta['variantes'] == []
+    assert set(conjunta['primeras_en_conjunto']) == {'F1', 'F2', 'F3'}
+    # Las que el conjunto mide antes de la primera que cumple con la máxima: esas no se miden otra vez.
+    medidas_juntas = {}
+    for f, x in conjunta['primeras_en_conjunto'].items():
+        nombres = [v['nombre'] for v in x['variantes']]
+        primera = next((i for i, n in enumerate(nombres) if evaluar(n)['maxima']), len(nombres))
+        medidas_juntas[f] = nombres[:primera]
+    assert all(medidas_juntas.values()), medidas_juntas
+    for f in ('F1', 'F2', 'F3'):
+        (de_f,) = [p for a, p in planes if '--evaluar' in a and p['feeders'] == [f]]
+        assert set(medidas_juntas[f]) <= {x['nombre'] for x in de_f.get('ya_medidas') or []}, f
+    resumen = [lambda a: (a['alimentador'], a['elegida'], a.get('ya_cumple'),
+                          [(t['nombre'], t['maxima'], t['factible'], t['motivo']) for t in a['tabla']])]
+    assert [resumen[0](a) for a in junta['alimentadores']] == [resumen[0](a) for a in propia['alimentadores']]
+    assert all(a['elegida'] and a['elegida'].startswith('sección') for a in junta['alimentadores'])
+    assert aplicadas == aplicadas_propia == []
