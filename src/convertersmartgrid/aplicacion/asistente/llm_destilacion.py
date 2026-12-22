@@ -120,8 +120,9 @@ def verificar_fuente(evidencia: dict, *, custodia: CustodiaCorpus | None = None)
     if not isinstance(evidencia, dict) or not evidencia.get('localizador'):
         raise ValueError('fuente sin localizador')
     try:
-        actual = custodiar(ruta_fuente(evidencia, custodia), localizador=evidencia['localizador'])
-        if custodia is not None:
+        resuelta = ruta_fuente(evidencia, custodia)
+        actual = custodiar(resuelta, localizador=evidencia['localizador'])
+        if custodia is not None or resuelta != Path(evidencia['ruta']):
             # La ruta histórica integra record_id; solo cambia el localizador físico.
             actual['ruta'] = evidencia['ruta']
     except (KeyError, OSError, TypeError) as exc:
@@ -468,6 +469,14 @@ def sellar_particiones(dataset: Path, destino: Path, *, validar=None, sistema: s
     return meta
 
 
+def _huella_de(ruta: Path) -> tuple[str, int] | None:
+    """El sha256 y los bytes de ``ruta``, o nada si no está."""
+    if not ruta.is_file():
+        return None
+    with ruta.open('rb') as entrada:
+        return hashlib.file_digest(entrada, 'sha256').hexdigest(), ruta.stat().st_size
+
+
 def leer_particion_real(dataset: Path, parte: str, *, custodia: CustodiaCorpus | None = None) -> tuple[list[dict], dict]:
     meta = json.loads((dataset / 'dataset_manifest.json').read_text(encoding='utf-8'))
     custodia = leer_custodia(dataset, meta) or custodia
@@ -476,9 +485,14 @@ def leer_particion_real(dataset: Path, parte: str, *, custodia: CustodiaCorpus |
     archivo = meta['archivos_particion'][parte]
     prueba = {k: archivo[k] for k in ('ruta', 'sha256', 'bytes', 'localizador')}
     verificar_fuente(prueba, custodia=custodia)
-    if ruta_fuente(archivo, custodia).resolve() != (dataset / (parte + '.jsonl')).resolve():
+    propio = dataset / (parte + '.jsonl')
+    if ruta_fuente(archivo, custodia).resolve() != propio.resolve() and _huella_de(propio) != (archivo['sha256'],
+                                                                                             archivo['bytes']):
+        # 113:RF-183 (21-12): el corpus v7 se selló donde se construyó y luego se copió a su sitio de datos; con la
+        # carpeta original todavía en el disco, la ruta sellada no era la del corpus y el alumno de órdenes no salía a
+        # Colab («archivo de otra particion»). La partición es la del propio corpus si sus bytes son los sellados.
         raise ValueError('archivo de otra particion')
-    registros = [json.loads(l) for l in ruta_fuente(archivo, custodia).read_text(encoding='utf-8').splitlines()]
+    registros = [json.loads(l) for l in propio.read_text(encoding='utf-8').splitlines()]
     if len(registros) != archivo['registros'] or not registros:
         raise ValueError('particion incompleta')
     if huella(registros) != (meta.get('huellas_particion') or {}).get(parte):

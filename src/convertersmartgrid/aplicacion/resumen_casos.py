@@ -591,10 +591,20 @@ def diagnostico_con_proyecto(resultados: Iterable[Mapping[str, Any]], violacione
            if r.get('caso') == CASOS['con_proyecto'] and r.get('estudio') == ESTUDIO_DEL_CUADRE}
     fuera: dict[str, list[dict[str, Any]]] = {}
     informativas: dict[str, list[dict[str, Any]]] = {}
+
+    def fuente_de(f: str) -> float | None:
+        # 091:RF-60: la tensión de la fuente que tiene el flujo juzgado (``fuente_pu`` de su fila), la misma que mira la
+        # escalera (042:RF-177); sin ella, la medida en la calibración. Pisco (2026-12-22): PI102, PI103 y PI116 salen de
+        # la misma barra de 10 kV de la SET; cada uno se calibró con la tensión de su máxima (1,0594, 1,0399 y 1,0466) y
+        # la barra, una sola, quedó en el flujo a 1,0594. La escalera los daba por buenos y el diagnóstico, con 1,04 y
+        # 1,047, fuera de norma: cada cierre los devolvía a una escalera que no tenía obra que proponer.
+        del_flujo = numero_o_none((con.get(f) or {}).get('fuente_pu'))
+        return del_flujo if del_flujo is not None else (fuentes_pu or {}).get(f)
+
     for v in violaciones:
         if v.get('caso') == CASOS['con_proyecto'] and v.get('estudio') == ESTUDIO_DEL_CUADRE:
             fila_v = {k: v.get(k) for k in ('tipo', 'elemento', 'valor', 'limite', 'nueva')}
-            destino = informativas if es_informativa(v, (fuentes_pu or {}).get(str(v.get('alimentador')))) else fuera
+            destino = informativas if es_informativa(v, fuente_de(str(v.get('alimentador')))) else fuera
             destino.setdefault(str(v.get('alimentador')), []).append(fila_v)
     filas = []
     for f in alimentadores:

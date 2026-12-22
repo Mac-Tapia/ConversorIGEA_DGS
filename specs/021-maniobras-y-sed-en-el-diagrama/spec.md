@@ -1,6 +1,6 @@
 # Spec 021 — Maniobras en el extremo de la línea, SED unidas a su barra, curvas de todos los alimentadores y central térmica en la calibración
 
-Estado: cumplida (2026-12-12: RF-91 a RF-94 con su código y sus pruebas, T32 y T34; falta T33 y T35 en DIgSILENT) · antes cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
+Estado: implementada (2026-12-22: RF-96 y RF-97, la fuente con la tensión de su barra de media y solo los medidores que llevan carga, T38; falta T38b en DIgSILENT) · antes cumplida (2026-12-12: RF-91 a RF-94 con su código y sus pruebas, T32 y T34; falta T33 y T35 en DIgSILENT) · antes cumplida (2026-11-19: T25 comprobada en DIgSILENT por la web con un proyecto de prueba, 1,0278 pu en los cuatro casos) · implementada (RF-71 a RF-85, 2026-11-12) · cumplida (revisión 033 del 2026-10-29) · aprobada (2026-10-17; RF-50 a RF-53 añadidos el mismo día) · Fecha: 2026-10-17
 
 ## Contexto y objetivo
 
@@ -458,6 +458,17 @@ mismos seccionadores. NA295 calibrado con su central en DIgSILENT en el registro
   de su máximo, con los cuatro medidores de ese mismo instante. SI no despachó en el periodo, ENTONCES vale RF-90; con un
   instante pedido (coincidente o por barra) manda ese instante. NA205 (Nasca, 2026): el 14-10 a las 05:00 la central
   estaba parada y quedaba en −0,02 MW en todos los casos; es el 23-10 a las 09:00, con 9 627 kW.
+- RF-96: (usuario, 2026-12-21: «cuando se filtra la máxima demanda, en ese instante debe ser la tensión de barra a la
+  fuente; no se debe improvisar») CUANDO la barra de media de la SET de un alimentador tenga medidores con tensión en el
+  registro de su máxima, EL SISTEMA dará a su fuente la de esa barra (RF-78, la media de sus medidores) aunque la hoja del
+  alimentador traiga la suya, y lo dirá; la del alimentador solo vale si su barra no tiene medidor con tensión en ese
+  registro. Enmienda la aclaración de RF-78 del 26-11 («la que trae la suya no cambia»). CA101 (Chincha, 25-03-2026
+  10:45): la fuente tomó 10,527 kV de L-CA131; la barra de 10 kV de la SET 21 la mide CAB1T2, 10,396 kV (RF-97).
+- RF-97: (usuario, 2026-12-21: «revisa profundamente los libros, no estés inventando») CUANDO un medidor de la barra no
+  lleve carga en el registro y otro de la misma barra sí, EL SISTEMA dejará fuera de la tensión de la barra (RF-78) al
+  que no la lleva, y lo dirá; si ninguno la lleva, la media de todos. SET 21 (Chincha): T1 (B-CA1T1) va con 0 kW y 0 A
+  todo 2026 y marca unos 52 V más que T2 (CAB1T2), que lleva la barra; la media daba 10,475 kV y la barra estaba en
+  10,396 kV el 25-03 a las 10:45.
 
 
 

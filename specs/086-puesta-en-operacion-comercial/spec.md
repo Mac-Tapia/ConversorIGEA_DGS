@@ -812,6 +812,9 @@ que otra distribuidora recibía sin saberlo (P13).
   EL SISTEMA importará en la carpeta de DIgSILENT de ese perfil, no en la del perfil del checkout. Caso real
   (2026-12-21): una web de prueba con su carpeta propia importó en la del operador, donde la retirada de versiones
   anteriores (005:RF-22) actúa.
+- RF-192: (usuario, 2026-12-21: «está dando información no válida, debería dar el estado actual»; cita 061:RF-2) EL
+  SISTEMA mostrará en la lista de operaciones del espacio lo que está en marcha y el último intento de cada operación de
+  las últimas 24 h, y plegará en un historial, sin borrarlos, los intentos reemplazados y los de días anteriores.
 
 ## Fuera de alcance
 

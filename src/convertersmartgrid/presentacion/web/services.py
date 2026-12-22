@@ -4369,6 +4369,19 @@ def transferencias_definitivas(ws: Workspace, project: str | None) -> dict[str, 
     return out
 
 
+def cedieron_a(ws: Workspace, project: str | None, alimentador: str, enlaces: Iterable[Mapping[str, Any]]) -> set[str]:
+    """098:RF-73: los vecinos de los ``enlaces`` de ``alimentador`` que le pasaron para siempre parte de su red (RF-71),
+    escritos como en los enlaces. La escalera no les devuelve carga: deshacía el traslado (Pisco, 2026-12-21, PO101)."""
+    from ...aplicacion.demanda_medida import clave_codigo
+
+    pasadas = transferencias_definitivas(ws, project) if getattr(ws, 'root', None) is not None else {}
+    if not pasadas:
+        return set()
+    propio = clave_codigo(alimentador)
+    desde = {clave_codigo(d) for d, hacia in pasadas.values() if clave_codigo(hacia) == propio}
+    return {str(e.get('vecino')) for e in enlaces if e.get('vecino') and clave_codigo(str(e['vecino'])) in desde}
+
+
 def propietarios_de_sed(ws: Workspace, proyecto: str | None = None) -> dict[str, set[str]]:
     """La pertenencia de cada SED hoy: la de la red del proyecto con sus traslados definitivos (098:RF-71)."""
     nombres = _propietarios_de_la_fuente(ws, proyecto)
@@ -10801,6 +10814,8 @@ def _transferencias_como_alternativa(ws, ctx: JobContext, project: str, feeders:
         _rc, inf, _rep = _guion_pf(ws, ctx, 'transferencia_operador_pf.py', {
             'project': project.strip(), 'folder': carpeta_de(ws, project), 'anio_casos': anio_casos,
             'feeders': list(feeders), **fuente,
+            # 098:RF-73: el traslado definitivo no es una alternativa: no se deshace.
+            'traslados_definitivos': sorted({tuple(par) for par in transferencias_definitivas(ws, project).values()}),
             'native_action_context': native_action_context(ws, project, list(feeders), 'obras')},
             nombre='transferencia_en_con', args=('--deshacer-en-con',), cancelable=False)
     except UserError:
@@ -10814,6 +10829,9 @@ def _transferencias_como_alternativa(ws, ctx: JobContext, project: str, feeders:
     # 098:RF-48: lo que se deshizo (enlace y corte), para que aplicar una obra no lo vuelva a copiar desde «Sin proyecto».
     TRANSFERENCIA_DESHECHA[project.strip()] = sorted({str(n) for z in inf.get('zonas') or []
                                                       for n in list(z.get('enlace') or []) + list(z.get('corte') or [])})
+    for z in inf.get('definitivas') or []:
+        ctx.log(f"En «Con proyecto», el traslado definitivo de {z['desde']} a {z['hacia']} ({z['n_sed']} SED) se "
+                'queda: es la red de hoy, no una alternativa de la escalera.')            # 098:RF-73
     for z in inf.get('zonas') or []:
         out[str(z['desde'])] = z
         ctx.log(f"En «Con proyecto», la transferencia del operador de {z['desde']} a {z['hacia']} ({z['n_sed']} SED, "
@@ -11685,7 +11703,9 @@ def _variantes_de_traspaso(ws: Workspace, ctx: JobContext, comun: dict, f: str, 
     avisos: list[str] = []
     por_enlace: list = []
     if con_enlaces:
-        por_enlace, av_e = oi.variantes_por_enlace(f, d.get('enlaces') or [], p)
+        por_enlace, av_e = oi.variantes_por_enlace(
+            f, d.get('enlaces') or [], p,
+            cedieron=cedieron_a(ws, comun.get('project'), f, d.get('enlaces') or []))     # 098:RF-73
         avisos += av_e
         if por_enlace:
             ctx.log(f'{f}: {_cuenta(len(por_enlace), "transferencia", "transferencias")} por enlaces que ya existen, antes que un enlace nuevo '
@@ -12539,7 +12559,8 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             from ...aplicacion import obras_integrales as oi_
 
             de_op, av_op = oi_.variantes_por_enlace(f, [{**e, 'devuelve_zona': True} for e in d.get('enlaces') or []
-                                                        if e.get('enlace') in set(operador[f].get('enlace') or ())], p)
+                                                        if e.get('enlace') in set(operador[f].get('enlace') or ())], p,
+                                                    cedieron=cedieron_a(ws, project, f, d.get('enlaces') or []))  # 098:RF-73
             vs = list(vs) + marcar_la_del_operador(de_op, operador[f])
             fila['avisos'] += av_op
         if escalones is not None and not (solo and f in solo):
@@ -16120,7 +16141,9 @@ def _preparar_oraculo(ws: Workspace, ctx: JobContext, project: str, feeders: lis
         # sin el tope de la empresa ni la demanda media, se ponía la primera y mandaba (RF-18, retirado): 14 bancos de
         # 450 kvar en lugar de pasar a la sección y la terna. Los bancos solo salen del escalón de la escalera, con sus
         # módulos y comprobados con la demanda media (042:RF-128, 073:RF-42); si no bastan, sigue la escalera.
-        por_enlace, av_e = oi.variantes_por_enlace(f, d.get('enlaces') or [], p)        # 098:RF-21
+        por_enlace, av_e = oi.variantes_por_enlace(
+            f, d.get('enlaces') or [], p,
+            cedieron=cedieron_a(ws, project, f, d.get('enlaces') or []))                  # 098:RF-21, RF-73
         for aviso in av_e:
             ctx.log(aviso)
 

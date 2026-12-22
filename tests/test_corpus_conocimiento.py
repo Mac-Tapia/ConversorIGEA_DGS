@@ -943,3 +943,47 @@ def test_072_rf112_107_rf60_pide_y_pit_con_los_pasos_de_su_norma():
     proc = corpus_normativo.procedimiento_del_registro(registro, 'pit', '2026-12-06')
     assert proc['existe'] and met['PIT']['salida'] == proc['respuesta']
     assert met['PIT']['citas'] and all(c.startswith('PIT:') and ' num. ' in c for c in met['PIT']['citas'])
+
+
+# ---------------------------------------------------------------------- RF-189, RF-190 (21-12): el corpus desde la web
+def test_072_rf189_el_error_del_guion_queda_en_su_json_para_que_la_web_diga_la_causa(tmp_path, monkeypatch):
+    """072:RF-189 — el 21-12 la web dijo «El corpus de conocimiento no sale: None.»: el error iba solo a la consola y la
+    web lee ``--output-json``. Ahora el error queda también en ese JSON, con el código 2."""
+    sys.path.insert(0, str(RAIZ / 'tools'))
+    import corpus_conocimiento as herramienta
+
+    def roto(_args):
+        raise OSError('sin el tokenizador en la caché')
+
+    monkeypatch.setattr(herramienta, '_construir', roto)
+    informe = tmp_path / 'informe.json'
+    assert herramienta.main(['construir', '--destino', str(tmp_path / 'd'), '--output-json', str(informe)]) == 2
+    assert 'sin el tokenizador en la caché' in json.loads(informe.read_text(encoding='utf-8'))['error']
+
+
+def test_072_rf190_el_tokenizador_se_busca_tambien_en_la_cache_compartida_del_usuario(tmp_path, monkeypatch):
+    """072:RF-190 — la web pone una caché de Hugging Face por copia del programa (vacía en una copia nueva); el
+    tokenizador ya bajado en la caché del usuario no se veía y el corpus caía con «couldn't connect to huggingface.co».
+    Se busca en las dos, sin red y sin repetir."""
+    import transformers
+
+    from convertersmartgrid.dominio import runtime_paths as rp
+
+    propia = tmp_path / 'propia' / 'hub'
+    monkeypatch.setenv('HF_HUB_CACHE', str(propia))
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path / 'usuario'))
+    compartida = tmp_path / 'usuario' / '.cache' / 'huggingface' / 'hub'
+    assert rp.caches_hf() == [propia, compartida]
+    assert rp.caches_hf({'HF_HUB_CACHE': str(compartida)}) == [compartida]
+    vistas: list[tuple[str, bool]] = []
+
+    def cargar(nombre, revision=None, local_files_only=False, cache_dir=None):
+        vistas.append((cache_dir, local_files_only))
+        if Path(cache_dir) != compartida:
+            raise OSError("We couldn't connect to 'https://huggingface.co'")
+        return 'tokenizador'
+
+    monkeypatch.setattr(transformers.AutoTokenizer, 'from_pretrained', staticmethod(cargar))
+    tok, identidad = cc.tokenizador_base()
+    assert tok == 'tokenizador' and identidad['id']
+    assert vistas == [(str(propia), True), (str(compartida), True)]

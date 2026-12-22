@@ -1823,6 +1823,10 @@ def huella_obras_de(estado: dict, resultado: dict, filas: list) -> str:
 ESTUDIO_DEL_DIAGNOSTICO = 'flujo'
 
 
+#: 091:RF-60: lo que mide cada flujo de los estudios; al medir algo nuevo cambia y los estudios guardados se rehacen.
+MEDIDA_DE_LOS_ESTUDIOS = 'fuente_pu'
+
+
 def cuadre_y_diagnostico(web: Web, proyecto: str, feeders: list[str], resultado: dict) -> tuple[int, dict]:
     """091:RF-39, RF-40: con el flujo del sistema entero, el cuadre de la máxima de cada alimentador en «Sin proyecto» y
     el diagnóstico de «Con proyecto» frente a los límites de la norma. No cambia nada en DIgSILENT: lo dice. Devuelve 1
@@ -1917,7 +1921,10 @@ def estudios_e_informe(web: Web, proyecto: str, feeders: list[str], estudios: li
     ajuste = (web.get('/demanda/ajuste/ultimo', params={'project': proyecto}) or {}).get('ajuste') or {}
     huella = huella_del_plan({'proyecto': proyecto, 'alimentadores': sorted(feeders), 'estudios': list(estudios),
                               'ajuste': ajuste.get('id'), 'terminado': ajuste.get('finished_at'),
-                              'obras': CADENA.paso('con_proyecto').get('huella_obras')})
+                              'obras': CADENA.paso('con_proyecto').get('huella_obras'),
+                              # 091:RF-60: los estudios anteriores no traen ``fuente_pu`` y su diagnóstico no puede
+                              # juzgar una barra de SET compartida (PI103 y PI116 de Pisco, 2026-12-22): se rehacen.
+                              'medida': MEDIDA_DE_LOS_ESTUDIOS})
     if previo.get('estado') == 'hecho' and previo.get('huella') == huella:
         print(f"Estudios de {proyecto}: ya hechos con la misma calibración y obras (corrida {previo.get('token')}); "
               'no se repiten.', flush=True)

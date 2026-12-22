@@ -4,7 +4,7 @@ import { useApp } from '../../shared/context';
 import type { ColabFila, ColabPanel, ColabPreviaFila, ColabTraer, Job } from '../../api/types';
 import {
   BOTON_ABRIR, BOTON_COLAB, BOTON_PREPARAR, BOTON_PREVIA, BOTON_TRAER, DETALLE, destinoColab, destinoFinal, planTodo,
-  puedePreparar, resumenColab, textoPaquete, textoPrevia, tituloTrabajo,
+  puedePreparar, resumenColab, textoPaquete, textoPrevia, tituloTrabajo, turnoColab, yaSubido,
 } from './textosColab';
 
 /** 113: entrenar en Colab Pro como opción; entrenar en este equipo sigue igual sin Drive (RF-16). Sin rutas: cada
@@ -15,14 +15,26 @@ import {
  * 113:RF-173 a RF-175 (usuario, 2026-12-09: «debo entrenar todo de una vez, nada por partes»): el clic sube juntas todas
  * las familias listas que recomienda el criterio de reentreno; las demás no, y dice por qué.
  * Lo de cada familia queda, sin quitarse, en «Detalle por familia». */
+type Plan = { familia: string; proyecto: string | null; otros: string[] };
+
 export function EntrenarEnColab() {
   const { ws, run, startJob, jobs, active } = useApp();
   const [panel, setPanel] = useState<ColabPanel | null>(null);
   const [leyendo, setLeyendo] = useState(false);
   const [traidos, setTraidos] = useState<ColabTraer | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  // La pestaña se abre en el clic (fuera de él, el navegador la bloquea) y espera a los trabajos lanzados.
-  const espera = useRef<{ ventana: Window | null; ids: string[] } | null>(null);
+  // La pestaña se abre en el clic (fuera de él, el navegador la bloquea) y espera a los trabajos lanzados. Las familias
+  // que faltan esperan su turno en ``pendientes``: una a la vez, porque la web admite un trabajo por carril (RF-179).
+  // 113:RF-181: la cola se guarda en la sesión del navegador: el 21-12 una recarga con F5 la perdió tras el primer paquete
+  // y las otras siete familias no se lanzaron. Al volver, se retoma sin pestaña y el enlace de Colab queda en el aviso.
+  const espera = useRef<{ ventana: Window | null; ids: string[]; pendientes: Plan[]; ocupado: boolean;
+    ultimo: string | null } | null>(null);
+  const claveCola = `colab_cola:${ws.id}`;
+  const guardarCola = () => {
+    const e = espera.current;
+    if (e) sessionStorage.setItem(claveCola, JSON.stringify({ ids: e.ids, pendientes: e.pendientes }));
+    else sessionStorage.removeItem(claveCola);
+  };
   const leer = () => {
     setLeyendo(true);
     void run(() => api.colabPanel(ws.id)).then((r) => r && setPanel(r)).finally(() => setLeyendo(false));
@@ -39,13 +51,22 @@ export function EntrenarEnColab() {
   };
 
   useEffect(() => {
+    const guardada = sessionStorage.getItem(claveCola);
+    if (!guardada || espera.current) return;
+    try {
+      const g = JSON.parse(guardada) as { ids: string[]; pendientes: Plan[] };
+      espera.current = { ventana: null, ids: g.ids, pendientes: g.pendientes, ocupado: false, ultimo: null };
+      setAviso('Retomando la subida a Drive de las familias que faltaban…');
+    } catch { sessionStorage.removeItem(claveCola); }
+  }, [ws.id]);
+
+  useEffect(() => {
     const e = espera.current;
-    if (!e) return;
-    const destino = destinoColab(e.ids.map((id) => jobs[id]).filter(Boolean));
-    if (!destino.listo) return;
-    espera.current = null;
-    llevar(e.ventana, destino);
-    leer();
+    // Solo el trabajo lanzado en esta página puede no estar aún en la lista; los de antes de una recarga, si no están,
+    // ya terminaron.
+    const trabajos = e?.ids.map((id) => jobs[id] ?? (id === e.ultimo ? undefined : { status: 'done' }));
+    if (!e || !trabajos || e.ocupado || turnoColab(trabajos, e.pendientes.length) === 'esperar') return;
+    void avanzar();
   }, [jobs]);
 
   const abrirPestana = (): Window | null => {
@@ -55,23 +76,39 @@ export function EntrenarEnColab() {
   };
 
   // El clic es la confirmación del operador: pide la previa con su confirmación de un solo uso y la gasta (RF-29). Una
-  // familia que falla no frena a las demás (RF-167): cada una es su propio trabajo.
-  const lanzar = async (planes: { familia: string; proyecto: string | null; otros: string[] }[]) => {
-    const ventana = abrirPestana();
-    const ids: string[] = [];
-    for (const p of planes) {
+  // familia que falla no frena a las demás (RF-167): cada una es su propio trabajo, lanzado cuando acaba el anterior
+  // (RF-179); la previa se pide en su turno, para que su confirmación no caduque esperando.
+  const avanzar = async () => {
+    const e = espera.current;
+    if (!e) return;
+    e.ocupado = true;
+    while (e.pendientes.length > 0) {
+      const p = e.pendientes.shift() as Plan;
       const previa = await run(() => api.colabPreviaFila(ws.id, p.familia, p.proyecto, p.otros));
       if (!previa?.confirmacion) continue;
       const job = await startJob(() => api.colabPrepararFila(ws.id, p.familia, p.proyecto, previa.confirmacion as string,
         p.otros));
-      if (job) ids.push(job.id);
-    }
-    if (ids.length === 0) {
-      llevar(ventana, { url: null });
+      if (!job) continue;
+      e.ids.push(job.id);
+      e.ultimo = job.id;
+      guardarCola();
+      const total = e.ids.length + e.pendientes.length;
+      setAviso(`Subiendo a Drive el paquete ${e.ids.length} de ${total}: ${previa.titulo}; Colab se abre al terminar.`);
+      e.ocupado = false;
       return;
     }
-    espera.current = { ventana, ids };
-    setAviso(`Subiendo ${ids.length} ${ids.length === 1 ? 'paquete' : 'paquetes'} a Drive; Colab se abre al terminar.`);
+    espera.current = null;
+    guardarCola();
+    llevar(e.ventana, e.ids.length === 0 ? { url: null } : destinoColab(e.ids.map((id) => jobs[id]).filter(Boolean)));
+    if (e.ids.length > 0) leer();
+  };
+  const lanzar = (planes: Plan[], saltarSubidos = false) => {
+    const ahora = Date.now() / 1000;
+    const todos = Object.values(jobs);
+    const titulo = (familia: string) => panel?.filas.find((f) => f.familia === familia)?.titulo ?? familia;
+    const nuevos = saltarSubidos ? planes.filter((p) => !yaSubido(todos, titulo(p.familia), ahora)) : planes;
+    espera.current = { ventana: abrirPestana(), ids: [], pendientes: [...nuevos], ocupado: false, ultimo: null };
+    void avanzar();
   };
   const listas = panel ? planTodo(panel.filas) : [];
   const resumen = panel ? resumenColab(panel.filas) : null;
@@ -86,7 +123,7 @@ export function EntrenarEnColab() {
         <div className="row">
           <button className="btn btn-primary" disabled={sinDestino || Boolean(active.aprendizaje)}
             title={sinDestino ? (panel.cuaderno.motivo ?? undefined) : undefined}
-            onClick={() => void lanzar(listas)}>{BOTON_COLAB}</button>
+            onClick={() => void lanzar(listas, true)}>{BOTON_COLAB}</button>
         </div>
         {resumen && <p className="small">{resumen.sube}</p>}
         {!panel.cuaderno.url && panel.cuaderno.motivo && <p className="muted small">{panel.cuaderno.motivo}</p>}

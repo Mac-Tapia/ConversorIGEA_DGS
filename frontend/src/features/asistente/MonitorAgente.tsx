@@ -4,6 +4,7 @@ import { useApp } from '../../shared/context';
 import { nombreCarril } from '../../shared/carriles';
 import { fmtBytes } from '../../shared/formato';
 import type { MonitorAgenteEstado } from '../../api/types';
+import { separarOperaciones } from './operacionesVigentes';
 
 const estados: Record<string, string> = {
   parcial: 'Parcial',
@@ -119,6 +120,20 @@ export function MonitorAgente() {
     return [...filas.values()].sort((a, b) => b.created_at - a.created_at).slice(0, 50);
   }, [vista, jobs, ws.id]);
   const actual = operaciones.find((j) => j.kind === 'agente_proyecto' && j.status === 'running' && j.seguimiento === 'en_sesion');
+  // 086:RF-192: arriba el estado actual; los intentos reemplazados y lo de días pasados, plegados en el historial.
+  const { actuales, historial } = separarOperaciones(operaciones, Date.now() / 1000);
+  const fila = (j: (typeof operaciones)[number]) => <tr key={j.id}>
+    <td>{j.title}<br /><span className="muted">{nombreCarril(j.lane)}</span></td>
+    <td>{j.seguimiento === 'interrumpido' ? 'Proceso no observado: verificar antes de retomar' : estados[j.status] ?? j.status}
+      {j.progress && <p>{j.progress.index}/{j.progress.total} · {j.progress.label}</p>}
+      {j.error && <p className="alert alert-error">{j.error}</p>}</td>
+    <td>{j.seguimiento === 'en_sesion' && ['queued', 'running'].includes(j.status) && jobs[j.id] &&
+      <button className="btn btn-sm btn-danger" disabled={j.cancel_requested}
+        onClick={() => void run(() => api.cancelJob(j.id))}>{j.cancel_requested ? 'Cancelación solicitada' : 'Cancelar'}</button>}
+      <details><summary>Ver registro de la operación</summary><DatosLegibles datos={j} /></details>
+      <span className="muted">La aceptación nativa se comprueba en el informe de la operación.</span></td>
+  </tr>;
+  const cabecera = <thead><tr><th>Operación</th><th>Estado y avance</th><th>Control y evidencia</th></tr></thead>;
 
   return <section className="card stack" aria-label="Monitor de operación del asistente">
     <div className="row"><h3>Monitor del conversor</h3><span className="spacer" />
@@ -151,20 +166,15 @@ export function MonitorAgente() {
       </li>)}</ol>
     </details>}
     <details open={operaciones.some((j) => j.seguimiento === 'en_sesion' && ['queued', 'running'].includes(j.status))}>
-      <summary>Últimas 50 operaciones del espacio</summary>
-      {!operaciones.length ? <p className="small">Aún no hay operaciones observadas en este espacio.</p> :
-        <table className="small"><thead><tr><th>Operación</th><th>Estado y avance</th><th>Control y evidencia</th></tr></thead>
-          <tbody>{operaciones.map((j) => <tr key={j.id}>
-            <td>{j.title}<br /><span className="muted">{nombreCarril(j.lane)}</span></td>
-            <td>{j.seguimiento === 'interrumpido' ? 'Proceso no observado: verificar antes de retomar' : estados[j.status] ?? j.status}
-              {j.progress && <p>{j.progress.index}/{j.progress.total} · {j.progress.label}</p>}
-              {j.error && <p className="alert alert-error">{j.error}</p>}</td>
-            <td>{j.seguimiento === 'en_sesion' && ['queued', 'running'].includes(j.status) && jobs[j.id] &&
-              <button className="btn btn-sm btn-danger" disabled={j.cancel_requested}
-                onClick={() => void run(() => api.cancelJob(j.id))}>{j.cancel_requested ? 'Cancelación solicitada' : 'Cancelar'}</button>}
-              <details><summary>Ver registro de la operación</summary><DatosLegibles datos={j} /></details>
-              <span className="muted">La aceptación nativa se comprueba en el informe de la operación.</span></td>
-          </tr>)}</tbody></table>}
+      <summary>Operaciones del espacio: estado actual</summary>
+      {!operaciones.length ? <p className="small">Aún no hay operaciones observadas en este espacio.</p> : <>
+        {actuales.length ? <table className="small">{cabecera}<tbody>{actuales.map(fila)}</tbody></table>
+          : <p className="small">Nada en marcha ni reciente.</p>}
+        {historial.length > 0 && <details>
+          <summary className="muted small">Historial ({historial.length}): intentos reemplazados y días anteriores</summary>
+          <table className="small">{cabecera}<tbody>{historial.map(fila)}</tbody></table>
+        </details>}
+      </>}
     </details>
     {vista?.workspace_id === ws.id && <details>
       <summary>Aprendizaje y evidencias de los modelos ({vista.evidencias.length})</summary>

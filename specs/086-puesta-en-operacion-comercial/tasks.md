@@ -868,3 +868,5 @@ complemento de 238 ruedas o el programa final con este correctivo CPU.
 - [x] T135. La carpeta de DIgSILENT de la web sale del perfil activo. (RF-191)
       Hecho cuando: `pytest -q tests/test_carpeta_pf.py -k rf191` en verde (rojo sin el arreglo; 2026-12-21, con
       `test_carpeta_pf.py` y `test_carpeta_por_empresa.py`: 139 passed).
+- [x] T136 OPERACIONES-VIGENTES (21-12). RF-192. La lista del monitor separa el estado actual del historial.
+  Hecho cuando: `node --test test/operacionesVigentes.test.mjs` pasa, en rojo sin el cambio.

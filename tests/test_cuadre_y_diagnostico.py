@@ -53,6 +53,26 @@ def test_091_rf40_el_diagnostico_de_con_proyecto_dice_lo_que_queda_fuera_de_norm
     assert filas['F3']['estado'] == 'no converge'
 
 
+def test_091_rf60_la_tension_alta_de_una_barra_de_set_compartida_se_juzga_con_la_del_flujo():
+    """091:RF-60 — Pisco (2026-12-22): PI102, PI103 y PI116 salen de la misma barra de 10 kV de la SET; cada uno se calibró
+    con la tensión de su máxima (PI103 a 1,0399 p.u.) y la barra, una sola, quedó en el flujo a 1,0594 por la de PI102.
+    Con la de su calibración, el diagnóstico daba fuera de norma lo que la escalera no podía corregir; con la del flujo
+    (``fuente_pu`` de su fila) es de la barra de la SET. Lo que pasa la del flujo sigue contando, y sin ella vale la medida."""
+    alta = {'caso': 'Con proyecto', 'estudio': 'flujo', 'tipo': 'tension_alta', 'elemento': '12621', 'valor': 1.0594,
+            'limite': 1.05, 'nueva': False}
+    filas_res = [{**_fila('Con proyecto', 'PI103', 3314.0), 'fuente_pu': 1.0594},
+                 {**_fila('Con proyecto', 'PI116', 1040.0), 'fuente_pu': 1.0594},
+                 _fila('Con proyecto', 'PI117', 900.0)]
+    violaciones = [{**alta, 'alimentador': 'PI103'}, {**alta, 'alimentador': 'PI116', 'valor': 1.0700},
+                   {**alta, 'alimentador': 'PI117'}]
+    medidas = {'PI103': 1.0399, 'PI116': 1.0466, 'PI117': 1.0399}
+    filas = {f['alimentador']: f for f in diagnostico_con_proyecto(filas_res, violaciones, ['PI103', 'PI116', 'PI117'],
+                                                                   fuentes_pu=medidas)}
+    assert filas['PI103']['estado'] == 'en norma' and filas['PI103']['informativas'][0]['elemento'] == '12621'
+    assert filas['PI116']['estado'] == 'fuera de norma'        # 1,07 pasa la barra de la SET: es del alimentador
+    assert filas['PI117']['estado'] == 'fuera de norma'        # sin la del flujo, la medida en su calibración
+
+
 def test_091_rf43_con_una_central_en_el_tramo_cuadra_por_zonas():
     """091:RF-43 — Nasca (07-12): NA205 tiene la central en su tramo y se calibró por zonas; la cabecera del flujo es la
     que dejó la calibración, no la máxima entera. Cuadra si cada zona quedó en su objetivo y la cabecera es la calibrada;

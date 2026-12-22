@@ -684,6 +684,20 @@ def configurar_entorno(checkout: Path | None = None) -> RutasRuntime:
     return paths
 
 
+def caches_hf(environ: dict[str, str] | None = None) -> list[Path]:
+    """072:RF-190: dónde buscar un modelo de Hugging Face ya bajado, sin red: la caché de este proceso
+    (``HF_HUB_CACHE``, que ``configurar_entorno`` pone por copia del programa) y la compartida del usuario
+    (``~/.cache/huggingface/hub``), sin repetir."""
+    env = os.environ if environ is None else environ
+    candidatas = [Path(env['HF_HUB_CACHE'])] if env.get('HF_HUB_CACHE') else []
+    candidatas.append(Path.home() / '.cache' / 'huggingface' / 'hub')
+    vistas: list[Path] = []
+    for c in candidatas:
+        if c not in vistas:
+            vistas.append(c)
+    return vistas
+
+
 def _retirar_propio(folder: Path) -> None:
     """copy2 conserva readonly: solo se cambia el atributo dentro de este scratch."""
     root = folder.resolve()

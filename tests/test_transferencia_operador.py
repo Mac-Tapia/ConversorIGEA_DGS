@@ -2741,3 +2741,49 @@ def test_098_rf69_el_enlace_existente_sin_maniobra_se_transfiere_con_un_secciona
     assert any('seccionador nuevo en' in a and 'tramos posibles' in a for a in avisos), avisos
     sin, av = oi.variantes_por_enlace('X', [{**enlace, 'tramos': tramos[:1]}], _p_098())
     assert not sin and any('no se transfiere por él' in a for a in av), av
+
+# =========================================================================== 098:RF-73 (el traslado definitivo se queda)
+def test_098_rf73_la_escalera_no_devuelve_carga_al_que_cedio_para_siempre():
+    """098:RF-73 — Pisco (2026-12-21): la escalera de PO101 eligió devolver a AL105 la zona del traslado definitivo del
+    29-11 por el enlace abierto. Con el vecino que cedió para siempre no sale ninguna variante, y se dice; con otro, sí."""
+    from convertersmartgrid.aplicacion import obras_integrales as oi
+
+    vs, avisos = oi.variantes_por_enlace('X', [_enlace_x()], _p_098(), cedieron={'Y'})
+    assert vs == [] and any('traslado definitivo' in a and 'ENL' in a for a in avisos), avisos
+    otros, _ = oi.variantes_por_enlace('X', [_enlace_x()], _p_098(), cedieron={'Z'})
+    assert otros, 'un vecino que no cedió nada sigue recibiendo por su enlace'
+
+
+def test_098_rf73_quien_cedio_sale_del_registro_de_traslados(tmp_path):
+    """098:RF-73 — los vecinos que cedieron se leen del registro de RF-71, escritos como en los enlaces."""
+    import json
+    import types
+
+    from convertersmartgrid.presentacion.web import services
+
+    (tmp_path / services.TRANSFERENCIAS_DEFINITIVAS).write_text(json.dumps({'P': [
+        {'desde': 'AL105', 'hacia': 'PO101', 'sed': ['S1', 'S2']}, {'desde': 'PA217', 'hacia': 'AL209', 'sed': ['S3']}]}),
+        encoding='utf-8')
+    ws = types.SimpleNamespace(root=tmp_path)
+    enlaces = [{'vecino': 'AL105'}, {'vecino': 'PI103'}, {'vecino': 'PA217'}]
+    assert services.cedieron_a(ws, 'P', 'PO101', enlaces) == {'AL105'}
+    assert services.cedieron_a(ws, 'P', 'AL105', enlaces) == set(), 'solo cuenta quién le cedió a él'
+    assert services.cedieron_a(ws, 'OTRO', 'PO101', enlaces) == set()
+
+
+def test_098_rf73_el_traslado_definitivo_no_se_deshace_en_con_proyecto(guion, tpf):
+    """098:RF-73 — la zona de un traslado definitivo registrado no se deshace en «Con proyecto» (acota RF-44): se queda
+    como está y el informe la dice aparte."""
+    import sys
+
+    app, planes, nuevo = _caso_ca191(guion)
+    con = _caso(app, 'Con proyecto')
+    con.Activate()
+    _obj(app, 'ElmLne', 'F1_L6').outserv = 1
+    nuevo.outserv = 0
+    app.GetActiveScenario().Save()
+    alims = sys.modules['cargas_pf'].Alimentadores(app, app.proyecto, ['F1', 'F2'])
+    informe = tpf.deshacer_en_con_proyecto(app, alims, con, {**planes[0], 'traslados_definitivos': [['F1', 'F2']]})
+    assert informe['zonas'] == [] and [(z['desde'], z['hacia']) for z in informe['definitivas']] == [('F1', 'F2')]
+    con.Activate()
+    assert (int(_obj(app, 'ElmLne', 'F1_L6').outserv), int(nuevo.outserv)) == (1, 0), 'el traslado sigue hecho'

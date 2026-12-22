@@ -146,7 +146,13 @@ def descargar(publicados: Iterable[Publicado], carpeta: Path | str, *, obtener: 
         relativa = ruta(p)
         destino = carpeta / relativa
         if p.url not in ficheros and destino.is_file():
-            sha = _sha(destino)
+            try:
+                sha = _sha(destino)
+            except OSError as exc:
+                # 21-12: Google Drive en streaming da «Invalid argument» al leer un fichero que aún no bajó a disco; la
+                # descarga cayó tras horas. Se anota y sigue; la siguiente pasada lo adopta.
+                out['fallidos'].append({'url': p.url, 'motivo': f'no se pudo leer el fichero ya presente: {exc}'})
+                continue
             ficheros[p.url] = {**asdict(p), 'fichero': relativa, 'sha256': sha, 'tamano': destino.stat().st_size,
                                'fecha': ahora()}
             por_huella.setdefault(sha, relativa)
@@ -171,7 +177,12 @@ def descargar(publicados: Iterable[Publicado], carpeta: Path | str, *, obtener: 
             out['fallidos'].append({'url': p.url, 'motivo': str(exc) or type(exc).__name__,
                                     'parcial': parte.stat().st_size if parte.is_file() else 0})
             continue
-        sha = _sha(parte)
+        try:
+            sha = _sha(parte)
+        except OSError as exc:                                                # el mismo caso de la nube
+            out['fallidos'].append({'url': p.url, 'motivo': f'no se pudo leer lo bajado: {exc}',
+                                    'parcial': parte.stat().st_size if parte.is_file() else 0})
+            continue
         # Solo se reutiliza un fichero que sigue intacto: si el de esa huella se dañó (es el mismo que se baja para
         # repararlo), se reemplaza en vez de apuntar a la copia dañada.
         previo = carpeta / por_huella[sha] if sha in por_huella else None

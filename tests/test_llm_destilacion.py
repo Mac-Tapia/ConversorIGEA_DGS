@@ -23,6 +23,21 @@ def test_datos_reales_exigen_huella_y_archivo(tmp_path):
         m.verificar_fuente(evidencia)
 
 
+def test_113_rf182_la_fuente_sellada_en_output_se_lee_en_su_sitio_de_datos(tmp_path, monkeypatch):
+    """113:RF-182 — el 21-12 el corpus de redacción no salió a Colab: sus fuentes apuntaban a output/pide_dataset."""
+    from convertersmartgrid.aplicacion.asistente import llm_destilacion as m
+    viejo = tmp_path / 'repo' / 'output' / 'pide_dataset' / 'EMP' / 'fragments.jsonl'
+    viejo.parent.mkdir(parents=True); viejo.write_text('{"x": 1}\n', encoding='utf-8')
+    evidencia = m.custodiar(viejo, localizador='archivo completo')
+    nuevo = tmp_path / 'datos' / 'datasets' / 'pide_dataset' / 'EMP' / 'fragments.jsonl'
+    nuevo.parent.mkdir(parents=True); viejo.replace(nuevo)
+    monkeypatch.setenv('CSG_DATOS', str(tmp_path / 'datos'))
+    assert m.verificar_fuente(evidencia), 'el mismo fichero en su sitio nuevo vale'
+    nuevo.write_text('cambiado', encoding='utf-8')
+    with pytest.raises(ValueError, match='huella'):
+        m.verificar_fuente(evidencia)
+
+
 def test_respuesta_solo_admite_entidades_literales_y_fuentes(tmp_path):
     """047:RF-11 / RF-20: copiar spans no permite inventar datos adicionales."""
     from convertersmartgrid.aplicacion.asistente import llm_destilacion as m

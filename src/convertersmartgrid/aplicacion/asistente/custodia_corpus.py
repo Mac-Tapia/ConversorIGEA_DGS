@@ -86,6 +86,28 @@ def leer_custodia(dataset: Path, meta: dict) -> CustodiaCorpus | None:
     return CustodiaCorpus(raiz, resoluciones)
 
 
+#: 113:RF-182: las carpetas de ``output/`` que la 065:RF-27 llevó a ``datos/``, con su componente.
+MUDADAS = {('output', 'pide_dataset'): 'pide_dataset'}
+
+
 def ruta_fuente(evidencia: dict, custodia: CustodiaCorpus | None = None) -> Path:
-    """Resolver solo cuando el lector dispone de un manifiesto explícito."""
-    return custodia.ruta(evidencia) if custodia else Path(evidencia['ruta'])
+    """Resolver solo cuando el lector dispone de un manifiesto explícito.
+
+    113:RF-182: el 21-12 el corpus de redacción no salió a Colab porque sus fuentes selladas apuntaban a
+    ``output/pide_dataset``, que la migración de los datos (06-12) llevó a ``datos/datasets/pide_dataset``. Si la ruta
+    sellada ya no existe, se busca el mismo fichero en su sitio nuevo; la huella se sigue exigiendo igual.
+    """
+    if custodia:
+        return custodia.ruta(evidencia)
+    ruta = Path(evidencia['ruta'])
+    if ruta.exists():
+        return ruta
+    from ...dominio.runtime_paths import ruta_componente
+    partes = ruta.parts
+    for i in range(len(partes) - 1):
+        componente = MUDADAS.get((partes[i].lower(), partes[i + 1].lower()))
+        if componente:
+            nueva = ruta_componente(componente, *partes[i + 2:])
+            if nueva.exists():
+                return nueva
+    return ruta

@@ -108,6 +108,23 @@ export function planTodo(filas: { familia: string; listo: boolean; proyectos: st
   });
 }
 
+/** 113:RF-180: una familia cuyo paquete ya llegó a Drive en las últimas horas no se vuelve a preparar con el botón
+ * principal: el 21-12 el pronóstico tardó 25 min en subir y, al recargar la página, volver a pulsar lo repetía. */
+export const RECIENTE_S = 12 * 3600;
+export function yaSubido(trabajos: { kind: string; title: string; status: string; finished_at?: number | null }[],
+  titulo: string, ahora: number): boolean {
+  return trabajos.some((j) => j.kind === 'colab_preparar' && j.title === tituloTrabajo(titulo) && j.status === 'done'
+    && j.finished_at != null && ahora - j.finished_at <= RECIENTE_S);
+}
+
+/** 113:RF-179: la web admite un trabajo por carril y espacio (002:RF-41), así que las familias se lanzan una tras otra:
+ * el 21-12 el clic lanzó las ocho juntas, siete volvieron con 409 y la pestaña de Colab se quedó en blanco. Un trabajo
+ * recién lanzado que aún no llegó a la lista cuenta como en curso: si no, la siguiente familia chocaría con él. */
+export function turnoColab(trabajos: ({ status: string } | undefined)[], pendientes: number): 'esperar' | 'lanzar' | 'fin' {
+  if (trabajos.some((j) => !j || j.status === 'queued' || j.status === 'running')) return 'esperar';
+  return pendientes > 0 ? 'lanzar' : 'fin';
+}
+
 /** 113:RF-129: qué hacer con la pestaña de Colab abierta al clic, según cómo acabaron los trabajos lanzados. */
 export function destinoColab(trabajos: { status: string; result?: { colab?: string } | null }[]):
   { listo: boolean; url: string | null } {

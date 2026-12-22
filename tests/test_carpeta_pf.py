@@ -230,6 +230,17 @@ def test_nombre_libre_no_pasa_de_40():
     assert libre == 'x' * 38 + '_2' and len(libre) == 40
 
 
+
+def test_107_rf240_un_nombre_libre_de_mas_de_40_tambien_se_corta():
+    """107:RF-240 — libre o no, el nombre cabe en los 40 caracteres de DIgSILENT; libre y largo se devolvía entero."""
+    app = _app()
+    carpeta = app.usuario.CreateObject('IntFolder', 'Red')
+    largo = 'BD PI 25-29 SEIN-GRT - AD0_b941f1045a_csg'
+    assert nombre_libre(carpeta, largo) == largo[:40]
+    _proyecto(app, carpeta, largo[:40])
+    libre = nombre_libre(carpeta, largo)
+    assert libre == largo[:38] + '_2' and len(libre) == 40
+
 def test_proyectos_de_con_subcarpetas_sorteadas():
     """005:RF-12 — cada proyecto con su ruta relativa, en subcarpetas sorteadas a varios niveles."""
     rng = random.Random(SEMILLA)

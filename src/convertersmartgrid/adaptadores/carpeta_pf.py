@@ -180,6 +180,10 @@ def nombre_libre(carpeta, nombre: str) -> str:
     de la raíz, importados antes de la spec 005, se quedan donde están (RF-20).
     """
     ocupados = {p.loc_name.lower() for p in _hijos(carpeta, 'IntPrj')}
+    # 107:RF-240: libre o no, el nombre cabe en los 40 caracteres de DIgSILENT. El 22-12 la copia de trabajo de
+    # «BD PI 25-29 SEIN-GRT - AD0_b941f1045a» con «_csg» tenía 41: DIgSILENT la guardó cortada y la lectura del PIT
+    # buscó el nombre entero, no la encontró y dejó la copia en la carpeta.
+    nombre = nombre[:LARGO_MAXIMO]
     if nombre.lower() not in ocupados:
         return nombre
     n = 2

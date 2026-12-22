@@ -48,7 +48,7 @@ VALORES = ('vm_min', 'vm_max', 'cargabilidad_max', 'cabecera_kw', 'cabecera_kvar
 COLUMNAS_RESULTADOS = (
     'caso', 'alimentador', 'estudio', 'converge', 'vm_min', 'vm_min_barra', 'vm_max',
     'vm_max_barra', 'mas_cargado', 'cargabilidad_max', 'cabecera_kw', 'cabecera_kvar',
-    'perdidas_kw', 'violaciones')
+    'perdidas_kw', 'violaciones', 'fuente_pu')
 COLUMNAS_VIOLACIONES = (
     'caso', 'alimentador', 'estudio', 'tipo', 'elemento', 'valor', 'limite', 'nueva')
 

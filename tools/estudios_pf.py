@@ -194,7 +194,13 @@ def medida(elm, app=None) -> dict:
            'vm_min': None, 'vm_min_barra': None, 'vm_max': None, 'vm_max_barra': None,
            'mas_cargado': None, 'cargabilidad_max': None,
            'cabecera_kw': None, 'cabecera_kvar': None, 'perdidas_kw': None, 'perdidas_kvar': None,
-           'vm_min_fases': None, 'bancos': []}
+           'vm_min_fases': None, 'bancos': [], 'fuente_pu': None}
+    # 091:RF-60: la tensión de la barra de cabecera en este flujo, la peor fase, como la mide la escalera (042:RF-177).
+    # Una barra de SET compartida queda con un solo valor aunque cada alimentador se calibre en su máxima (Pisco,
+    # 2026-12-22: PI103 y PI116 a 1,0594 por la de PI102); el diagnóstico la juzga con esta, no con la de su calibración.
+    cabecera_flujo = cabecera_de(elm) if getattr(elm, 'obj_id', None) is not None else None
+    if cabecera_flujo is not None:
+        out['fuente_pu'] = u_minima_de_fases(cabecera_flujo)
     # Los bancos de condensadores que existen en la red entran en la calibración y el
     # informe los nombra con su nodo y sus kvar, tal como están en DIgSILENT (el usuario,
     # 2026-10-15: CA191 tiene tres en la troncal que va a Cliente L).

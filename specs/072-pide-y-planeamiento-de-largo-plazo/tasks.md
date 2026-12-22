@@ -606,3 +606,6 @@ tarjeta de la escalera, que se integra aparte.
 - [x] T60 USO-DE-CONOCIMIENTO-Y-REDACCION (09-12). Las preguntas de metodología y normativa se redactan con el modelo de
       conocimiento en uso y los párrafos del expediente con el de redacción, sin tocar sus cifras. (RF-186 a RF-188)
       Hecho cuando: `pytest -q tests/test_lenguaje_en_uso.py` en verde, con dobles de Ollama.
+- [x] T61 CORPUS-DE-CONOCIMIENTO-DESDE-LA-WEB (21-12). El error del guion llega a la web y el tokenizador base se lee
+      de la caché compartida del usuario. (RF-189, RF-190)
+      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf189 or rf190"` en verde, en rojo sin el cambio.

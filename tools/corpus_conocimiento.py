@@ -172,7 +172,8 @@ def main(argv=None) -> int:
     try:
         return {'construir': _construir, 'indexar': _indexar, 'examinar': _examinar}[args.accion](args)
     except Exception as exc:  # noqa: BLE001 - el código 2 es el error, con su motivo
-        print(json.dumps({'error': f'{type(exc).__name__}: {exc}'}, ensure_ascii=False))
+        # 072:RF-189 (21-12): el error iba solo a la consola y la web, que lee ``--output-json``, decía «no sale: None».
+        _informe(args, {'error': f'{type(exc).__name__}: {exc}'})
         return 2
 
 

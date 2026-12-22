@@ -25,3 +25,5 @@
 - [x] T7. [DIgSILENT] Un alimentador importado por la web con el nombre nuevo. (RF-4, RF-5)
       Hecho cuando: se cumple su criterio de finalización.
       Cerrada el 2026-11-08 por orden del usuario, sin corrida propia: ya no es una tarea pendiente por proyecto; su comprobación pasa a la aceptación automática (spec 100).
+- [x] T8. La mudanza cuenta y respalda los espacios de la carpeta de datos. (RF-11)
+      Hecho cuando: `pytest -q tests/test_mudar_carpeta_principal.py -k rf11` en verde (rojo sin el arreglo; 2026-12-21).

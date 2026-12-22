@@ -125,6 +125,17 @@ def _fuentes(tmp_path: Path, *, dias=20, clientes=True) -> pd_.Fuentes:
     return pd_.Fuentes(cabecera=tmp_path / 'cab', equivalencia=eq, clientes=tmp_path / 'cli', suministros=sumi)
 
 
+def test_089_rf139_un_libro_de_clientes_que_no_abre_se_aparta_y_los_demas_meses_siguen(tmp_path):
+    """089:RF-139 — el 21-12 un libro de abril copiado a medias tumbó el paquete de Colab del pronóstico."""
+    f = _fuentes(tmp_path)
+    (tmp_path / 'cli/2026/0226clientes.xlsb').write_bytes(b'PK\x03\x04' + b'\0' * 64)   # zip sin su cierre
+    d = pd_.armar_dataset(f)
+    rotos = [a for a in d.apartados if a.get('libro_roto')]
+    assert [a['objetivo'] for a in rotos] == ['libro:0226clientes.xlsb'] and 'no se pudo abrir' in rotos[0]['motivo']
+    assert any('0226clientes.xlsb' in a for a in d.avisos), 'se dice en los avisos, no se calla'
+    assert any(o.clase == 'cliente' for o in d.objetivos), 'el libro de enero sigue entrando'
+
+
 def _objetivo(d, clase, ident, magnitud='kW'):
     return next(o for o in d.objetivos if o.clase == clase and o.ident == ident and o.magnitud == magnitud)
 

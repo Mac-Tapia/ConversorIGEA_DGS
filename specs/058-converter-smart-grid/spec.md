@@ -40,6 +40,9 @@ explicar el cambio: son la excepción de RF-9.)
   `feat/robustecimiento-igea` y las specs 056 y 058, que explican el cambio.
 - RF-10: EL SISTEMA dará con los TXT el mismo DGS que antes byte a byte, salvo la cabecera
   (RF-1), y la suite completa pasará sin ninguna omitida.
+- RF-11: CUANDO prepara la mudanza, EL SISTEMA contará y respaldará los espacios de trabajo de la carpeta de
+  datos (`datos/espacios`), o de la de antes si aquella no existe. Caso real (2026-12-21): el plan en seco contó 0
+  espacios en una carpeta con 66.
 
 ## Fuera de alcance
 

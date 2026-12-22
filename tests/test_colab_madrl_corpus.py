@@ -428,3 +428,19 @@ def test_113_rf123_con_cuatro_sistemas_uno_se_queda_sin_ver_en_el_equipo(entorno
     assert any('se queda en el equipo, sin ver' in m for m in ctx.registro)
     _m, paquete = _empaquetar(datos, entorno / 'paquetes')
     assert 'Oeste' not in _contenido(paquete / 'datos')
+
+def test_114_rf158_si_la_red_elegida_no_llega_a_norma_entrena_como_principal_la_siguiente(entorno):
+    """114:RF-158 — el 21-12 el paquete de MASAC cayó entero porque la red del proyecto elegido no llegaba a norma,
+    aunque el otro sistema sí llegaba. La elegida se aparta como cualquier otro sistema (RF-34), con su seudónimo y sin
+    su nombre en el registro, y la primera de las demás pasa a ser la principal."""
+    ctx = _Ctx()
+    datos, detalle = ec._dataset_madrl(ctx, entorno / 'rota', 'Sistema Inventado Imposible', con_episodios=True,
+                                       otros=['Sistema Inventado Sur', 'Sistema Inventado Este'],
+                                       familia='masac_obras')
+    assert 'Imposible' not in (datos / 'grafo.json').read_text(encoding='utf-8')
+    indice = json.loads((datos / 'sistemas.json').read_text(encoding='utf-8'))
+    assert [s['principal'] for s in indice['sistemas']] == [True, False]
+    assert len(indice['fuera']) == 1 and indice['fuera'][0]['seudonimo'].startswith('S')
+    assert detalle['sistemas_fuera'] == indice['fuera']
+    assert any('no llega a norma' in m and 'principal' in m for m in ctx.registro)
+    assert not any('Imposible' in m or 'Sur' in m for m in ctx.registro), 'el registro lista proyectos'

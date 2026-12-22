@@ -11,24 +11,24 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 649 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
 | Herramientas y guiones | `tools/` | 170 |
-| Interfaz | `frontend/src/` | 147 |
-| Pruebas de la interfaz | `frontend/test/` | 89 |
+| Interfaz | `frontend/src/` | 148 |
+| Pruebas de la interfaz | `frontend/test/` | 90 |
 | Pruebas | `tests/` | 904 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 24242 líneas y 771 funciones, pendiente de partir (002).
+`web/services.py` tiene 24265 líneas y 772 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
-| cumplida | 83 |
+| cumplida | 82 |
 | aprobada | 20 |
-| implementada | 14 |
+| implementada | 15 |
 | retirada | 1 |
 
-118 specs con 5985 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6003 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
@@ -1533,6 +1533,15 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/ubicacionCarga.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/vadPanel.test.mjs` | — | 108 | Pruebas de la pestaña del VAD sin navegador: matriz de cobertura de las rutas del VAD (llamada, control y prueba del servidor), el panel con un… |
 | `test/sinPluralEntreParentesis.test.mjs` | — | 086, 110 | Ningún texto de la interfaz con «palabra(s)» o «palabra(es)»: recorre los literales de `frontend/src` con el analizador de TypeScript (deja fuera… |
+
+### Sin subsistema asignado
+
+Ficheros nuevos: asígnelos en `docs/architecture/subsistemas.json`.
+
+| Fichero | Capa | Specs | Papel |
+| --- | --- | --- | --- |
+| `frontend/src/features/asistente/operacionesVigentes.ts` | — | 086, 192 | Separa en el monitor el estado actual (lo que corre y el último intento de cada operación) del historial. |
+| `frontend/test/operacionesVigentes.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 
 ### Configuración, dependencias y entrega
 

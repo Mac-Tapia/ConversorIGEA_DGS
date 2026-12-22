@@ -96,6 +96,34 @@ test('113:RF-129: un solo clic sube el paquete y abre Colab: la pestaña se abre
   assert.doesNotMatch(panel, /Preparar y subir a Drive/);
 });
 
+// 21-12: el clic lanzó las ocho familias juntas; la web admite un trabajo por carril (002:RF-41), siete volvieron con 409
+// y la pestaña de Colab se quedó en blanco.
+test('113:RF-179: las familias se lanzan una tras otra: la siguiente espera a que acabe la anterior', async () => {
+  const { turnoColab } = await cargar();
+  assert.equal(turnoColab([], 8), 'lanzar');
+  assert.equal(turnoColab([{ status: 'running' }], 7), 'esperar');
+  assert.equal(turnoColab([undefined], 7), 'esperar', 'el recién lanzado que no llegó a la lista cuenta como en curso');
+  assert.equal(turnoColab([{ status: 'done' }, { status: 'failed' }], 6), 'lanzar', 'una que falla no frena a las demás');
+  assert.equal(turnoColab([{ status: 'done' }], 0), 'fin');
+  const panel = fuente('features/asistente/EntrenarEnColab.tsx');
+  assert.match(panel, /pendientes\.shift\(\)/, 'una familia por turno');
+  assert.doesNotMatch(panel, /for \(const p of planes\)/, 'nada de lanzarlas todas en el mismo clic');
+});
+
+test('113:RF-180, RF-181: no repite un paquete ya subido y la cola sobrevive a una recarga', async () => {
+  const { yaSubido } = await cargar();
+  const ahora = 1_000_000;
+  const j = (status, horas, title = 'Colab · Pronóstico de demanda') => ({ kind: 'colab_preparar', title, status, finished_at: ahora - horas * 3600 });
+  assert.equal(yaSubido([j('done', 1)], 'Pronóstico de demanda', ahora), true);
+  assert.equal(yaSubido([j('failed', 1)], 'Pronóstico de demanda', ahora), false, 'un fallo no cuenta');
+  assert.equal(yaSubido([j('done', 13)], 'Pronóstico de demanda', ahora), false, 'de hace más de 12 h, se vuelve a subir');
+  assert.equal(yaSubido([j('done', 1, 'Colab · Otra')], 'Pronóstico de demanda', ahora), false);
+  const panel = fuente('features/asistente/EntrenarEnColab.tsx');
+  assert.match(panel, /sessionStorage\.setItem\(claveCola/, 'la cola se guarda en la sesión');
+  assert.match(panel, /sessionStorage\.getItem\(claveCola\)/, 'y se retoma al volver');
+  assert.match(panel, /void lanzar\(listas, true\)/, 'el botón principal salta lo ya subido');
+});
+
 test('113:RF-130, RF-166: «Abrir en Colab» sube cada familia lista y recomendada con su dataset completo, y en las de la red todos sus proyectos', async () => {
   const { BOTON_COLAB, planTodo } = await cargar();
   assert.equal(BOTON_COLAB, 'Abrir en Colab');
@@ -111,7 +139,7 @@ test('113:RF-130, RF-166: «Abrir en Colab» sube cada familia lista y recomenda
     { familia: 'e', proyecto: 'P2', otros: [] },
   ], 'las redes de sistema que elige el servidor; sin ninguna, el proyecto más reciente solo');
   const panel = fuente('features/asistente/EntrenarEnColab.tsx');
-  assert.match(panel, /onClick=\{\(\) => void lanzar\(listas\)\}>\{BOTON_COLAB\}/);
+  assert.match(panel, /onClick=\{\(\) => void lanzar\(listas, true\)\}>\{BOTON_COLAB\}/);
 });
 
 // Usuario, 2026-12-09, viendo el panel con una fila por familia, «Qué sale» y su botón, y abajo «Abrir Colab» y «Traer
@@ -122,7 +150,7 @@ test('113:RF-165: un único botón principal; lo de cada familia, sin quitarse, 
   assert.equal(DETALLE, 'Detalle por familia');
   const panel = fuente('features/asistente/EntrenarEnColab.tsx');
   assert.equal((panel.match(/btn-primary/g) || []).length, 1, 'un solo botón principal');
-  assert.match(panel, /className="btn btn-primary"[^>]*\n?[^>]*onClick=\{\(\) => void lanzar\(listas\)\}>\{BOTON_COLAB\}/);
+  assert.match(panel, /className="btn btn-primary"[^>]*\n?[^>]*onClick=\{\(\) => void lanzar\(listas, true\)\}>\{BOTON_COLAB\}/);
   const detalle = panel.indexOf('<summary className="small">{DETALLE}</summary>');
   assert.ok(detalle > panel.indexOf('{BOTON_COLAB}'), 'el detalle va plegado, después del botón');
   // Nada se quita de la web: las filas, «Qué sale», preparar una familia, «Solo abrir el cuaderno», «Traer los
@@ -174,9 +202,9 @@ test('113:RF-173, RF-175: «Abrir en Colab» sube juntas todas las listas que re
 test('113:RF-174: un solo clic lanza todos los paquetes recomendados y espera a todos antes de abrir el cuaderno', () => {
   const panel = fuente('features/asistente/EntrenarEnColab.tsx');
   assert.match(panel, /const listas = panel \? planTodo\(panel\.filas\) : \[\];/);
-  assert.match(panel, /onClick=\{\(\) => void lanzar\(listas\)\}>\{BOTON_COLAB\}/);
-  assert.match(panel, /for \(const p of planes\) \{/, 'cada familia recomendada, en el mismo clic');
-  assert.match(panel, /espera\.current = \{ ventana, ids \};/, 'el cuaderno se abre cuando terminan todas');
+  assert.match(panel, /onClick=\{\(\) => void lanzar\(listas, true\)\}>\{BOTON_COLAB\}/);
+  assert.match(panel, /pendientes: \[\.\.\.nuevos\]/, 'cada familia recomendada, desde el mismo clic (una tras otra, RF-179)');
+  assert.match(panel, /espera\.current = null;\r?\n\s+guardarCola\(\);\r?\n\s+llevar\(e\.ventana/, 'el cuaderno se abre cuando terminan todas');
 });
 test('113:RF-167: si ningún paquete llega a Drive, el clic abre igual el cuaderno de la revisión del programa', async () => {
   const { destinoFinal } = await cargar();
@@ -186,5 +214,5 @@ test('113:RF-167: si ningún paquete llega a Drive, el clic abre igual el cuader
   assert.match(sin.aviso, /Ningún paquete nuevo/);
   assert.equal(destinoFinal({ url: null }, null).url, null);
   const panel = fuente('features/asistente/EntrenarEnColab.tsx');
-  assert.match(panel, /if \(ids\.length === 0\) \{\n\s+llevar\(ventana, \{ url: null \}\);/, 'sin trabajos, va al cuaderno');
+  assert.match(panel, /e\.ids\.length === 0 \? \{ url: null \}/, 'sin trabajos, va al cuaderno');
 });

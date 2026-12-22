@@ -368,3 +368,22 @@ def test_113_rf145_el_panel_encuentra_el_corpus_v7_sellado_del_almacen(v7, tmp_p
     fila = {'dataset': '', 'falta': None}
     ec._fila_nueva('asistente_ordenes_llm', fila)
     assert fila['falta'] is None and fila['dataset'] and ec.corpus_ordenes_v7().name == 'v7_20261208'
+
+
+def test_113_rf183_el_corpus_copiado_a_su_sitio_se_lee_aunque_la_carpeta_original_siga(v7, tmp_path):
+    """113:RF-183 — el 21-12 el alumno de órdenes no salió a Colab («archivo de otra particion»): el corpus v7 se selló
+    donde se construyó, se copió a su sitio de datos y la carpeta original seguía en el disco. La partición es la del
+    propio corpus si sus bytes son los sellados; con otros bytes, no."""
+    import shutil
+
+    _, sellado = v7
+    copia = tmp_path / 'datos' / 'corpus_v7'
+    shutil.copytree(sellado, copia)
+    assert sellado.is_dir(), 'la carpeta original sigue, como en el equipo'
+    for parte in llm.PARTICIONES:
+        registros, _ = llm.leer_particion_real(copia, parte)
+        assert registros == llm.leer_particion_real(sellado, parte)[0]
+    entrenamiento = copia / 'entrenamiento.jsonl'
+    entrenamiento.write_bytes(entrenamiento.read_bytes() + b'\n')
+    with pytest.raises(ValueError, match='otra particion'):
+        llm.leer_particion_real(copia, 'entrenamiento')

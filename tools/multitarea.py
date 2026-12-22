@@ -20,6 +20,7 @@ import json
 import secrets
 import sys
 from dataclasses import fields
+from contextlib import nullcontext
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -32,6 +33,15 @@ def _sal(ruta: Path) -> str:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         ruta.write_text(secrets.token_hex(16), encoding='ascii')
     return ruta.read_text(encoding='ascii').strip()
+
+
+def _usa_gpu(dispositivo: str) -> bool:
+    """043:RF-6, 106:RF-2: lo que entrena en la GPU toma su turno común; en la CPU no hace falta.
+
+    La puerta del 22-12 lo encontró: ``colab`` y ``entrenar`` llamaban a ``mt.entrenar`` sin turno y podían pelear la GPU
+    con la suite o con otro entrenamiento del equipo.
+    """
+    return not str(dispositivo).startswith('cpu')
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     from convertersmartgrid.adaptadores.digital_twin import multitarea as mt
+    from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
 
     def log(m: str) -> None:
         print(m, flush=True)
@@ -108,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         comun = {'disp': args.dispositivo, 'log': log, 'limite_s': args.limite_s}
         examen = mt.examinar(tareas, cfg, por='sistema', modelos=args.salida / 'examen_sistema', **comun)
         ensayo = mt.examinar(tareas, cfg, por='alimentador', modelos=args.salida / 'ensayo_alimentador', **comun)
-        modelo = mt.entrenar(tareas, cfg, **comun)
+        with turno_gpu('multitarea') if _usa_gpu(args.dispositivo) else nullcontext():
+            modelo = mt.entrenar(tareas, cfg, **comun)
         mt.guardar(modelo, examen, args.salida / 'modelo')
         (args.salida / 'resumen.json').write_text(json.dumps(
             {'tareas': len(tareas), 'configuracion': examen['configuracion'], 'examen': examen['grupos'],
@@ -117,7 +129,9 @@ def main(argv: list[str] | None = None) -> int:
         log(json.dumps(examen['decision'], ensure_ascii=False, indent=1))
         return 0
     examen = json.loads(args.examen.read_text(encoding='utf-8'))
-    mt.guardar(mt.entrenar(tareas, cfg, disp=args.dispositivo, log=log, limite_s=args.limite_s), examen, args.salida)
+    with turno_gpu('multitarea') if _usa_gpu(args.dispositivo) else nullcontext():
+        modelo = mt.entrenar(tareas, cfg, disp=args.dispositivo, log=log, limite_s=args.limite_s)
+    mt.guardar(modelo, examen, args.salida)
     log(f"Versión guardada en {args.salida}: {'se usa' if examen['decision']['se_usa'] else 'solo en sombra'}")
     return 0
 

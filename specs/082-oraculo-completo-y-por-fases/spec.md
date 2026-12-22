@@ -406,6 +406,8 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
 - RF-142: EL SISTEMA (oráculo) juzgará cada sorteo con el factor de cada alimentador igual que juzga la máxima: la barra
   de baja de una carga nueva con la de media de su SED (042:RF-191), el objetivo absoluto (098:RF-60) y el peor caso de
   su error (RF-133).
+- RF-143: (21-12: el paquete de la PINN por fases cayó con `MemoryError` al cargar el búfer entero) EL SISTEMA leerá los
+  episodios del búfer de uno en uno al sacar sus muestras.
 
 ## Fuera de alcance
 

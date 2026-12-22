@@ -272,6 +272,9 @@ exacto. El mes ya lo daban la carpeta del año y el nombre (104:RF-27); el trasp
   con candidatos que nunca compitieron sea otra competición y con los mismos no salga. El ganador entra en uso solo si
   baja el WAPE de prueba del pronóstico activo de su grupo (050:RF-63); si no, sigue el actual. Hasta ese día competían
   cinco de once.
+- RF-139: (21-12: un libro de clientes de abril copiado a medias tumbó el paquete de Colab del pronóstico) SI un libro
+  de clientes no se puede abrir, ENTONCES EL SISTEMA lo apartará con su motivo en los avisos y armará el dataset con los
+  demás libros.
 
 ## Fuera de alcance
 

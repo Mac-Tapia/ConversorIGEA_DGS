@@ -216,3 +216,15 @@
       `datos/registros/pisco_maximas_20261218/orden_g2.log`: cuadre AL105 −0,08 %, PO101 −0,01 %, PA217 −0,03 % y AL209
       −0,07 % (tolerancia 1 %); «PO101 … 182 escaladas … 182 consumen en el flujo» y «AL209 … 67 escaladas … 67 consumen»,
       con los traslados de `hecho_AL105_PO101.json` (186 reciben) y `hecho_PA217_AL209.json` (75 reciben).
+- [x] T53 TRASLADO-SE-QUEDA (22-12). `obras_integrales.variantes_por_enlace(cedieron=…)`, `services.cedieron_a` y
+      `tools/transferencia_operador_pf.deshacer_en_con_proyecto` con `traslados_definitivos`. (RF-73)
+      Hecho cuando: `pytest -q tests/test_transferencia_operador.py -k rf73` pasa. Hecho el 2026-12-22: 3 en verde, y
+      las tres en rojo sin el arreglo.
+- [x] T54 [DIgSILENT] Pisco por la web: «Con proyecto» de PO101 con una obra que no devuelve carga a AL105. (RF-73)
+      Hecho cuando: el registro del «Con proyecto» de Pisco dice «no se le devuelve carga por» para PO101 y su obra
+      elegida no es una transferencia a AL105.
+      Cerrada el 2026-12-22 con la cadena de Pisco por `tools/sistema_web.py` (trabajo e8f416e7db23, «Con proyecto» de
+      PO101, PI103 y PI116 con `--rehacer-obras`): retiradas Obra_maniobra_PO101_AL105 y _2, PO101 elige «refuerzo de 7
+      tramos sobrecargados (0.75 km)», 3 843 USD al año, y el diagnóstico lo da «en norma»; ninguna alternativa es la
+      transferencia a AL105 por SEC_1091_957973. El registro del trabajo no se conserva al terminar bien (081:RF-103
+      solo guarda el de los fallidos), así que la frase no se pudo citar; la obra elegida es la evidencia.

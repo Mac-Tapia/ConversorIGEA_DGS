@@ -171,3 +171,17 @@ def test_058_rf6_la_mudanza_no_se_da_por_buena_si_falta_un_espacio_de_la_foto(tm
     pasos = {p['paso']: p for p in M.aplicar(plan, m)}
     assert pasos['respaldo']['ok'] and (tmp_path / 'respaldo' / 'e1' / 'workspace.json').is_file()
     assert perdido and not pasos['verificar']['ok'] and "faltan ['e1']" in pasos['verificar']['detalle']
+
+
+def test_058_rf11_la_foto_y_el_respaldo_toman_los_espacios_de_la_raiz_de_datos(tmp_path):
+    """058:RF-11 — con los espacios en ``datos/espacios`` (065:RF-27), el plan los cuenta y el respaldo los copia; el
+    21-12 el plan en seco contó 0 en una carpeta con 66."""
+    M = _m()
+    origen, _ = _repo(tmp_path)
+    for e in ('d1', 'd2', 'd3'):
+        (origen / 'datos' / 'espacios' / e).mkdir(parents=True)
+        (origen / 'datos' / 'espacios' / e / 'workspace.json').write_text(json.dumps({'id': e}), encoding='utf-8')
+    plan = M.planear(origen, tmp_path / M.NOMBRE_NUEVO, _Maquina(), respaldo=tmp_path / 'fuera')
+    assert plan.espacios == ['d1', 'd2', 'd3']
+    assert M.respaldar_espacios(origen, plan.espacios, tmp_path / 'fuera') == 3
+    assert (tmp_path / 'fuera' / 'd2' / 'workspace.json').is_file()

@@ -15,7 +15,7 @@ Puro: no habla con DIgSILENT. Los vecinos los lee ``obras_pf.py --vecinos`` y la
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from .escalera_optima import Parametros, Variante, conductores_aptos, nodo_a_dos_tercios
@@ -253,7 +253,8 @@ def variantes(alimentador: str, kv: float, camino: Sequence[Mapping[str, Any]], 
     return out, avisos
 
 
-def variantes_por_enlace(alimentador: str, enlaces: Sequence[Mapping[str, Any]], p: Parametros) -> tuple[list[Variante], list[str]]:
+def variantes_por_enlace(alimentador: str, enlaces: Sequence[Mapping[str, Any]], p: Parametros, *,
+                         cedieron: Collection[str] = ()) -> tuple[list[Variante], list[str]]:
     """098:RF-21, RF-22: transferir la cola por un enlace que ya existe, abriendo una maniobra que ya existe.
 
     CA191 y CHN192 (2026-11-07): la escalera fue al paso a 22,9 kV de 107 km y a la obra integral sin probar la
@@ -262,13 +263,23 @@ def variantes_por_enlace(alimentador: str, enlaces: Sequence[Mapping[str, Any]],
     maniobras del camino de la cabecera a su barra, en orden). Se proponen de la más cercana al enlace hacia la cabecera;
     sin línea nueva, así que sin cantidades: el costo es el de las pérdidas. Un vecino sin margen de tensión o de carga
     (087:RF-32), si se conoce, no recibe.
+
+    098:RF-73: ``cedieron``, los alimentadores que pasaron para siempre parte de su red a ``alimentador`` (traslado
+    definitivo, RF-71): por un enlace con ellos no se propone nada, porque devolverles carga deshace el traslado. Pisco
+    (2026-12-21): la escalera de PO101 eligió «transferencia a AL105 por SEC_1091_957973 abriendo
+    SW_Traslado_AL105_PO101_1», que deshacía el traslado AL105→PO101 del 29-11, y PO101 se quedaba sin obra.
     """
     avisos: list[str] = []
     out: list[Variante] = []
     vistos: set[tuple[str, str]] = set()
+    cedidos = {str(c) for c in cedieron}
     for e in enlaces:
         vecino = str(e.get('vecino') or '')
         if not vecino or vecino == alimentador:
+            continue
+        if vecino in cedidos:
+            avisos.append(f"{alimentador}: {vecino} le pasó para siempre parte de su red (traslado definitivo): no se le "
+                          f"devuelve carga por {e.get('enlace')}.")                       # 098:RF-73
             continue
         # 098:RF-43: devolver parte de la zona del operador a su alimentador se mide con los dos (098:RF-25), aunque el que
         # la recibe de vuelta no tenga margen ahora: es mover el corte de la misma transferencia.

@@ -601,9 +601,21 @@ def tokenizador_base() -> tuple[Any, dict[str, str]]:
     from transformers import AutoTokenizer
 
     from .llm_destilacion import ficha_base
+    from ...dominio.runtime_paths import caches_hf
     base = ficha_base()
-    tok = AutoTokenizer.from_pretrained(base['id'], revision=base['revision'], local_files_only=True)
-    return tok, {'id': base['id'], 'revision': base['revision']}
+    # 072:RF-190 (21-12): la web da a cada copia del programa su propia caché de Hugging Face (``configurar_entorno``),
+    # vacía en una copia nueva, y el tokenizador ya bajado en la caché del usuario no se veía: el corpus caía con «couldn't
+    # connect to huggingface.co». Se busca en las dos, siempre sin red.
+    ultimo: OSError | None = None
+    for cache in caches_hf():
+        try:
+            tok = AutoTokenizer.from_pretrained(base['id'], revision=base['revision'], local_files_only=True,
+                                                cache_dir=str(cache))
+            return tok, {'id': base['id'], 'revision': base['revision']}
+        except OSError as exc:
+            ultimo = exc
+    raise OSError(f"el tokenizador de {base['id']} no está en ninguna caché de este equipo "
+                  f"({', '.join(str(c) for c in caches_hf())}): {ultimo}")
 
 
 def contar_tokens(tok: Any, entrada: str, salida: str) -> int:

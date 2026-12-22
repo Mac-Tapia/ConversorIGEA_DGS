@@ -696,7 +696,13 @@ def _curvas_por_cliente(libros: Iterable[tuple[Path, str | None]], codigos=None,
     for i, (libro, mes) in enumerate(libros):
         if avance is not None:
             avance(i, len(libros), libro.name)
-        curvas, notas = curvas_de_clientes(libro, codigos, mes=mes, alias=alias, formatos=formatos)
+        try:
+            curvas, notas = curvas_de_clientes(libro, codigos, mes=mes, alias=alias, formatos=formatos)
+        except DemandaError as exc:
+            # 089:RF-139: el 21-12 un libro de abril copiado a medias (sin el cierre del zip) tumbó el paquete entero de
+            # Colab; un libro que no abre se aparta con su motivo, como el de cabecera, y los demás meses siguen.
+            apartados.append({'objetivo': f'libro:{libro.name}', 'motivo': str(exc), 'libro_roto': True})
+            continue
         # 089:RF-113: un libro que no se usa se aparta con su motivo también cuando se piden unos códigos.
         if not curvas and (not codigos or any('no se usa' in n for n in notas)):
             # Un mes que no se puede leer no se calla: el objetivo tendría un hueco sin explicar.
@@ -875,6 +881,7 @@ def armar_dataset(fuentes: Fuentes) -> Dataset:
         por, de_libro, contradictorios, avisos_cli, ap = _curvas_por_cliente(
             libros, codigos, canonico=canonico, alias=fuentes.alias, formatos=fuentes.formatos)
         apartados += ap
+        avisos += [f"{a['objetivo']}: {a['motivo']}" for a in ap if a.get('libro_roto')]
         # 089:RF-109: lo que se dice de un libro entero (su formato, su mes) no es de ningún cliente: va a los avisos.
         nombres_de_libros = {p.name for p, _m in libros}
         avisos += [n for clave, notas in avisos_cli.items() if clave in nombres_de_libros for n in notas]

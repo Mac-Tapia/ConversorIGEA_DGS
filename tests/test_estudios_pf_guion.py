@@ -129,6 +129,18 @@ def test_mide_cada_alimentador(semilla):
         assert m['cabecera_kw'] > 0 and m['perdidas_kw'] > 0
 
 
+@pytest.mark.parametrize('semilla', SEMILLAS)
+def test_091_rf60_la_medida_lleva_la_tension_de_la_cabecera_en_el_flujo(semilla):
+    """091:RF-60 — cada alimentador lleva ``fuente_pu``, la tensión de su barra de cabecera en ese flujo: con ella el
+    diagnóstico juzga una barra de SET compartida (Pisco, 2026-12-22: PI103 y PI116 a 1,0594 por la de PI102)."""
+    app, feeders = _red(random.Random(semilla))
+    informe, rc = guion.ejecutar(app, _plan(feeders))
+    assert rc == 0, informe
+    for f, m in informe['medidas'].items():
+        cabecera = guion.cabecera_de(_alim(app, f)).loc_name
+        assert m['fuente_pu'] is not None and m['fuente_pu'] == dict(m['barras'])[cabecera]
+
+
 def test_no_converge_no_se_ejecuta_el_estudio():
     """011:RF-17 — si el flujo previo del caso no converge, el estudio no se lanza."""
     app, feeders = _red()

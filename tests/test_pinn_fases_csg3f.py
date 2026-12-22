@@ -491,3 +491,26 @@ def test_082_rf70_rf74_una_muestra_desequilibrada_de_la_red_real_entra_con_su_ba
           f'base por fases en {segundos:.2f} s, residuo máximo {float(r.max()):.2e} p.u., '
           f'mínima {float(m.v[m.mascara].min()):.4f} p.u.')
     assert float(r.max()) < 1e-4
+
+
+# ------------------------------------------------------------------ RF-143 (21-12): los episodios, de uno en uno
+def test_082_rf143_las_muestras_se_leen_episodio_a_episodio_sin_cargar_el_bufer_entero():
+    """082:RF-143 — el 21-12 el paquete de la PINN por fases cayó con ``MemoryError``: ``consultar`` cargaba todos los
+    episodios, con su red, para quedarse con una muestra de cada uno. ``iterar`` los da de uno en uno, en el mismo orden,
+    y ``_muestras`` lo usa: cuando lee el segundo, el primero ya se soltó."""
+    from convertersmartgrid.adaptadores.digital_twin.buffer import BuferEpisodios
+
+    leidos: list[str] = []
+    bufer = BuferEpisodios.__new__(BuferEpisodios)
+    bufer._hallados = lambda consulta: [('a', 'P'), ('b', 'P'), ('c', 'P')]
+    bufer.leer = lambda i: leidos.append(i) or SimpleNamespace(episode_id=i, clase=SimpleNamespace(value='otra'))
+    vista = bufer.iterar(Consulta())
+    assert leidos == [] and next(vista).episode_id == 'a' and leidos == ['a'], 'iterar leyó por adelantado'
+    assert [e.episode_id for e in bufer.consultar(Consulta())] == ['a', 'b', 'c']
+
+    def sin_lista(_consulta):
+        raise AssertionError('_muestras cargó la lista entera')
+
+    bufer.consultar = sin_lista
+    leidos.clear()
+    assert orc._muestras(bufer, Consulta()) == ([], []) and leidos == ['a', 'b', 'c']

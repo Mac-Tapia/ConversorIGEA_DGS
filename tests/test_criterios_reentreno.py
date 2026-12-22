@@ -700,3 +700,44 @@ def test_113_rf177_los_episodios_de_los_agentes_se_cuentan_desde_su_ultimo_candi
     assert (decisiones['masac_obras']['nuevos'], decisiones['masac_obras']['al_entrenar']) == (259, 29)
     assert (decisiones['madrl_obras']['nuevos'], decisiones['madrl_obras']['al_entrenar']) == (288, 0)
     assert decisiones['madrl_obras']['cumple'] and decisiones['masac_obras']['cumple']
+
+
+def test_113_rf184_el_mismo_dataset_termina_bien_sin_subir_y_no_como_fallo(tmp_path, monkeypatch):
+    """113:RF-184 — el 21-12 el paquete de multitarea, con el mismo dataset que ya se entrenó, salía en rojo como
+    «Falló» y el operador lo leía como algo roto. El trabajo termina bien, dice que no hay datos nuevos y no sube nada."""
+    from convertersmartgrid.presentacion.web import entrenar_colab as ec
+    from convertersmartgrid.presentacion.web import services
+
+    class Ctx:
+        def __init__(self):
+            self.registro = []
+
+        def log(self, m):
+            self.registro.append(m)
+
+        def progress(self, *a):
+            pass
+
+        def check_cancel(self):
+            pass
+
+    datos = tmp_path / 'datos'
+    datos.mkdir()
+    monkeypatch.setattr(ec, '_exigir', lambda ws, f, p, o: {'titulo': 'Modelo multitarea'})
+    monkeypatch.setattr(ec, '_carpeta_nueva', lambda ws, f, p: tmp_path / 'carpeta')
+    monkeypatch.setattr(ec, '_dataset_nuevo', lambda ws, ctx, f, c: (datos, {}))
+    monkeypatch.setattr(services, 'git_web', lambda *a: 'a' * 40 if a[0] == 'rev-parse' else
+                        ('origin/rama' if a[0] == 'branch' else ('' if a[0] == 'status' else
+                                                                 'https://github.com/dueno/proyecto.git')))
+    monkeypatch.setattr(services, 'registro_colab', lambda: tmp_path / 'preparados.json')
+    monkeypatch.setattr(er, 'carpeta_drive', lambda environ=None: tmp_path / 'drive')
+
+    def repetido(*_a, **_k):
+        raise er.DatasetRepetido('es el mismo dataset (huella 297a5807) con que ya se entrenó')
+
+    monkeypatch.setattr(er, 'preparar_paquete', repetido)
+    ctx = Ctx()
+    r = ec.preparar(None, ctx, 'multitarea_red')
+    assert r['repetido'] is True and 'mismo dataset' in r['motivo'] and 'paquete' not in r
+    assert not (tmp_path / 'drive' / 'paquetes').exists(), 'subió algo'
+    assert any('mismo dataset' in m for m in ctx.registro)

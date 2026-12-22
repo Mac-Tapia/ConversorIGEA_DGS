@@ -156,3 +156,11 @@
       Cerrada el 2026-12-16 con la evidencia existente: relanzados tras cortarse en «Con proyecto», Chincha (15-12,
       trabajo e9a0df50bfba, tras d7f13c27bf10) e Ica (13-12, trabajo 5382b4c03344, tras 5424251ec93f) dicen «la
       elección del oráculo de la pasada anterior, en la misma red, vale» para CA101 y SM218.
+- [x] T31. El diagnóstico juzga la tensión alta con la tensión de la cabecera del propio flujo. (RF-60)
+      Hecho cuando: `pytest -q tests/test_cuadre_y_diagnostico.py tests/test_estudios_pf_guion.py -k rf60` en verde.
+      Hecho el 2026-12-22; las dos pruebas fallan sin el arreglo.
+- [x] T32. [DIgSILENT] PI103 y PI116 de Pisco quedan en norma, con la tensión alta de la barra de la SET informativa. (RF-60)
+      Hecho cuando: la cadena de Pisco por `tools/sistema_web.py` dice PI103 y PI116 «en norma» sin repetir su escalera.
+      Cerrada el 2026-12-22 con la cadena de Pisco (trabajo e98061556b58 y sus estudios, 03:22-03:40): «PI103: en norma»,
+      «PI116: en norma» y «Cierre: los 3 alimentadores en servicio cuadran y cumplen la norma en «Con proyecto»», sin
+      repetir sus escaleras (27,9 min frente a los 68,5 + 40,4 min de la corrida anterior).

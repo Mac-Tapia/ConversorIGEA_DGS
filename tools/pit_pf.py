@@ -945,6 +945,8 @@ def copiar_proyecto(app, plan: dict) -> dict[str, Any]:
         raise ValueError(f'DIgSILENT no dejó copiar {plan["copiar_de"]!r}')
     if str(copia.loc_name) != nombre:
         copia.loc_name = nombre
+    # 107:RF-240: el nombre que DIgSILENT dejó, no el pedido: es el que se activa, se lee y se borra después.
+    nombre = str(copia.loc_name)
     pfd = _modulo_pfd()
     desc = getattr(copia, 'desc', None)
     lineas = [x for x in (desc if isinstance(desc, (list, tuple)) else [desc] if desc else [])

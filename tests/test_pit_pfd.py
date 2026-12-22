@@ -128,6 +128,35 @@ def test_107_rf165_la_copia_de_lectura_se_borra_y_un_modelo_sin_marca_nunca(monk
     assert [p.loc_name for p in carpeta.GetContents('*.IntPrj')] == ['Modelo'] and modelo in carpeta._hijos
 
 
+
+def test_107_rf240_la_copia_de_un_modelo_de_nombre_largo_cabe_en_40_y_se_lee_por_ese_nombre(monkeypatch):
+    """107:RF-240 — el 22-12 la copia de «BD PI 25-29 SEIN-GRT - AD0_b941f1045a» con «_csg» pedía 41 caracteres;
+    DIgSILENT la guardó cortada a 40 y la lectura buscó el nombre entero: «No se encontró el proyecto». La copia lleva un
+    nombre que cabe y el guion devuelve el que quedó, que se activa y se borra."""
+    import fake_pf
+
+    import convertersmartgrid.adaptadores.carpeta_pf as cpf
+
+    app = fake_pf.App()
+    carpeta = app.usuario.CreateObject('IntFolder', 'PIT-X')
+    modelo = carpeta.CreateObject('IntPrj', 'BD PI 25-29 SEIN-GRT - AD0_b941f1045a')
+    original = fake_pf.Obj.AddCopy
+
+    def como_digsilent(self, obj, *partes):                 # DIgSILENT corta loc_name a 40 caracteres
+        nuevo = original(self, obj, *partes)
+        object.__setattr__(nuevo, 'loc_name', str(nuevo.loc_name)[:40])
+        return nuevo
+
+    monkeypatch.setattr(fake_pf.Obj, 'AddCopy', como_digsilent)
+    monkeypatch.setattr(cpf, 'asegurar_carpeta', lambda _u, _n: carpeta)
+    monkeypatch.setattr(cpf, 'proyectos_de', lambda c: [(p.GetFullName(), p) for p in c.GetContents('*.IntPrj')])
+    hecha = guion.copiar_proyecto(app, {'folder': 'PIT-X', 'copiar_de': modelo.loc_name,
+                                        'project': f'{modelo.loc_name}_csg'})
+    nombres = [p.loc_name for p in carpeta.GetContents('*.IntPrj')]
+    assert len(hecha['copia']) <= 40 and hecha['copia'] in nombres
+    assert guion.borrar_copia(app, {'folder': 'PIT-X'}, hecha['copia']) == {'borrada': True}
+    assert [p.loc_name for p in carpeta.GetContents('*.IntPrj')] == [modelo.loc_name]
+
 @pytest.mark.parametrize('copiar', [True, False])
 def test_107_t73_la_copia_se_borra_aunque_la_corrida_caiga(monkeypatch, tmp_path, copiar):
     """107:RF-165, T73 — el 09-12 la exportación del área cayó tras copiar el modelo y la copia quedó en la carpeta del

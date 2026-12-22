@@ -2019,6 +2019,18 @@ def test_091_rf58_la_ultima_calibracion_lleva_la_tension_de_su_fuente():
     assert 'tension_fuente' in CLAVES_DEL_CUADRE
 
 
+def test_091_rf60_los_estudios_guardados_sin_la_tension_de_cabecera_se_rehacen(herramienta):
+    """091:RF-60 — Pisco (2026-12-22): los estudios guardados no traían ``fuente_pu`` y, con la misma calibración y las
+    mismas obras, la cadena los reutilizaba: el diagnóstico seguía dando fuera de norma a PI103 y PI116 por la barra de
+    la SET que comparten con PI102. La medida entra en la huella de los estudios: al medir algo nuevo, se rehacen."""
+    import inspect
+
+    fuente = inspect.getsource(herramienta.estudios_finales) if hasattr(herramienta, 'estudios_finales') else \
+        inspect.getsource(herramienta)
+    assert "'medida': MEDIDA_DE_LOS_ESTUDIOS" in fuente
+    assert herramienta.MEDIDA_DE_LOS_ESTUDIOS == 'fuente_pu'
+
+
 def test_004_rf149_sin_libro_propio_usa_el_libro_cargado_en_el_espacio(herramienta, tmp_path):
     """004:RF-149 — Ica (2026-12-12): la cadena del sistema no tenía libro y la recalibración pasó a los estudios sin
     aplicar el bloque, aunque el espacio lo había aplicado a Nasca esa mañana. El libro cargado en la web vale para

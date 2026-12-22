@@ -96,6 +96,29 @@ def test_116_rf18_un_fichero_de_la_nube_que_no_se_deja_leer_no_corta_la_descarga
     assert [u for u, _ in sitio.pedidos] == ['https://regulador.invalid/sup/2026-06.pdf']
 
 
+def test_116_rf18_un_fichero_presente_sin_indice_que_no_se_deja_leer_no_corta_la_descarga(tmp_path, monkeypatch):
+    """116:RF-18 — el fichero que ya está en su ruta sin estar en el índice se adopta por su huella; si la nube no deja
+    leerlo (21-12, segunda caída tras horas de descarga), queda en los fallidos con su motivo y los demás se bajan."""
+    sitio = _sitio()
+    publicados = cr.leer_catalogo(_catalogo())
+    cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+    (tmp_path / cr.INDICE).unlink()
+    real = cr._sha
+
+    def sin_leer(ruta):
+        if not str(ruta).endswith('.part'):
+            raise OSError(22, 'Invalid argument')
+        return real(ruta)
+
+    monkeypatch.setattr(cr, '_sha', sin_leer)
+    r = cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+    fallidos = {f['url'] for f in r['fallidos']}
+    assert fallidos and all('no se pudo leer' in f['motivo'] for f in r['fallidos'])
+    monkeypatch.undo()
+    r = cr.descargar(publicados, tmp_path, obtener=sitio.obtener)
+    assert set(r['adoptados']) == fallidos and not r['fallidos']
+
+
 def test_116_rf18_una_descarga_cortada_se_reanuda_desde_su_ultimo_byte(tmp_path):
     """116:RF-18 — si el sitio corta la descarga, queda el ``.part`` y el fallo con su motivo; la siguiente vuelta pide
     solo el resto (``desde`` = lo que ya tenía) y el fichero sale entero, con su huella."""

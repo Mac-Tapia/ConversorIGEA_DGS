@@ -280,7 +280,10 @@ def resumen_de(f: Flujo, grafo: Mapping[str, Any] | None = None,
         'converge': f.converge, 'vm_min': vmin, 'vm_min_barra': bmin, 'vm_max': vmax, 'vm_max_barra': bmax,
         'mas_cargado': mas[0], 'cargabilidad_max': mas[1], 'cabecera_kw': f.cabecera_kw,
         'cabecera_kvar': f.cabecera_kvar, 'perdidas_kw': f.perdidas_kw, 'perdidas_kvar': f.perdidas_kvar,
-        'violaciones': len(violaciones_de_flujo(f, limites))}
+        'violaciones': len(violaciones_de_flujo(f, limites)),
+        # 091:RF-60: la tensión de la cabecera por alimentador la lee el guion de DIgSILENT; el resumen de la red entera
+        # no tiene una sola cabecera, y sin dato el diagnóstico usa la medida en la calibración.
+        'fuente_pu': None}
     if grafo is not None and f.converge:
         por: dict[str, Any] = {}
         ramas = grafo.get('ramas') or []

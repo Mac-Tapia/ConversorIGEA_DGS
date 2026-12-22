@@ -651,3 +651,5 @@ CPU, ninguna tarea cambia de estado porque a todas les falta DIgSILENT, Colab o 
       de Colab del 19-12: cambian la huella del registro y una política entrenada con otra no se usa (RF-113). El código y
       sus pruebas, sin integrar, están en la copia `wt_1212_ia` y en su respaldo. (RF-157)
       Hecho cuando: cada regla está en `REGLAS` con una prueba que la nombra por su id.
+- [x] T77. La red elegida que no llega a norma se aparta y entrena como principal la siguiente. (RF-158)
+      Hecho cuando: `pytest tests/test_colab_madrl_corpus.py -k rf158` pasa, en rojo sin el cambio.

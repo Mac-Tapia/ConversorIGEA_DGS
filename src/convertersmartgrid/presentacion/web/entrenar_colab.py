@@ -501,10 +501,27 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
     (:func:`_demostraciones_del_coordinador`).
     """
     datos = carpeta / 'red'
-    grafo = _grafo_del_gemelo(proyecto)
     otros = [p for p in dict.fromkeys((p or '').strip() for p in otros) if p and p != proyecto]
-    detalle = _red_en(ctx, datos, proyecto, grafo, con_parametros=con_parametros, ws=ws, con_episodios=con_episodios,
-                      nombre=proyecto if not otros else 'el proyecto elegido')
+    apartada: dict[str, Any] | None = None
+    for _intento in range(len(otros) + 1):
+        grafo = _grafo_del_gemelo(proyecto)
+        detalle = _red_en(ctx, datos, proyecto, grafo, con_parametros=con_parametros, ws=ws,
+                          con_episodios=con_episodios, nombre=proyecto if not otros else 'el proyecto elegido')
+        if not otros or apartada is not None:
+            break
+        factible = dict(_factibilidad()(datos, familia))
+        if factible.get('factible'):
+            break
+        # 114:RF-158 (21-12, MASAC): la red elegida no llegaba a norma y el paquete entero caía con «ni la escalera ni
+        # NSGA-II llegan a norma», aunque el otro sistema sí llegaba; MAPPO-GAT, con la misma lista, salió. La que no
+        # llega se aparta como cualquier otro sistema (RF-34) y entrena como principal la primera de las demás.
+        sal_p = _er().sal_colab()
+        apartada = {'seudonimo': _seudonimo(sal_p, 'S', proyecto), 'motivo': 'no llega a norma con sus acciones',
+                    'violaciones_sin_accion': len(factible.get('sin_accion') or [])}
+        ctx.log(f"Colab: la red del proyecto elegido ({apartada['seudonimo']}) no llega a norma con sus acciones; "
+                'entrena como principal la del siguiente sistema.')
+        shutil.rmtree(datos, ignore_errors=True)
+        proyecto, otros = otros[0], otros[1:]
     sal = _er().sal_colab() if otros or con_coordinador else b''
     reservado: dict[str, Any] | None = None
     if otros:
@@ -512,7 +529,7 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
         comprobar = _factibilidad()
         sistemas = [{'seudonimo': _seudonimo(sal, 'S', proyecto), 'carpeta': '.', 'principal': True,
                      'huella': _huella_de_red(grafo, sal), **detalle}]
-        fuera: list[dict[str, Any]] = []
+        fuera: list[dict[str, Any]] = [apartada] if apartada else []
         for otro in otros:
             seudo = _seudonimo(sal, 'S', otro)
             destino = datos / 'sistemas' / seudo
@@ -1185,6 +1202,13 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
                                             if k in detalle} or None,
                                 repositorio=repositorio, factibilidad=_factibilidad(),
                                 anterior=er.leer_preparados(services.registro_colab()).get(familia))   # 113:RF-97
+    except er.DatasetRepetido as exc:
+        # 113:RF-184 (21-12): el mismo dataset ya entrenado no es un fallo; la web lo pintaba en rojo como «Falló» y el
+        # operador lo leía como algo roto. El trabajo termina bien, dice que no hay datos nuevos y no sube nada.
+        ctx.progress(2, 2, 'Sin datos nuevos: no se sube')
+        ctx.log(f'Colab: {fila["titulo"]}: {exc}')
+        return {'familia': familia, 'titulo': fila['titulo'], 'repetido': True, 'motivo': str(exc),
+                'avisos': [*avisos, str(exc)], 'colab': er.url_colab(revision, repositorio=repositorio)}
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(services.registro_colab(), familia=familia, origen=datos, ejemplos=er.ejemplos_de(datos),

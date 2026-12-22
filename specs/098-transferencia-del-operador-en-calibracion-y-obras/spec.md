@@ -1,6 +1,6 @@
 # Spec 098 — La transferencia de carga del operador, en la calibración y en las obras
 
-Estado: implementada (2026-12-13, tarde: RF-65, en el camino del proyecto nuevo (042:RF-192), con su código y sus pruebas, T43; falta T40, T42 y T44 en DIgSILENT) · antes implementada (2026-12-13: RF-64 con su código y su prueba, T41; falta T40 y T42 en DIgSILENT) · antes implementada (2026-12-12, noche: RF-62 y RF-63 con su código y sus pruebas, T38 y T39; falta T40 en DIgSILENT) · antes implementada (2026-12-12: falta T34 y T36, AL106, PA108 y PI103 en DIgSILENT; RF-60 y RF-61 con su código y sus pruebas) · cumplida (2026-12-10: T29 en DIgSILENT, «Con proyecto» de Nasca «done») · antes implementada (2026-12-01: RF-53 a RF-55) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
+Estado: implementada (2026-12-22: RF-73, el traslado definitivo no se deshace en «Con proyecto», con su código y sus pruebas, T53; T54 cerrada el mismo día con PO101 de Pisco) · antes implementada (2026-12-13, tarde: RF-65, en el camino del proyecto nuevo (042:RF-192), con su código y sus pruebas, T43; falta T40, T42 y T44 en DIgSILENT) · antes implementada (2026-12-13: RF-64 con su código y su prueba, T41; falta T40 y T42 en DIgSILENT) · antes implementada (2026-12-12, noche: RF-62 y RF-63 con su código y sus pruebas, T38 y T39; falta T40 en DIgSILENT) · antes implementada (2026-12-12: falta T34 y T36, AL106, PA108 y PI103 en DIgSILENT; RF-60 y RF-61 con su código y sus pruebas) · cumplida (2026-12-10: T29 en DIgSILENT, «Con proyecto» de Nasca «done») · antes implementada (2026-12-01: RF-53 a RF-55) · antes cumplida (2026-11-08: T6 en DIgSILENT con CA191 + CHN192) · Fecha: 2026-11-07 · Origen: usuario, 2026-11-07, proyecto `20261105-124711_CSG_TXT_CA191_CHN192`:
 «para la recalibración y la calibración se debe desactivar la transferencia y hacerla con sus alimentadores completos»,
 y «todo esto debe servir para cualquier estudio parecido, no solo para el proyecto CA191_CHN192».
 
@@ -456,6 +456,11 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   abrirá el punto de corte en los tres casos, pondrá a las cargas trasladadas la etiqueta de su alimentador nuevo y
   comprobará en cada caso que convergen y que cada una cuelga del que la recibe; SI algo no se cumple, ENTONCES dejará el
   proyecto como estaba. El registro de RF-71 se escribe solo tras esa comprobación.
+- RF-73: (Pisco, 2026-12-21: la escalera de PO101 eligió «transferencia a AL105 por SEC_1091_957973 abriendo
+  SW_Traslado_AL105_PO101_1», que deshacía el traslado AL105→PO101 del 29-11, y PO101 se quedaba al 170 % sin obra)
+  DONDE el proyecto tenga un traslado definitivo registrado (RF-71), EL SISTEMA no lo deshará en «Con proyecto» ni
+  propondrá en la escalera del alimentador que lo recibió una transferencia por un enlace con el que lo cedió (acota
+  RF-44 y RF-21); lo dirá en el Registro.
 
 
 

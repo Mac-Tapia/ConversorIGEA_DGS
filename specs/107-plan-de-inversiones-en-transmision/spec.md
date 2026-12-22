@@ -997,6 +997,8 @@ PIT; nunca se supone.
   geométrico o de cable, o una línea por tramos sin tipo propio), EL SISTEMA la exportará con la impedancia, la
   susceptancia, la tensión y la corriente nominal que DIgSILENT calcula para el elemento, y una rama sin tensión propia
   tomará en el ámbito la de sus barras en vez de quedar fuera como «menor que la mínima».
+- RF-240: CUANDO el PIT haga la copia de trabajo de un modelo de su carpeta, EL SISTEMA le dará un nombre que quepa en
+  los 40 caracteres de DIgSILENT y seguirá con el nombre que DIgSILENT le dejó, para activarla, leerla y borrarla.
 
 ## Todas las hojas del expediente vigente y el diagnóstico que espera al F-121 (orden del usuario del 2026-12-09, RF-190 a RF-205)
 

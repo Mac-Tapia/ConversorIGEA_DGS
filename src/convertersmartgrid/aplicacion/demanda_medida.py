@@ -1517,11 +1517,15 @@ def tension_de_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any],
     LL202 (L-LL122) y LL203 salían con V (kV) y V (pu) en «—» en el ámbito de alimentadores: la hoja del alimentador no
     trae tensión. El operador: «se deben extraer las tensiones de barra de 10 kV o 22,9 kV según corresponde de su SET».
     ``barras`` son las de :func:`barras_de_calibracion` (clave, kv, medidores, alimentadores) y ``maxima_de`` las
-    lecturas de sus medidores por ``(clave, medidor)``. La que trae su tensión no cambia.
+    lecturas de sus medidores por ``(clave, medidor)``.
+
+    021:RF-96 (2026-12-21): también la que trae su tensión toma la de su barra, si la barra la mide en ese registro: la
+    fuente del modelo está en la barra. CA101 (Chincha) llevó a la fuente 10,527 kV de L-CA131, y la barra de 10 kV de la
+    SET 21 daba 10,475 kV en el instante de su máxima. Sin lectura de la barra, se queda la del alimentador.
     """
     de_feeder = {str(f).upper(): b for b in barras for f in getattr(b, 'alimentadores', ())}
     for r in res:
-        if r.error or r.tension_kv is not None or not r.fecha:
+        if r.error or not r.fecha:
             continue
         b = de_feeder.get(str(r.alimentador).upper())
         if b is None:
@@ -1532,8 +1536,9 @@ def tension_de_su_barra(res: Sequence[MaximaCabecera], barras: Sequence[Any],
             continue
         t = tension_de_barra([x for m in b.medidores if (x := maxima_de.get((b.clave, m))) is not None], fecha, b.kv)
         if t['tension_kv'] is None:
-            r.tension_aviso = (f'sin tensión en su hoja ni en la barra {b.clave} ({", ".join(b.medidores) or "sin medidor"}) '
-                               f'el {r.fecha}')
+            if r.tension_kv is None:
+                r.tension_aviso = (f'sin tensión en su hoja ni en la barra {b.clave} '
+                                   f'({", ".join(b.medidores) or "sin medidor"}) el {r.fecha}')
             continue
         r.tension_kv, r.tension_pu, r.tension_nominal_kv = t['tension_kv'], t['tension_pu'], b.kv
         r.tension = t['tension_kv']
@@ -1649,6 +1654,15 @@ def tension_de_barra(maximas_de: Sequence[MaximaCabecera], fecha: datetime | Non
     registro o en otra unidad (el secundario, RF-74) no entra en la media y se dice.
     """
     vistos, avisos = [], []
+    # 021:RF-97 (2026-12-21): un medidor sin carga en ese registro, si otro de la barra la lleva, mide un transformador
+    # que no alimenta la barra y no entra. SET 21 (Chincha): T1 (B-CA1T1) va con 0 kW y 0 A todo 2026 y marca unos 52 V
+    # más que T2 (CAB1T2), que lleva la barra; la media daba 10,475 kV y la barra estaba en 10,396.
+    con_carga = {id(r) for r in maximas_de if (kw := _kw_de_barra_en([r], fecha)) is not None and kw > 1.0}
+    if con_carga:
+        for r in maximas_de:
+            if id(r) not in con_carga:
+                avisos.append(f'{r.medidor}: sin carga el {_iso(fecha)}; su transformador no alimenta la barra')
+        maximas_de = [r for r in maximas_de if id(r) in con_carga]
     for r in maximas_de:
         valor = r.tensiones.get(fecha) if fecha is not None else None
         if valor is None:

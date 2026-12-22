@@ -17,6 +17,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from itertools import groupby
@@ -377,7 +378,15 @@ class BuferEpisodios:
 
     def consultar(self, consulta: Consulta) -> list[Episodio]:
         """Episodios que cumplen todos los filtros, por fecha y huella (RF-8)."""
-        return [self.leer(i) for i, _ in self._hallados(consulta)]
+        return list(self.iterar(consulta))
+
+    def iterar(self, consulta: Consulta) -> Iterator[Episodio]:
+        """082:RF-143: los mismos episodios que :meth:`consultar`, en el mismo orden, leídos de uno en uno.
+
+        El 21-12 el paquete de la PINN por fases cayó con ``MemoryError``: ``consultar`` cargaba todos los episodios, con
+        su red, para quedarse con una muestra de cada uno."""
+        for i, _ in self._hallados(consulta):
+            yield self.leer(i)
 
     def resumenes(self, consulta: Consulta, admite=lambda _proyecto: True) -> list[dict]:
         """113:RF-178: lo que la web lista de cada episodio de los proyectos que ``admite``, leído y verificado una vez.

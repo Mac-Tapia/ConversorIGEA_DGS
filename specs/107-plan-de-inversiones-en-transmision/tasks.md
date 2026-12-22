@@ -738,6 +738,12 @@ operativos y se supone que ellos también calculan»). Registros en
       Cerrada el 2026-12-21: la sonda del 21-12 en una copia del área (borrada) leyó las 292 líneas sin «rline»
       (92 TypTow, 1 TypGeo, 3 TypCabsys, 196 sin tipo, 68 con tramos): todas con R1, X1, B1, Unom e Inom_a y un solo
       circuito. Con ellas, 288 entran en la red y las barras casi sin corriente bajan de 504 a 5.
+- [x] T114. La copia de trabajo de un modelo de nombre largo cabe en 40 caracteres y se lee por el nombre que quedó.
+      (RF-240)
+      Hecho cuando: `pytest -q tests/test_pit_pfd.py tests/test_carpeta_pf.py -k rf240` en verde, y en rojo con el
+      código anterior.
+      Cerrada el 2026-12-22: el análisis de la fijación vigente del AD08 desde la web de prueba cayó con «No se
+      encontró el proyecto '…AD0_b941f1045a_csg'» (41 caracteres); las dos pruebas fallaban sin el arreglo y pasan con él.
 
 ## Toda la Norma Tarifas, unidad por unidad (2026-12-08)
 

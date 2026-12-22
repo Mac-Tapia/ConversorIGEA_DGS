@@ -37,6 +37,9 @@ NOMBRE_NUEVO = 'ConverterSmartGrid'
 ACCESO_NUEVO = 'ConverterSmartGrid (desarrollo).lnk'
 #: 086 T9, pasos 2, 3 y 10: los espacios que la web debe abrir después, y lo que se respalda de cada uno antes de renombrar.
 ESPACIOS = Path('output') / 'web'
+#: 058:RF-11: desde el 06-12 los espacios viven en la raíz de datos por tipos (065:RF-27). El 21-12 el plan en seco contó 0
+#: espacios en una carpeta con 66: el respaldo no habría copiado ninguno y la comprobación de después pasaba sin mirar nada.
+ESPACIOS_DATOS = Path('datos') / 'espacios'
 FICHEROS_DEL_ESPACIO = ('workspace.json', 'conversiones.json')
 GUIONES_VENV = ('Scripts/activate', 'Scripts/activate.bat', 'Scripts/Activate.ps1', 'Scripts/activate.fish',
                 'pyvenv.cfg')
@@ -198,8 +201,14 @@ def escribir_acceso(ruta: Path, objetivo: str, carpeta: str) -> None:
 
 def espacios_de(raiz: Path) -> list[str]:
     """Los espacios de trabajo de la carpeta: los que tienen su ``workspace.json``, por su identificador."""
-    carpeta = Path(raiz) / ESPACIOS
+    carpeta = carpeta_de_espacios(raiz)
     return sorted(d.name for d in carpeta.iterdir() if (d / 'workspace.json').is_file()) if carpeta.is_dir() else []
+
+
+def carpeta_de_espacios(raiz: Path) -> Path:
+    """La carpeta de los espacios de ``raiz``: la de la raíz de datos si existe; si no, la de antes (``output/web``)."""
+    datos = Path(raiz) / ESPACIOS_DATOS
+    return datos if datos.is_dir() else Path(raiz) / ESPACIOS
 
 
 def respaldar_espacios(raiz: Path, espacios: Iterable[str], respaldo: Path) -> int:
@@ -207,7 +216,7 @@ def respaldar_espacios(raiz: Path, espacios: Iterable[str], respaldo: Path) -> i
     n = 0
     for e in espacios:
         for nombre in FICHEROS_DEL_ESPACIO:
-            f = Path(raiz) / ESPACIOS / e / nombre
+            f = carpeta_de_espacios(raiz) / e / nombre
             if f.is_file():
                 (respaldo / e).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, respaldo / e / nombre)

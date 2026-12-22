@@ -713,6 +713,22 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
 - RF-178: (2026-12-19: con el espacio abierto, el panel no respondía en 80 s y la web pasaba de 4,7 GB) EL SISTEMA
   abrirá entero, de los informes de flujo, los episodios del gemelo y los datasets preparados, solo el que enseña; de
   los demás usará lo que guardó al leerlos una vez (RF-172).
+- RF-179: (21-12: el clic de «Abrir en Colab» lanzó las ocho familias juntas; la web admite un trabajo por carril y
+  espacio, siete volvieron con 409 y la pestaña de Colab se quedó en blanco) EL SISTEMA lanzará las familias de un clic
+  una tras otra, cada una cuando acaba el trabajo de la anterior, y abrirá Colab cuando acabe la última.
+- RF-180: (21-12) EL SISTEMA no volverá a preparar con «Abrir en Colab» una familia cuyo paquete llegó a Drive en las
+  últimas 12 horas.
+- RF-181: (21-12: una recarga de la página perdió la cola tras el primer paquete) CUANDO la página se recargue con
+  familias aún por subir, EL SISTEMA retomará la cola y dará el enlace de Colab al terminar.
+- RF-182: (21-12: el corpus de redacción no salió a Colab porque sus fuentes selladas apuntaban a `output/`, mudado a
+  `datos/` el 06-12) SI la ruta sellada de una fuente ya no existe, ENTONCES EL SISTEMA la buscará en su sitio de `datos/`
+  y exigirá la misma huella.
+- RF-183: (21-12: el alumno de órdenes no salió a Colab, «archivo de otra particion»: el corpus v7 se selló donde se
+  construyó y se copió a su sitio de datos, con la carpeta original aún en el disco) EL SISTEMA aceptará como partición el
+  fichero del propio corpus cuando sus bytes sean los sellados, y la rechazará con otros bytes.
+- RF-184: (21-12: el paquete de multitarea, con el mismo dataset ya entrenado, salía en rojo como «Falló») CUANDO el
+  dataset de una familia sea el mismo con que ya se entrenó, EL SISTEMA terminará el trabajo sin error, dirá que no hay
+  datos nuevos y no subirá nada.
 
 ## Casos límite
 

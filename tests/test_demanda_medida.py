@@ -1651,8 +1651,52 @@ def test_021_rf78_sin_tension_en_su_hoja_toma_la_de_la_barra_de_su_set():
     dm.tension_de_su_barra([sin, con, otro], barras, {('SET 41 22.9 kV', 'B-LL1'): b1})
     assert sin.tension_kv == pytest.approx(23.2) and sin.tension_pu == pytest.approx(23.2 / 22.9)
     assert 'SET 41 22.9 kV' in sin.tension_columna and 'B-LL1' in sin.tension_columna
-    assert (con.tension_kv, con.tension_pu) == (10.1, 1.01), 'la que trae su tensión no cambia'
+    # 021:RF-96 enmienda el «no cambia» del 26-11: la que trae su tensión también toma la de su barra.
+    assert con.tension_kv == pytest.approx(23.2) and 'B-LL1' in con.tension_columna
     assert otro.tension_kv is None and 'SET 9 10 kV' in (otro.tension_aviso or '')
+
+
+def test_021_rf96_la_fuente_lleva_la_tension_de_su_barra_aunque_el_alimentador_mida_la_suya():
+    """021:RF-96 — CA101 (Chincha, 25-03-2026 10:45): la fuente tomó 10,527 kV de L-CA131; el usuario: «en ese instante
+    debe ser la tensión de barra a la fuente; no se debe improvisar». La barra de 10 kV de la SET 21 (B-CA1T1 y CAB1T2)
+    da la media de los dos en ese registro; sin lectura de la barra en ese registro, se queda la del alimentador."""
+    from datetime import datetime as dt
+
+    fecha = dt(2026, 3, 25, 10, 45)
+    ca101 = dm.MaximaCabecera(medidor='L-CA131', alimentador='CA101', fecha='2026-03-25 10:45:00', kw=5892.0,
+                              tension=10.527, tension_kv=10.527, tension_pu=1.0527)
+    sin_barra = dm.MaximaCabecera(medidor='L-CA134', alimentador='CA104', fecha='2026-03-26 10:45:00', kw=1163.0,
+                                  tension=10.563, tension_kv=10.563, tension_pu=1.0563)
+    t1 = dm.MaximaCabecera(medidor='B-CA1T1', alimentador='SET 21 10 kV')
+    t1.tensiones = {fecha: (10.553, 'Vll')}
+    t2 = dm.MaximaCabecera(medidor='CAB1T2', alimentador='SET 21 10 kV')
+    t2.tensiones = {fecha: (10.396, 'Vll avg mean')}
+    barras = [type('B', (), {'clave': 'SET 21 10 kV', 'kv': 10.0, 'medidores': ['B-CA1T1', 'CAB1T2'],
+                             'alimentadores': ['CA101', 'CA104']})()]
+    dm.tension_de_su_barra([ca101, sin_barra], barras,
+                           {('SET 21 10 kV', 'B-CA1T1'): t1, ('SET 21 10 kV', 'CAB1T2'): t2})
+    assert ca101.tension_kv == pytest.approx((10.553 + 10.396) / 2)
+    assert ca101.tension_pu == pytest.approx((10.553 + 10.396) / 20)
+    assert 'SET 21 10 kV' in ca101.tension_columna and 'CAB1T2' in ca101.tension_columna
+    assert (sin_barra.tension_kv, sin_barra.tension_aviso) == (10.563, None), 'sin lectura de la barra, la suya'
+
+
+def test_021_rf97_el_medidor_de_barra_sin_carga_no_entra_en_su_tension():
+    """021:RF-97 — SET 21 (Chincha): T1 (B-CA1T1) va con 0 kW y 0 A todo 2026 y marca 10,553 kV el 25-03 a las 10:45; T2
+    (CAB1T2) lleva la barra, 8 694 kW, con 10,396 kV. El usuario: «revisa profundamente los libros, no estés inventando».
+    Con un medidor con carga en ese registro, solo entran los que la llevan; si ninguno la lleva, la media de todos."""
+    from datetime import datetime as dt
+
+    fecha = dt(2026, 3, 25, 10, 45)
+    t1 = dm.MaximaCabecera(medidor='B-CA1T1', alimentador='SET 21 10 kV')
+    t1.tensiones, t1.curva = {fecha: (10.553, 'Vll')}, [(fecha, 0.0, 0.0)]
+    t2 = dm.MaximaCabecera(medidor='CAB1T2', alimentador='SET 21 10 kV')
+    t2.tensiones, t2.curva = {fecha: (10.396, 'Vll avg mean')}, [(fecha, 8694.5, 314.9)]
+    t = dm.tension_de_barra([t1, t2], fecha, 10.0)
+    assert t['tension_kv'] == pytest.approx(10.396) and t['tension_medidores'] == ['CAB1T2']
+    assert any('B-CA1T1' in a and 'sin carga' in a for a in t['tension_avisos'])
+    t2.curva = [(fecha, 0.0, 0.0)]
+    assert dm.tension_de_barra([t1, t2], fecha, 10.0)['tension_kv'] == pytest.approx((10.553 + 10.396) / 2)
 
 
 def test_039_rf27_el_alimentador_que_mide_mas_que_su_barra_lleva_la_escala_propuesta():

@@ -360,3 +360,11 @@ Añadido el 2026-10-17 (calibrar NA293 y NA295 con su central en julio y a la ve
       Hecho cuando: la relectura de los tres casos da el generador con la P y la Q del registro y los tres convergen.
       Hecho el 2026-12-16 en 20261201-185159 (Nasca): 9,627 MW y −0,608 Mvar en los tres, guardado en su escenario; los
       tres convergen y «Caso base» no cambió.
+- [x] T38. La fuente lleva la tensión de su barra de media en el registro de la máxima, aunque el alimentador mida la
+      suya, solo con los medidores de la barra que llevan carga en ese registro. (RF-96, RF-97)
+      Hecho cuando: `pytest -q tests/test_demanda_medida.py -k "rf78 or rf96 or rf97"` en verde. Hecho el 2026-12-22
+      (3 en verde); la parte de DIgSILENT pasa a T38b (spec 033: una tarea no mezcla código y DIgSILENT).
+- [ ] T38b. [DIgSILENT] CA101 (Chincha) recalibrado con la consigna de la barra de 10 kV de la SET 21 (CAB1T2) en el
+      instante de su máxima. (RF-96, RF-97)
+      Hecho cuando: el informe de la calibración de CA101 dice la tensión de su fuente medida en CAB1T2 (10,396 kV el
+      25-03-2026 a las 10:45).

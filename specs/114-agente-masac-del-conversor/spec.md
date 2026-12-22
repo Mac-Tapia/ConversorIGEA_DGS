@@ -744,6 +744,9 @@ con ellas cuando están completas; sin ellas, mide con los límites declarados d
   moneda y qué es, la sobretensión de la fuente que no se cobra a la obra, la cadena detenida si la auditoría del bloque
   no cuadra, el margen solo en la cabecera, validar sin trabajo repetido, DIgSILENT solo por su arnés y el reentreno con
   datos nuevos en Colab.
+- RF-158: (21-12: el paquete de MASAC cayó entero porque la red del proyecto elegido no llegaba a norma, aunque el otro
+  sistema sí) SI la red del proyecto elegido no llega a norma con sus acciones y el paquete lleva otros sistemas, ENTONCES
+  EL SISTEMA la apartará como a cualquier otro sistema (RF-34) y entrenará como principal la primera de las demás.
 
 ## Fuera de alcance
 

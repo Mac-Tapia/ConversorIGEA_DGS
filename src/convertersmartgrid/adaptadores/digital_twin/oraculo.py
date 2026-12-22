@@ -1414,7 +1414,9 @@ def _muestras(bufer: BuferEpisodios, consulta: Consulta,
         from . import pinn_fases
         motivo_de, muestra_de = pinn_fases.por_que_no_ensena, pinn_fases.muestra_de_episodio
     muestras, ids = [], []
-    for e in bufer.consultar(consulta):
+    # 082:RF-143: de uno en uno; la lista entera agotaba la memoria. Una lectura que no sabe iterar (la congelada del
+    # productor, los dobles) da su lista.
+    for e in (bufer.iterar if hasattr(bufer, 'iterar') else bufer.consultar)(consulta):
         if e.clase.value not in CLASES_OBJETIVO:
             continue
         motivo = motivo_de(e)

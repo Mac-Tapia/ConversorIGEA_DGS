@@ -454,9 +454,15 @@ def deshacer_en_con_proyecto(app, alims, caso, plan: dict, sin=None) -> dict:
     caso.Activate()
     _flujo(app)
     zonas, objetos, _frente = leer_transferencias(app, alims, plan)
-    hechas, de_obra = [], []
+    hechas, de_obra, definitivas = [], [], []
+    # 098:RF-73: el traslado definitivo registrado (RF-71) es la red de hoy, no una alternativa: no se deshace. Pisco
+    # (2026-12-21): AL105→PO101 del 29-11 no debía volver a medirse sin él.
+    para_siempre = {(_codigo(d), _codigo(h)) for d, h in plan.get('traslados_definitivos') or ()}
     for z in zonas:
         if z.motivo:
+            continue
+        if (_codigo(z.desde), _codigo(z.hacia)) in para_siempre:
+            definitivas.append({**z.resumen(), 'motivo': 'traslado definitivo: no se deshace'})
             continue
         if deshacibles is not None and _clave_de_zona(z) not in deshacibles:
             de_obra.append({**z.resumen(), 'enlace': [r.nombre for r in z.abrir], 'corte': [r.nombre for r in z.cerrar],
@@ -476,7 +482,13 @@ def deshacer_en_con_proyecto(app, alims, caso, plan: dict, sin=None) -> dict:
             escenario.Save()
         _flujo(app)
         _reiniciar(alims)
-    return {'zonas': hechas, **({'de_obras': de_obra} if de_obra else {})}
+    return {'zonas': hechas, **({'de_obras': de_obra} if de_obra else {}),
+            **({'definitivas': definitivas} if definitivas else {})}
+
+
+def _codigo(nombre) -> str:
+    """El código de un alimentador sin espacios ni signos, para comparar el registro con lo leído en DIgSILENT."""
+    return ''.join(c for c in str(nombre or '') if c.isalnum()).upper()
 
 
 def main(argv=None) -> int:

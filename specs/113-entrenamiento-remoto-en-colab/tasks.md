@@ -386,3 +386,15 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
       indexan por fichero y la web no los carga enteros en cada vista. (RF-178)
       Hecho cuando: `pytest -q tests/test_colab_orden_y_rapidez.py -k rf178` en verde y el panel del espacio real
       responde en menos de 10 s con la página abierta (medido el 19-12: 4,5 s; la web, de 4,8 a 0,7 GB).
+- [x] T60 FAMILIAS-EN-TURNO (21-12). RF-179. «Abrir en Colab» lanza las familias una a una y espera a cada trabajo
+  antes de la siguiente; la previa se pide en su turno. Hecho cuando: `node --test test/entrenarEnColab.test.mjs` pasa
+  con la prueba de RF-179, en rojo sin el cambio.
+- [x] T61 COLA-QUE-SOBREVIVE (21-12). RF-180, RF-181. El botón principal salta lo subido en 12 h y la cola se guarda en
+  la sesión del navegador. Hecho cuando: `node --test test/entrenarEnColab.test.mjs` pasa con la prueba de RF-180 y
+  RF-181, en rojo sin el cambio.
+- [x] T62 FUENTES-MUDADAS (21-12). RF-182. La custodia del corpus lee la fuente en `datos/` si su ruta sellada era de
+  `output/`. Hecho cuando: `pytest tests/test_llm_destilacion.py -k rf182` pasa, en rojo sin el cambio.
+- [x] T63 CORPUS-COPIADO (21-12). RF-183. La partición del corpus v7 se lee de su sitio de datos si su huella es la
+  sellada. Hecho cuando: `pytest tests/test_corpus_contrato_llm.py -k rf183` pasa, en rojo sin el cambio.
+- [x] T64 SIN-DATOS-NUEVOS (21-12). RF-184. El mismo dataset termina bien, sin subir, en vez de «Falló». Hecho cuando:
+  `pytest tests/test_criterios_reentreno.py -k rf184` pasa, en rojo sin el cambio.

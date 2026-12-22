@@ -423,3 +423,5 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k "rf137 or rf141"` en verde.
 - [x] T51. Los sorteos del oráculo, juzgados como la máxima. (RF-142)
       Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k rf142` en verde (19-12).
+- [x] T52. Las muestras del oráculo, leídas episodio a episodio. (RF-143)
+      Hecho cuando: `pytest -q tests/test_pinn_fases_csg3f.py -k rf143` en verde, en rojo sin el cambio.

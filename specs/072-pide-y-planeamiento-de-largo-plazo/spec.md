@@ -741,6 +741,11 @@ anota como deducido. Todo según la Norma Criterios y Metodología de Planificac
   redacción pierde, cambia o añade un marcador, o no pasa la revisión de su puerta (RF-54), ENTONCES el párrafo quedará
   con el texto de la plantilla.
 - RF-188: El expediente dirá qué modelo redactó, cuántos párrafos redactó y cuántos quedaron con la plantilla y por qué.
+- RF-189: (21-12: la web dijo «El corpus de conocimiento no sale: None.») SI `tools/corpus_conocimiento.py` falla,
+  ENTONCES EL SISTEMA dejará el error también en su `--output-json`, para que la web diga la causa.
+- RF-190: (21-12: el tokenizador base estaba bajado en la caché del usuario y la copia del programa tenía la suya vacía)
+  EL SISTEMA buscará el tokenizador base, sin red, en la caché de Hugging Face del proceso y después en la compartida del
+  usuario.
 
 ## Requisitos no funcionales
 

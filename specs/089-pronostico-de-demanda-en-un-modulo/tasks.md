@@ -115,3 +115,5 @@
       Hecho cuando: `pytest -q tests/test_pronostico_todos_los_modelos.py tests/test_entrenamiento_remoto.py` en verde.
       Hecho el 2026-12-09: 146 pasan y 1 omitida con las pruebas de criterios y de entrenamiento remoto; la corrida en
       Colab la lanza el operador (T18).
+- [x] T26. RF-139. Un libro de clientes que no abre se aparta y el dataset sigue con los demás. Hecho cuando:
+  `pytest tests/test_pronostico_demanda.py -k rf139` pasa, en rojo sin el cambio.
