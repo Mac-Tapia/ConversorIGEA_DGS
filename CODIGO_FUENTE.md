@@ -1108,6 +1108,7 @@ DIgSILENT se ejecutan con su intérprete; ver `docs/MANUAL_COMANDOS.md`.
 | `frontend/test/enviarInforme.test.mjs` | Pruebas de la ventana «Enviar por correo»: sin cuenta, vista previa, avisos, confirmar sin doble envío e historial. | 110 (RF-1, RF-3, RF-4, RF-5, RF-7 a RF-10, RF-12 a RF-14) |
 | `frontend/test/fondoMapa.test.mjs` | Pruebas del interruptor «Fondo de mapa»: se cambia, se bloquea si lo fija la variable y explica que vale para las conversiones siguientes. | 086 (RF-67, RF-68) |
 | `frontend/test/avisosEnSuPaso.test.mjs` | Pruebas de los avisos de trabajo en su paso: tabla completa de los `kind` del servidor, render de cada paso, resolución automática y lo que queda arriba. | 086 (RF-70 a RF-75) |
+| `frontend/test/operacionesVigentes.test.mjs` | Pruebas del estado actual del monitor: lo que corre y el último intento de cada operación, aparte del historial. | 086 (RF-192) |
 | `frontend/test/buildPreservado.test.mjs` | Pruebas de la compilación y sus rutas, con y sin espacios. | 065 (RF-9) |
 | `frontend/test/evolucionFijas.test.mjs` | Lógica y render real del tablero de la evolución de los clientes fijos y su buscador. | 105 (RF-22 a RF-26, RF-34, RF-39) |
 | `docs/implementacion065/progreso.md` | Registro de candidato, responsables, cambios, dependencias y evidencia por fase M0–M10. | 065 (RF-1) |

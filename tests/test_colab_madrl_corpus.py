@@ -46,8 +46,11 @@ class _Ctx:
 @pytest.fixture
 def entorno(tmp_path, monkeypatch):
     """Las redes del gemelo, la sal y el almacén de los agentes, todo en temporales."""
+    from convertersmartgrid.aplicacion import catalogo_obras
     from convertersmartgrid.aplicacion import dataset_regulatorio as dr
 
+    # 118:RF-49: sin la base de obras del equipo, que entraba en ``base_obras/`` igual que el dataset regulatorio.
+    monkeypatch.setattr(catalogo_obras, 'ruta_catalogo', lambda: tmp_path / 'sin_obras' / catalogo_obras.FICHERO)
     # 113:RF-133: sin el dataset regulatorio del equipo (CSG_DATASET_REGULATORIO o CSG_FUENTES_NORMATIVAS); con la
     # suite completa entraba en ``regulatorio/`` y el paquete de un solo proyecto ya no era el de siempre.
     monkeypatch.delenv(dr.VARIABLE, raising=False)

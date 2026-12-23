@@ -161,4 +161,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
+    # Una consola de Windows va en cp1252: quien lee la salida como UTF-8 (la suite, la web) no podía decodificarla.
+    for _flujo in (sys.stdout, sys.stderr):
+        if hasattr(_flujo, 'reconfigure'):
+            _flujo.reconfigure(encoding='utf-8', errors='replace')
     sys.exit(main())

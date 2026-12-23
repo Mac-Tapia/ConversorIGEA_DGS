@@ -74,7 +74,8 @@ def _args(familia: str, datos: Path, salida: Path, **cambios: str) -> list[str]:
     return args
 
 
-# ------------------------------------------------------------------ 114:RF-132: las redes del paquetedef test_114_rf132_el_paquete_da_todas_sus_redes_y_sin_sistemas_solo_la_de_arriba(tmp_path):
+# ------------------------------------------------------------------ 114:RF-132: las redes del paquete
+def test_114_rf132_el_paquete_da_todas_sus_redes_y_sin_sistemas_solo_la_de_arriba(tmp_path):
     """114:RF-132 — con ``sistemas.json`` salen la red principal (primero) y la de cada sistema, con su carpeta; sin él,
     solo la de ``--grafo``, como siempre; un sistema listado sin su grafo es un error, no una red menos en silencio."""
     datos = tmp_path / 'datos'

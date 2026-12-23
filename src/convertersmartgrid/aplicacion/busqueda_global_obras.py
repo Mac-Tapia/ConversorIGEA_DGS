@@ -27,6 +27,8 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from ..dominio.util import finite_or_none
+
 #: 118:RF-11: la familia que solo va en un punto de maniobra (098: «solo en interruptor o seccionador»).
 FAMILIA_TRANSFERENCIA = 'transferencia'
 
@@ -218,21 +220,13 @@ def _definitiva(m: Mapping[str, Any]) -> bool | None:
     return None
 
 
-def _num(x: Any) -> float | None:
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return None
-    return v if np.isfinite(v) else None
-
-
 def _alternativa(sel: Seleccion, m: Mapping[str, Any], tension_min: float | None) -> Alternativa:
     cumple = _cumple(m)
-    v_min = _num(m.get('v_min'))
-    perdidas = _num(m.get('perdidas_kw'))
-    costo = _num(m.get('costo_anual'))
+    v_min = finite_or_none(m.get('v_min'))
+    perdidas = finite_or_none(m.get('perdidas_kw'))
+    costo = finite_or_none(m.get('costo_anual'))
     costo = sel.costo_anual if costo is None else costo
-    viol = _num(m.get('violacion'))
+    viol = finite_or_none(m.get('violacion'))
     if viol is None:
         if v_min is None and not cumple:
             viol = _VIOLACION_SIN_FLUJO                    # sin flujo: lo peor, pero finito

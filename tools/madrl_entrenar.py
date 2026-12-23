@@ -162,6 +162,8 @@ def main(argv=None) -> int:
     p.add_argument('--iteraciones', type=int, default=40, help='Iteraciones de PPO, con gatv2')
     p.add_argument('--pasos', type=int, default=20000, help='Pasos de entrenamiento, con maskable_ppo')
     p.add_argument('--semilla', type=int, default=1)
+    p.add_argument('--generaciones-nsga2', type=int, default=30,
+                   help='Generaciones del NSGA-II con que se compara la política; 1 basta para comprobar el montaje')
     p.add_argument('--dispositivo', choices=('cuda', 'cpu'), required=True, help='cpu: solo para comprobar el montaje')
     p.add_argument('--deps', type=Path, default=Path(os.environ.get('CSG_MADRL_DEPS') or Path.home() / '.convertersmartgrid' / 'madrl_deps'),
                    help='Carpeta de las dependencias del piloto')
@@ -205,6 +207,7 @@ def main(argv=None) -> int:
         EntornoObras,
         EntornoPlano,
         comparar_controles,
+        control_nsga2,
         resultado,
         zonas_por_alimentador,
     )
@@ -372,7 +375,9 @@ def main(argv=None) -> int:
         print(f"Por años: {r_anios['episodios']} episodios en {r_anios['redes_formadas']} redes de año; "
               f"{r_anios['con_retraso']} con alguna aprobada tarde ({r_anios['obras_tarde']} obras)")
         aprendido = {**aprendido, 'rollouts_por_anios': r_anios}
-    salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle), args.politica: aprendido,
+    salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle,
+                                   medir_nsga2=lambda e: control_nsga2(e, generaciones=args.generaciones_nsga2)),
+              args.politica: aprendido,
               'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo,
               **({'retraso_obras': extra['retraso_obras']} if 'retraso_obras' in extra else {}),
               **({'pide': extra['pide']} if 'pide' in extra else {})}

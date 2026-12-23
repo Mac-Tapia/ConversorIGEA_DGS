@@ -830,4 +830,8 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    # Una consola de Windows va en cp1252: la «→» del resumen horario cortaba la orden con un error.
+    for _flujo in (sys.stdout, sys.stderr):
+        if hasattr(_flujo, 'reconfigure'):
+            _flujo.reconfigure(encoding='utf-8', errors='replace')
     raise SystemExit(main())

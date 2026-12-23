@@ -247,7 +247,10 @@ def test_114_rf102_la_red_real_es_factible_con_la_escalera(familia):
 def test_114_rf98_rf103_humo_del_entrenamiento_en_cpu_con_la_red_real(familia, tmp_path):
     """114:RF-98, RF-103 (T45) — el montaje de ``madrl_entrenar.py`` y de ``masac_agente.py entrenar`` con la red real
     y sus parámetros termina con 0 en la CPU, con lo mínimo (una iteración o un episodio: no es un entrenamiento, que
-    va por Colab), y la política que deja lleva el contrato de acciones de la escalera."""
+    va por Colab), y la política que deja lleva el contrato de acciones de la escalera.
+
+    El NSGA-II de comparación va con una generación: las 30 son 1200 flujos del sistema entero, y con otra sesión de la
+    puerta a la vez pasaban de los 30 min (2026-12-22 y 23)."""
     import subprocess
     import sys
 
@@ -256,8 +259,8 @@ def test_114_rf98_rf103_humo_del_entrenamiento_en_cpu_con_la_red_real(familia, t
     modelo = tmp_path / 'modelo'
     if familia == 'madrl_obras':
         orden = [repo / 'tools' / 'madrl_entrenar.py', '--grafo', red / 'grafo.json', '--parametros',
-                 red / 'parametros.json', '--politica', 'gatv2', '--iteraciones', '1', '--dispositivo', 'cpu',
-                 '--modelo-salida', modelo, '--salida', tmp_path / 'r.json']
+                 red / 'parametros.json', '--politica', 'gatv2', '--iteraciones', '1', '--generaciones-nsga2', '1',
+                 '--dispositivo', 'cpu', '--modelo-salida', modelo, '--salida', tmp_path / 'r.json']
     else:
         orden = [repo / 'tools' / 'masac_agente.py', 'entrenar', '--grafo', red / 'grafo.json', '--parametros',
                  red / 'parametros.json', '--episodios', '1', '--semilla', '1', '--dispositivo', 'cpu',

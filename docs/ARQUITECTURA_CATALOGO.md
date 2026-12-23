@@ -1383,6 +1383,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/features/asistente/EquipoAsistente.tsx` | — | 065 | Roles, permisos y revisión de propuestas en la consola del asistente. |
 | `src/features/asistente/MejorasPendientes.tsx` | — | 026 | Las mejoras que propone el asistente, sin decisión: su motivo, el resultado de su suite en palabras y las tres decisiones del operador, con… |
 | `src/features/asistente/MonitorAgente.tsx` | — | 061, 062 | Monitor del asistente conectado al contexto WebSocket, etapas, operaciones, evidencia real y retención diaria. |
+| `src/features/asistente/operacionesVigentes.ts` | — | 086, 192 | Separa en el monitor el estado actual (lo que corre y el último intento de cada operación) del historial. |
 | `src/features/asistente/TarjetaOperador.tsx` | — | 070 | La tarjeta que el asistente deja en su panel: el correo con «Confirmar y enviar» (y su recibo), publicar, compartir, importar y conectar con las… |
 | `src/features/asistente/estadoEquipoAsistente.ts` | — | 065, 047, 002 | Cliente tipado del estado y las operaciones del equipo del asistente (permisos, acciones y revisiones), sin dependencia de otros flujos. |
 | `src/features/asistente/tarjetaOperadorLogica.ts` | — | 070 | Las cinco tarjetas posibles, cada una de su tarea y con su forma (borrador y firma). |
@@ -1471,6 +1472,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/alternativas.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/asistenteAprendido.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/avisosEnSuPaso.test.mjs` | — | 086 | Pruebas de los avisos de trabajo en su paso: tabla completa de los `kind` del servidor, render de cada paso, resolución automática y lo que queda… |
+| `test/operacionesVigentes.test.mjs` | — | 086, 192 | Pruebas del estado actual del monitor: lo que corre y el último intento de cada operación, aparte del historial. |
 | `test/avisosPlegables.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/carriles.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/contratoNubeCorreo.test.mjs` | — | 109, 110 | Pruebas de que los clientes de la nube y del correo usan el contrato generado: sin tipos provisionales ni interfaces propias, modelos que existen y… |
@@ -1533,15 +1535,6 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/ubicacionCarga.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/vadPanel.test.mjs` | — | 108 | Pruebas de la pestaña del VAD sin navegador: matriz de cobertura de las rutas del VAD (llamada, control y prueba del servidor), el panel con un… |
 | `test/sinPluralEntreParentesis.test.mjs` | — | 086, 110 | Ningún texto de la interfaz con «palabra(s)» o «palabra(es)»: recorre los literales de `frontend/src` con el analizador de TypeScript (deja fuera… |
-
-### Sin subsistema asignado
-
-Ficheros nuevos: asígnelos en `docs/architecture/subsistemas.json`.
-
-| Fichero | Capa | Specs | Papel |
-| --- | --- | --- | --- |
-| `frontend/src/features/asistente/operacionesVigentes.ts` | — | 086, 192 | Separa en el monitor el estado actual (lo que corre y el último intento de cada operación) del historial. |
-| `frontend/test/operacionesVigentes.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 
 ### Configuración, dependencias y entrega
 
