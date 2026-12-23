@@ -840,6 +840,10 @@ TOLERANCIA_MEDIDA = 0.02
 FRACCION_MANIOBRA = 0.5
 VENTANA_MANIOBRA = 48
 REGISTROS_MANIOBRA_MIN = 2
+#: 039:RF-66: una transferencia de varios días arrastra a la mediana de 12 h y no se ve con ella; se compara también con
+#: la mediana de la misma hora en estos días a cada lado, con un mínimo de días medidos.
+DIAS_MANIOBRA = 30
+DIAS_MANIOBRA_MIN = 10
 #: 039:RF-35: el alimentador es dedicado a su cliente si la energía del cliente es esta fracción de la de su cabecera.
 FRACCION_DEDICADO = (0.90, 1.05)
 
@@ -852,16 +856,33 @@ def registros_de_maniobra(cabecera: Iterable[tuple[Any, float, Any]], instantes:
     En Ica (julio de 2026) la cabecera de IN110 cayó de 1 500 a 1 kW durante horas, y la de SL201 de 800 a 140, mientras
     su cliente seguía consumiendo: esa carga la llevaba otro alimentador. El filtro de Hampel no lo ve (es un escalón de
     horas, no un registro suelto); uno solo caído sigue siendo un dato malo de RF-24 (b).
+
+    039:RF-66: también está en maniobra bajo ``fraccion`` de la mediana de su misma hora en ``DIAS_MANIOBRA`` días a cada
+    lado. En Ica, SL142 pasó su carga a otros tres alimentadores del 3 al 10 de febrero de 2026 (de 1 700 a 160 kW): la
+    mediana de 12 h bajó con ella y sus cuatro clientes fijos, 1 557 kW, se repartieron con las escaladas. A la misma
+    hora y no a la mediana del mes entero: el valle de la noche puede ser la mitad de la mediana sin maniobra alguna.
     """
     serie = sorted((t, kw) for t, kw, *_r in cabecera if kw is not None)
     indice = {t: i for i, (t, _kw) in enumerate(serie)}
     valores = [kw for _t, kw in serie]
+    a_su_hora: dict[Any, list[tuple[Any, float]]] = {}
+    for t, kw in serie:
+        if hasattr(t, 'date'):
+            a_su_hora.setdefault(t.time(), []).append((t.date(), kw))
+
+    def habitual(t: Any) -> float:
+        """La mediana de la misma hora en los días vecinos, sin el propio; 0 si no hay días bastantes."""
+        if not hasattr(t, 'date'):
+            return 0.0
+        dias = [kw for d, kw in a_su_hora[t.time()] if 0 < abs((d - t.date()).days) <= DIAS_MANIOBRA]
+        return _mediana(dias) if len(dias) >= DIAS_MANIOBRA_MIN else 0.0
+
     out: set[Any] = set()
     for t in instantes:
         i = indice.get(t)
         if i is None:
             continue
-        umbral = fraccion * _mediana(valores[max(0, i - ventana):i + ventana + 1])
+        umbral = fraccion * max(_mediana(valores[max(0, i - ventana):i + ventana + 1]), habitual(t))
         if umbral <= 0 or valores[i] >= umbral:
             continue
         desde = hasta = i

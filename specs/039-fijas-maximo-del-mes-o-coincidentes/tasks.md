@@ -222,3 +222,6 @@ Una tarea cada vez, pruebas primero. Al terminarla: suite en verde, `- [x]`, y p
 
 - [x] T45. La barra se compara en el mismo registro que la máxima del alimentador. (RF-65)
       Hecho cuando: `pytest -q tests/test_demanda_medida.py -k rf65` en verde con su rojo. Hecho el 2026-12-18.
+
+- [x] T46. Una transferencia de varios días no libera las fijas de su alimentador. (RF-66)
+      Hecho cuando: `pytest -q tests/test_fijas_imposibles.py -k rf66` en verde con su rojo. Hecho el 2026-12-23.

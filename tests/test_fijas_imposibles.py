@@ -321,6 +321,23 @@ def test_039_rf34_la_cabecera_en_maniobra_no_cuenta():
     assert r['accion'] == 'excluir_registros', r
 
 
+def test_039_rf66_una_transferencia_de_varios_dias_no_libera_las_fijas():
+    """039:RF-66 — en Ica (febrero de 2026) un alimentador pasó su carga ocho días a otros tres: de 1 700 a 160 kW. La
+    mediana de ±12 h bajó con la transferencia, sus cuatro clientes «superaban» la cabecera y se repartían con las
+    escaladas. Se compara con la misma hora de los días vecinos; el factor malo de un cliente se sigue viendo."""
+    supera = _funcion(ac, 'cliente_supera_cabecera')
+    transferidos = range(96 * 20 + 58, 96 * 27 + 65)
+    cabecera = _curva(60, lambda i: _diaria(i, 1500.0, 700.0) * (0.1 if i in transferidos else 1.0))
+    cliente = _curva(60, lambda i: _diaria(i, 260.0, 60.0))
+    assert supera(cliente, cabecera) is None
+    assert ac.diagnostico_fija_imposible('900001', cliente, cabecera) is None
+    # El valle de la noche, por debajo de la mitad de la mediana, no es una maniobra.
+    de_noche = _curva(60, lambda i: 900.0 if 60 <= i % 96 < 84 else 100.0)
+    malo = supera(de_noche, _curva(60, lambda i: _diaria(i, 1500.0, 700.0)))
+    assert malo is not None and malo['registros'] > 60 * 5, malo
+    assert ac.diagnostico_fija_imposible('900001', _curva(60, lambda i: 2600.0), cabecera)['accion'] == 'liberar_fija'
+
+
 def test_039_rf35_el_alimentador_dedicado_mantiene_su_fija():
     """039:RF-35 — en Ica tres clientes eran todo su alimentador (energía del 100 al 101 % de su cabecera) y sus fijas
     se liberaban a las escaladas. El cliente que es su alimentador se queda con su medida, a escala 1, y se dice."""
