@@ -582,6 +582,7 @@
     "adaptadores/digital_twin/muestra_radial.py",
     "adaptadores/digital_twin/rasgos.py",
     "adaptadores/digital_twin/subred.py",
+    "adaptadores/digital_twin/episodios_utiles.py",
     "adaptadores/digital_twin/pinn_fases.py",
     "adaptadores/digital_twin/benchmark_fisico.py",
     "adaptadores/digital_twin/adaptador_pyg.py",

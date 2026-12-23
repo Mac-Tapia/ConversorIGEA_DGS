@@ -300,7 +300,7 @@ def test_113_rf96_una_linea_solo_cuando_cambia_la_decision(monkeypatch, tmp_path
 
     monkeypatch.setattr(almacen, 'raiz', lambda: tmp_path)
     decisiones = [{'familia': 'pinn_gemelo', 'recomendar': False, 'motivo': '3 episodios nuevos: faltan'}]
-    monkeypatch.setattr(services, 'recomendaciones_de_reentreno', lambda ahora=None: [dict(d) for d in decisiones])
+    monkeypatch.setattr(services, 'recomendaciones_de_reentreno', lambda ahora=None, presupuesto_s=0: [dict(d) for d in decisiones])
     for _ in range(3):
         services.anotar_recomendaciones_de_reentreno()
     decisiones[0].update(recomendar=True, motivo='12 episodios nuevos y no hay modelo en uso')
@@ -451,6 +451,11 @@ def test_113_rf105_el_modelo_en_uso_y_lo_nuevo_salen_de_los_punteros_de_cada_fam
     (asistente / 'ejemplos.jsonl').write_text(''.join(json.dumps(f) + '\n' for f in filas), encoding='utf-8')
 
     assert services.asistente_nuevos() == (12, 1)
+    # 113:RF-185: la recomendación mira si cada episodio enseña; aquí se prueba solo la fecha del corte.
+    from convertersmartgrid.adaptadores.digital_twin import episodios_utiles
+    from convertersmartgrid.dominio.util import MemoPorFichero
+    monkeypatch.setattr(episodios_utiles, '_ENSENA', MemoPorFichero())
+    monkeypatch.setattr(episodios_utiles, '_a_quien_ensena', lambda _r: {'pinn_gemelo': True, 'pinn_fases': False})
     decisiones = {d['familia']: d for d in services.recomendaciones_de_reentreno(
         ahora=datetime.fromisoformat('2026-12-06T10:00:00-05:00'))}
     pinn = decisiones['pinn_gemelo']['criterios']
@@ -741,3 +746,92 @@ def test_113_rf184_el_mismo_dataset_termina_bien_sin_subir_y_no_como_fallo(tmp_p
     assert r['repetido'] is True and 'mismo dataset' in r['motivo'] and 'paquete' not in r
     assert not (tmp_path / 'drive' / 'paquetes').exists(), 'subió algo'
     assert any('mismo dataset' in m for m in ctx.registro)
+
+
+# ------------------------------------------------- RF-185: solo cuentan los episodios que enseñan a cada PINN
+
+def _bufer_con_episodios(monkeypatch, tmp_path):
+    """Un búfer con dos episodios equilibrados anteriores al modelo en uso y, posteriores, uno equilibrado, tres
+    desequilibrados con sus fases, uno rechazado y uno ilegible. Devuelve la lista de lo leído."""
+    import json
+    import os
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from test_pinn_fases_csg3f import _episodio, _grafo
+
+    from convertersmartgrid.adaptadores.digital_twin import episodios_utiles
+    from convertersmartgrid.dominio.util import MemoPorFichero
+
+    gemelo = tmp_path / 'gemelo'
+    monkeypatch.setenv('CSG_ASISTENTE_DATA', str(tmp_path / 'asistente'))
+    monkeypatch.setenv('CSG_TWIN_DATA', str(gemelo))
+    monkeypatch.setenv('CSG_AGENTE_DATA', str(tmp_path / 'agente'))
+    monkeypatch.delenv('CSG_CACHE_HOME', raising=False)
+    (gemelo / 'modelos').mkdir(parents=True)
+    (gemelo / 'modelos' / 'promovido.json').write_text(
+        json.dumps({'version': 'v1', 'fecha': '2026-11-30T13:27:45-05:00'}), encoding='utf-8')
+    corte = datetime.fromisoformat('2026-11-30T13:27:45-05:00').timestamp()
+    tensiones = {'S': 1.0, 'A': 0.99, 'B': 0.98, 'C': 0.98, 'D': 0.98, 'BT': 0.97}
+    equilibrado = _episodio(_grafo(iopt_net=0, letras=False), tensiones)
+    por_fases = _episodio(_grafo(), tensiones, {n: [v] * 3 for n, v in tensiones.items()})
+    rechazado = _episodio(_grafo(iopt_net=0, letras=False), tensiones)
+    rechazado.clase = SimpleNamespace(value='rejected')
+    episodios, leidos = {}, []
+    for i, (e, horas) in enumerate([(equilibrado, -2), (equilibrado, -1), (equilibrado, 1), (por_fases, 2),
+                                    (por_fases, 3), (por_fases, 4), (rechazado, 5), (None, 6)]):
+        ident = f'{i:064x}'
+        episodios[ident] = e
+        f = gemelo / 'objetos' / ident[:2] / f'{ident}.json'
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('{}', encoding='utf-8')
+        os.utime(f, (corte + horas * 3600,) * 2)
+
+    def leer(ruta):
+        leidos.append(ruta.stem)
+        if episodios[ruta.stem] is None:
+            raise ValueError('ilegible')
+        return episodios[ruta.stem]
+    monkeypatch.setattr(episodios_utiles, '_leer_fichero', leer)
+    monkeypatch.setattr(episodios_utiles, '_ENSENA', MemoPorFichero())
+    return leidos
+
+
+def test_113_rf185_cada_pinn_cuenta_solo_los_episodios_que_le_ensenan(monkeypatch, tmp_path):
+    """113:RF-185 — el 22-12 el aviso daba 525 episodios nuevos de la PINN del gemelo y ninguno le enseñaba: eran de
+    flujo desequilibrado. Cada familia cuenta los suyos, y un episodio ya leído no se vuelve a leer."""
+    from datetime import datetime
+
+    from convertersmartgrid.presentacion.web import services
+
+    leidos = _bufer_con_episodios(monkeypatch, tmp_path)
+    ahora = datetime.fromisoformat('2026-12-22T18:00:00-05:00')
+    d = {x['familia']: x for x in services.recomendaciones_de_reentreno(ahora=ahora, presupuesto_s=60)}
+    v = d['pinn_gemelo']['criterios']['volumen']
+    assert (v['nuevos'], v['al_entrenar'], v['por_revisar'], v['cumple']) == (1, 2, 0, False)
+    f = d['pinn_fases']['criterios']['volumen']
+    assert (f['nuevos'], f['al_entrenar'], f['por_revisar']) == (3, 0, 0)
+    assert 'parcial' not in d['pinn_gemelo']['motivo'] and len(leidos) == 8
+    services.recomendaciones_de_reentreno(ahora=ahora, presupuesto_s=60)
+    assert len(leidos) == 8
+
+
+def test_113_rf185_sin_tiempo_para_leerlos_el_aviso_dice_que_la_cuenta_es_parcial(monkeypatch, tmp_path):
+    """113:RF-185 — leer el búfer real lleva minutos: una vista del panel no espera, no recomienda con lo que no ha
+    leído y lo dice; lo que ya se leyó se cuenta aunque no quede tiempo."""
+    from datetime import datetime
+
+    from convertersmartgrid.presentacion.web import services
+
+    leidos = _bufer_con_episodios(monkeypatch, tmp_path)
+    ahora = datetime.fromisoformat('2026-12-22T18:00:00-05:00')
+
+    def pinn():
+        return next(x for x in services.recomendaciones_de_reentreno(ahora=ahora, presupuesto_s=0)
+                    if x['familia'] == 'pinn_gemelo')
+    d = pinn()
+    assert d['criterios']['volumen']['por_revisar'] == 8 and not leidos
+    assert not d['recomendar'] and 'cuenta parcial' in d['motivo']
+    services.recomendaciones_de_reentreno(ahora=ahora, presupuesto_s=60)
+    d = pinn()
+    assert d['criterios']['volumen']['nuevos'] == 1 and 'parcial' not in d['motivo']

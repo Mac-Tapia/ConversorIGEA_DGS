@@ -8,7 +8,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 649 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 650 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
 | Herramientas y guiones | `tools/` | 170 |
 | Interfaz | `frontend/src/` | 148 |
@@ -17,7 +17,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 24265 líneas y 772 funciones, pendiente de partir (002).
+`web/services.py` tiene 24278 líneas y 773 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 15 |
 | retirada | 1 |
 
-118 specs con 6003 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6004 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 292 |
+| adaptadores | Ada | 293 |
 | aplicacion | Apl | 180 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-636 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+637 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -839,6 +839,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/digital_twin/muestra_radial.py` | Ada | 024, 045, 082, 002 | La muestra del gemelo y su física: el grafo en arrays por unidad, el balance por barra eléctrica, las fronteras, el barrido radial y el flujo mallado… |
 | `adaptadores/digital_twin/rasgos.py` | Ada | 082 | Rasgos eléctricos de la arquitectura `csg2` de la PINN: por rama, relaciones, susceptancia, fases y carga de la base. |
 | `adaptadores/digital_twin/subred.py` | Ada | 082 | Un alimentador como muestra del gemelo: su subred cortada en la barra de su SET (los alimentadores de `madrl_obras.zonas_por_alimentador`) con una… |
+| `adaptadores/digital_twin/episodios_utiles.py` | Ada | 113, 185 | Qué episodios del búfer del gemelo enseñan a cada PINN, leídos una sola vez, para el aviso de reentreno. |
 | `adaptadores/digital_twin/pinn_fases.py` | Ada | 082 | Arquitectura `csg3f` de la PINN: base del flujo por fases, tres tensiones y ángulos por barra con la máscara de sus fases, datos y balance por fase… |
 | `adaptadores/digital_twin/benchmark_fisico.py` | Ada | 045 | Ablaciones del gemelo sobre las mismas particiones (física pura, red sin término físico, híbrido y PowerFlowNet) y comprobación de dominio antes de… |
 | `adaptadores/digital_twin/adaptador_pyg.py` | Ada | 045 | Adapta el MPN de PowerFlowNet a correcciones físicas de tensión y ángulo, mediante carga opcional. |

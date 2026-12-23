@@ -48,12 +48,13 @@ jobs:
       # (pyvenv.cfg); el extra «ml» (torch de CPU aquí: no hay GPU), y las herramientas del frontend que usan dos
       # pruebas del backend (openapi-typescript, el lint de entrega). El 2026-11-10, sin ellos, 71 pruebas fallaban
       # solo en GitHub.
+      # El extra «dev» trae lo que solo usan las pruebas: el 23-12, sin reportlab, 19 fallaban solo en GitHub.
       - name: Dependencias
         run: |
           python -m venv .venv
           .venv\Scripts\python -m pip install --upgrade pip setuptools wheel
           .venv\Scripts\python -m pip install -r requirements.txt
-          .venv\Scripts\python -m pip install -e ".[ml]"
+          .venv\Scripts\python -m pip install -e ".[ml,dev]"
       # 102:RF-28: errores de sintaxis y nombres sin definir, antes de la suite; ruff viene de requirements.txt.
       - name: Ruff
         run: .venv\Scripts\python -m ruff check --select E9,F63,F7,F82 .

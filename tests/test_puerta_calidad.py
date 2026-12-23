@@ -160,11 +160,17 @@ def test_github_corre_la_suite_sintetica_y_el_frontend():
 
 def test_github_tiene_el_entorno_de_desarrollo_y_solo_omite_la_falta_de_gpu(monkeypatch):
     """102:RF-17 — .venv, extra ml y frontend en el flujo; la omisión es solo SinGPU, y fuera de GitHub nunca."""
+    import yaml
     import conftest
     from convertersmartgrid.aplicacion.training_coordinator import SinGPU
 
     flujo = (RAIZ / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
-    assert 'python -m venv .venv' in flujo and '-e ".[ml]"' in flujo and 'npm ci' in flujo
+    # El trabajo de la suite, no el de los recorridos: con «dev», donde pyproject declara lo que solo usan las pruebas
+    # (el 23-12, sin reportlab, 19 pruebas fallaban solo en GitHub).
+    pasos = yaml.safe_load(flujo)['jobs'].values()
+    suite = next(j for j in pasos if any('puerta_calidad.py --ci' in str(s.get('run')) for s in j['steps']))
+    instala = ' '.join(str(s.get('run')) for s in suite['steps'])
+    assert 'python -m venv .venv' in instala and '-e ".[ml,dev]"' in instala and 'npm ci' in instala
     assert '1fd1de97d3e8e48c298f6ccf5ac91cbfc417b42c61262c08d193fd14117e9098' in flujo     # Ipopt de la 048
     assert f"{conftest.VARIABLE_CI_SIN_GPU}: '1'" in flujo
     try:

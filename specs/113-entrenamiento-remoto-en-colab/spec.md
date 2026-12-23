@@ -729,6 +729,11 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
 - RF-184: (21-12: el paquete de multitarea, con el mismo dataset ya entrenado, salía en rojo como «Falló») CUANDO el
   dataset de una familia sea el mismo con que ya se entrenó, EL SISTEMA terminará el trabajo sin error, dirá que no hay
   datos nuevos y no subirá nada.
+- RF-185: (22-12: el aviso daba «525 episodios nuevos» de la PINN del gemelo y su paquete salía con los mismos 76 del
+  28-11) CUANDO EL SISTEMA cuente los datos nuevos de la PINN del gemelo o de la PINN por fases, contará solo los
+  episodios que enseñan a ese modelo, desde su modelo en uso; cada episodio se lee una vez, con un tope de tiempo por
+  vista, y MIENTRAS queden episodios por revisar el aviso dirá que la cuenta es parcial. Cambia RF-105 y RF-150 en lo que
+  cuentan estas dos familias.
 
 ## Casos límite
 

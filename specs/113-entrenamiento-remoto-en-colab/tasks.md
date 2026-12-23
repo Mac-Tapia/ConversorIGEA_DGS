@@ -398,3 +398,5 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
   sellada. Hecho cuando: `pytest tests/test_corpus_contrato_llm.py -k rf183` pasa, en rojo sin el cambio.
 - [x] T64 SIN-DATOS-NUEVOS (21-12). RF-184. El mismo dataset termina bien, sin subir, en vez de «Falló». Hecho cuando:
   `pytest tests/test_criterios_reentreno.py -k rf184` pasa, en rojo sin el cambio.
+- [x] T65 EPISODIOS-QUE-ENSENAN (22-12). RF-185. El aviso de reentreno de las dos PINN cuenta los episodios que enseñan a
+  cada una, no los ficheros. Hecho cuando: `pytest tests/test_criterios_reentreno.py -k rf185` pasa, en rojo sin el cambio.

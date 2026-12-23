@@ -23815,12 +23815,24 @@ def anotar_fuentes_conocimiento() -> dict[str, str]:
     return huellas
 
 
-def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]]) -> dict[str, tuple[int, int, float | None]]:
-    """113:RF-143, RF-150: ``(nuevos, al_entrenar, medida)`` de cada familia nueva, para ``criterios_reentreno``."""
+#: 113:RF-185: segundos que cada vista del panel dedica a revisar episodios del gemelo aún sin leer, y los de la vigilancia.
+PRESUPUESTO_EPISODIOS_S = 3.0
+PRESUPUESTO_EPISODIOS_VIGILANCIA_S = 20.0
+
+
+def _episodios_que_ensenan_desde(familia: str, desde: str | None, presupuesto_s: float) -> tuple[int, int, int]:
+    """113:RF-185: ``(nuevos, anteriores, por_revisar)`` desde el modelo en uso, solo de los que enseñan a ``familia``."""
+    from ...adaptadores.digital_twin.episodios_utiles import episodios_que_ensenan
+    return episodios_que_ensenan(familia, datetime.fromisoformat(desde).timestamp() if desde else None, presupuesto_s)
+
+
+def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]],
+                                presupuesto_s: float) -> dict[str, tuple]:
+    """113:RF-143, RF-150: ``(nuevos, al_entrenar, medida)`` de cada familia nueva, para ``criterios_reentreno``; la PINN
+    por fases añade los episodios por revisar (113:RF-185)."""
     from ...aplicacion import criterios_reentreno as cr
     from ...aplicacion.asistente import almacen, clasificador
     from ...aplicacion.asistente.corpus_redaccion import TIPO_CORPUS, tipo_corpus
-    from ...adaptadores.digital_twin.pinn_fases import hay_episodios_por_fases
 
     informes = [f for f in almacen.leer('informes') if f.get('tipo') in clasificador.TIPOS_INFORME and f.get('subtipo')]
     nuevos_informes = _filas_desde(informes, en_uso['clasificador_informes'][1])
@@ -23832,16 +23844,17 @@ def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]]) -> d
         if ordenes_llm.is_dir() else []
     anteriores = almacen.leer_json('fuentes_conocimiento') or {}
     cambiadas = sum(1 for k, v in huellas_fuentes_conocimiento().items() if v and anteriores.get(k) != v)
-    # La PINN por fases cuenta sus episodios como la del gemelo (027:RF-22) mientras el búfer tenga alguno que le enseñe;
-    # sin ninguno, cero: recomendarla sin datos haría preparar un paquete vacío.
-    episodios = _episodios_del_gemelo_desde(en_uso['pinn_fases'][1]) if hay_episodios_por_fases() else (0, 0)
+    # La PINN por fases cuenta solo los episodios que le enseñan (113:RF-185): sin ninguno, cero, y no se prepara un
+    # paquete vacío.
+    nuevos_fases, al_fases, revisar_fases = _episodios_que_ensenan_desde('pinn_fases', en_uso['pinn_fases'][1],
+                                                                         presupuesto_s)
     return {
         'clasificador_informes': (len(nuevos_informes), len(informes) - len(nuevos_informes),
                                   cr.fraccion_corregidas(nuevos_informes)),
         'asistente_ordenes_llm': (_carpetas_desde(corpus_v7, en_uso['asistente_ordenes_llm'][1]), 0, None),
         'asistente_redaccion': (_carpetas_desde(corpus_redaccion, en_uso['asistente_redaccion'][1]), 0, None),
         'asistente_conocimiento': (cambiadas, 0, None),
-        'pinn_fases': (*episodios, None),
+        'pinn_fases': (nuevos_fases, al_fases, None, revisar_fases),
         'multitarea_red': (*_tareas_multitarea_desde(en_uso['multitarea_red'][1]), None),
     }
 
@@ -23907,27 +23920,26 @@ def _dataset_del_ultimo_candidato(familia: str) -> dict | None:
     return (((ultimo or {}).get('detalle') or {}).get('dataset_manifest') or {}).get('dataset_vigente')
 
 
-def recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[dict]:
+def recomendaciones_de_reentreno(ahora: datetime | None = None,
+                                 presupuesto_s: float = PRESUPUESTO_EPISODIOS_S) -> list[dict]:
     """113:RF-94 a RF-96: cada familia con su decisión de reentreno en Colab (H100) y los criterios que la deciden.
 
     Lo nuevo se cuenta desde el corte de ``vigilancia.json`` que usa la vigilancia (026:RF-23, 050:RF-56) y, si la
     familia no tiene corte, desde la fecha de su modelo en uso (113:RF-105); el último entrenamiento de la familia es la
-    última vez que se preparó para Colab (113:RF-13). Solo lee: no entrena, no prepara ni sube nada."""
+    última vez que se preparó para Colab (113:RF-13). Las dos PINN cuentan los episodios que les enseñan, desde su
+    modelo en uso (113:RF-185): el corte de la vigilancia cuenta ficheros. Solo lee: no entrena, no prepara ni sube nada."""
     from ...aplicacion import aprendizaje_continuo as ac
     from ...aplicacion import criterios_reentreno as cr
     from ...aplicacion import entrenamiento_remoto as er
     from ...aplicacion.asistente import almacen
     from ...dominio.runtime_paths import raiz_agente_obras
 
-    corte = almacen.leer_json('vigilancia') or {}
     en_uso = {f: _en_uso_de_familia(f) for f in _REGISTROS_DE_CRITERIO}
-    episodios, ordenes = asistente_nuevos()
+    _, ordenes = asistente_nuevos()
     ejemplos = almacen.leer('ejemplos')
     al_ordenes = max(0, len(ejemplos) - ordenes)
-    if 'episodios' in corte:
-        al_episodios = int(corte.get('episodios') or 0)
-    else:
-        al_episodios = _episodios_del_gemelo_desde(en_uso['pinn_gemelo'][1])[1]
+    episodios, al_episodios, por_revisar = _episodios_que_ensenan_desde('pinn_gemelo', en_uso['pinn_gemelo'][1],
+                                                                        presupuesto_s)
     vinculados = aprendizaje_nuevos_vinculados((raiz_agente_obras() / 'episodios'))
     # 113:RF-177: los agentes, desde los episodios de su último candidato entrenado, no desde el corte del ciclo.
     lineas_agentes = ac.lineas_de_episodios(raiz_agente_obras() / 'episodios')
@@ -23937,19 +23949,20 @@ def recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[dict]:
         # 043 T13: las órdenes ejecutadas (episodios de sus trazas) también son datos nuevos del intérprete.
         'interprete_ordenes': (ordenes + int(vinculados.get('ordenes') or 0), al_ordenes,
                                cr.fraccion_corregidas(ejemplos[al_ordenes:])),
-        'pinn_gemelo': (episodios, al_episodios, None),
+        'pinn_gemelo': (episodios, al_episodios, None, por_revisar),
         'madrl_obras': (*agentes['madrl_obras'], None),
         'masac_obras': (*agentes['masac_obras'], None),
         'pronostico_demanda': (int(vinculados.get('cabecera') or 0), 0, None),
-        **_cuentas_de_familias_nuevas(en_uso),                                    # 113:RF-143, RF-150
+        **_cuentas_de_familias_nuevas(en_uso, presupuesto_s),                                    # 113:RF-143, RF-150
     }
     preparados = er.leer_preparados(registro_colab())
     salida = []
-    for familia, (nuevos, al_entrenar, medida) in cuentas.items():
+    for familia, (nuevos, al_entrenar, medida, *revisar) in cuentas.items():
         hay, desde = en_uso[familia]
         salida.append(cr.decidir(familia, nuevos=nuevos, al_entrenar=al_entrenar, hay_modelo_en_uso=hay,
                                  medida=medida, en_uso_desde=desde,
-                                 ultimo_entrenamiento=(preparados.get(familia) or {}).get('preparado'), ahora=ahora))
+                                 ultimo_entrenamiento=(preparados.get(familia) or {}).get('preparado'), ahora=ahora,
+                                 por_revisar=revisar[0] if revisar else 0))
     return salida
 
 
@@ -23959,7 +23972,7 @@ def anotar_recomendaciones_de_reentreno(ahora: datetime | None = None) -> list[d
     La vigilancia pregunta cada minuto; una línea por minuto con lo mismo no dice nada y esconde el cambio."""
     from ...aplicacion.asistente import almacen
 
-    decisiones = recomendaciones_de_reentreno(ahora)
+    decisiones = recomendaciones_de_reentreno(ahora, PRESUPUESTO_EPISODIOS_VIGILANCIA_S)
     resumen = {d['familia']: [d['recomendar'], d['motivo']] for d in decisiones}
     ruta = almacen.ruta('aprendizaje', 'reentreno.jsonl')
     ultima = None

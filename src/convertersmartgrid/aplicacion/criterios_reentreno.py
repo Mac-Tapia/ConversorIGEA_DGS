@@ -53,7 +53,7 @@ class Criterio:
 CRITERIOS: dict[str, Criterio] = {
     'interprete_ordenes': Criterio(50, 0.2, 'órdenes confirmadas o corregidas',
                                    'fracción de las órdenes nuevas que el operador corrigió', 0.10),
-    'pinn_gemelo': Criterio(10, 0.2, 'episodios del gemelo',
+    'pinn_gemelo': Criterio(10, 0.2, 'episodios útiles del gemelo',
                             'fracción de los episodios nuevos fuera del dominio del modelo (027:RF-22)', 0.10),
     'madrl_obras': Criterio(10, 0.2, 'episodios de la escalera de obras'),
     'masac_obras': Criterio(10, 0.2, 'episodios de la escalera de obras'),
@@ -99,12 +99,13 @@ def _misma_zona(a: datetime, b: datetime) -> tuple[datetime, datetime]:
 
 def decidir(familia: str, *, nuevos: int, al_entrenar: int = 0, hay_modelo_en_uso: bool,
             medida: float | None = None, en_uso_desde: Any = None, ultimo_entrenamiento: Any = None,
-            ahora: datetime | None = None) -> dict[str, Any]:
+            ahora: datetime | None = None, por_revisar: int = 0) -> dict[str, Any]:
     """113:RF-95: si conviene reentrenar ``familia`` en Colab, con cada criterio, su valor y si se cumple.
 
     ``medida`` es la de necesidad de la familia (``Criterio.medida``) sobre los datos nuevos; ``None`` si no se pudo
     medir. ``en_uso_desde`` es cuándo se activó el modelo en uso y ``ultimo_entrenamiento`` cuándo se preparó la
-    familia para Colab por última vez.
+    familia para Colab por última vez. ``por_revisar`` (113:RF-185) son los datos que aún no se sabe si enseñan: el
+    motivo dice que la cuenta es parcial, sin la cifra, que cambiaría la línea anotada en cada vuelta.
     """
     if familia not in CRITERIOS:
         raise ValueError(f'familia sin criterio de reentreno: {familia} (conocidas: {", ".join(sorted(CRITERIOS))})')
@@ -114,7 +115,7 @@ def decidir(familia: str, *, nuevos: int, al_entrenar: int = 0, hay_modelo_en_us
 
     volumen_ok = nuevos >= c.minimo and (al_entrenar <= 0 or nuevos >= c.fraccion * al_entrenar)
     volumen = {'cumple': volumen_ok, 'nuevos': nuevos, 'al_entrenar': al_entrenar, 'minimo': c.minimo,
-               'fraccion': c.fraccion, 'unidad': c.unidad}
+               'fraccion': c.fraccion, 'unidad': c.unidad, 'por_revisar': max(0, int(por_revisar))}
 
     motivos_necesidad = []
     if not hay_modelo_en_uso:
@@ -154,6 +155,8 @@ def decidir(familia: str, *, nuevos: int, al_entrenar: int = 0, hay_modelo_en_us
     else:
         motivo = (f'se preparó para Colab hace {dias_desde:.1f} días; el siguiente reentreno espera a los '
                   f'{ENFRIAMIENTO_DIAS} días')
+    if por_revisar > 0:
+        motivo += ' (cuenta parcial: aún se revisan los datos)'
     return {'familia': familia, 'recomendar': recomendar, 'donde': 'Colab (H100)', 'motivo': motivo,
             'criterios': {'volumen': volumen, 'necesidad': necesidad, 'espera': espera}}
 
