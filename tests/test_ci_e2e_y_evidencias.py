@@ -187,8 +187,26 @@ def test_102_rf33_la_ci_audita_las_dependencias_con_versiones_fijadas():
     backend = _ordenes('backend')
     assert re.search(r'pip install pip-audit==\d+\.\d+\.\d+', backend), '102:RF-33: pip-audit sin versión fijada'
     assert re.search(r'pip_audit .*--skip-editable', backend), '102:RF-33: falta la auditoría del .venv del flujo'
+    assert 'GHSA-' not in backend and 'config/vulnerabilidades_justificadas.json' in backend, \
+        '102:RF-33: los avisos aceptados salen del registro con su motivo, no de la orden'
     assert 'pip install --upgrade pip-audit' not in backend and 'npm audit fix' not in _ordenes('frontend'), \
         '102:RF-33: la CI no actualiza paquetes sola para borrar un aviso'
+
+
+def test_102_rf33_cada_justificacion_dice_su_motivo_y_vale_para_la_version_fijada():
+    """102:RF-33 — un aviso aceptado sin motivo, o de una versión que ya no se instala, no sigue aceptado sin mirarlo."""
+    import re
+
+    registro = json.loads((RAIZ / 'config' / 'vulnerabilidades_justificadas.json').read_text(encoding='utf-8'))
+    fijadas = {}
+    for fichero in ('constraints-python312-win.txt', 'requirements-complemento-ia.txt', 'pyproject.toml'):
+        for nombre, version in re.findall(r'([A-Za-z0-9_.-]+)==([0-9][^\s;",]*)', (RAIZ / fichero).read_text(encoding='utf-8')):
+            fijadas.setdefault(nombre.lower(), set()).add(version)
+    for j in registro['justificadas']:
+        assert re.fullmatch(r'GHSA(-[0-9a-z]{4}){3}|CVE-\d{4}-\d+|PYSEC-\d{4}-\d+', j['id']), j
+        assert len(j['motivo']) > 40 and re.fullmatch(r'\d{4}-\d\d-\d\d', j['fecha']), j
+        assert fijadas.get(j['paquete'].lower()) == {j['version']}, \
+            f'102:RF-33: {j["paquete"]} ya no está fijado en {j["version"]}: retire {j["id"]} o vuelva a justificarlo'
 
 
 def test_102_rf32_las_evidencias_de_la_ci_no_van_al_repositorio():

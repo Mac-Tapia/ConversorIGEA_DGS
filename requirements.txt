@@ -93,7 +93,7 @@ python-multipart>=0.0.13
 psutil>=5.9
 
 # Extracción de texto PDF del corpus PIDE (036:RF-2).
-pypdf>=5.0
+pypdf>=7.2
 
 # Mapas de densidad de carga del PIT y del PIDE (cuadrículas en PNG y el A3 del mercado eléctrico) y los gráficos
 # del informe de Colab. Se importaba en cuatro módulos y ningún requisito lo declaraba: en el programa instalado el

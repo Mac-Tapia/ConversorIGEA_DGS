@@ -1,4 +1,26 @@
 {
-  "_comentario": "L5 (086:RF-39, RF-44): vulnerabilidades que pip-audit encuentra en el lock final y se aceptan por escrito: id, paquete, versión, motivo y fecha. Vacía: ninguna se acepta.",
-  "justificadas": []
+  "_comentario": "Vulnerabilidades que pip-audit encuentra y se aceptan por escrito, en el lock de la entrega (086:RF-39, RF-44) y en el .venv de la CI (102:RF-33): id, paquete, versión, motivo y fecha. Cada una es de la versión fijada: al cambiarla, la justificación se retira o se vuelve a escribir.",
+  "justificadas": [
+    {
+      "id": "GHSA-fhjh-xqqj-cjf5",
+      "paquete": "lightgbm",
+      "version": "4.6.0",
+      "fecha": "2026-12-23",
+      "motivo": "Sin versión corregida. Afecta a SHAP sobre un modelo de texto manipulado: el conversor entrena su LightGBM en memoria (adaptadores/pronostico_demanda.py), no abre modelos de fichero ni calcula SHAP. No va en el lock de la entrega."
+    },
+    {
+      "id": "GHSA-rr9w-vmjp-9cg9",
+      "paquete": "pillow",
+      "version": "13.0.0",
+      "fecha": "2026-12-23",
+      "motivo": "Sin versión corregida publicada. Afecta a la división y el módulo de ImageMath, que el conversor no usa."
+    },
+    {
+      "id": "GHSA-p9cj-vqc4-6qf6",
+      "paquete": "transformers",
+      "version": "5.20.2",
+      "fecha": "2026-12-23",
+      "motivo": "Corregida en 5.25.0. Afecta solo al servidor «transformers serve», que el conversor no arranca: carga sus modelos locales en el proceso. La versión sigue fijada porque los modelos del asistente se examinaron con ella; se actualiza con su examen. No va en el lock de la entrega."
+    }
+  ]
 }

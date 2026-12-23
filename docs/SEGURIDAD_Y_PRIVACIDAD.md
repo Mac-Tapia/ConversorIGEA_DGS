@@ -116,5 +116,7 @@ generados de los metadatos de cada librería. El programa se distribuye bajo la 
 
 Cada candidato final se comprueba con `pip-audit` contra su lock al armarlo, y no se arma con una vulnerabilidad sin justificar por
 escrito; el resultado, con su fecha, va en `auditoria_dependencias.json` junto a este documento. Es una foto de esa fecha: lo que se publique
-después hay que volver a comprobarlo. El 2026-11-14, con el lock de esta versión: 58 librerías, ninguna vulnerabilidad conocida. El
+después hay que volver a comprobarlo. El 2026-11-14, con el lock de esta versión: 58 librerías, ninguna vulnerabilidad conocida. Desde
+el 2026-12-23 hay un aviso de Pillow 13.0.0 sin versión corregida (GHSA-rr9w-vmjp-9cg9), justificado porque el programa no usa la función
+afectada; `pypdf` pasó a 7.4.2 por otro. El
 intérprete es el Python 3.12.10 oficial de python.org, firmado por la Python Software Foundation.

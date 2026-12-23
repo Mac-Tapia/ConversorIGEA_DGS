@@ -86,11 +86,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       # 102:RF-33: avisos conocidos de las dependencias de Python instaladas en el .venv del flujo; herramienta de versión
-      # fijada y sin actualizar nada sola. Un aviso se trata en la spec 102 (actualizar o justificar), no aquí.
+      # fijada y sin actualizar nada sola. Un aviso se trata en la spec 102: actualizar, o justificarlo con su id en el
+      # mismo registro que usa la entrega (086:RF-39); aquí no se escribe ninguno.
       - name: Auditoría de dependencias de Python
         run: |
           .venv\Scripts\python -m pip install pip-audit==2.9.0
-          .venv\Scripts\python -m pip_audit --progress-spinner off --skip-editable
+          $registro = Get-Content config/vulnerabilidades_justificadas.json -Raw -Encoding utf8 | ConvertFrom-Json
+          $justificadas = @($registro.justificadas | ForEach-Object { '--ignore-vuln'; $_.id })
+          .venv\Scripts\python -m pip_audit --progress-spinner off --skip-editable @justificadas
 
   frontend:
     name: Frontend (build y pruebas)

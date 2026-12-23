@@ -121,3 +121,7 @@
 - [x] T32. Una selección que cae también deja su veredicto con fallidas, y su arreglo corre solo la diferencia y lo
       que aquella no probó. (RF-58)
       Hecho cuando: `pytest -q tests/test_puerta_calidad.py -k "rf58 or rf49 or rf50 or rf53"` en verde.
+- [x] T33. Los avisos aceptados de la CI salen del registro de la entrega, con su motivo y su versión fijada; `pypdf`
+      7.4.2. (RF-33)
+      Hecho cuando: `pytest -q tests/test_ci_e2e_y_evidencias.py -k rf33` en verde y la auditoría del `.venv` sin
+      avisos por tratar.

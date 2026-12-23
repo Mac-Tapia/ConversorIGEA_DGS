@@ -102,7 +102,7 @@ def test_destino_ajeno_no_se_publica_como_windows312(version, plataforma, maquin
 
 @pytest.mark.parametrize("nombre,instalada,minima", [
     ("pillow", "12.3.0", "13.0.0"),
-    ("pypdf", "6.21.2", "6.21.4"),
+    ("pypdf", "6.21.4", "7.4.2"),
     ("certifi", "2026.7.22", "2026.10.18"),
 ])
 def test_entorno_bajo_minimo_de_seguridad_no_es_apto(tmp_path, nombre, instalada, minima):

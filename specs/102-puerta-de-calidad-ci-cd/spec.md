@@ -127,7 +127,11 @@ Instalación
   aviso deja el flujo en rojo y se trata aquí (actualizar la dependencia o justificar la excepción con su id); la CI
   nunca actualiza paquetes sola para borrarlo. 18-11: en el equipo de desarrollo, `tornado 6.6` (dependencia de
   neuralforecast) tiene GHSA-5cjw-f85j-cv6r, corregido en 6.6.1; el flujo instala la versión corregida, y el `.venv`
-  local se actualiza fuera de una puerta en marcha.
+  local se actualiza fuera de una puerta en marcha. 23-12: la justificación se escribe en
+  `config/vulnerabilidades_justificadas.json`, el registro de la entrega (086:RF-39), con id, paquete, versión, motivo y
+  fecha, y el flujo lo lee; cada una vale solo para la versión fijada, y al cambiarla la prueba falla hasta retirarla o
+  reescribirla. Ese día cuatro avisos nuevos pusieron el flujo en rojo con la suite en verde: `pypdf` pasó a 7.4.2 y
+  `lightgbm`, `pillow` y `transformers` quedaron justificados, sin uso de la función afectada.
 - RF-34: (auditoría del 18-11, H10 y H11) EL SISTEMA dará al arnés de trabajo de Claude un aviso inmediato de
   sintaxis rota en todo el código del proyecto: el hook `.claude/hooks/check_py.py` rechazará (código 2) un .py
   inválido en `src/`, `tools/`, `tests/`, `tests_ml/` y `.claude/hooks/` del proyecto (no una carpeta `src` de otro),

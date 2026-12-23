@@ -2298,7 +2298,6 @@ def test_086_rf39_sin_pip_audit_el_final_no_se_arma_y_el_de_prueba_lo_avisa(tmp_
     assert CC.auditar_dependencias(raiz, lock, tmp_path / 'a.json', _CONF_AUDITORIA, avisos, ejecutar=doble,
                                    entorno={}) == {'auditado': False}
     assert avisos and 'pip-audit' in avisos[0]
-    assert json.loads((RAIZ / 'config' / 'vulnerabilidades_justificadas.json').read_text(encoding='utf-8'))['justificadas'] == []
 
 
 def test_086_rf39_el_python_del_programa_es_el_oficial_firmado(tmp_path, manifiesto):

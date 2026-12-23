@@ -93,8 +93,8 @@
     "raices": ["manifiesto_candidato.json", "programa/*.whl", "instalador/*", "documentos/*", "terceros/*"],
     "terceros": ["terceros/*"],
     "rueda_propia": "programa/convertersmartgrid-*.whl",
-    "_comentario_seguridad": "Mínimos de seguridad por pip-audit del 2026-11-04. El lock y constraints ya incluyen las correcciones de Pillow, pypdf y certifi. fijar_entorno impide volver a congelar versiones inferiores; la auditoría actual sigue siendo una puerta independiente de cada candidato.",
-    "versiones_de_seguridad": {"pillow": "13.0.0", "pypdf": "6.21.4", "certifi": "2026.10.18"},
+    "_comentario_seguridad": "Mínimos de seguridad por pip-audit del 2026-11-04; pypdf, del 2026-12-23 (GHSA-vxwm-8m4v-3m2w). El lock y constraints ya incluyen las correcciones de Pillow, pypdf y certifi. fijar_entorno impide volver a congelar versiones inferiores; la auditoría actual sigue siendo una puerta independiente de cada candidato.",
+    "versiones_de_seguridad": {"pillow": "13.0.0", "pypdf": "7.4.2", "certifi": "2026.10.18"},
     "fuera_del_nucleo": ["torch", "torchvision", "torchaudio", "transformers", "sentence-transformers", "tokenizers", "accelerate", "peft", "bitsandbytes", "safetensors", "huggingface-hub", "torch-geometric", "neuralforecast", "optuna", "pytest", "httpx2", "httpcore2", "pluggy", "iniconfig", "ruff", "jsonschema", "jsonschema-specifications", "referencing", "rpds-py", "attrs"],
     "_comentario_python_pf": "Los Python de las PowerFactory que no cargan su API con el 3.12 del programa (2021 con 3.9, 2022 con 3.10, 2023 con 3.11), embebidos de python.org con la firma de sus binarios de Windows verificada, y su numpy de PyPI.",
     "python_pf": {
