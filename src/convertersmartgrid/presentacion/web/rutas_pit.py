@@ -35,6 +35,7 @@ from ...adaptadores.pit.diagnostico import diagnosticar, emergencia_rm129, limit
 from ...adaptadores.pit.motores import (ESTUDIOS, MOTORES, capacidad, elegir_motor, estado_de_trabajo, leer_informe_pf,
                                          plan_pf)
 from ...adaptadores.pit.por_anio import plan_digsilent_por_anios
+from ...adaptadores.pit.red_partida import leer_red_partida
 from ...dominio.pit.observaciones import escribir_observaciones, registrar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
 from ...dominio.registro_normativo import RegistroError
@@ -72,6 +73,8 @@ class PedidoRedPf(BaseModel):
     #: Sin años: la exportación no estudia ningún caso, solo lee la red con su flujo.
     anios: list[int] = Field(default_factory=list)
     casos_pf: dict[str, str] | None = None
+    #: 107:RF-243: el caso del que sale la red, ``{carpeta, caso}``; sin él, el del análisis de la base o el activo.
+    caso_origen: dict[str, str] | None = None
 
 
 class PedidoExpediente(BaseModel):
@@ -100,6 +103,12 @@ class PedidoExpediente(BaseModel):
     #: («Alt1»…), cuando el libro trae varias hojas F-305.
     obras_aprobadas: str | None = None
     alternativa_aprobada: str | None = None
+    #: 107:RF-266: la red de partida, un JSON del espacio con las obras ya aprobadas y su documento; y el F-200 con el
+    #: que se contrasta su potencia instalada (sin él, el que está junto al F-100).
+    red_partida: str | None = None
+    fuente_red_partida: str | None = None
+    f200: str | None = None
+    fuente_f200: str | None = None
 
 
 class PedidoPfd(BaseModel):
@@ -116,6 +125,10 @@ class PedidoPfd(BaseModel):
     exportar: bool = True
     #: 107:RF-187: construir sobre una copia del propio de referencia, sin sus obras del periodo, para compararlo.
     sobre_referencia: bool = False
+    #: 107:RF-242: con ``rol`` «base», el F-100 de su propio periodo (fuente «f100_anterior»; sin ella, la vigente) y el
+    #: caso ``{carpeta, caso}`` del que sale la red.
+    fuente_f100_anterior: str | None = None
+    caso_origen: dict[str, str] | None = None
 
 
 class PedidoObservaciones(BaseModel):
@@ -245,10 +258,27 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             if not ruta.is_file():
                 raise PitError(f'obras_aprobadas: {ruta.name} no está en el espacio de trabajo')
             return ruta
+        if p.red_partida or p.fuente_red_partida:
+            # 107:RF-271: con la red de partida declarada, el F-300 que acompaña al F-100 es el plan del mismo periodo que
+            # se estudia: tomarlo por aprobado daba por hecho el resultado que hay que justificar.
+            return None
         ancla = f100 if f100 is not None else procedimiento.libro_f100(raiz)
         if not ancla or not ancla.get('ruta'):
             return None
         return buscar_junto_al_f100(ancla['ruta'], 'F-300')
+
+    def _red_partida(raiz: Path, p: Any, f100: Mapping[str, Any] | None) -> tuple[dict[str, Any] | None, Path | None]:
+        """107:RF-266, RF-269: la red de partida del pedido y el F-200 con el que se contrasta."""
+        ruta = _entrada(raiz, p.red_partida, p.fuente_red_partida, 'red_partida', 'red_partida', vigente=False)
+        if ruta is None:
+            return None, None
+        partida = leer_red_partida(ruta)
+        f200 = _entrada(raiz, p.f200, p.fuente_f200, 'f200', 'f200', vigente=False)
+        if f200 is not None and not f200.is_file():
+            raise PitError(f'f200: {f200.name} no está en el espacio de trabajo')
+        if f200 is None and f100 and f100.get('ruta'):
+            f200 = buscar_junto_al_f100(f100['ruta'], 'F-200')
+        return partida, f200
 
     def _elementos_de_las_modificaciones(res: dict[str, Any], registro: Any, area: Any, fecha: str) -> None:
         """107 T3: los elementos que las modificaciones vigentes del PIT agregan, reprograman o dan de baja, casados por
@@ -414,7 +444,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
         borra, escrita como libro de la red (las columnas del perfil) y registrada como fuente «red_area» de la empresa.
         Por qué: con DIgSILENT, el estudio por años pedía además un libro de la red hecho a mano (107 T65)."""
         from ...aplicacion import fuentes_empresa as fe
-        from ...aplicacion.pit.red_area import escribir_libro_red
+        from ...aplicacion.pit.red_area import area_electrica, escribir_libro_red
 
         raiz = espacio(p.workspace_id)
         datos = perfil()
@@ -426,14 +456,30 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             raise HTTPException(422, str(exc)) from None
         plan = {'copiar_de': base['project'], 'folder': base['folder'], 'project': f'{base["project"]}_csg_red',
                 'exportar_red': True, 'area': base['area'], 'titular': base['titular'], 'borrar_copia': True}
+        # 107:RF-243: con el análisis de la base, la red sale de su caso, con las cargas del sistema y el código del
+        # F-121 en las barras del área.
+        previo = pfd_pit.leer_analisis_base(raiz, base['project']) or {}
+        origen = p.caso_origen or previo.get('caso_origen')
+        if origen:
+            plan['caso_origen'] = origen
+        if previo.get('cargas_area'):
+            plan['cargas_area'] = previo['cargas_area']
+            try:
+                transmision_kv = procedimiento.tension_de_transmision(_registro())
+            except PitError as exc:
+                raise HTTPException(422, str(exc)) from None
 
         def trabajo(ctx) -> dict[str, Any]:
             informe = _guion(p.workspace_id, ctx, plan, 'pit_red_digsilent')
             nombre = nombre_seguro(f'red_{area.codigo}_{base["project"]}') + '.xlsx'
-            res = escribir_libro_red(informe.get('elementos') or (), raiz / CARPETA_ENTRADAS / 'red_area' / nombre, cfg)
+            elementos = informe.get('elementos') or ()
+            if plan.get('cargas_area'):                                                    # 107:RF-245
+                elementos = area_electrica(elementos, transmision_kv)
+            res = escribir_libro_red(elementos, raiz / CARPETA_ENTRADAS / 'red_area' / nombre, cfg)
             fuente = fe.registrar(raiz, 'red_area', res['ruta'], nombre=nombre)
             return {'fuente': fuente.id, 'elementos': res['elementos'], 'sin_columna': res['sin_columna'],
-                    'copia': informe.get('copia'), 'proyecto': base['project']}
+                    'copia': informe.get('copia'), 'proyecto': base['project'], 'caso': informe.get('caso'),
+                    'cargas_area': len(plan.get('cargas_area') or ())}
 
         job = jobs.submit(p.workspace_id, 'pit_pfd', f'PIT: red del área {area.codigo} desde DIgSILENT', trabajo,
                           digsilent=True)
@@ -487,6 +533,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                 if not isinstance(cargas_nuevas, list):
                     raise PitError('cargas_nuevas: tiene que ser una lista de cargas')
             ruta_plan = _obras_aprobadas(raiz, p, f100) if p.por_anios else None
+            partida, f200 = _red_partida(raiz, p, f100)
         except PitError as exc:
             raise HTTPException(422, str(exc)) from None
 
@@ -522,6 +569,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                                    alternativas=alternativas, alternativa_elegida=p.alternativa_elegida,
                                    fuentes=fuentes(), motor='abierto', por_anios=p.por_anios,
                                    cargas_nuevas=cargas_nuevas, plan_aprobado=plan_aprobado, cancel=ctx.cancel,
+                                   red_partida=partida, f200=f200,
                                    on_progress=ctx.progress)
             res['pendientes_del_armado'] = [*sin_plan, *res.get('pendientes_del_armado', [])]
             _elementos_de_las_modificaciones(res, registro, area, hoy)
@@ -725,6 +773,30 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             raise HTTPException(422, 'falta el F-100 del área en el espacio (clase «pit»): súbalo una vez')
         _exigir_f121(raiz, f100)                                                       # 107:RF-204
 
+        anterior = None
+        if p.rol == 'base':
+            from ...aplicacion import fuentes_empresa as fe
+
+            fuente = p.fuente_f100_anterior or getattr(fe.vigente(raiz, 'f100_anterior'), 'id', None)
+            if not fuente:
+                raise HTTPException(422, 'falta el F-100 del periodo del .pfd base (clase «f100_anterior»): dice qué '
+                                         'carga del modelo lleva cada barra')
+            anterior = fe.ruta(raiz, fuente)
+
+        def trabajo_base(ctx) -> dict[str, Any]:
+            diag, sel = _modelo(p.workspace_id, ctx, raiz, p, carpeta, borrar=True)
+            pfd_pit.guardar_estado(raiz, base={k: v for k, v in sel.items() if k != 'copia'})
+            cfg = (perfil().get('pit') or {}).get('digsilent') or {}
+            res = pfd_pit.analizar_base(raiz, diag, anterior, f100['ruta'], proyecto=sel['proyecto'],
+                                        declaradas=cfg.get('cargas_f121'), en_barras=cfg.get('barras_f121'),
+                                        caso_origen=p.caso_origen or cfg.get('caso_origen'))
+            return {'barras': len(res['regla']['barras']), 'cargas': len(res['cargas_area']),
+                    'huecos': res['regla']['huecos'], 'caso_origen': res['caso_origen']}
+
+        if p.rol == 'base':                                                            # 107:RF-242
+            return {'job': jobs.submit(p.workspace_id, 'pit_pfd', 'PIT: analizar el .pfd base', trabajo_base,
+                                       digsilent=True).id}
+
         def trabajo(ctx) -> dict[str, Any]:
             diag, sel = _modelo(p.workspace_id, ctx, raiz, p.model_copy(update={'rol': 'referencia'}), carpeta,
                                 borrar=True)
@@ -758,11 +830,17 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
             if not p.sobre_referencia:
                 pfd_pit.guardar_estado(raiz, base=sel)
             salida = raiz / pfd_pit.CARPETA / f'{nombre_seguro(sel["copia"])}.pfd' if p.exportar else None
+            periodo = p.periodo or f100.get('periodo')
+            # 107:RF-241, RF-244: entran las obras del estudio del conversor, sobre el vigente o sobre el anterior.
+            estudio = pfd_pit.estudio_del_conversor(raiz, sel.get('area') or '', periodo) if periodo else None
+            analisis_base = None if p.sobre_referencia else pfd_pit.leer_analisis_base(raiz, sel['proyecto'])
+            if not p.sobre_referencia and analisis_base is None:
+                raise PitError('analice antes el .pfd base con el F-100 de su periodo: sin eso su demanda no se escribe')
             plan = pfd_pit.plan_de_construccion(analisis, f100['ruta'], copia=sel['copia'], carpeta=carpeta,
                                                 base=base, factor_potencia=p.factor_potencia,
                                                 exportar=str(salida) if salida else None,
-                                                periodo=p.periodo or f100.get('periodo'),
-                                                sobre_referencia=p.sobre_referencia)
+                                                periodo=periodo, sobre_referencia=p.sobre_referencia,
+                                                estudio=estudio, analisis_base=analisis_base)
             if digsilent is None:
                 raise PitError('DIgSILENT no está conectado a esta web')
             rc, informe = digsilent(p.workspace_id, ctx, plan, 'pit_pfd_construir')
@@ -770,6 +848,7 @@ def crear_router(jobs: Any, espacio: Callable[[str], Path], perfil: Callable[[],
                                                                'copia': {'copia': sel['copia']}})
             return {'misma': res['comparacion']['misma'], 'diferencias': res['comparacion']['diferencias'][:50],
                     'huecos': res['huecos'][:50], 'copia': sel['copia'],
+                    'obras_del_conversor': len((estudio or {}).get('obras') or ()),
                     'pfd': _relativa(raiz, salida) if salida and salida.is_file() else None,
                     **({'estado_trabajo': 'fallido', 'motivo': informe.get('error') or f'código {rc}'}
                        if rc != 0 else {})}

@@ -1,6 +1,6 @@
 # Spec 107 — Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario
 
-Estado: implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
+Estado: implementada (2026-12-23: RF-242 a RF-280, el PIT sobre el `.pfd` del periodo anterior con el F-100 vigente, lo que dejaron los PIT anteriores en tres libros y la red de partida, por orden del usuario; T116 a T125) · antes implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
 «haz nuevos spec» para las brechas sin spec. G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -97,7 +97,8 @@ común.
   - el nivel MT del cuadro vale solo para las celdas de alimentadores de MT dentro de las SET;
   - un transformador toma el nivel de su mayor tensión (Norma Tarifas, 17.3); si es elevador (`funcion`: `elevador`),
     donde la nota de la 163-2021 («lado primario») no coincide, se avisa de la discrepancia entre las dos normas;
-  - un año sin porcentaje publicado durante todo el año (los posteriores a abril de 2027, y el propio 2027), un
+  - un año sin porcentaje publicado durante todo el año (los posteriores a abril de 2027, y el propio 2027) toma desde
+    el 2026-12-23 el vigente en la apertura del estudio (RF-279); si la apertura tampoco tiene cuadro, un
     elemento sin ubicación o un nivel que el cuadro no da son huecos nombrados: la alternativa queda incompleta, y el
     expediente sale «DE DIAGNÓSTICO» con cada hueco en sus pendientes. No se supone ningún porcentaje.
 - RF-6: EL SISTEMA programará cada elemento por año de puesta en servicio, titular y área, con las bajas y los
@@ -846,9 +847,9 @@ PIT; nunca se supone.
 - RF-181: CUANDO se construya sobre el `.pfd` base (el del periodo declarado por el operador), EL SISTEMA reproducirá
   en su copia la organización del de referencia: cada caso en su carpeta con su fecha de estudio y su escenario de su
   mismo nombre en su carpeta de escenarios; en las carpetas que llevan el F-121, la P de cada carga por la regla de su
-  barra (una carga o el reparto con sus partes); y cada variación del de referencia que la base no tiene, en su
-  carpeta de plan con su etapa en su fecha; lo que no se reproduzca (barras sin regla, años sin F-121, cambios de las
-  variaciones que el diagnóstico no trae, cargas que no están en la base) quedará nombrado con su causa.
+  barra (una carga o el reparto con sus partes); lo que no se reproduzca (barras sin regla, años sin F-121, cargas que
+  no están en la base) quedará nombrado con su causa. Las variaciones del de referencia que la base no tiene se
+  cuentan y no se copian: el diagnóstico no trae sus equipos (enmendado el 2026-12-23, RF-244).
 - RF-182: EL SISTEMA releerá la copia construida y la comparará con el de referencia: misma estructura sí o no, con
   cada diferencia (caso que falta o sobra, fecha de estudio, escenario, carpeta de plan que falta).
 - RF-183: EL SISTEMA mostrará en el módulo PIT el resumen del análisis (recuentos, carpetas, reprogramadas, redes del
@@ -866,15 +867,19 @@ PIT; nunca se supone.
   base no tiene esa forma, la obra quedará en la carpeta que traiga.
 - RF-187: CUANDO el operador pida construir sobre el propio `.pfd` de referencia, EL SISTEMA trabajará en una copia
   marcada de este: le quitará las variaciones de las carpetas de plan del periodo (con cuatro o con dos cifras,
-  «PIT 25-29») y las volverá a crear en su carpeta con cada etapa en su fecha, y rehará los casos de las carpetas que
-  llevan el F-121 (diagnóstico y alternativas) con sus escenarios y sus cargas desde el F-121 de su año, cada caso con el
-  reparto que tiene en el de referencia. En un proyecto sin la marca de copia no quitará nada.
+  «PIT 25-29») sin volver a crearlas vacías, y en los casos de las carpetas que llevan el F-121 (diagnóstico y
+  alternativas) escribirá sus cargas desde el F-121 de su año, cada caso con el reparto que tiene en el de referencia y
+  con sus propias variaciones, fecha y escenario. En un proyecto sin la marca de copia no quitará nada.
 - RF-188: EL SISTEMA dirá de cada barra del F-121 por qué está en su grupo: una carga, la carga partida en dos o más,
   la carga de otra tensión de la misma SET, la carga de otra red, una barra de transmisión (60 kV o más) sin carga, que
   es un cliente libre o un nodo de transmisión, o una barra sin carga de distribución; y si cambia de grupo entre casos,
   en cuántos.
-- RF-189: EL SISTEMA comparará lo construido con el original por caso, escenario, variación (carpeta, nombre y años de
-  sus etapas) y carga del área (su P, ± el redondeo), y dejará el informe de diferencias en JSON y Excel para la web.
+- RF-189: EL SISTEMA comparará lo construido con el original por caso, escenario, variación (carpeta, nombre, años de
+  sus etapas y lo que da de alta, de baja o cambia en la red), variaciones activas de cada caso y carga del área (su P, ±
+  el redondeo), y dejará el informe de diferencias en JSON y Excel para la web. Una variación creada vacía, o un caso con
+  otras variaciones activas, no es «misma estructura». Motivo (2026-12-22): en la fijación real el plan volvía a crear 55
+  obras sin ninguno de sus 720 cambios, y 80 casos con 29 conjuntos de variaciones activas copiados de uno solo, y la
+  comparación por nombre, carpeta y año no lo veía.
 - RF-210: CUANDO el operador cargue un F-100 vigente, EL SISTEMA clasificará cada hoja y cada columna sin nombres fijos.
   Una celda de entrada es una constante numérica, de fecha o booleana. Una celda de cálculo es una fórmula. Un parámetro
   es una constante única de su columna o una constante sobre la primera fila de años. También separará los rótulos de
@@ -999,6 +1004,169 @@ PIT; nunca se supone.
   tomará en el ámbito la de sus barras en vez de quedar fuera como «menor que la mínima».
 - RF-240: CUANDO el PIT haga la copia de trabajo de un modelo de su carpeta, EL SISTEMA le dará un nombre que quepa en
   los 40 caracteres de DIgSILENT y seguirá con el nombre que DIgSILENT le dejó, para activarla, leerla y borrarla.
+- RF-241: CUANDO se construya sobre el propio `.pfd` de referencia y el espacio tenga el estudio por años del conversor
+  para esa área y periodo, EL SISTEMA creará en la copia las obras de ese estudio, cada una con sus altas y bajas, y
+  dejará cada año en «PIT/Año NN» desde su caso de la carpeta del diagnóstico, con el flujo hecho por DIgSILENT. SI una
+  obra no trae altas ni bajas, ENTONCES no construirá nada y lo dirá. Sin estudio, la copia será la red base sin las
+  obras del periodo, y lo dirá. Motivo (2026-12-22): la demostración del PIT exige que las obras las decida el conversor;
+  copiar del vigente su nombre y su fecha dejaba 55 variaciones vacías.
+- RF-242: CUANDO se analice el `.pfd` base (el del periodo anterior), EL SISTEMA deducirá qué cargas suyas llevan cada
+  barra del F-121 vigente con el F-100 del propio periodo de la base (basta que un caso identifique la carga por su P) y
+  con lo que declare `pit.digsilent.cargas_f121` (código → cargas) o `barras_f121` (código → barra del modelo: las
+  cargas conectadas a ella en el caso de origen) del perfil, que mandan. Una carga será de una sola barra; la barra sin
+  carga quedará nombrada con su causa. Motivo (2026-12-23): los dos modelos del área de prueba nombran distinto todas
+  las cargas, y con los nombres del vigente no se escribía ninguna demanda.
+- RF-243: CUANDO la red del área se exporte de un proyecto con ese análisis, EL SISTEMA la tomará del caso de origen
+  declarado, marcará la barra de cada carga del área con su código del F-121 (y su parte si se reparte) e incluirá como
+  inyección las demás cargas del sistema y las máquinas de Q constante. La demanda del F-100 irá a la barra de su
+  código antes que por SET y tensión. SI una carga del área no está una sola vez en el caso, ENTONCES lo dirá.
+- RF-244: CUANDO se construya sobre el `.pfd` base, EL SISTEMA no quitará ninguna de sus obras ni copiará las del
+  vigente: creará las del estudio por años con sus altas y bajas, sobre los casos del diagnóstico de esos años, copiados
+  del caso de origen y con el F-121 vigente en las cargas de la base. Sin el análisis de RF-242 no construirá. Motivo
+  (usuario, 2026-12-23): se trabaja en el modelo del periodo anterior con el F-100 vigente, y de ese formato salen las
+  obras; el vigente queda para comparar.
+
+- RF-245: CUANDO la red del área salga de un proyecto con todo el sistema, EL SISTEMA dejará en ella lo que se alcanza
+  desde las barras del F-121 sin cruzar una barra de muy alta tensión (la menor de las MAT de `pit.niveles_tension_kv`),
+  con sus barras de media tensión, y representará cada barra de la frontera como suministro con la tensión y el ángulo
+  del flujo de DIgSILENT del caso; sin ese flujo lo dirá y no escribirá la red. El estudio avisará de que la frontera es
+  la misma en todos los años. Motivo (2026-12-23): el sistema entero no convergía con el motor abierto (69 s por flujo) y
+  el ámbito por tensión quitaba las barras donde va la demanda.
+
+- RF-246: SI un año no converge con toda su demanda, ENTONCES EL SISTEMA buscará la mayor fracción con la que hay
+  solución y tomará de ella las violaciones que la escalera tiene que resolver, diciendo la fracción; el año seguirá sin
+  cumplir. Una candidata con algún caso que no converge no cumple. Motivo (2026-12-23): una SET al final de una línea
+  larga dejaba el año sin solución y sin obra, y una candidata que no convergía se daba por buena.
+
+- RF-247: EL SISTEMA armará una vez la red de cada estudio en el motor abierto y calculará cada caso (año, N-1, fracción
+  de la demanda) sobre una copia, cambiando solo la demanda y lo que está fuera de servicio, con el mismo resultado que
+  armándola entera. Motivo (2026-12-23): el 93 % de cada flujo era volver a armar la misma red (37 s en ocho casos del
+  área de prueba; con la copia, 3,7 s y diferencia 0).
+
+- RF-248: `pit.modulos_obra` admitirá por clase de obra un módulo o la lista de sus variantes, cada una con su tensión
+  (`kv`), su potencia (`sn_mva`) y sus devanados (`devanados`), o su reactiva (`q_mvar`). EL SISTEMA tomará para cada
+  equipo la de su tensión y devanados con la menor potencia que lo cubra; SI ninguna lo cubre, ENTONCES lo dirá y no
+  planteará esa obra. Motivo (2026-12-23): con un módulo por clase, un transformador de 220 kV costaba como uno de 60.
+
+- RF-249: SI ninguna obra suelta de la escalera deja en norma todos los años, ENTONCES EL SISTEMA armará conjuntos paso a
+  paso: las obras del primer problema en el orden de la metodología (transformación, líneas, tensión), el diagnóstico
+  otra vez con ellas, y así hasta cumplir o no tener con qué seguir. Habrá un conjunto que resuelva la baja tensión con
+  compensación en las barras de carga y otro que refuerce las líneas que las alimentan; compiten por costo como las
+  demás, y lo que quede sin resolver se dirá con su elemento. Motivo (2026-12-23): en el área de prueba los problemas
+  pedían obras a la vez y ningún escalón por separado daba un flujo con solución.
+
+- RF-250: MIENTRAS un año siga sin converger y la fracción de la demanda que sí tiene solución no deje nada fuera de
+  norma, EL SISTEMA seguirá el conjunto por la barra de carga con menor tensión en esa fracción. Motivo (2026-12-23): en
+  el último año del área de prueba, el conjunto con compensación se detenía con 13 obras y sin solución, porque ya no
+  había ninguna violación que atender.
+
+- RF-251: CUANDO un transformador del modelo tenga la toma automática con control de tensión, EL SISTEMA leerá de
+  DIgSILENT el lado que regula, su barra si es remota y su banda, y el motor abierto moverá la toma en posiciones enteras
+  hasta que esa barra entre en la banda o la toma llegue a su límite; si con las tomas de partida no hay solución, llegará
+  a la demanda por pasos regulando en cada uno. El diagnóstico de la regulación partirá de la toma en que quedó. SI la
+  toma automática no trae su banda o su barra no está en la red, ENTONCES quedará fija y se dirá. La impedancia del
+  transformador es la de la toma exportada. Motivo (2026-12-23): 41 de los 45 transformadores del área de prueba salían
+  con su toma fija en la neutra, y una SET al final de una línea larga pedía obras que su propio regulador evita.
+
+- RF-252: EL SISTEMA extraerá de cada oficio e informe técnico del regulador las observaciones a una propuesta de PIT,
+  con su documento, su página, la respuesta de la empresa, el análisis y la conclusión cuando el documento los trae.
+  Motivo (2026-12-23, usuario): «un extracto y archivo unido de observaciones que hace Osinergmin de cada PIT ya
+  entregado, desde su inicio».
+
+- RF-253: EL SISTEMA contará las conclusiones que trae cada informe y las que extrajo, y escribirá los dos números en la
+  lista de fuentes. Motivo: el primer corte, por numeración, perdía 51 de las 95 de un informe sin decirlo.
+
+- RF-254: EL SISTEMA asignará a cada observación sus temas por reglas de palabras escritas en el propio libro; SI
+  ninguna regla la reconoce, ENTONCES quedará «Sin clasificar».
+
+- RF-255: EL SISTEMA dirá, por tema, a cuántas empresas se les observó en cada periodo, y por empresa, los temas
+  observados en dos periodos o más. La misma empresa con otra razón social cuenta como una, por los alias de un fichero
+  local, y el oficio cuyo informe ya trae la misma lista no se cuenta otra vez.
+
+- RF-256: CUANDO un documento no se pueda leer o no se halle publicado, EL SISTEMA lo dejará en la lista de fuentes con
+  su causa y seguirá con los demás.
+
+- RF-257: EL SISTEMA leerá de cada F-100 los usuarios del F-116 (en los del primer PIT, el F-118 no coincidente) y las hojas de solicitudes con un cliente y un
+  cronograma de años, con su libro, hoja y fila; el libro que declara otra área de demanda no se une. Motivo (2026-12-23, usuario): «unir todos los clientes libres,
+  importantes, nuevos y existentes del formato 100 en un solo libro, en una sola columna, y en otras columnas los años».
+
+- RF-258: EL SISTEMA unirá en una fila el mismo cliente de la misma barra entre documentos; los suministros que un mismo
+  documento lista por separado se suman. SI un nombre se parece a varios, ENTONCES no los unirá y los listará aparte.
+
+- RF-259: EL SISTEMA tomará cada año del plan más reciente cuyo F-116 lo cubre. SI ese plan ya no trae al cliente,
+  ENTONCES su año quedará vacío. Motivo: un cliente mudado de barra saldría dos veces, en la vieja y en la nueva.
+
+- Aclaración de RF-259 (2026-12-23): dentro de un plan, cada año de una barra sale de un solo documento, el último que
+  trae esa barra; al que solo está en los anteriores se le dirá «propuesto, no recogido en el último F-100 de su plan».
+  El último es el del titular principal y, entre los suyos, el guardado más tarde según el propio libro.
+  Caso real: cada F-100 trae el área entera, y al sumar los de tres titulares el año 2025 daba 1 266 MW en vez de 779.
+
+- RF-260: EL SISTEMA dirá si cada cliente es existente, existente con ampliación, nuevo, o si solo está en solicitudes,
+  por su potencia en el año 0 del primer F-116 que lo trae; el agregado «Nuevos clientes» de una barra se dirá agregado.
+
+- RF-261: EL SISTEMA escribirá lo que entra cada año como la diferencia entre años seguidos de un mismo documento; el
+  salto entre dos planes no es un ingreso.
+
+- RF-262: EL SISTEMA extraerá de las memorias e informes los grupos de alternativas excluyentes de un mismo problema, con
+  su descripción, su costo y la elegida. Motivo (2026-12-23, usuario): «el listado de alternativas de cada periodo y sus
+  modificatorias; eso debe ser insumo importante para el entrenamiento y las alternativas del PIT nuevo».
+
+- RF-263: SI el documento no trae el costo o la elegida de un grupo, ENTONCES EL SISTEMA los dejará vacíos.
+
+- RF-264: EL SISTEMA leerá de la descripción de cada alternativa sus tipos de obra, tensiones, potencias, longitudes y
+  años.
+
+- RF-265: EL SISTEMA escribirá los grupos con obra también en un `.jsonl`, uno por línea, y cuántas veces cada tipo de
+  obra se planteó y se eligió. Un grupo es con obra si dos de sus alternativas la nombran con un dato o con su costo; el
+  mismo grupo en dos versiones de una memoria cuenta una vez.
+
+- RF-266: EL SISTEMA leerá la red de partida del estudio de una declaración local de obras ya aprobadas, cada una con su
+  plan, su año, su titular y la página del documento que la prueba; SI le falta alguno, ENTONCES la rechazará
+  nombrándola. Motivo (num. 5.7.2 de la Norma Tarifas): el estudio parte de lo existente más lo aprobado hasta abril
+  del año de la fijación. Caso real (2026-12-23): el modelo del periodo anterior tenía 13 MVA en una SET donde el
+  F-202 vigente declara 40.
+
+- RF-267: EL SISTEMA completará la red con las obras que entran hasta el primer año del estudio y tratará las
+  posteriores como vinculantes desde su año. SI una obra nombra un equipo que la red no tiene o que tiene repetido, o
+  si al equipo nuevo le falta una barra o un parámetro, ENTONCES EL SISTEMA la dejará como hueco con su causa, sin
+  detener a las demás.
+
+- RF-268: DONDE la declaración diga a qué equipo del modelo se parece el nuevo, EL SISTEMA tomará de él sus parámetros
+  y dirá de cuál. Con la misma potencia de alta conservará sus ohmios; con otra, su tensión de cortocircuito en %.
+
+- RF-269: EL SISTEMA contrastará la potencia instalada en media tensión de cada SET de la red con la del F-202 en el
+  primer año del estudio, y dirá si es igual, distinta o no se puede comparar.
+
+- RF-270: EL SISTEMA guardará en el expediente las obras de la red de partida con su documento y el contraste, y llevará
+  a los pendientes cada hueco y cada SET distinta.
+
+- RF-271: MIENTRAS haya una red de partida declarada, EL SISTEMA no tomará por aprobado el F-300 que acompaña al F-100,
+  salvo que el pedido lo nombre. Motivo: es el plan del mismo periodo que se estudia, el resultado que hay que justificar.
+- RF-272: EL SISTEMA calculará las contingencias N-1 de un estado de la red repartidas entre procesos cuando la red tenga
+  el tamaño que lo compensa, con el mismo resultado y el mismo orden que en serie, y diagnosticará una sola vez cada
+  estado (red, demanda y año) del estudio por años. SI los procesos no arrancan, ENTONCES calculará en serie y lo dirá.
+  (Por qué: el 23-12, en el área real, cada paso de la escalera tardaba cerca de un minuto y el estudio, más de una hora.)
+- RF-273: CUANDO el operador cancele el estudio por años, EL SISTEMA lo atenderá entre contingencias, también dentro de la
+  escalera, y entregará los años anteriores sin el que quedó a medias.
+- RF-274: SI una barra queda sin tensión y tiene demanda, ENTONCES EL SISTEMA la contará como incumplimiento; sin demanda,
+  la nombrará en el caso sin contarla.
+- RF-275: DONDE el estudio declare su criterio de contingencia con documento y página, EL SISTEMA aplicará sus elementos,
+  su cargabilidad y su desviación de tensión al N-1 del diagnóstico y de las alternativas, y lo citará; sin sustento lo
+  rechazará. (Art. 12.3.1: la redundancia se exige salvo que se sustente de forma documentada; la falla de un
+  transformador la cubre el procedimiento de reserva de la RCD 094-2022.)
+- RF-276: CUANDO una contingencia deje demanda sin servicio o el flujo sin solución, EL SISTEMA propondrá la obra sobre el
+  elemento que falló: otra terna para una línea y otro transformador para un transformador.
+- RF-277: MIENTRAS el control de tomas del motor abierto mueva una sola toma por vuelta, EL SISTEMA moverá con ella, en el
+  mismo sentido, las de los transformadores en paralelo con el suyo. (Por qué: con una sola, dos transformadores en
+  paralelo acabaron en tomas distintas y la corriente que circulaba entre ellos se leía como sobrecarga.)
+- RF-278: CUANDO varios transformadores en paralelo estén sobrecargados, EL SISTEMA propondrá en cada paso uno solo para el
+  grupo, igual al de mayor potencia, y medirá otra vez.
+- RF-279: SI un año del estudio no tiene porcentaje de COyM publicado todo el año, ENTONCES EL SISTEMA usará el cuadro
+  vigente en la fecha de apertura del estudio con un aviso que nombra la norma, su vigencia y los años. (El art. 17.3 de
+  la RCD 217-2013 pide el porcentaje por ubicación y tensión, no uno publicado por año futuro; el cuadro rige seis años
+  y el valor presente mira diez. El 23-12 las obras que cumplían en siete años se descartaron por no tener costo.)
+- RF-280: DONDE el perfil declare `pit.ubicacion`, EL SISTEMA la usará como ubicación del área deducida del F-100, sin
+  valor por defecto.
 
 ## Todas las hojas del expediente vigente y el diagnóstico que espera al F-121 (orden del usuario del 2026-12-09, RF-190 a RF-205)
 

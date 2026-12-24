@@ -38,7 +38,7 @@ from typing import Any, Callable, Iterable, Mapping
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo, ReglaVigente
 from ...dominio.pit import PitError
 from ...dominio.pit.ambito import AreaPit
-from .motores import ejecutar
+from .motores import RepartoN1, ejecutar
 from ...aplicacion.pit.red_area import RedArea
 from .red_pandapower import ResultadoFlujo
 from ...dominio.util import cuenta as _cuenta
@@ -91,7 +91,58 @@ def limites_del_estudio(registro: RegistroNormativo | None, perfil: Mapping[str,
         elif limite in OBLIGADOS:
             raise PitError(f'falta el límite {limite}: ni el registro normativo ({clave}) ni el perfil '
                            f'(pit.limites.{limite}) lo dan, y el PIT no lo supone')
-    return out
+    criterio = _criterio_n1(perfil)
+    return {**out, 'n1': criterio} if criterio else out
+
+
+#: Los tipos de elemento que el N-1 saca de servicio si el estudio no declara otra cosa (art. 12.3.1).
+TIPOS_N1 = ('linea', 'trafo2', 'trafo3')
+
+
+def _criterio_n1(perfil: Mapping[str, Any]) -> dict[str, Any] | None:
+    """107:RF-275: el criterio de contingencia que declara el estudio (``pit.n1`` del perfil), con su sustento.
+
+    El art. 12.3.1 pide redundancia por encima de 30 MW «salvo en los casos que se justifique y se sustente de forma
+    documentada». El 23-12, sin esta declaración, el estudio duplicaba cada transformador de 220 kV que los planes
+    aprobados cubren con el procedimiento de reserva (RCD 094-2022). Sin sustento, la declaración no vale."""
+    n1 = (perfil.get('pit') or {}).get('n1') if isinstance(perfil, Mapping) else None
+    if not n1:
+        return None
+    sustento = n1.get('sustento') or {}
+    if not (sustento.get('documento') and sustento.get('pagina')):
+        raise PitError('pit.n1 del perfil declara el criterio N-1 sin su sustento (documento y página): el art. 12.3.1 '
+                       'de la Norma Tarifas solo admite apartarse de él de forma documentada')
+    elementos = [str(t) for t in n1.get('elementos') or TIPOS_N1]
+    ajenos = sorted(set(elementos) - set(TIPOS_N1))
+    if ajenos:
+        raise PitError(f'pit.n1.elementos trae {ajenos}: se esperan {list(TIPOS_N1)}')
+    return {'elementos': elementos, 'sustento': dict(sustento),
+            'cargabilidad_max_pct': {str(k): float(v) for k, v in (n1.get('cargabilidad_max_pct') or {}).items()},
+            'tension_desviacion_pu': (float(n1['tension_desviacion_pu'])
+                                      if n1.get('tension_desviacion_pu') is not None else None)}
+
+
+def tipos_n1(limites: Mapping[str, Any] | None) -> tuple[str, ...]:
+    return tuple(((limites or {}).get('n1') or {}).get('elementos') or TIPOS_N1)
+
+
+def limites_n1(limites: Mapping[str, Any], red: RedArea) -> dict[str, Any]:
+    """107:RF-275: los límites de una contingencia: los del caso base con los que el estudio declara para el N-1."""
+    propios = (limites.get('n1') or {}).get('cargabilidad_max_pct') or {}
+    if not propios:
+        return dict(limites)
+    return {**limites, 'cargabilidad_por_elemento': {e['id']: propios[t] for t in TIPOS_N1 if t in propios
+                                                     for e in red.de_tipo(t)}}
+
+
+def _rango_n1(rango: Iterable[float], limites: Mapping[str, Any]) -> list[float]:
+    """El rango de tensión de una contingencia: la desviación declarada alrededor de la misma tensión de operación."""
+    lo, hi = (float(x) for x in rango)
+    d = (limites.get('n1') or {}).get('tension_desviacion_pu')
+    if d is None:
+        return [lo, hi]
+    centro = (lo + hi) / 2
+    return [min(lo, centro - d), max(hi, centro + d)]
 
 
 def _regla(registro: RegistroNormativo | None, clave: str, fecha: str | None) -> ReglaVigente | None:
@@ -312,14 +363,19 @@ def _tomas(t: Mapping[str, Any], lados: Iterable[str]) -> tuple[dict[str, Any] |
     return {'tap_side': lado, **numeros}, []
 
 
-def _alcanzable(v0: float, tomas: Mapping[str, Any], lado: str) -> tuple[float, float]:
-    """Tensión de la barra del lado ``lado`` en las tomas extremas, desde la calculada en la toma neutra: la toma en AT
-    divide la tensión de MT por (1 + Δ); en el propio lado la multiplica; en otro devanado no la cambia."""
-    deltas = [(tomas[k] - tomas['tap_neutral']) * tomas['tap_step_percent'] / 100 for k in ('tap_min', 'tap_max')]
+def _alcanzable(v0: float, tomas: Mapping[str, Any], lado: str, posicion: float | None = None) -> tuple[float, float]:
+    """Tensión de la barra del lado ``lado`` en las tomas extremas, desde la calculada en ``posicion`` (la neutra si no se
+    dice): la toma en AT divide la tensión de MT por (1 + Δ); en el propio lado la multiplica; en otro devanado no la
+    cambia. 107:RF-251: con la toma ya movida, partir de la neutra contaba dos veces lo que había subido."""
+    def delta(pos: float) -> float:
+        return (pos - tomas['tap_neutral']) * tomas['tap_step_percent'] / 100
+
+    ahora = 1 + (0.0 if posicion is None else delta(posicion))
+    deltas = [delta(tomas[k]) for k in ('tap_min', 'tap_max')]
     if tomas['tap_side'] == 'hv':
-        vals = [v0 / (1 + d) for d in deltas if 1 + d > 0] or [v0]
-    elif tomas['tap_side'] == lado:
-        vals = [v0 * (1 + d) for d in deltas]
+        vals = [v0 * ahora / (1 + d) for d in deltas if 1 + d > 0] or [v0]
+    elif tomas['tap_side'] == lado and ahora > 0:
+        vals = [v0 * (1 + d) / ahora for d in deltas]
     else:
         vals = [v0]
     return min(vals), max(vals)
@@ -508,6 +564,11 @@ class CasoDiagnostico:
     referencias: list[dict[str, Any]] = field(default_factory=list)
     #: Cada comprobación del rango de tomas de un transformador AT/MT, cumpla o no (12.2.1.a).
     regulacion: list[dict[str, Any]] = field(default_factory=list)
+    #: 107:RF-246: sin solución con toda la demanda, la mayor fracción con la que la hay; sus violaciones son las de
+    #: esa fracción.
+    margen_demanda: float | None = None
+    #: 107:RF-250: la barra de carga más baja con esa fracción, aunque esté en norma: la que cede al subir la demanda.
+    barra_debil: str | None = None
 
 
 @dataclass
@@ -550,13 +611,15 @@ def _fuera(v: float, rango: list[float]) -> float | None:
     return rango[0] if v < rango[0] else rango[1] if v > rango[1] else None
 
 
-def _tension_por_barra(r: ResultadoFlujo, tension: Mapping[str, Any], n_1: bool, caso: CasoDiagnostico) -> None:
+def _tension_por_barra(r: ResultadoFlujo, tension: Mapping[str, Any], n_1: bool, caso: CasoDiagnostico,
+                       limites: Mapping[str, Any]) -> None:
     barras = tension.get('barras') or {}
     for barra, v in sorted(r.tensiones_pu.items()):
         e = barras.get(barra) or {}
         rango = e.get('emergencia_pu') if n_1 else e.get('normal_pu')
         if not rango:
             continue
+        rango = _rango_n1(rango, limites) if n_1 else rango
         limite = _fuera(v, rango)
         if limite is None:
             continue
@@ -572,8 +635,8 @@ def _tension_por_barra(r: ResultadoFlujo, tension: Mapping[str, Any], n_1: bool,
             v0 = r.tensiones_pu.get(lado['barra'])
             if v0 is None:
                 continue
-            lo, hi = _alcanzable(v0, reg['tomas'], lado['lado'])
-            rango = lado['rango_pu']
+            lo, hi = _alcanzable(v0, reg['tomas'], lado['lado'], r.tomas.get(reg['trafo']))
+            rango = _rango_n1(lado['rango_pu'], limites) if n_1 else lado['rango_pu']
             cumple = hi >= rango[0] and lo <= rango[1]
             item = {'elemento': reg['trafo'], 'caso': caso.caso, 'magnitud': 'regulacion_tension',
                     'barra': lado['barra'], 'valor': v0,
@@ -594,12 +657,15 @@ def _violaciones(r: ResultadoFlujo, limites: Mapping[str, Mapping[str, Any]], in
             if v < vmin or v > vmax:
                 out.append({'elemento': barra, 'magnitud': 'tension_pu', 'valor': v,
                             'limite': vmin if v < vmin else vmax})
-    cmax = limites['cargabilidad_max_pct']['valor']
+    propios = limites.get('cargabilidad_por_elemento') or {}
     for elemento, c in sorted(r.cargabilidad_pct.items()):
+        cmax = propios.get(elemento, limites['cargabilidad_max_pct']['valor'])
         if c > cmax:
             out.append({'elemento': elemento, 'magnitud': 'cargabilidad_pct', 'valor': c, 'limite': cmax,
                         'completo': elemento not in incompletos})
-    for barra in r.sin_tension:
+    # 107:RF-274: solo la que deja demanda sin servir. El 23-12, dos barras de 10 kV sin carga, muertas porque su
+    # transformador ya había salido, hacían que ningún año pudiera cumplir con ninguna obra.
+    for barra in r.sin_servir:
         out.append({'elemento': barra, 'magnitud': 'sin_tension', 'valor': None, 'limite': None})
     return out
 
@@ -610,7 +676,30 @@ def _caso(nombre: str, r: ResultadoFlujo, limites, incompletos, tension: Mapping
     caso = CasoDiagnostico(nombre, r.fuera, r.converge, r.p_sin_servir_mw, list(r.sin_tension),
                            _violaciones(r, globales, incompletos) if r.converge else [], r.perdidas_mw)
     if r.converge and tension is not None:
-        _tension_por_barra(r, tension, n_1, caso)
+        _tension_por_barra(r, tension, n_1, caso, limites)
+    return caso
+
+
+#: 107:RF-246: las fracciones de la demanda con las que se busca la solución de un caso que no converge.
+_FRACCIONES = (.95, .9, .85, .8, .7, .6, .5, .35, .2)
+
+
+def _con_margen(caso: CasoDiagnostico, resolver: Callable[[Mapping[str, tuple[float, float]]], ResultadoFlujo],
+                cargas: Mapping[str, tuple[float, float]], limites, incompletos, tension, n_1: bool) -> CasoDiagnostico:
+    """107:RF-246: un caso que no converge no decía qué elemento falla y la escalera no proponía ninguna obra. El
+    23-12, en el área real, una SET al final de una línea larga hundía la tensión y todo el año quedaba sin solución:
+    con la mayor fracción de la demanda que la tiene se ve qué barra y qué rama ceden. El caso sigue sin converger."""
+    if caso.converge:
+        return caso
+    for f in _FRACCIONES:
+        r = resolver({b: (p * f, q * f) for b, (p, q) in cargas.items()})
+        if r.converge:
+            parcial = _caso(caso.caso, r, limites, incompletos, tension, n_1=n_1)
+            caso.margen_demanda = f
+            caso.violaciones = [{**v, 'fraccion_demanda': f} for v in parcial.violaciones]
+            con_carga = {b: r.tensiones_pu[b] for b, (p, _q) in cargas.items() if p > 0 and b in r.tensiones_pu}
+            caso.barra_debil = min(con_carga, key=lambda b: (con_carga[b], b), default=None)
+            break
     return caso
 
 
@@ -652,7 +741,8 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                  on_progress: Callable[[int, int, int], None] | None = None,
                  tension: Mapping[str, Any] | None = None, registro: Any = None,
                  anios_resueltos: bool = False,
-                 demanda: Mapping[int, Mapping[str, tuple[float, float]]] | None = None) -> Diagnostico:
+                 demanda: Mapping[int, Mapping[str, tuple[float, float]]] | None = None,
+                 n1: RepartoN1 | None = None) -> Diagnostico:
     """El diagnóstico del horizonte ``anios`` (los da el estudio, nunca el código). ``tension``: los límites por barra
     de ``limites_de_tension``; sin ellos, los de tensión del perfil para todas las barras (como antes de PIT-TEN).
 
@@ -661,7 +751,10 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
 
     ``demanda``: la demanda ya armada por año y barra (P MW, Q Mvar), la de ``demanda_f100.CargasF100.por_anio``
     (114:RF-83, T42). El .pfd de un área trae varias barras de carga por SET (una por tensión) y sumar por SET con
-    ``agregar_demanda`` las juntaba en una; con ella, ``filas`` no se usa y cada barra debe existir en la red."""
+    ``agregar_demanda`` las juntaba en una; con ella, ``filas`` no se usa y cada barra debe existir en la red.
+
+    ``n1``: quien calcula las contingencias (107:RF-272), para repartirlas entre procesos; sin él, en serie."""
+    n1 = n1 if n1 is not None else RepartoN1()
     faltan = [k for k in OBLIGADOS if k not in limites]
     if tension is None:
         faltan += [k for k in ('tension_min_pu', 'tension_max_pu') if k not in limites]
@@ -697,7 +790,12 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                         for h in diag.huecos_tension]
     tensiones: dict[tuple[int, str], dict[str, float]] = {}
     incompletos = set(red.incompletos)
-    contingencias = [e['id'] for t in ('linea', 'trafo2', 'trafo3') for e in red.de_tipo(t)]
+    contingencias = [e['id'] for t in tipos_n1(limites) for e in red.de_tipo(t)]
+    del_n1 = limites_n1(limites, red)
+    if limites.get('n1'):
+        s = limites['n1']['sustento']
+        diag.avisos.append(f"N-1 de {', '.join(limites['n1']['elementos'])}, con el criterio que declara el estudio: "
+                           f"{s['documento']}, pág. {s['pagina']}")
     for i, anio in enumerate(anios):
         if cancel is not None and cancel.is_set():
             diag.cancelado = True
@@ -709,16 +807,24 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
             diag.avisos.append(f'el año {anio} no tiene demanda proyectada en el área {area.codigo}: no se extrapola')
         else:
             base = ejecutar('flujo', red, cargas, motor=motor)['resultado']
+
+            def resolver(c, fuera=()):
+                extra = {'fuera': list(fuera)} if fuera else {}
+                return ejecutar('n_1' if fuera else 'flujo', red, c, motor=motor, **extra)['resultado']
+
             tensiones[(anio, 'base')] = dict(base.tensiones_pu) if base.converge else {}
             ad = AnioDiagnostico(anio, sum(p for p, _q in cargas.values()),
-                                 _caso('base', base, limites, incompletos, tension))
+                                 _con_margen(_caso('base', base, limites, incompletos, tension), resolver, cargas,
+                                             limites, incompletos, tension, False))
+            if ad.base.margen_demanda is not None:
+                diag.avisos.append(f'el año {anio} no converge con toda su demanda; con el {ad.base.margen_demanda:.0%} '
+                                   'sí, y de ahí salen sus violaciones')
             exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, contingencias)
             if aviso_n1 and aviso_n1 not in diag.avisos:
                 diag.avisos.append(aviso_n1)
-            for eid in exigen:
-                r = ejecutar('n_1', red, cargas, motor=motor, fuera=[eid])['resultado']
+            for eid, r in zip(exigen, n1(red, cargas, motor, exigen)):
                 tensiones[(anio, f'N-1 {eid}')] = dict(r.tensiones_pu) if r.converge else {}
-                ad.contingencias.append(_caso(f'N-1 {eid}', r, limites, incompletos, tension, n_1=True))
+                ad.contingencias.append(_caso(f'N-1 {eid}', r, del_n1, incompletos, tension, n_1=True))
             diag.anios.append(ad)
         if on_progress is not None:
             on_progress(i + 1, len(anios), anio)

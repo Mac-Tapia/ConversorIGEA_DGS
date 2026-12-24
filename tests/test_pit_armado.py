@@ -109,7 +109,7 @@ def _caso(tmp_path, *, vigencia='2000-01-01'):
 
 def _armar(x, **cambios):
     pedido = dict(area=x['caso']['area'], periodo='2025-2029', anios=x['anios'], libro_red=x['espacio'] / 'red.xlsx',
-                  proyeccion=x['caso']['proyeccion'], fecha_apertura='2001-06-01', fuentes=x['fuentes'],
+                  proyeccion=x['caso']['proyeccion'], fecha_apertura='2028-06-01', fuentes=x['fuentes'],
                   ejecutar=_excel, mapeo=x['mapeo'], alternativas=x['alternativas'], alternativa_elegida='refuerzo')
     pedido.update(cambios)
     return armar_expediente(x['espacio'], x['perfil'], x['registro'], **pedido)

@@ -24,7 +24,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
 | [`pide`](#pide) | 2 | planeamiento | digsilent | 8 | 4 | 1 |
 | [`largo_plazo`](#largo-plazo) | 0 | — | digsilent | 5 | 1 | 1 |
-| [`pit`](#pit) | 4 | planeamiento | digsilent | 13 | 3 | 1 |
+| [`pit`](#pit) | 4 | planeamiento | digsilent | 16 | 3 | 1 |
 | [`vad`](#vad) | 2 | planeamiento | — | 9 | 1 | 1 |
 | [`vnr`](#vnr) | 3 | datos, planeamiento, red | red | 6 | 4 | 1 |
 | [`gemelo`](#gemelo) | 5 | aprendizaje, gemelo | digsilent, gpu | 3 | 2 | 0 |
@@ -465,6 +465,9 @@ Recursos: digsilent.
 | `fuentes/red_area/` | fuentes | `red_area` | sí | red del área |
 | `fuentes/alternativas/` | fuentes | `alternativas` | no | alternativas del PIT |
 | `fuentes/pit/` | fuentes | `pit` | no | PIT vigente |
+| `fuentes/f100_anterior/` | fuentes | `f100_anterior` | no | F-100 del periodo del .pfd base, que dice qué carga lleva cada barra (107:RF-242) |
+| `fuentes/red_partida/` | fuentes | `red_partida` | no | obras ya aprobadas con su documento (107:RF-266) |
+| `fuentes/f200/` | fuentes | `f200` | no | potencia instalada de cada SET (F-202) |
 | `fuentes/f100/` | fuentes | `f100` | no | F-100 vigente, plantilla del periodo nuevo |
 | `fuentes/exogenas/` | fuentes | `exogenas` | no | variables exógenas (F-104) |
 | `fuentes/ventas/` | fuentes | `ventas` | no | ventas por año (F-105) |

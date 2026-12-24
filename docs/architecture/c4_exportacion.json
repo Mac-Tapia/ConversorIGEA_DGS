@@ -1,5 +1,5 @@
 {
-  "huella": "bab56ec43140b4f20ba9e8be6e85c315e3d15d1f5815bac7fad99d82ab0092e5",
+  "huella": "bf38b9078a6aef909463a3bbfc186ff2036ad28e63eb1488b262fef925345e0a",
   "vistas": {
     "context": {
       "png": "c4_vista_context.png",
@@ -13,7 +13,7 @@
     },
     "components": {
       "png": "c4_vista_components.png",
-      "sha256": "03b5c08a7c4e7310d8ebe2e7756f88883d11cbb408fa0a3279f13a82b8ce56f6",
+      "sha256": "6a92d3613de484e2e5279c7feac8793ce3b437288a95a842c8f74cc5cd7b1820",
       "fallos": []
     },
     "conversion": {
@@ -64,7 +64,7 @@
   },
   "pdf": {
     "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
-    "sha256": "e7de9d75d635291cd2c81fbc374de14eda1be1d1c44bf119da7394ff16a030fb",
+    "sha256": "8d73c9e092d3f35481496f74f7e4bc15aed652b7bd501d2f9ba514cd92ad7620",
     "paginas": 31
   }
 }

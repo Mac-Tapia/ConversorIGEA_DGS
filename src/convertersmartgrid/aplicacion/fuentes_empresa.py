@@ -25,10 +25,12 @@ from ..dominio.util import sha256_file
 
 #: 107:RF-225: «f100» (el F-100 vigente, plantilla del periodo nuevo), «exogenas» (PBI, clientes, población) y
 #: «ventas» (SICOM o comercial) entran para el F-100; las demás de ese libro ya existían. «clientes» (los libros
-#: mensuales de clientes importantes del año base, en un .zip) llena el F-113 (107:RF-229).
+#: mensuales de clientes importantes del año base, en un .zip) llena el F-113 (107:RF-229). «f100_anterior» es el F-100
+#: del periodo del .pfd base, que dice qué carga lleva cada barra (107:RF-242); aparte de «pit» para no desplazarlo.
+#: «red_partida» son las obras ya aprobadas con su documento y «f200», la potencia instalada de cada SET (107:RF-266).
 CLASES = ('sicodi', 'pit', 'red_area', 'vad', 'vad_caso', 'tdr', 'pide', 'perfil', 'catalogo', 'pfd', 'medicion',
           'demanda', 'cargas_nuevas', 'proyeccion', 'alternativas', 'interrupciones', 'f100', 'exogenas', 'ventas',
-          'clientes', 'otro')
+          'clientes', 'f100_anterior', 'red_partida', 'f200', 'otro')
 CARPETA = 'fuentes'
 INDICE = 'fuentes.json'
 #: Lo que deja la carga del VNR-GIS en el espacio para los módulos (estudio VNR, PIT, VAD…).

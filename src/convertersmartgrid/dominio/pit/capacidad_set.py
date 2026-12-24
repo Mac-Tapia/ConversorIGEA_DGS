@@ -45,7 +45,7 @@ def _normal(v: Any) -> str:
 
 def nombre_de_set(v: Any) -> str:
     """«SET AT/MT VILLACURI» y «S.E. Villacurí» → «VILLACURI»: sin el prefijo, el nivel ni tildes."""
-    t = _normal(v)
+    t = re.sub(r'^NUEVA (?=SET?\b)', '', _normal(v))
     t = re.sub(r'\b(S\.?\s*E\.?\s*T?\.?|SET|SUBESTACION)\b', ' ', t)
     t = re.sub(r'\b(MAT|AT|MT|BT)(\s*/\s*(MAT|AT|MT|BT))*\b', ' ', t)
     return re.sub(r'[^A-Z0-9]+', ' ', t).strip()
@@ -100,6 +100,12 @@ def _cabecera(filas: Sequence[Sequence[Any]]) -> tuple[int, dict[str, int], dict
     raise CapacidadError('F-202: sin la cabecera (NOMBRE DE LA SET y DESCRIPCIÓN)')
 
 
+def _es_set(texto: str) -> bool:
+    """¿El texto de la columna nombra una SET? El F-202 vigente escribe «NUEVA SET …» en las que aún no existen, y sin
+    ese prefijo su capacidad se sumaba a la SET anterior."""
+    return _normal(texto).startswith(('SET', 'S.E', 'SE ', 'SUBESTACION', 'NUEVA SET', 'NUEVA SE '))
+
+
 def capacidades_del_f202(filas: Sequence[Sequence[Any]]) -> tuple[list[CapacidadSet], list[str]]:
     """042:RF-159: las SET del F-202 con su instalada y su demanda por tensión y año; y los avisos de lo que no suma."""
     k, col, anios = _cabecera(filas)
@@ -111,6 +117,25 @@ def capacidades_del_f202(filas: Sequence[Sequence[Any]]) -> tuple[list[Capacidad
         i = col[c]
         return f[i] if i < len(f) else None
 
+    # El bloque de una SET empieza en su primera «MAX. DEM.», y su nombre puede venir filas más abajo (celda combinada):
+    # sin mirar adelante, esa demanda se sumaba a la SET anterior.
+    nombre_en: dict[int, str] = {}
+    inicio, previa = None, ''
+    for n in range(k + 1, len(filas)):
+        desc = _normal(celda(filas[n], 'descripcion'))
+        if not desc:
+            continue
+        es_max = desc.startswith('MAX') and 'DEM' in desc
+        if es_max and not previa:
+            inicio = n
+        previa = 'max' if es_max else ''
+        texto = str(celda(filas[n], 'set') or '').strip()
+        if inicio is not None and _es_set(texto):
+            nombre_en[inicio] = texto
+            inicio = None
+        elif _es_set(texto):
+            nombre_en[n] = texto
+
     for n in range(k + 1, len(filas)):
         f = filas[n]
         if str(celda(f, 'sistema') or '').strip():
@@ -119,8 +144,8 @@ def capacidades_del_f202(filas: Sequence[Sequence[Any]]) -> tuple[list[Capacidad
         desc = _normal(celda(f, 'descripcion'))
         if not desc:
             continue
-        if _normal(texto_set).startswith(('SET', 'S.E', 'SE ', 'SUBESTACION')):
-            actual = CapacidadSet(sistema, texto_set)
+        if n in nombre_en:
+            actual = CapacidadSet(sistema, nombre_en[n])
             sets.append(actual)
         if actual is None:
             continue
@@ -148,7 +173,7 @@ def capacidades_del_f202(filas: Sequence[Sequence[Any]]) -> tuple[list[Capacidad
             propia[a] = x
         actual.filas.append(n + 1)
         if destino is actual.instalada:
-            actual.transformadores.append({'descripcion': texto_set if not _normal(texto_set).startswith('SET') else '',
+            actual.transformadores.append({'descripcion': texto_set if not _es_set(texto_set) else '',
                                            'kv': kv, 'lado': str(celda(f, 'lado') or '').strip(),
                                            'fabricacion': _numero(celda(f, 'fabricacion')), 'fila': n + 1,
                                            'serie': propia, 'notas': textos})

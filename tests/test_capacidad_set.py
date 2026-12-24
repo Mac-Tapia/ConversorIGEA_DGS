@@ -207,3 +207,21 @@ def test_042_rf159_la_web_lee_el_f200_junto_al_f100_con_las_cargas_aplicadas(mon
     assert services._capacidad_de_las_set(SimpleNamespace(root=tmp_path), ctx, 'P', 2026) is None
     assert any('sin el libro F-200' in t for t in textos)
     assert services._capacidad_de_las_set(object(), ctx, 'P', 2026) is None
+
+
+def test_042_rf159_el_nombre_de_la_set_puede_ir_filas_mas_abajo_y_decir_nueva_set():
+    """042:RF-159 — el F-202 vigente (2026-12-23) escribe «NUEVA SET …» en las que aún no existen y pone el nombre de
+    otras en la segunda fila de su bloque: su capacidad y su demanda se sumaban a la SET de arriba (100 MVA salían 220)."""
+    n = len(ANIOS)
+    filas = [*_f202(),
+             _fila('', '', 'FACTOR DE USO', 'HV', 60.0, '', [0.5] * n),
+             _fila('', '', 'MAX. DEM. (1)', 'HV', 60.0, '', [7.0] * n),
+             _fila('', 'SET AT/MT DELTA', 'MAX. DEM. (1)', 'LV', 10.0, '', [6.0] * n),
+             _fila('', 'TP - 60/10 kV - 9 MVA', 'POT. INST. (MVA)', 'LV', 10.0, '', [9.0] * n),
+             _fila('', 'NUEVA SET EPSILON', 'MAX. DEM. (1)', 'MV', 60.0, '', [50.0] * n),
+             _fila('', 'TP 220/60/10kV-120MVA', 'POT. INST. (MVA)', 'MV', 60.0, '', [120.0] * n)]
+    sets = {s.clave: s for s in cs.capacidades_del_f202(filas)[0]}
+    assert list(sets) == ['ALFA', 'BETA', 'GAMMA', 'DELTA', 'EPSILON']
+    assert sets['GAMMA'].instalada[60.0][2026] == 40.0 and sets['GAMMA'].demanda[60.0][2026] == 31.0
+    assert sets['DELTA'].demanda == {60.0: {a: 7.0 for a in ANIOS}, 10.0: {a: 6.0 for a in ANIOS}}
+    assert sets['EPSILON'].instalada == {60.0: {a: 120.0 for a in ANIOS}}

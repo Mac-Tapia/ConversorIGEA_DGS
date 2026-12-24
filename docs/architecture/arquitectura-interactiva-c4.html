@@ -193,7 +193,7 @@
 
   <h2 class="c4-heading">Arquitectura C4 - ConverterSmartGrid</h2>
   <p class="c4-subtitle">Reproduce el flujo, selecciona una flecha o abre una caja para ver su acceso directo. Debajo, el pseudocódigo del flujo de cada vista.</p>
-  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 87, 107, 112, 113). 637 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
+  <p class="c4-legend"><span></span>en uso <span class="is-plan"></span>en implementación (specs 87, 107, 112, 113). 642 módulos de Python en 39 subsistemas, según el catálogo generado.</p>
 
   <div class="c4-toolbar">
     <div class="nav nav-pills c4-view-tabs" role="tablist" aria-label="Vista de arquitectura">
@@ -847,10 +847,10 @@ validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma po
         cInformes: { label: 'Informes', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/informes.py', kind: 'engine', detail: 'Word, libros, mapas del informe y mapa de cargas.' },
         cNormativa: { label: 'Biblioteca normativa y fuentes de la empresa', tech: '5 ficheros', path: 'src/convertersmartgrid/aplicacion/biblioteca_normativa.py', kind: 'engine', detail: 'Registro normativo con esquema, huellas de términos, fuentes de la empresa y vínculos del .pfd.' },
         cPide: { label: 'PIDE y planeamiento', tech: '39 ficheros', path: 'src/convertersmartgrid/dominio/estudio_planeamiento.py', kind: 'engine', detail: 'PIDE, economía, proyecciones de mercado y estudio de planeamiento.' },
-        cPit: { label: 'PIT', tech: '67 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
+        cPit: { label: 'PIT', tech: '71 ficheros', path: 'src/convertersmartgrid/dominio/pit', kind: 'engine', detail: 'Ámbito y red del área de demanda, demanda regulatoria, diagnóstico con la norma, alternativas, formatos, expediente e informe.' },
         cVad: { label: 'VAD', tech: '32 ficheros', path: 'src/convertersmartgrid/aplicacion/vad', kind: 'engine', detail: 'Caracterización, dimensionamiento con pandapower, costos, COyM, modelos urbano y rural, formatos y entregables.' },
         cVnrGuia: { label: 'VNR de la Guía', tech: '10 ficheros', path: 'src/convertersmartgrid/aplicacion/vad/vnr_guia.py', kind: 'engine', detail: 'Zonificación, equivalencias del Anexo 6, adaptación de la red MT, BT y SED, estudio y formatos del VNR.' },
-        cMotoresAbiertos: { label: 'Motores abiertos', tech: '30 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
+        cMotoresAbiertos: { label: 'Motores abiertos', tech: '31 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin/motores_flujo.py', kind: 'engine', detail: 'Red factorizada, los cinco motores de distribución, la red del PIT en pandapower y la matriz de qué motor calcula cada estudio.' },
         cGemelo: { label: 'Gemelo digital', tech: '37 ficheros', path: 'src/convertersmartgrid/adaptadores/digital_twin', kind: 'ai', detail: 'Episodios, búfer, captura, oráculos, temporal, pronóstico y evolutivos.' },
         cBench: { label: 'Benchmarks anonimizados', tech: '18 ficheros', path: 'src/convertersmartgrid/adaptadores/benchmarks', kind: 'ai', detail: 'Seudónimos, geometría pública, cohortes, series, control de reidentificación y reproducción.' },
         cAsisNucleo: { label: 'Núcleo y operación', tech: '19 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/tareas.py', kind: 'ai', detail: 'Tareas, intérprete, plan, planes guardados, ejecutor y orquestador.' },
@@ -858,7 +858,7 @@ validador de la compilación (065:RF-3): el texto de un mensaje ya no se toma po
         cAsisDatos: { label: 'Datos y entrenamiento', tech: '29 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/ordenes_maestro.py', kind: 'ai', detail: 'Órdenes sintéticas, fijas y del maestro; currículos y destilación.' },
         cAsisRag: { label: 'Conocimiento y RAG', tech: '12 ficheros', path: 'src/convertersmartgrid/aplicacion/asistente/indice.py', kind: 'ai', detail: 'Índice con el corpus normativo, vectores, reordenación y evaluación de la recuperación.' },
         cGobierno: { label: 'Gobierno de modelos', tech: '36 ficheros', path: 'src/convertersmartgrid/aplicacion/model_registry.py', kind: 'ai', detail: 'Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación.' },
-        cHerrOper: { label: 'Operación, datos y aceptación', tech: '47 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
+        cHerrOper: { label: 'Operación, datos y aceptación', tech: '48 ficheros', path: 'tools/sistema_web.py', kind: 'engine', detail: 'Flujo completo por la web, informes de casos guardados y aceptación nativa.' },
         cHerrModelos: { label: 'Modelos, asistente y MADRL', tech: '44 ficheros', path: 'tools/digital_twin_entrenar.py', kind: 'ai', detail: 'Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL.' },
         cHerrCalidad: { label: 'Calidad y entrega', tech: '27 ficheros', path: 'tools/arquitectura.py', kind: 'engine', detail: 'Capas, arquitectura generada, contrato de la API, estado de specs, suite por tandas y candidato.' },
         // Inteligencia (090:RF-27): una familia por cada una de ORDEN_MODELOS y un agente por política MADRL; su estado

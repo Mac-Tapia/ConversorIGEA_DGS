@@ -23,7 +23,7 @@ from ..libros_por_anio import DemandaError
 from ...dominio.pit import PitError
 from ...dominio.pit.ambito import Ambito
 
-__all__ = ['REQUERIDOS', 'LibroRed', 'RedArea', 'desde_ambito', 'escribir_libro_red', 'leer_libro_red']
+__all__ = ['REQUERIDOS', 'LibroRed', 'RedArea', 'area_electrica', 'desde_ambito', 'escribir_libro_red', 'leer_libro_red']
 
 #: Lo que cada tipo de elemento necesita para entrar en el cálculo; las barras a las que se conecta, aparte.
 REQUERIDOS: dict[str, tuple[str, ...]] = {
@@ -60,14 +60,24 @@ _CONTRATO = _TEXTO | {k for claves in REQUERIDOS.values() for k in claves}
 #: red trae más de una (``red_pandapower.referencias``, 107:RF-3).
 #: ``abierto_en`` (107:RF-27) son los lados de una rama con el interruptor de cubículo abierto, separados por comas: sin
 #: ella, el libro escrito desde DIgSILENT (:func:`escribir_libro_red`) cerraría al leerse lo que el proyecto tiene abierto.
-OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra', 'abierto_en', 'clase'})
+#: ``barra_f121`` (107:RF-243) es el código del F-121 cuya demanda lleva la barra, y ``parte_f121``, su parte si el
+#: código se reparte en varias barras.
+#: ``en_area`` y ``frontera`` (107:RF-245) los pone :func:`area_electrica`: el elemento es del área aunque su tensión sea
+#: menor que la del ámbito, y la red externa es una barra de transmisión con la tensión y el ángulo (``va_grados``) del
+#: flujo de DIgSILENT.
+#: ``reg_lado``, ``reg_barra``, ``reg_vm_min_pu`` y ``reg_vm_max_pu`` (107:RF-251) son la regulación automática de la toma:
+#: el lado que regula, la barra remota si la hay y la banda de tensión en la nominal propia de esa barra.
+#: ``nombre`` (107:RF-267) es el del elemento en DIgSILENT: con él cita la red de partida los equipos del modelo.
+OPCIONALES_TEXTO = frozenset({'entrega', 'tipo_red', 'tap_side', 'tipo_barra', 'abierto_en', 'clase', 'barra_f121',
+                              'reg_lado', 'reg_barra', 'nombre'})
 #: ``p_mw`` (con ``q_mvar``) es la consigna de una red externa PQ o PV que no es la referencia: entra como inyección
 #: (107:RF-25).
 OPCIONALES = OPCIONALES_TEXTO | {'tap_min', 'tap_max', 'tap_neutral', 'tap_step_percent', 'tension_operacion_kv',
                                  'p_mw', 'tap_pos', 'paralelo', 'f_hz', 'shift_degree', 'shift_mv_degree',
                                  'shift_lv_degree', 'q_min_mvar', 'q_max_mvar',
                                  # 107:RF-61: la potencia de cortocircuito máxima de la red externa y su R/X (IEC 60909).
-                                 's_sc_max_mva', 'rx_max',
+                                 's_sc_max_mva', 'rx_max', 'parte_f121', 'en_area', 'frontera', 'va_grados',
+                                 'reg_vm_min_pu', 'reg_vm_max_pu',
                                  # 107:RF-238: los datos de cortocircuito de una máquina (``maquina_cc``).
                                  'vn_kv', 'xdss_pu', 'rdss_pu', 'cos_phi', 'k_sc'}
 #: 107:RF-27: los lados de una rama cuyo interruptor de cubículo está abierto («desde», «hasta», «hv», «mv», «lv» o
@@ -103,6 +113,77 @@ class RedArea:
         return {str(b['set']): b['id'] for b in self.de_tipo('barra') if b.get('rol') == 'carga' and b.get('set')}
 
 
+def _extremos_cerrados(e: Mapping[str, Any]) -> list[str]:
+    """Las barras que une la rama: sin los lados abiertos, y ninguna si es un acoplamiento abierto."""
+    if e.get('tipo') == 'union' and not e.get('cerrado'):
+        return []
+    abiertos = e.get(ABIERTO_EN) or ()
+    abiertos = {x.strip() for x in (abiertos.split(',') if isinstance(abiertos, str) else abiertos)}
+    return [str(e[k]) for k in _BARRAS[e['tipo']] if e.get(k) and k not in abiertos]
+
+
+def area_electrica(elementos: Iterable[Mapping[str, Any]], tension_transmision_kv: float) -> list[dict[str, Any]]:
+    """107:RF-245: el área dentro del proyecto de todo el sistema: lo que se alcanza desde las barras del F-121 sin
+    cruzar una barra de ``tension_transmision_kv`` o más. Esas barras son la frontera: una red externa de referencia con
+    la tensión y el ángulo que dio el flujo de DIgSILENT; el resto del sistema no se modela.
+
+    Por qué: el 23-12 el sistema entero (5 325 barras) tardaba 69 s por flujo y no convergía con el motor abierto, y el
+    ámbito por tensión quitaba las barras de media tensión donde va la demanda; el área son 209 barras."""
+    elementos = [dict(e) for e in elementos]
+    barras = {str(e['id']): e for e in elementos if e.get('tipo') == 'barra'}
+    ramas = [e for e in elementos if e.get('tipo') in _BARRAS and len(_BARRAS[e['tipo']]) > 1]
+    vecinas: dict[str, set[str]] = {}
+    for e in ramas:
+        suyas = [b for b in _extremos_cerrados(e) if b in barras]
+        for b in suyas:
+            vecinas.setdefault(b, set()).update(suyas)
+    pendientes = [i for i, b in barras.items() if b.get('barra_f121')]
+    if not pendientes:
+        raise PitError('la red exportada no marca ninguna barra del F-121: no se puede delimitar el área')
+    dentro: set[str] = set()
+    frontera: set[str] = set()
+    while pendientes:
+        b = pendientes.pop()
+        if b in dentro or b in frontera:
+            continue
+        if float(barras[b].get('kv') or 0) >= tension_transmision_kv:
+            frontera.add(b)
+            continue
+        dentro.add(b)
+        pendientes += vecinas.get(b, ())
+    if not frontera:
+        raise PitError(f'el área no llega a ninguna barra de {tension_transmision_kv:g} kV o más: queda sin suministro')
+    sin_flujo = sorted(b for b in frontera if barras[b].get('vm_res_pu') is None or barras[b].get('va_res_grados') is None)
+    if sin_flujo:
+        raise PitError('el flujo de DIgSILENT no dio la tensión y el ángulo de la frontera: ' + ', '.join(sin_flujo))
+    out: list[dict[str, Any]] = []
+    for e in elementos:
+        tipo = e.get('tipo')
+        if tipo == 'barra':
+            entra = e['id'] in dentro or e['id'] in frontera
+        elif tipo in _BARRAS:
+            # Una rama entre barras de la frontera es del sistema; lo conectado a una barra de la frontera, también.
+            entra = any(e.get(k) in dentro for k in _BARRAS[tipo])
+            if entra and tipo == 'union' and not e.get('cerrado'):
+                # Un acoplamiento abierto hacia el resto del sistema no une nada: traería una barra sin tensión.
+                entra = all(e.get(k) in dentro or e.get(k) in frontera for k in _BARRAS[tipo])
+        else:
+            entra = False
+        if entra:
+            out.append({**{k: v for k, v in e.items() if k not in ('vm_res_pu', 'va_res_grados')}, 'en_area': 1})
+    ids = {e['id'] for e in out if e['tipo'] == 'barra'}
+    # El extremo de una rama abierta puede quedar fuera: su barra entra, sin más, para que la rama se modele.
+    extra = {e[k] for e in out if e['tipo'] in _BARRAS for k in _BARRAS[e['tipo']] if e.get(k) in barras} - ids
+    out += [{**{k: v for k, v in barras[b].items() if k not in ('vm_res_pu', 'va_res_grados')}, 'en_area': 1}
+            for b in sorted(extra)]
+    for b in sorted(frontera):
+        e = barras[b]
+        out.append({'id': f'{b}#frontera', 'nombre': e.get('nombre'), 'tipo': 'red_externa', 'barra': b, 'kv': e['kv'],
+                    'vm_pu': e['vm_res_pu'], 'va_grados': e['va_res_grados'], 'tipo_barra': 'SL', 'frontera': 1,
+                    'en_area': 1, 'areas': e.get('areas'), 'titular': e.get('titular'), 'fuente': e.get('fuente')})
+    return out
+
+
 def desde_ambito(ambito: Ambito, fuente: Mapping[str, Any] | None = None) -> RedArea:
     """De los elementos del ámbito a la red: lo que no tiene sus datos o sus barras queda en ``faltantes``."""
     red = RedArea(ambito.area.codigo, incompletos=list(ambito.compartidos_sin_asignar), avisos=list(ambito.avisos))
@@ -127,6 +208,10 @@ def desde_ambito(ambito: Ambito, fuente: Mapping[str, Any] | None = None) -> Red
             continue
         datos = {**e, 'area': ambito.area.codigo, 'fuente': dict(e.get('fuente') or fuente or {})}
         red.elementos.setdefault(e['tipo'], []).append(datos)
+    fronteras = sorted(e['barra'] for e in red.de_tipo('red_externa') if e.get('frontera'))
+    if fronteras:
+        red.avisos.append('el sistema de transmisión entra con la tensión y el ángulo del caso de DIgSILENT en '
+                          f'{", ".join(fronteras)}, iguales en todos los años: el estudio se confirma en DIgSILENT')
     return red
 
 

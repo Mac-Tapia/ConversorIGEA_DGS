@@ -19,6 +19,8 @@ variaciones de las obras heredadas, como ``tools/pide_pf.py`` con ``corto_plazo`
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -34,8 +36,9 @@ from ...dominio.registro_normativo import RegistroNormativo
 from ...dominio.util import nombre_seguro
 from . import planeamiento
 from .alternativas import aplicar, evaluar
-from .diagnostico import AnioDiagnostico, agregar_demanda, diagnosticar
+from .diagnostico import AnioDiagnostico, agregar_demanda, diagnosticar, tipos_n1
 from .escalera import escalera_pit, parametros_pit, red_con_vinculantes
+from .motores import EstudioCancelado, RepartoN1
 from .obras_aprobadas import vinculantes_del_plan
 
 __all__ = ['CASOS', 'EstudioPorAnios', 'anios_del_estudio', 'carpeta_del_anio', 'demanda_por_anio',
@@ -273,7 +276,8 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
                        ubicacion: str = '', cancel: threading.Event | None = None,
                        on_progress: Callable[[int, int, int], None] | None = None,
                        catalogo: CatalogoObras | None = None, plan_aprobado: Mapping[str, Any] | None = None,
-                       bajas: Sequence[Mapping[str, Any]] = ()) -> EstudioPorAnios:
+                       bajas: Sequence[Mapping[str, Any]] = (),
+                       partida: Sequence[Mapping[str, Any]] = (), n1: RepartoN1 | None = None) -> EstudioPorAnios:
     """107:RF-44 a RF-51: el PIT año a año.
 
     Por cada año del horizonte normativo, en orden: «Sin proyecto» (la red sin obras y la demanda del año), «Cargas
@@ -299,7 +303,8 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
     fp = norma.factor_potencia(registro, fecha)
     # 114:RF-85, RF-86: las obras del PIT aprobado, una por año e instalación. En el .pfd oficial ya están en los casos
     # de su año; en el motor abierto, sin sus altas, al menos su instalación y su escalón no se vuelven a proponer.
-    vinculantes = vinculantes_del_plan(plan_aprobado) if plan_aprobado else []
+    # 107:RF-267: las obras de la red de partida que entran después del primer año traen sus altas.
+    vinculantes = [*partida, *(vinculantes_del_plan(plan_aprobado) if plan_aprobado else [])]
     estudio.vinculantes = [{k: v[k] for k in ('nombre', 'anio', 'origen', 'instalacion', 'escalones')}
                            for v in vinculantes]
     bajas = _bajas_validas(estudio, registro, bajas, anios, fecha)
@@ -316,9 +321,20 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
         estudio.planeamiento.setdefault('bajas', {})[anio] = salen
         return aplicar(r, [{'accion': 'baja', 'elemento': s} for s in salen]) if salen else r
 
+    n1 = n1 if n1 is not None else RepartoN1(cancel=cancel)
+    hechos: dict[str, Any] = {}
+
     def diagnostico(red_x: RedArea, filas_x: list[Mapping[str, Any]], anio: int) -> tuple[AnioDiagnostico | None, Any]:
-        d = diagnosticar(area, red_x, filas_x, [anio], limites, motor=motor, tension=tension, registro=registro,
-                         anios_resueltos=True)
+        # 107:RF-272: el mismo estado (red, demanda y año) se calcula una vez. «Sin proyecto» y «Cargas nuevas» sin cargas
+        # nuevas, los primeros pasos de los dos conjuntos y la obra elegida repetían el diagnóstico entero.
+        estado = json.dumps([anio, red_x.elementos, red_x.faltantes, red_x.incompletos, red_x.avisos, filas_x],
+                            sort_keys=True, default=str)
+        clave = hashlib.sha256(estado.encode('utf-8')).hexdigest()
+        if clave not in hechos:
+            n1.comprobar()
+            hechos[clave] = diagnosticar(area, red_x, filas_x, [anio], limites, motor=motor, tension=tension,
+                                         registro=registro, anios_resueltos=True, n1=n1)
+        d = hechos[clave]
         return (d.anios[0] if d.anios else None), d
 
     def caso(rol: str, anio: int, ad: AnioDiagnostico | None, d: Any, obras: Sequence[Obra]) -> dict[str, Any]:
@@ -335,19 +351,30 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
             estudio.cancelado = True
             estudio.avisos.append(f'cancelado antes del año {anio}: quedan sin estudiar {anios[i:]}')
             break
-        con_nuevas = filas_de[anio] + _nuevas_hasta(cargas_nuevas, anio)
-        red_anio = red_del_anio(anio)
-        sin = caso('sin', anio, *diagnostico(red_anio, list(filas_de[anio]), anio), ())
-        cargas = caso('cargas', anio, *diagnostico(red_anio, con_nuevas, anio), ())
-        heredadas = _obras_hasta(estudio.obras, anio)
-        ad, d = diagnostico(_red_con(red_anio, heredadas), con_nuevas, anio)
-        problemas = _problemas(ad)
-        if ad is not None and problemas:
-            _buscar_obras(estudio, area, red_anio, filas, anios, anio, con_nuevas, limites, registro, alternativas,
-                          tablas, cargas_nuevas, fp, fecha, motor, ubicacion, problemas, diagnostico,
-                          catalogo=catalogo, vinculantes=vinculantes)
+        antes = len(estudio.obras)
+        try:
+            con_nuevas = filas_de[anio] + _nuevas_hasta(cargas_nuevas, anio)
+            red_anio = red_del_anio(anio)
+            sin = caso('sin', anio, *diagnostico(red_anio, list(filas_de[anio]), anio), ())
+            cargas = caso('cargas', anio, *diagnostico(red_anio, con_nuevas, anio), ())
             heredadas = _obras_hasta(estudio.obras, anio)
             ad, d = diagnostico(_red_con(red_anio, heredadas), con_nuevas, anio)
+            problemas = _problemas(ad)
+            if ad is not None and problemas:
+                _buscar_obras(estudio, area, red_anio, filas, anios, anio, con_nuevas, limites, registro, alternativas,
+                              tablas, cargas_nuevas, fp, fecha, motor, ubicacion, problemas, diagnostico,
+                              catalogo=catalogo, vinculantes=vinculantes, n1=n1)
+                heredadas = _obras_hasta(estudio.obras, anio)
+                ad, d = diagnostico(_red_con(red_anio, heredadas), con_nuevas, anio)
+        except EstudioCancelado:
+            # 107:RF-273: el año a medias no se entrega; lo de los años anteriores, sí.
+            del estudio.obras[antes:]
+            for o in estudio.obras:
+                o.retirada = None if o.retirada == anio else o.retirada
+            estudio.escaleras = [e for e in estudio.escaleras if e['anio'] != anio]
+            estudio.cancelado = True
+            estudio.avisos.append(f'cancelado en el año {anio}: quedan sin estudiar {anios[i:]}')
+            break
         con = caso('con', anio, ad, d, heredadas)
         if not con['cumple']:
             estudio.no_cumplen.append(anio)
@@ -405,7 +432,8 @@ def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: 
                   alternativas: Sequence[Mapping[str, Any]], tablas: Mapping[str, Any],
                   cargas_nuevas: Sequence[Mapping[str, Any]], fp: float | None, fecha: str | None, motor: str,
                   ubicacion: str, problemas: list[dict[str, Any]], diagnostico: Callable[..., Any], *,
-                  catalogo: CatalogoObras | None = None, vinculantes: Sequence[Mapping[str, Any]] = ()) -> None:
+                  catalogo: CatalogoObras | None = None, vinculantes: Sequence[Mapping[str, Any]] = (),
+                  n1: RepartoN1 | None = None) -> None:
     """107:RF-46 y RF-48: añade al estudio las obras que entran en ``anio`` hasta que el año cumple o no queda
     alternativa que ayude; cada una elegida por valor presente (``alternativas.evaluar``) en el horizonte de la norma.
     Sin alternativas del operador, las propone la escalera del PIT (:func:`_por_la_escalera`, 114:RF-78)."""
@@ -417,7 +445,7 @@ def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: 
     demanda = agregar_demanda(area, red, filas_eval, factor_potencia=fp)
     if not alternativas:
         _por_la_escalera(estudio, red, anio, futuros, demanda, con_nuevas, registro, tablas, fecha, motor, ubicacion,
-                         problemas, diagnostico, catalogo, vinculantes)
+                         problemas, diagnostico, catalogo, vinculantes, tipos_n1(limites), n1)
         return
     alternativas = _con_modulo_minimo(estudio, registro, alternativas, tablas, fecha)
     while problemas:
@@ -442,7 +470,8 @@ def _buscar_obras(estudio: EstudioPorAnios, area: AreaPit, red: RedArea, filas: 
             return
         base = _red_con(red, heredadas)
         comp = evaluar(base, [{'nombre': a['nombre'], 'cambios': a.get('cambios') or []} for a in candidatas], demanda,
-                       futuros, registro, tablas, fecha=fecha, motor=motor, ubicacion=ubicacion)
+                       futuros, registro, tablas, fecha=fecha, motor=motor, ubicacion=ubicacion,
+                       tipos_n1=tipos_n1(limites), n1=n1)
         estudio.avisos += [a for a in comp.avisos if a not in estudio.avisos]
         for nombre in comp.fuera_de_comparacion:
             estudio.avisos.append(f'año {anio}: la alternativa «{nombre}» queda fuera de la comparación (incompleta)')
@@ -502,7 +531,8 @@ def _por_la_escalera(estudio: EstudioPorAnios, red: RedArea, anio: int, futuros:
                      demanda: Mapping[int, Mapping[str, tuple]], con_nuevas: list[Mapping[str, Any]],
                      registro: RegistroNormativo, tablas: Mapping[str, Any], fecha: str | None, motor: str,
                      ubicacion: str, problemas: list[dict[str, Any]], diagnostico: Callable[..., Any],
-                     catalogo: CatalogoObras | None, vinculantes: Sequence[Mapping[str, Any]]) -> None:
+                     catalogo: CatalogoObras | None, vinculantes: Sequence[Mapping[str, Any]],
+                     tipos: Sequence[str] | None = None, n1: RepartoN1 | None = None) -> None:
     """114:RF-78 a RF-80: sin alternativas del operador, la obra del año sale de la escalera del PIT, con el mismo flujo
     que distribución: de cada violación su escalón con el módulo del catálogo, medido con el mismo diagnóstico del año y
     elegido con ``escalera_optima.elegir`` (``parametros_pit``). Antes solo se valoraban las alternativas que traía el
@@ -527,7 +557,7 @@ def _por_la_escalera(estudio: EstudioPorAnios, red: RedArea, anio: int, futuros:
                   for o in heredadas])
     res = escalera_pit(red, diagnosticar_red=lambda r: diagnostico(r, con_nuevas, anio)[1], demanda=demanda,
                        anios=list(futuros), registro=registro, tablas=tablas, catalogo=catalogo, met=met,
-                       vinculantes=previas, motor=motor, ubicacion=ubicacion)
+                       vinculantes=previas, motor=motor, ubicacion=ubicacion, fecha=fecha, tipos_n1=tipos, n1=n1)
     estudio.escaleras.append({'anio': anio, 'resultado': asdict(res)})
     for aviso in res.avisos:
         _avisar(estudio, f'año {anio}: {aviso}')

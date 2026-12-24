@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 650 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 655 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 170 |
+| Herramientas y guiones | `tools/` | 171 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 904 |
+| Pruebas | `tests/` | 907 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 15 |
 | retirada | 1 |
 
-118 specs con 6005 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6045 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 293 |
+| adaptadores | Ada | 298 |
 | aplicacion | Apl | 180 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-637 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+642 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -380,6 +380,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/diagnostico_obras.py` | Dom | 118 | Diagnóstico por alimentador (no converge, reactivo, caída en la troncal, sobrecargas, transferencia, carga lejana) y las familias de obra que le… |
 | `dominio/sorteos_criterio.py` | Dom | 118 | Los sorteos del oráculo con el criterio de DIgSILENT: la demanda de cada sorteo por alimentador del plan, las etapas y la parada bayesiana de… |
 | `adaptadores/pit/red_pandapower.py` | Ada | 107, 109 | De RedArea a pandapower (dos y tres devanados, compensación, acoplamientos de barras y redes externas PQ o PV con su consigna) y flujo del motor… |
+| `adaptadores/pit/red_partida.py` | Ada | 107, 266, 271 | La red de partida del PIT: las obras ya aprobadas que el modelo no trae, cada una con su documento, y la potencia instalada de cada SET contrastada… |
 | `adaptadores/pit/motores.py` | Ada | 107 | Matriz estudio × motor (abierto por defecto, DIgSILENT con licencia). |
 | `adaptadores/pit/procedimiento.py` | Ada | 107 | El procedimiento del PIT desde la Norma Tarifas de la biblioteca normativa: áreas del catálogo (y la deducida del F-100), periodos y años de la… |
 | `dominio/matriz_estudios.py` | Dom | 100 | Matriz estudio × motor (DIgSILENT, motores abiertos, oráculo PINN y cálculo del conversor): por estudio de la web, la evidencia de cada celda (las… |
@@ -624,6 +625,10 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/pit/observaciones.py` | Dom | 107 | Observaciones del regulador con su respuesta, enlazadas con la traza del expediente, y el documento de absolución con lo que cambió por cada una. |
 | `adaptadores/pit/alternativas.py` | Ada | 107 | Alternativas excluyentes: inversión (y por nivel), COyM, pérdidas de todos los años del horizonte valoradas como diferencia con el año 1 sin… |
 | `adaptadores/pit/obras_aprobadas.py` | Ada | 114 | Obras de un PIT aprobado leídas del F-305 de su F-300/F-400, la tabla de costos de su «RESUMEN MODULOS» y las vinculantes con origen `pit_aprobado`. |
+| `adaptadores/pit/observaciones_historicas.py` | Ada | 107, 252, 256 | Lo que el regulador observó a cada propuesta de PIT, leído de sus oficios e informes: temas, conclusión, qué se repite y qué empresas reinciden. |
+| `adaptadores/pit/clientes_f100.py` | Ada | 107, 257, 261 | Los clientes libres e importantes de todos los F-100 de un área en un libro: uno por fila, un año por columna y lo que entra cada año. |
+| `adaptadores/pit/alternativas_historicas.py` | Ada | 107, 262, 265 | Las alternativas que compararon los PIT y sus modificatorias, con su costo y la elegida, en Excel y en `.jsonl` para el entrenamiento. |
+| `adaptadores/pit/libro_historico.py` | Ada | 107, 256, 261, 265 | La forma común de los libros que unen los PIT anteriores: aviso, títulos, filtro y anchos. |
 | `adaptadores/pit/demanda_f100.py` | Ada | 114 | Cargas concentradas del PIT por barra de SET desde el F-100 publicado (F-121), con su traza a la celda, y el área con un alimentador concentrado por… |
 | `adaptadores/pit/escalera.py` | Ada | 114 | Escalera de obras del PIT con el flujo de distribución: vinculantes, candidatas por escalón y módulo, valoración con `alternativas.evaluar`, elección… |
 | `adaptadores/pit/cuadros.py` | Ada | 107 | Cuadros desde su definición en el registro, formatos aplicables de la norma vigente (transcritos o nombrados), celdas con traza, vínculos entre… |
@@ -1160,6 +1165,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |
 | `dataset_regulatorio.py` | — | 116 | Construye el dataset regulatorio desde la carpeta de informes de supervisión del PIT y las lecturas de los expedientes del corpus: empresas de… |
 | `corpus_regulatorio.py` | — | 116 | Arma el catálogo de lo publicado recorriendo el sitio del regulador (`--descubrir`) y baja de él a una carpeta fuera de git lo que falta, sin repetir… |
+| `historia_pit.py` | — | 107, 252, 265 | Une en tres libros lo que dejaron todos los PIT y sus modificatorias desde los documentos ya bajados: observaciones del regulador, clientes de los… |
 | `expedientes_corpus.py` | — | 116 | Lee cada fichero del corpus regulatorio y cada fichero de cada comprimido, reanudable por huella, con los que no se abren y su causa, para el dataset… |
 | `corpus_redaccion_pide.py` | — | 072 | Revisión humana del corpus PIDE para redactar: lista lo pendiente, registra decisiones con su revisor y exporta lo aprobado sin cifras. |
 | `corpus_conocimiento.py` | — | 072, 103 | Construye el corpus de conocimiento (normas, estudios y antecedentes de `CSG_ANTECEDENTES`) para Colab, deja la instantánea de estudios del índice… |

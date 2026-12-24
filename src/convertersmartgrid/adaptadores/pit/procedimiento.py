@@ -239,6 +239,15 @@ def _tension_min_del_ambito(registro: RegistroNormativo | None) -> tuple[float |
     return (min(tensiones), '') if tensiones else (None, f'{NIVELES} no trae AT ni MAT')
 
 
+def tension_de_transmision(registro: RegistroNormativo | None) -> float:
+    """107:RF-245: la menor muy alta tensión de la norma (12.1.1): desde ella, la barra es de la transmisión."""
+    rv, hueco = _regla(registro, NIVELES)
+    mat = [float(v) for v in ((rv.regla.valor or {}).get('MAT') or ())] if rv is not None else []
+    if not mat:
+        raise PitError(hueco or f'{NIVELES} no trae MAT: no se sabe dónde acaba el área')
+    return min(mat)
+
+
 def propuesta_del_f100(f100: Mapping[str, Any] | None, perfil: Mapping[str, Any],
                        registro: RegistroNormativo | None) -> dict[str, Any] | None:
     """107:RF-54: el área deducida del libro de demanda cuando el perfil no declara ninguna, o ``None``."""
@@ -253,6 +262,8 @@ def propuesta_del_f100(f100: Mapping[str, Any] | None, perfil: Mapping[str, Any]
     huecos = [h for h in (hueco, '' if empresa else 'el perfil no dice la empresa: sin titular') if h]
     return {'codigo': f100['area'], 'nombre': oficial['nombre'] if oficial else f100['area'], 'oficial': bool(oficial),
             'titulares': [empresa] if empresa else [], 'set': list(f100['sets']), 'tension_min_kv': kv,
+            # 107:RF-280: la ubicación del cuadro del COyM, si el perfil la declara; no se deduce ni se supone.
+            'ubicacion': str((perfil.get('pit') or {}).get('ubicacion') or '').strip().lower(),
             'origen': f'deducida del F-100 {f100["nombre"]}', 'huecos': huecos}
 
 
@@ -285,7 +296,8 @@ def area_del_estudio(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
         if prop['huecos']:
             raise PitError(f'el área {prop["codigo"]} deducida del F-100: {"; ".join(prop["huecos"])}') from None
         area = AreaPit(codigo=prop['codigo'], titulares=tuple(prop['titulares']), set=tuple(prop['set']),
-                       set_alimentadores={}, tension_min_kv=float(prop['tension_min_kv']), compartidos={})
+                       set_alimentadores={}, tension_min_kv=float(prop['tension_min_kv']), compartidos={},
+                       ubicacion=prop['ubicacion'])
         datos = perfil_con_area(perfil, area)
         avisos.append(f'área {area.codigo} {prop["origen"]}: declárela en el perfil para fijarla')
     catalogo = catalogo_de_areas(registro)

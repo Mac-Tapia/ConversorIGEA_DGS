@@ -170,6 +170,12 @@ def test_107_rf183_analizar_y_construir_en_cola_con_sus_descargas(tmp_path):
     assert set(analisis['descargas']) == {'json', 'xlsx'}
     leer = pf.planes[-1][1]
     assert leer['copiar_de'] == 'Vigente' and leer['borrar_copia'] is True and leer['leer_modelo']
+    # 107:RF-242: sobre el anterior hace falta su propio F-100, que dice qué carga lleva cada barra.
+    assert cliente.post('/api/pit/pfd/analizar', json={'workspace_id': 'ws1', 'rol': 'base'}).status_code == 422
+    fuentes_empresa.registrar(raiz, 'f100_anterior', D.libro_f100(tmp_path / 'F-100-ant.xlsx'),
+                              nombre='F-100-ant.xlsx', periodo='2021-2025')
+    assert cliente.post('/api/pit/pfd/analizar', json={'workspace_id': 'ws1', 'rol': 'base'}).status_code == 200
+    assert cola.trabajos[-1]['resultado']['barras'] == 3
     assert cliente.post('/api/pit/pfd/construir', json={'workspace_id': 'ws1', 'exportar': False}).status_code == 200
     construido = cola.trabajos[-1]['resultado']
     assert construido['misma'] is True and construido['copia'] == 'Anterior_csg'

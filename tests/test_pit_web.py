@@ -363,6 +363,20 @@ def test_114_rf85_rf80_107_t3_el_expediente_lee_el_pit_aprobado_lista_las_modifi
     res = cola.trabajos[-1]['resultado']
     assert recibido['plan_aprobado'] is None and res['pendientes_del_armado'][-1] == 'del armado'
     assert any(p.startswith('obras del PIT aprobado:') for p in res['pendientes_del_armado'])
+    # 107:RF-271: con la red de partida, el F-300 que acompaña al F-100 no se toma por aprobado; una declaración sin su
+    # documento se rechaza antes de encolar.
+    obra = {'nombre': 'TR', 'plan': 'P', 'anio': anios[0], 'titular': 'T', 'elementos': ['x'],
+            'fuente': {'documento': 'D', 'pagina': 1}}
+    partida = tmp_path / 'ws1' / 'partida.json'
+    partida.write_text(json.dumps({'obras': [obra]}), encoding='utf-8')
+    libre = {k: v for k, v in pedido.items() if k not in ('obras_aprobadas', 'alternativa_aprobada')}
+    monkeypatch.setattr(rutas_pit, 'buscar_junto_al_f100', lambda f, prefijo: tmp_path / 'ws1' / 'F-300_400.xlsx')
+    r = cliente.post('/api/pit/expediente', json={**libre, 'red_partida': 'partida.json'})
+    assert r.status_code == 200, r.text
+    assert recibido['plan_aprobado'] is None and recibido['red_partida']['obras'] == [obra]
+    partida.write_text(json.dumps({'obras': [{**obra, 'fuente': {}}]}), encoding='utf-8')
+    r = cliente.post('/api/pit/expediente', json={**libre, 'red_partida': 'partida.json'})
+    assert r.status_code == 422 and 'fuente.documento' in r.text
 
 
 def test_107_rf19_rf25_la_red_del_area_desde_digsilent_queda_como_libro_de_la_empresa(tmp_path):

@@ -12,7 +12,7 @@ Asignación, flujos) no se supone: el paso que lo necesita queda con su hueco no
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from ...dominio.pit import PitError

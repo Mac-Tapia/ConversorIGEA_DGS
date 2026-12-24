@@ -9,8 +9,9 @@ la **misma demanda y el mismo motor**, que el resultado fija con su huella. Se v
   año (la 217-2013 lo define así, art. 17.2 y 17.3). Si la regla da un cuadro por ubicación y nivel de tensión (la
   163-2021), cada elemento toma el de su ubicación (``ubicacion`` del elemento o, si no la trae, la del área en el
   perfil: ``pit.areas[].ubicacion``) y su nivel; un transformador, el de su mayor tensión (17.3), con un aviso si es
-  elevador, porque la 163-2021 dice «lado primario». Un año sin porcentaje publicado, o un elemento sin ubicación o
-  sin nivel en el cuadro, es un hueco nombrado: la alternativa queda incompleta (aclaración de 107:RF-5);
+  elevador, porque la 163-2021 dice «lado primario». Un año sin porcentaje publicado toma el vigente en la apertura,
+  con un aviso (107:RF-279). Sin cuadro en la apertura falta la regla, y un elemento sin ubicación o sin nivel en el
+  cuadro es un hueco nombrado: la alternativa queda incompleta (aclaración de 107:RF-5);
 - las pérdidas del flujo de **cada año del horizonte** de la comparación (art. 3.14), no solo de los años del
   diagnóstico; un año sin demanda entre dos que la tienen se interpola y los que pasan de la proyección se nombran
   (107:RF-67 a RF-69). Su valor es el del art. 11.3: la diferencia con las del primer año sin ninguna instalación, en
@@ -34,14 +35,14 @@ import json
 import math
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 
 from ...aplicacion import costos_fuentes
 from ...aplicacion.pide_economia import frc
 from ...dominio.registro_normativo import ReglaAmbigua, RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 from ...dominio.pit import norma as norma_pit
-from .motores import capacidad, ejecutar
+from .motores import RepartoN1, capacidad, ejecutar
 from ...aplicacion.pit.red_area import RedArea
 
 __all__ = ['Comparacion', 'ResultadoAlternativa', 'aplicar', 'evaluar']
@@ -222,15 +223,21 @@ def _pct_del_elemento(valor: Any, e: Mapping[str, Any], red: RedArea, ubicacion:
 
 
 def _coym(res: ResultadoAlternativa, cambios: Iterable[Mapping[str, Any]], red: RedArea,
-          registro: RegistroNormativo, anios: list[int], ubicacion: str) -> tuple[list[dict[str, Any]], list[str]]:
+          registro: RegistroNormativo, anios: list[int], ubicacion: str, apertura: Mapping[str, Any]
+          ) -> tuple[list[dict[str, Any]], list[str]]:
     """COyM de cada año del flujo, elemento por elemento (aclaración de 107:RF-5). Devuelve las reglas usadas y los
-    avisos; lo que falta va a ``res.huecos`` y a ``res.motivos``."""
+    avisos; lo que falta va a ``res.huecos`` y a ``res.motivos``.
+
+    107:RF-279: un año sin cuadro publicado toma ``apertura``, el vigente al abrir el estudio. Osinergmin fija los
+    porcentajes cada seis años y el valor presente mira diez: exigir uno publicado para cada año dejaba sin costo
+    cualquier obra (23-12: siete años con obras que cumplían y ninguna elegida)."""
     elementos = {str(c['elemento']['id']): c['elemento'] for c in cambios if c.get('accion') == 'alta'}
     oficiales = (res.inversion_detalle.get('oficial') or {}).get('valorados') or ()
     ci = [(str(x['elemento']), float(x['costo']), x['moneda'])
           for x in [*oficiales, *(res.inversion_detalle.get('empresa') or ())]]
     usadas: dict[str, dict[str, Any]] = {}
     avisos: list[str] = []
+    prorrogados: list[int] = []
 
     def hueco(anio: int, elemento: str | None, causa: str) -> None:
         res.huecos.append({'regla': 'pit.coym_pct', 'anio': anio, 'elemento': elemento, 'causa': causa})
@@ -239,14 +246,13 @@ def _coym(res: ResultadoAlternativa, cambios: Iterable[Mapping[str, Any]], red: 
 
     # El COyM entra en el flujo desde el año 1 (11.3 de la 217-2013); con un solo año, el de ese año.
     for anio in (anios[1:] or anios):
-        # El porcentaje tiene que estar publicado todo el año, con el mismo cuadro: no se prorratea ni se supone.
+        # Publicado todo el año y con el mismo cuadro; si no, el vigente en la apertura (RF-279). Dos cuadros publicados
+        # en el mismo año no se prorratean.
         ini = _regla(registro, 'pit.coym_pct', f'{anio}-01-01')
         fin = _regla(registro, 'pit.coym_pct', f'{anio}-12-31')
         if ini is None or fin is None:
-            dia = f'{anio}-01-01' if ini is None else f'{anio}-12-31'
-            hueco(anio, None, f'sin porcentaje de COyM publicado para el {dia} (ninguna norma del registro lo da '
-                              'vigente ese día): el año queda con su hueco y no se supone ningún porcentaje')
-            continue
+            ini = fin = apertura
+            prorrogados.append(anio)
         if ini['norma'] != fin['norma']:
             hueco(anio, None, f'el año cambia de cuadro de COyM ({ini["norma"]} y {fin["norma"]}): prorratearlos no lo '
                               'dice la norma')
@@ -266,6 +272,10 @@ def _coym(res: ResultadoAlternativa, cambios: Iterable[Mapping[str, Any]], red: 
             res.coym_detalle.append({'anio': anio, 'elemento': eid, 'ci': costo, 'moneda': moneda, 'pct': pct,
                                      'coym': coym, 'norma': ini['norma'], **detalle})
         res.coym_por_anio[anio] = por_moneda
+    if prorrogados:
+        avisos.append(f'el COyM de {", ".join(map(str, prorrogados))} usa el cuadro vigente en la apertura del estudio '
+                      f'({apertura["norma"]}, hasta el {apertura["vigencia_hasta"]}): no hay porcentaje publicado para esos '
+                      'años (art. 17.3 de la RCD 217-2013)')
     return list(usadas.values()), avisos
 
 
@@ -415,7 +425,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
             factor_carga: float | Mapping[int, float] | None = None,
             energia_mwh: Mapping[int, float] | None = None,
             limites: Mapping[str, Mapping[str, Any]] | None = None, tension: Mapping[str, Any] | None = None,
-            demanda_perdidas: Mapping[int, Mapping[str, tuple]] | None = None) -> Comparacion:
+            demanda_perdidas: Mapping[int, Mapping[str, tuple]] | None = None,
+            tipos_n1: Sequence[str] | None = None, n1: RepartoN1 | None = None) -> Comparacion:
     """Evalúa las alternativas con la misma demanda y el mismo motor, y las ordena por valor presente.
 
     ``ubicacion`` es la del área en el perfil (``pit.areas[].ubicacion``: costa, sierra o selva), para el cuadro del
@@ -430,8 +441,13 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
     cada alternativa se verifica en **cada año** del horizonte con flujo, en el caso base y en el N-1 que exige la norma,
     con el mismo criterio del diagnóstico; la que incumple en algún año queda fuera de la comparación (art. 5.9.3,
     107:RF-73). ``demanda_perdidas`` (año → barra → (P, Q) coincidente con la máxima del SEIN, del F-122) es la demanda
-    del flujo de las pérdidas (art. 3.18, 107:RF-74); un año sin ella usa la no coincidente y se dice."""
-    from .diagnostico import caso as _caso
+    del flujo de las pérdidas (art. 3.18, 107:RF-74); un año sin ella usa la no coincidente y se dice.
+
+    ``tipos_n1``: lo que saca de servicio el N-1 si el estudio lo declara (107:RF-275; con ``limites``, sale de ellos), y
+    ``n1``, quien calcula las contingencias (107:RF-272)."""
+    from .diagnostico import caso as _caso, limites_n1, tipos_n1 as _tipos_n1
+    tipos_n1 = tuple(tipos_n1 or _tipos_n1(limites))
+    n1 = n1 if n1 is not None else RepartoN1()
     norma = norma_pit
     # 107:RF-20: la comparación dentro del horizonte de la norma (3.14), y sus reglas citadas (5.9.3, 11.3, 17.2, 24.2).
     anios, avisos_norma = norma.anios_de_alternativas(registro, anios, fecha)
@@ -519,7 +535,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
         if norma.NIVELES in reglas:
             _inversion_por_nivel(res, cambios, red, reglas[norma.NIVELES]['valor'])
         if 'pit.coym_pct' in reglas and not motivos:
-            usadas, avisos = _coym(res, cambios, red, registro, evaluados, ubicacion)
+            usadas, avisos = _coym(res, cambios, red, registro, evaluados, ubicacion,
+                                   reglas['pit.coym_pct'])
             for r in usadas:
                 comp.avisos += [a for a in _aviso_pendientes(r) if a not in comp.avisos]
             comp.avisos += [a for a in avisos if a not in comp.avisos]
@@ -552,15 +569,15 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                 incompletos = set(red_alt.incompletos)
                 res.violaciones += [{**v, 'anio': anio, 'caso': 'base'}
                                     for v in _caso('base', base, limites, incompletos, tension).violaciones]
-            candidatos = [e['id'] for t in ('linea', 'trafo2', 'trafo3') for e in red_alt.de_tipo(t)]
+            candidatos = [e['id'] for t in tipos_n1 for e in red_alt.de_tipo(t)]
             exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha)
             if aviso_n1 and aviso_n1 not in comp.avisos:
                 comp.avisos.append(aviso_n1)
-            for eid in exigen:
-                r = ejecutar('n_1', red_alt, cargas, motor=motor, fuera=[eid])['resultado']
+            for eid, r in zip(exigen, n1(red_alt, cargas, motor, exigen)):
                 peor = max(peor, r.p_sin_servir_mw if r.converge else float('inf'))
                 if limites is not None:
-                    caso = _caso(f'N-1 {eid}', r, limites, set(red_alt.incompletos), tension, n_1=True)
+                    caso = _caso(f'N-1 {eid}', r, limites_n1(limites, red_alt), set(red_alt.incompletos), tension,
+                                 n_1=True)
                     res.violaciones += [{**v, 'anio': anio, 'caso': caso.caso} for v in caso.violaciones]
                     if not r.converge:
                         res.violaciones.append({'elemento': eid, 'magnitud': 'n_1_no_converge', 'valor': None,

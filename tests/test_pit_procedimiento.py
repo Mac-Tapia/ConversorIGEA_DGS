@@ -282,6 +282,21 @@ def test_107_rf60_el_corpus_tiene_la_norma_y_la_respuesta_sigue_sus_etapas():
     assert all(corpus_normativo.verificar(registro, c['fuente'], c['texto']) for c in r['citas'])
 
 
+def test_107_rf280_la_ubicacion_del_perfil_llega_al_area_deducida_del_f100(monkeypatch, tmp_path):
+    """107:RF-280 — el área deducida del F-100 lleva la ubicación de ``pit.ubicacion``; sin ella, vacía."""
+    from convertersmartgrid.adaptadores.pit import procedimiento
+
+    registro = procedimiento.registro_pit(NORMATIVA)
+    codigo = procedimiento.catalogo_de_areas(registro)['areas'][0]['codigo']
+    libro = {'area': codigo, 'sets': ['SET-1'], 'nombre': 'f100.xlsx', 'filas': 1}
+    monkeypatch.setattr(procedimiento, 'libro_f100', lambda raiz: libro)
+    for pit, esperada in (({'ubicacion': ' Costa '}, 'costa'), ({}, '')):
+        perfil = {'empresa': 'empresa A', 'pit': pit}
+        assert procedimiento.propuesta_del_f100(libro, perfil, registro)['ubicacion'] == esperada
+        area = procedimiento.area_del_estudio(tmp_path, perfil, registro, codigo)[0]
+        assert area.ubicacion == esperada
+
+
 # ------------------------------------------------------------------ RF-54, RF-56 con un F-100 publicado
 @pytest.mark.skipif(not os.environ.get('CSG_PIT_F100'), reason='CSG_PIT_F100: un libro de demanda F-100 publicado')
 def test_107_rf54_rf56_un_f100_publicado_da_su_area_y_su_serie(tmp_path):

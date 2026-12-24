@@ -71,12 +71,30 @@ def _barras_por_set(red: RedArea) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+def _sumar(out: CargasF100, formato: Mapping[str, Any], f: Mapping[str, Any], barra: Mapping[str, Any],
+           anios: list[int], columnas: Mapping[int, Any], factor_potencia: float | None, parte: float) -> None:
+    """La fila ``f`` del formato, o su ``parte``, en la carga de ``barra``, con la traza de cada celda."""
+    for anio, valor in zip(anios, f.get('serie') or []):
+        if valor is None:
+            continue
+        propio = float(valor) * parte
+        p, q = out.por_anio.setdefault(anio, {}).get(barra['id'], (0.0, 0.0))
+        q += q_con_factor(propio, factor_potencia) if factor_potencia is not None else 0.0
+        out.por_anio[anio][barra['id']] = (p + propio, q)
+        out.traza.setdefault(barra['id'], {}).setdefault(anio, []).append(
+            {'libro': out.libro, 'hoja': formato.get('hoja'), 'fila': f.get('fila'), 'columna': columnas.get(anio),
+             'set': f.get('set'), 'barra': f.get('barra'), 'tension_kv': f.get('tension_kv'), 'valor_mw': float(valor),
+             **({'parte': parte} if parte != 1.0 else {})})
+
+
 def cargas_del_f100(formato: Mapping[str, Any], red: RedArea, *, factor_potencia: float | None = None) -> CargasF100:
     """Las cargas concentradas de la red del área desde un formato por barra ya leído
     (``reproduccion.leer_formato_publicado``: el F-121 para el flujo, el F-120 para los transformadores).
 
     Cada fila del formato va a la barra de carga de su SET con la misma tensión; si la SET tiene una sola barra de carga,
-    a esa (y si eran varias filas, sumadas, con la traza de cada una). La Q sale del factor de potencia de la norma
+    a esa (y si eran varias filas, sumadas, con la traza de cada una). 107:RF-243: si alguna barra de la red dice qué
+    código del F-121 lleva (``barra_f121``), manda el código: dos barras de 10 kV de una misma SET no se distinguen por
+    su tensión. La Q sale del factor de potencia de la norma
     (12.1.8.c, ``pit.factor_potencia_barras_mt``): el formato da MW. Sin factor, Q = 0 y se avisa.
     """
     if formato.get('forma') != 'por_barra':
@@ -88,8 +106,23 @@ def cargas_del_f100(formato: Mapping[str, Any], red: RedArea, *, factor_potencia
     if factor_potencia is None:
         out.avisos.append('sin el factor de potencia de las barras de MT de la norma (12.1.8.c): Q = 0')
     usadas: set[str] = set()
+    por_codigo: dict[str, list[dict[str, Any]]] = {}
+    for b in red.de_tipo('barra'):
+        if b.get('barra_f121') and b.get('set'):
+            por_codigo.setdefault(str(b['barra_f121']).strip(), []).append(b)
     for f in formato.get('filas') or []:
+        propias = por_codigo.get(str(f.get('barra') or '').strip())
         candidatas = barras.get(_normal(f.get('set')))
+        if propias:
+            for b in propias:
+                parte = float(b.get('parte_f121') or 1.0)
+                usadas.add(_normal(b['set']))
+                _sumar(out, formato, f, b, anios, columnas, factor_potencia, parte)
+            continue
+        if por_codigo:
+            out.fuera.append({'set': f.get('set'), 'barra': f.get('barra'), 'fila': f.get('fila'),
+                              'motivo': 'ninguna barra de la red lleva su código del F-121'})
+            continue
         if not candidatas:
             out.fuera.append({'set': f.get('set'), 'barra': f.get('barra'), 'fila': f.get('fila'),
                               'motivo': 'su SET no tiene barra de carga en la red del área'})
@@ -108,16 +141,7 @@ def cargas_del_f100(formato: Mapping[str, Any], red: RedArea, *, factor_potencia
                               'motivo': f'varias barras de carga en su SET y ninguna de {kv} kV'})
             continue
         usadas.add(_normal(f.get('set')))
-        for anio, valor in zip(anios, f.get('serie') or []):
-            if valor is None:
-                continue
-            p, q = out.por_anio.setdefault(anio, {}).get(barra['id'], (0.0, 0.0))
-            p += float(valor)
-            q += q_con_factor(float(valor), factor_potencia) if factor_potencia is not None else 0.0
-            out.por_anio[anio][barra['id']] = (p, q)
-            out.traza.setdefault(barra['id'], {}).setdefault(anio, []).append(
-                {'libro': out.libro, 'hoja': formato.get('hoja'), 'fila': f.get('fila'), 'columna': columnas.get(anio),
-                 'set': f.get('set'), 'barra': f.get('barra'), 'tension_kv': kv, 'valor_mw': float(valor)})
+        _sumar(out, formato, f, barra, anios, columnas, factor_potencia, 1.0)
     out.sin_fila = sorted(b[0]['set'] for s, b in barras.items() if s not in usadas)
     if out.sin_fila:
         out.avisos.append(f'las SET {out.sin_fila} no tienen fila en el {out.codigo}: su barra queda sin carga')

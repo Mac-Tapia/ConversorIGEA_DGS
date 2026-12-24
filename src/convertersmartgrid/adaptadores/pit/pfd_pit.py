@@ -289,11 +289,63 @@ def _escribir_analisis(carpeta: Path, analisis: Mapping[str, Any]) -> dict[str, 
     return {'json': str(ruta_json), 'xlsx': str(ruta_xlsx)}
 
 
+# ------------------------------------------------------------------------------------- 107:RF-242 a RF-244
+ANALISIS_BASE = 'analisis_base.json'
+
+
+def analizar_base(raiz: Path | str, diagnostico: Mapping[str, Any], f100_anterior: Path | str, f100: Path | str, *,
+                  proyecto: str, declaradas: Mapping[str, Sequence[str]] | None = None,
+                  caso_origen: Mapping[str, str] | None = None,
+                  en_barras: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """107:RF-242: qué cargas del ``.pfd`` base llevan cada barra del F-121 vigente, por el F-100 de su propio periodo y
+    lo que declare el perfil (``declaradas``, barra → cargas; ``en_barras``, barra del F-121 → barra del modelo, con las
+    cargas conectadas a ella en el caso de origen), y el caso del que sale la red (``{carpeta, caso}``). Queda en ``analisis_base.json``."""
+    est = estructura_pfd.estructura(diagnostico)
+    if caso_origen and not any((c['carpeta'], c['caso']) == (caso_origen['carpeta'], caso_origen['caso'])
+                               for c in est['casos']):
+        raise PitError(f'el .pfd base no tiene el caso {caso_origen["carpeta"]}\\{caso_origen["caso"]}')
+    if en_barras:
+        if not caso_origen:
+            raise PitError('pit.digsilent.barras_f121 necesita pit.digsilent.caso_origen: sus cargas se leen en ese caso')
+        repetidas = sorted(set(en_barras) & set(declaradas or {}))
+        if repetidas:
+            raise PitError(f'declaradas a la vez por carga y por barra en el perfil: {", ".join(repetidas)}')
+        declaradas = {**(declaradas or {}), **estructura_pfd.cargas_en_barras(diagnostico, caso_origen, en_barras)}
+    propias = estructura_pfd.barras_f121(leer_formato_publicado(f100_anterior, procedimiento.FORMATO_FLUJO))
+    formato = leer_formato_publicado(f100, procedimiento.FORMATO_FLUJO)
+    regla = estructura_pfd.regla_de_la_base(estructura_pfd.comparar_f121(diagnostico, propias),
+                                            estructura_pfd.barras_f121(formato), declaradas)
+    nombre_set = {str(f.get('barra')): str(f.get('set') or '') for f in formato.get('filas') or ()}
+    cargas = {}
+    for barra, r in regla['barras'].items():
+        for x in r['cargas']:
+            # Cada barra de carga, con su propio nombre de SET: el estudio suma lo que comparte SET en una sola barra.
+            cargas[x['carga']] = {'barra_f121': barra, 'parte_f121': x['parte'],
+                                  'set': f'{nombre_set.get(barra, "")} {barra}'.strip()
+                                  + (f' {x["carga"]}' if len(r['cargas']) > 1 else '')}
+    out = {'proyecto': proyecto, 'caso_origen': dict(caso_origen) if caso_origen else None, 'regla': regla,
+           'cargas_area': cargas, 'f100': Path(f100).name, 'f100_anterior': Path(f100_anterior).name}
+    _carpeta(raiz).mkdir(parents=True, exist_ok=True)
+    publicar_duradero(_carpeta(raiz) / ANALISIS_BASE, json.dumps(out, ensure_ascii=False, indent=1) + '\n')
+    return out
+
+
+def leer_analisis_base(raiz: Path | str, proyecto: str) -> dict[str, Any] | None:
+    """El análisis de la base del espacio si es de ``proyecto``; el de otro modelo no vale para este."""
+    ruta = _carpeta(raiz) / ANALISIS_BASE
+    if not ruta.is_file():
+        return None
+    datos = json.loads(ruta.read_text(encoding='utf-8'))
+    return datos if datos.get('proyecto') == proyecto else None
+
+
 # ------------------------------------------------------------------------------------- 107:RF-181, RF-182
 def plan_de_construccion(analisis: Mapping[str, Any], f100: Path | str, *, copia: str, carpeta: str,
                          base: Mapping[str, Any] | None = None, obras: Sequence[Mapping[str, Any]] = (),
                          factor_potencia: float | None = None, exportar: str | None = None,
-                         periodo: str | None = None, sobre_referencia: bool = False) -> dict[str, Any]:
+                         periodo: str | None = None, sobre_referencia: bool = False,
+                         estudio: Mapping[str, Any] | None = None,
+                         analisis_base: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """107:RF-181: el plan de ``tools/pit_pf.py`` sobre ``copia`` (la copia de trabajo del ``.pfd`` base, cuyo
     diagnóstico es ``base``): las variaciones del de referencia que la base no tiene, más ``obras`` (las del plan con su
     carpeta), la estructura de la referencia con el F-121 por la regla y, si se pide, el ``.pfd`` exportado.
@@ -302,9 +354,16 @@ def plan_de_construccion(analisis: Mapping[str, Any], f100: Path | str, *, copia
     la base (periodo y luego año, :func:`estructura_pfd.carpeta_de_obra`).
 
     107:RF-187: con ``sobre_referencia``, ``copia`` es una copia del propio de referencia: el guion le quita las
-    variaciones del plan del ``periodo`` y el conversor las vuelve a crear, con los casos de las carpetas que llevan el
-    F-121 (diagnóstico y alternativas) y sus cargas desde el F-121; lo demás de la copia se queda como está. Así lo
-    construido se compara con el original caso por caso, variación por variación y carga por carga (RF-189)."""
+    variaciones del plan del ``periodo`` y no las repone; los casos de las carpetas que llevan el F-121 (diagnóstico y
+    alternativas) conservan sus variaciones y reciben sus cargas del F-121; lo demás de la copia se queda como está.
+
+    107:RF-241: las obras que entran son las del ``estudio`` por años del conversor (``estudio_por_anios.json``), con sus
+    altas y bajas, en los casos «PIT/Año NN»: copiar del vigente el nombre y la fecha de sus obras no demuestra nada y
+    dejaba variaciones vacías. Sin ``estudio``, la copia queda como la base sin las obras del periodo, y se dice.
+
+    107:RF-244: sobre el ``.pfd`` base (el del periodo anterior) no se quita ninguna obra ni se copian las del vigente.
+    Entran las del ``estudio`` y, con ``analisis_base``, los casos del diagnóstico con el F-121 vigente en las cargas de
+    la base, cada uno copiado de su caso de origen."""
     barras = estructura_pfd.barras_f121(leer_formato_publicado(f100, procedimiento.FORMATO_FLUJO))
     quitar: list[dict[str, str]] = []
     if sobre_referencia:
@@ -318,7 +377,19 @@ def plan_de_construccion(analisis: Mapping[str, Any], f100: Path | str, *, copia
         raise PitError('falta el diagnóstico del .pfd base sobre el que se construye')
     else:
         est_base = estructura_pfd.estructura(base)
-    de_ref = estructura_pfd.obras_de_la_referencia(analisis['estructura'], est_base)
+    if sobre_referencia:
+        de_ref = {'obras': [], 'huecos': [{'causa': (
+            f'{len(quitar)} obras del plan {periodo} quitadas de la copia; ' + (
+                'entran las del estudio del conversor' if (estudio or {}).get('obras') else
+                'sin obras del estudio por años del conversor: la copia es la red base sin las obras del periodo'))}]}
+    else:
+        tiene = {(v['carpeta'], v['variacion']) for v in est_base.get('variaciones') or ()}
+        faltan = [v for v in analisis['estructura'].get('variaciones') or ()
+                  if (v['carpeta'], v['variacion']) not in tiene]
+        de_ref = {'obras': [], 'huecos': [{'causa': (
+            f'{len(faltan)} variaciones del vigente que la base no tiene no se copian (el diagnóstico no trae sus equipos); '
+            + ('entran las obras del estudio del conversor' if (estudio or {}).get('obras') else
+               'sin obras del estudio por años del conversor'))}]}
     propias = []
     for o in obras:
         o = dict(o)
@@ -335,18 +406,78 @@ def plan_de_construccion(analisis: Mapping[str, Any], f100: Path | str, *, copia
     # 107:RF-187: sobre el propio de referencia, cada caso con el reparto que tiene (no la regla única de la barra).
     por_caso = {(c['carpeta'], c['caso']): c['barras'] for c in (analisis.get('comparacion') or {}).get('casos') or ()
                 } if sobre_referencia else None
-    rep = estructura_pfd.plan_de_reproduccion(analisis['estructura'], analisis['regla'], barras, obras=todas,
+    referencia, regla = analisis['estructura'], analisis['regla']
+    if analisis_base is not None and not sobre_referencia:                                        # 107:RF-244
+        diagnosticos = [c for c in regla.get('carpetas_con_f121') or () if _es_diagnostico(c)]
+        anios = {int(a['anio']) for a in (estudio or {}).get('anios') or ()}
+        referencia = {**referencia, 'casos': [c for c in referencia.get('casos') or () if c['carpeta'] in diagnosticos
+                                              and (not anios or c.get('anio') in anios)]}
+        regla = {**analisis_base['regla'], 'carpetas_con_f121': diagnosticos}
+    rep = estructura_pfd.plan_de_reproduccion(referencia, regla, barras, obras=todas,
                                               factor_potencia=factor_potencia, por_caso=por_caso)
     rep['huecos'] = [*rep['huecos'], *de_ref['huecos']]
     if sobre_referencia:
         con = set(analisis['regla'].get('carpetas_con_f121') or ())
-        rep['casos'] = [c for c in rep['casos'] if c['carpeta'] in con]
+        rep['casos'] = [{**c, 'conservar': True} for c in rep['casos'] if c['carpeta'] in con]
+    elif analisis_base is not None and analisis_base.get('caso_origen'):
+        rep['caso_origen'] = dict(analisis_base['caso_origen'])
+    if (estudio or {}).get('obras'):
+        crear, por_anios = _obras_del_estudio(estudio, rep['casos'])                              # 107:RF-241
+        todas = [*todas, *crear]
+        rep['variaciones'] = [{k: o.get(k) for k in ('carpeta', 'variacion', 'etapa', 'instante', 'anio', 'obra')}
+                              for o in todas]
     plan: dict[str, Any] = {'folder': carpeta, 'project': copia, 'obras_pfd': todas, 'estructura': rep}
     if quitar:
         plan['quitar_variaciones'] = quitar
+    if (estudio or {}).get('obras'):
+        plan.update(por_anios=por_anios, estudios=['ComLdf'])
     if exportar:
         plan['exportar_pfd'] = exportar
     return plan
+
+
+def estudio_del_conversor(raiz: Path | str, area: str, periodo: str) -> dict[str, Any] | None:
+    """107:RF-241: el estudio por años que el expediente del espacio dejó para el área y el periodo, o ``None``."""
+    from .armado import ESTUDIO_POR_ANIOS
+
+    ruta = Path(raiz) / 'expedientes_pit' / str(area) / str(periodo) / ESTUDIO_POR_ANIOS
+    if not ruta.is_file():
+        return None
+    try:
+        return json.loads(ruta.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise PitError(f'{ruta.name}: no se lee ({exc}); vuelva a armar el expediente por años') from None
+
+
+def _es_diagnostico(carpeta: str) -> bool:
+    """La carpeta de casos que dice «diagnóstico», con tilde o sin ella: su nombre es del autor del ``.pfd``."""
+    import unicodedata
+
+    llano = ''.join(c for c in unicodedata.normalize('NFD', carpeta) if not unicodedata.combining(c)).lower()
+    return 'diagnostico' in llano
+
+
+def _obras_del_estudio(estudio: Mapping[str, Any], casos: Sequence[Mapping[str, Any]]) -> tuple[list[dict], dict]:
+    """107:RF-241: las obras del estudio como variaciones con sus cambios, y sus casos por año. Cada año copia su caso de
+    la carpeta del diagnóstico (la red sin alternativas); el nombre de la carpeta es del autor del ``.pfd``: vale la que
+    dice «diagnóstico» y, si ninguna lo dice, se para en vez de elegir una alternativa cualquiera."""
+    from .por_anio import plan_digsilent_por_anios
+
+    carpetas = sorted({c['carpeta'] for c in casos if _es_diagnostico(c['carpeta'])})
+    if len(carpetas) != 1:
+        raise PitError(f'los casos de origen de cada año salen de la carpeta del diagnóstico y hay {len(carpetas)} '
+                       f'con el F-121: {carpetas or sorted({c["carpeta"] for c in casos})}')
+    plan = obras_pfd.plan_de_obras([], nuevas=estudio['obras'])
+    crear = [o for o in plan['obras'] if o['accion'] == 'crear']
+    vacias = [o['obra'] for o in crear if not o['cambios']]
+    if vacias:
+        raise PitError(f'obras del estudio sin altas ni bajas: {vacias}; no se crean variaciones vacías')
+    por = plan_digsilent_por_anios(estudio, {c['anio']: c['caso'] for c in casos if c['carpeta'] == carpetas[0]})
+    variacion_de = {o['obra']: o['variacion'] for o in crear}
+    por['anios'] = [{**a, 'origen_carpeta': carpetas[0]} for a in por['anios']]
+    por['obras'] = [{**o, 'variacion': variacion_de[o['obra']]} for o in por['obras'] if o['obra'] in variacion_de]
+    por['avisos'] = [*por['avisos'], *plan['avisos']]
+    return crear, por
 
 
 def _escribir_diferencias(carpeta: Path, out: Mapping[str, Any]) -> str:
@@ -382,6 +513,8 @@ def cerrar_construccion(raiz: Path | str, analisis: Mapping[str, Any], informe: 
     out: dict[str, Any] = {'copia': (informe.get('copia') or {}).get('copia'), 'pfd': informe.get('pfd'),
                            'huecos': list(((informe.get('plan') or {}).get('estructura') or {}).get('huecos') or ()),
                            'sin_carga': (informe.get('estructura') or {}).get('sin_carga') or {},
+                           'obras': list(informe.get('obras') or ()),                             # 107:RF-241
+                           'casos_por_anios': informe.get('casos_por_anios'),
                            'error': informe.get('error')}
     carpeta = _carpeta(raiz)
     ruta_ref = carpeta / DIAGNOSTICO_REFERENCIA

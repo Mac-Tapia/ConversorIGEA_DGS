@@ -358,7 +358,8 @@ RESPALDOS_DE_TENSION = {'src/convertersmartgrid/dominio/lectura_fases_pf.py': 3,
                         # resuelve en secuencia positiva (107:RF-25). Una consigna con estatismo y la admitancia de un
                         # filtro (107:RF-34, RF-40, RF-42) son de secuencia positiva, no de la peor fase. En la revisión
                         # del 09-12, la peor fase en ``pit_modelo_area_pf`` además daba NameError en ``aplicar_plan``.
-                        'tools/pit_pf.py': 6,
+                        # La séptima es la tensión resuelta de la frontera del área con el sistema (107:RF-245).
+                        'tools/pit_pf.py': 7,
                         'tools/pit_modelo_area_pf.py': 1}
 
 

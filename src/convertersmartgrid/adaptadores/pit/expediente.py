@@ -249,10 +249,14 @@ def _memoria(diagnostico: Diagnostico | None, comparacion: Comparacion | None, p
     """Criterios, metodología, entradas y resultados de cada sección que se emite, con lo que la produjo (RF-14)."""
     memoria: dict[str, dict[str, Any]] = {}
     if diagnostico is not None:
+        n1 = diagnostico.limites.get('n1')                                                  # 107:RF-275
+        contingencia = ('de cada línea y transformador' if not n1 else
+                        f"de {', '.join(n1['elementos'])} ({n1['sustento']['documento']}, pág. "
+                        f"{n1['sustento']['pagina']})")
         memoria['diagnostico'] = {
             'criterios': {k: {c: v.get(c) for c in ('valor', 'origen', 'regla', 'norma', 'estado')}
-                          for k, v in sorted(diagnostico.limites.items())},
-            'metodologia': (f'flujo de potencia y contingencia N-1 de cada línea y transformador con el motor '
+                          for k, v in sorted(diagnostico.limites.items()) if k != 'n1'},
+            'metodologia': (f'flujo de potencia y contingencia N-1 {contingencia} con el motor '
                             f'{diagnostico.motor}, año por año, con la demanda proyectada en las barras de carga de '
                             'cada SET; un año sin demanda se nombra y no se extrapola'),
             'entradas': {'area': diagnostico.area, 'anios': sorted([a.anio for a in diagnostico.anios] + diagnostico.sin_demanda),

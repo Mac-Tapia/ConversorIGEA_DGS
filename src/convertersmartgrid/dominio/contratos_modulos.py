@@ -314,6 +314,10 @@ MODULOS: tuple[Modulo, ...] = (
          _f('demanda', 'potencia desde la energía (F-103)'), _f('cargas_nuevas', 'usuarios libres (F-113 a F-118)'),
          _f('sicodi', 'costos estándar'), _f('red_area', 'red del área'),
          _f('alternativas', 'alternativas del PIT', obligatoria=False), _f('pit', 'PIT vigente', obligatoria=False),
+         _f('f100_anterior', 'F-100 del periodo del .pfd base, que dice qué carga lleva cada barra (107:RF-242)',
+            obligatoria=False),
+         _f('red_partida', 'obras ya aprobadas con su documento (107:RF-266)', obligatoria=False),
+         _f('f200', 'potencia instalada de cada SET (F-202)', obligatoria=False),
          # El F-100 del periodo nuevo se construye sobre el vigente, con las exógenas y las ventas de sus hojas.
          _f('f100', 'F-100 vigente, plantilla del periodo nuevo', obligatoria=False),
          _f('exogenas', 'variables exógenas (F-104)', obligatoria=False),

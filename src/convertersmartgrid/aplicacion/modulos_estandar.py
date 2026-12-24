@@ -39,6 +39,11 @@ CLAVE_DEL_PERFIL = {'pit': ('pit', 'modulos_obra'), 'pide': ('escalera', 'modulo
                     'estudios': ('escalera', 'modulos_obra')}
 
 
+#: 107:RF-248: cuánto puede apartarse la tensión nominal del equipo de la del módulo (los transformadores de 60 kV se
+#: fabrican de 58 a 66 kV y los de 220, de 210).
+TOLERANCIA_KV = 0.101
+
+
 class ModuloFueraDeCatalogo(ValueError):
     """Una obra cuya clase no tiene módulo estándar en el catálogo vigente (114:RF-72)."""
 
@@ -58,6 +63,11 @@ class ModuloDeObra:
     #: La reactiva de un módulo de compensación (Mvar), la que da la Base de Datos para ese código; sin ella la
     #: escalera no plantea la compensación (no se supone un tamaño).
     q_mvar: float | None = None
+    #: 107:RF-248: para qué equipo vale la variante: su tensión mayor (kV), su potencia (MVA) y sus devanados. Sin dato,
+    #: vale para cualquiera.
+    kv: float | None = None
+    sn_mva: float | None = None
+    devanados: int | None = None
 
     def elemento(self, cantidad: float, nombre: str = '') -> dict[str, Any]:
         """El elemento que valora ``costos_fuentes.valorar_obra``."""
@@ -76,6 +86,8 @@ class CatalogoObras:
     modulos: Mapping[str, ModuloDeObra]
     tablas: Mapping[str, TablaCostos]
     avisos: tuple[str, ...] = field(default_factory=tuple)
+    #: 107:RF-248: clase → sus variantes por tensión y tamaño; ``modulos`` lleva la primera de cada clase.
+    variantes: Mapping[str, tuple[ModuloDeObra, ...]] = field(default_factory=dict)
 
     @property
     def tipos(self) -> tuple[str, ...]:
@@ -90,6 +102,23 @@ class CatalogoObras:
                 f'la obra «{tipo}» no tiene módulo estándar en el catálogo vigente'
                 + (f' ({motivo})' if motivo else f'; el catálogo trae {", ".join(self.tipos) or "ninguna"}'))
         return m
+
+    def para(self, tipo: str, *, kv: float | None = None, sn_mva: float | None = None,
+             devanados: int | None = None) -> ModuloDeObra:
+        """107:RF-248: el módulo de ``tipo`` para un equipo: el de su tensión y sus devanados con la menor potencia que
+        lo cubre. Con un solo módulo por clase, un transformador de 220 kV costaba lo que uno de 60. Ninguna variante que
+        lo cubra es :class:`ModuloFueraDeCatalogo`: no se toma la más parecida."""
+        primera = self.modulo(tipo)
+        validas = [m for m in self.variantes.get(tipo) or (primera,)
+                   if (m.kv is None or kv is None or abs(float(kv) / m.kv - 1.0) <= TOLERANCIA_KV)
+                   and (m.devanados is None or devanados is None or m.devanados == devanados)
+                   and (m.sn_mva is None or sn_mva is None or m.sn_mva >= float(sn_mva) - 1e-3)]
+        if not validas:
+            pide = [f'{kv:g} kV'] if kv else []
+            pide += [f'{sn_mva:g} MVA'] if sn_mva else []
+            pide += [f'{devanados} devanados'] if devanados else []
+            raise ModuloFueraDeCatalogo(f'la obra «{tipo}» no tiene módulo declarado para {", ".join(pide)}')
+        return min(validas, key=lambda m: (m.sn_mva or 0.0, m.q_mvar or 0.0))
 
     def pares(self) -> tuple[tuple[str, str], ...]:
         """``(clase, código)`` de cada módulo: lo que lleva ``madrl_obras.ParametrosObras.modulos``."""
@@ -113,15 +142,20 @@ def catalogo_de_obras(declaracion: Mapping[str, Mapping[str, Any]], tablas: Mapp
     """El catálogo de ``declaracion`` (clase → ``{codigo, ambito, unidad, zona, sector, estructura, tension}``) con solo
     los módulos que están en su tabla vigente; los demás, fuera y con su motivo (114:RF-71, RF-72)."""
     modulos: dict[str, ModuloDeObra] = {}
+    variantes: dict[str, tuple[ModuloDeObra, ...]] = {}
     avisos: list[str] = []
-    for tipo, d in sorted((declaracion or {}).items()):
+    # 107:RF-248: una clase declara un módulo o la lista de sus variantes.
+    entradas = [(tipo, x) for tipo, d in sorted((declaracion or {}).items())
+                for x in (d if isinstance(d, (list, tuple)) else (d,))]
+    for tipo, d in entradas:
         if not isinstance(d, Mapping) or not str(d.get('codigo') or '').strip():
             avisos.append(f'{tipo}: el perfil no declara su código de módulo')
             continue
         ambito = str(d.get('ambito') or 'transmision')
         m = ModuloDeObra(tipo, str(d['codigo']).strip(), ambito,
                          **{k: str(d.get(k) or '') for k in ('unidad', 'zona', 'sector', 'estructura', 'tension')},
-                         q_mvar=float(d['q_mvar']) if d.get('q_mvar') is not None else None)
+                         devanados=int(d['devanados']) if d.get('devanados') is not None else None,
+                         **{k: float(d[k]) for k in ('q_mvar', 'kv', 'sn_mva') if d.get(k) is not None})
         tabla = tablas.get(ambito)
         if tabla is None:
             avisos.append(f'{tipo}: sin tabla de costos de {ambito}')
@@ -130,8 +164,9 @@ def catalogo_de_obras(declaracion: Mapping[str, Mapping[str, Any]], tablas: Mapp
         if not ok:
             avisos.append(f'{tipo}: {motivo}')
             continue
-        modulos[tipo] = m
-    return CatalogoObras(modulos, dict(tablas), tuple(avisos))
+        modulos.setdefault(tipo, m)
+        variantes[tipo] = (*variantes.get(tipo, ()), m)
+    return CatalogoObras(modulos, dict(tablas), tuple(avisos), variantes)
 
 
 def catalogo_desde_perfil(perfil: Mapping[str, Any], tablas: Mapping[str, TablaCostos], entregable: str
@@ -162,9 +197,11 @@ def costo_unitario(catalogo: CatalogoObras, tipo: str) -> tuple[float, str]:
     return float(x['costo']), str(x['moneda'])
 
 
-def cambio_pit(catalogo: CatalogoObras, tipo: str, elemento: Mapping[str, Any], cantidad: float = 1.0) -> dict[str, Any]:
-    """El alta de una alternativa del PIT (``adaptadores/pit/alternativas.evaluar``) con el módulo de ``tipo``."""
-    m = catalogo.modulo(tipo)
+def cambio_pit(catalogo: CatalogoObras, tipo: str, elemento: Mapping[str, Any], cantidad: float = 1.0,
+               modulo: ModuloDeObra | None = None) -> dict[str, Any]:
+    """El alta de una alternativa del PIT (``adaptadores/pit/alternativas.evaluar``) con el módulo de ``tipo``, o con la
+    variante ``modulo`` que ya se eligió para el elemento (:meth:`CatalogoObras.para`)."""
+    m = modulo or catalogo.modulo(tipo)
     if m.ambito != 'transmision':
         raise ModuloFueraDeCatalogo(f'la obra «{tipo}» tiene un módulo de {m.ambito}: el PIT valora con transmisión')
     costo = {'codigo': m.codigo, 'cantidad': float(cantidad)}

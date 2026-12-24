@@ -321,3 +321,186 @@ def test_107_rf152_la_alternativa_sin_modulo_estandar_no_entra_al_estudio(tmp_pa
                            [menor, _paralelo(x, 'paralelo', cantidad=2.0)], _tablas())
     assert [o.nombre for o in e.obras] == ['paralelo']
     assert any('«menor» queda fuera' in a for a in e.avisos)
+
+
+def test_107_rf272_el_n1_repartido_da_lo_mismo_que_en_serie():
+    """107:RF-272 — las contingencias entre dos procesos salen en el mismo orden y con los mismos números que en serie, y
+    en una red pequeña no se arrancan procesos."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import agregar_demanda
+    from convertersmartgrid.adaptadores.pit.motores import RepartoN1, procesos_del_n1
+
+    x = _caso(perfil_a, 11, {1: 0.9})
+    cargas = agregar_demanda(x['area'], x['red'], x['filas'])[x['a0']]
+    ids = [e['id'] for t in ('linea', 'trafo2') for e in x['red'].de_tipo(t)][:4]
+    with RepartoN1(1) as serie, RepartoN1(2) as reparto:
+        uno, dos = serie(x['red'], cargas, 'abierto', ids), reparto(x['red'], cargas, 'abierto', ids)
+        assert reparto.avisos == []
+    assert uno == dos and [r.fuera for r in dos] == [(i,) for i in ids]
+    assert procesos_del_n1(x['red']) == 1
+
+
+def test_107_rf272_si_los_procesos_caen_se_calcula_en_serie_y_se_dice(monkeypatch):
+    """107:RF-272 — el reparto acelera, no decide: sin procesos, el mismo resultado y un aviso con la causa."""
+    from convertersmartgrid.adaptadores.pit import motores
+    from convertersmartgrid.adaptadores.pit.diagnostico import agregar_demanda
+
+    def cae(*_a, **_k):
+        raise OSError('sin memoria')
+
+    monkeypatch.setattr(motores, 'ProcessPoolExecutor', cae)
+    x = _caso(perfil_a, 11, {1: 0.9})
+    cargas = agregar_demanda(x['area'], x['red'], x['filas'])[x['a0']]
+    ids = [e['id'] for e in x['red'].de_tipo('trafo2')][:2]
+    n1 = motores.RepartoN1(4)
+    assert [r.fuera for r in n1(x['red'], cargas, 'abierto', ids)] == [(i,) for i in ids]
+    assert len(n1.avisos) == 1 and 'sin memoria' in n1.avisos[0]
+
+
+def test_107_rf272_el_mismo_estado_se_diagnostica_una_vez(tmp_path, monkeypatch):
+    """107:RF-272 — sin cargas nuevas ni obras, los tres casos del año son la misma red con la misma demanda."""
+    from convertersmartgrid.adaptadores.pit import por_anio
+
+    veces = []
+    real = por_anio.diagnosticar
+    monkeypatch.setattr(por_anio, 'diagnosticar', lambda *a, **k: veces.append(a[3]) or real(*a, **k))
+    x = _caso(perfil_a, 11, {1: 0.3, 2: 0.3, 3: 0.3})
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], _anios(x, 3), LIMITES, _registro(tmp_path), [], {})
+    assert not e.no_cumplen and veces == [[a] for a in _anios(x, 3)]
+
+
+def test_107_rf273_cancelar_a_mitad_de_un_anio_deja_los_anteriores(tmp_path, monkeypatch):
+    """107:RF-273 — la cancelación se atiende entre contingencias: el año a medias no se entrega y los anteriores sí."""
+    from convertersmartgrid.adaptadores.pit import motores
+
+    x = _caso(perfil_a, 11, {1: 0.3, 2: 0.3, 3: 0.3})
+    a1, a2, a3 = _anios(x, 3)
+    cancel, real, vistas = threading.Event(), motores.ejecutar, []
+
+    def ejecutar(estudio, red, cargas, **k):
+        if estudio == 'n_1':
+            vistas.append(k['fuera'])
+            if len(vistas) == por_anio_n1 + 1:
+                cancel.set()
+        return real(estudio, red, cargas, **k)
+
+    por_anio_n1 = len(x['red'].de_tipo('linea')) + len(x['red'].de_tipo('trafo2')) + len(x['red'].de_tipo('trafo3'))
+    monkeypatch.setattr(motores, 'ejecutar', ejecutar)
+    e = estudiar_por_anios(x['area'], x['red'], x['filas'], [a1, a2, a3], LIMITES,
+                           _registro(tmp_path, sin=('pit.n1_demanda_min_mw',)), [], {}, cancel=cancel)
+    assert e.cancelado and [a['anio'] for a in e.anios] == [a1]
+    assert any(f'cancelado en el año {a2}' in a for a in e.avisos)
+    assert len(vistas) == por_anio_n1 + 1
+
+
+def test_107_rf274_la_barra_sin_tension_cuenta_solo_con_demanda():
+    """107:RF-274 — una barra aislada sin carga se nombra y no cuenta; la misma barra con demanda es un incumplimiento."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import agregar_demanda, diagnosticar
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    barra = next(b for b in x['red'].de_tipo('barra') if b.get('rol') == 'carga')
+    x['red'].elementos['barra'].append({**barra, 'id': 'MUERTA', 'nombre': 'MUERTA', 'rol': None, 'set': None})
+    cargas = agregar_demanda(x['area'], x['red'], x['filas'])[x['a0']]
+
+    def base(demanda):
+        return diagnosticar(x['area'], x['red'], [], [x['a0']], LIMITES, anios_resueltos=True,
+                            demanda={x['a0']: demanda}).anios[0].base
+
+    sin, con = base(cargas), base({**cargas, 'MUERTA': (0.5, 0.1)})
+    assert 'MUERTA' in sin.sin_tension and not [v for v in sin.violaciones if v['elemento'] == 'MUERTA']
+    assert [v['magnitud'] for v in con.violaciones if v['elemento'] == 'MUERTA'] == ['sin_tension']
+
+
+def _n1_declarado(**otros):
+    return {'pit': {'limites': {'cargabilidad_max_pct': 100.0}, 'n1': {
+        'elementos': ['linea'], 'cargabilidad_max_pct': {'linea': 120.0}, 'tension_desviacion_pu': 0.1,
+        'sustento': {'documento': 'Estudio sintético', 'pagina': '6'}, **otros}}}
+
+
+def test_107_rf275_el_n1_declarado_saca_solo_lo_suyo_con_su_limite():
+    """107:RF-275 — con el criterio declarado solo salen líneas, con el 120 % en ellas y el límite de siempre en los
+    transformadores, y el diagnóstico cita el documento; sin declararlo, salen también los transformadores."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import diagnosticar, limites_del_estudio, limites_n1
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    declarados = limites_del_estudio(None, _n1_declarado())
+    tension = {k: LIMITES[k] for k in ('tension_min_pu', 'tension_max_pu')}
+    lineas = {e['id'] for e in x['red'].de_tipo('linea')}
+    con = diagnosticar(x['area'], x['red'], x['filas'], [x['a0']], {**declarados, **tension}, anios_resueltos=True)
+    sin = diagnosticar(x['area'], x['red'], x['filas'], [x['a0']], LIMITES, anios_resueltos=True)
+    assert {c.fuera[0] for c in con.anios[0].contingencias} == lineas
+    assert {c.fuera[0] for c in sin.anios[0].contingencias} > lineas
+    assert any('Estudio sintético, pág. 6' in a for a in con.avisos)
+    assert limites_n1(declarados, x['red'])['cargabilidad_por_elemento'] == {i: 120.0 for i in lineas}
+
+
+def test_107_rf275_sin_sustento_no_vale():
+    """107:RF-275 — apartarse del art. 12.3.1 sin documento ni página se rechaza nombrando lo que falta."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import limites_del_estudio
+
+    with pytest.raises(PitError, match='sustento'):
+        limites_del_estudio(None, _n1_declarado(sustento={'documento': 'Estudio sintético'}))
+    with pytest.raises(PitError, match='elementos'):
+        limites_del_estudio(None, _n1_declarado(elementos=['barra']))
+
+
+def test_107_rf276_la_falla_de_una_linea_pide_su_otra_terna():
+    """107:RF-276 — la barra que se queda sin servicio en una contingencia se atiende en la línea que falló."""
+    from types import SimpleNamespace as N
+
+    from convertersmartgrid.adaptadores.pit.escalera import _escalon_de, violaciones_por_anio
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    linea = x['red'].de_tipo('linea')[0]
+    barra = next(b for b in x['red'].de_tipo('barra') if b.get('rol') == 'carga')
+    caida = N(caso='N-1', fuera=(linea['id'],), converge=True, barra_debil=None, margen_demanda=None,
+              violaciones=[{'elemento': barra['id'], 'magnitud': 'sin_tension', 'valor': None, 'limite': None}])
+    sin_solucion = N(caso='N-1 b', fuera=(linea['id'],), converge=False, barra_debil=None, margen_demanda=None,
+                     violaciones=[])
+    base = N(caso='base', fuera=(), converge=True, violaciones=[])
+    lista = violaciones_por_anio(N(anios=[N(anio=1, base=base, contingencias=[caida, sin_solucion])]))[1]
+    assert len(lista) == 2 and all(_escalon_de(x['red'], v) == ('terna', linea) for v in lista)
+
+
+def _con_paralelo(x):
+    """La red con el transformador objetivo repetido, los dos con toma automática en su lado de baja."""
+    reg = {'reg_lado': 'lv', 'reg_vm_min_pu': 1.0, 'reg_vm_max_pu': 1.04, 'tap_min': -9, 'tap_max': 9, 'tap_neutral': 0,
+           'tap_pos': 0, 'tap_step_percent': 1.5, 'tap_side': 'hv'}
+    x['trafo'].update(reg)
+    x['red'].elementos['trafo2'].append({**x['trafo'], 'id': f'{x["trafo"]["id"]}-B', 'sn_mva': x['trafo']['sn_mva'] / 2})
+    return x['trafo']['id'], f'{x["trafo"]["id"]}-B'
+
+
+def test_107_rf277_los_paralelos_mueven_la_toma_juntos():
+    """107:RF-277 — de una en una, la toma de un transformador lleva consigo la de su paralelo, en el mismo sentido y sin
+    pasar de su límite; la de otra SET no se toca."""
+    import pandas as pd
+
+    from convertersmartgrid.adaptadores.pit.red_pandapower import _con_sus_paralelos, en_paralelo
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    a, b = _con_paralelo(x)
+    grupos = en_paralelo(x['red'])
+    assert {t for t, g in grupos.items() if g == grupos[a]} == {a, b}
+    r = [{'id': i, 'tabla': 'trafo', 'i': k, 'sube': -1, 'grupo': g, 'limites': (lo, 9)}
+         for k, (i, g, lo) in enumerate(((a, 'g', -9), (b, 'g', -9), ('otra', None, -9), ('tope', 'g', 0)))]
+
+    class Red(dict):
+        trafo = property(lambda s: s['trafo'])
+
+    net = Red(regulacion=r, trafo=pd.DataFrame({'in_service': [True] * 4, 'tap_pos': [0.0] * 4}))
+    movidas = _con_sus_paralelos(net, (r[0], 0.0, -1.0), {})
+    assert [(m[0]['id'], m[2]) for m in movidas] == [(a, -1.0), (b, -1.0)]
+    assert [m[0]['id'] for m in _con_sus_paralelos(net, (r[0], 0.0, -1.0), {b: 'quieta'})] == [a]
+
+
+def test_107_rf278_una_obra_por_grupo_en_paralelo(monkeypatch):
+    """107:RF-278 — con los dos paralelos sobrecargados el paso propone uno, igual al mayor."""
+    from convertersmartgrid.adaptadores.pit import escalera
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    a, b = _con_paralelo(x)
+    monkeypatch.setattr(escalera, '_cambio', lambda _c, escalon, e, _r: {'elemento': e})
+    viol = {x['a0']: [{'elemento': i, 'magnitud': 'cargabilidad_pct', 'valor': v, 'limite': 100.0}
+                      for i, v in ((a, 110.0), (b, 160.0))]}
+    paso = escalera._paso(x['red'], viol, None, 'compensacion', [])
+    assert [(e, c['elemento']['id']) for e, c in paso] == [('transformador', a)]

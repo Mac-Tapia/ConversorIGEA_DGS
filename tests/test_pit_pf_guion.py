@@ -405,6 +405,26 @@ def test_cada_barra_de_cada_subestacion_tiene_su_id():
                                                 'RED.ElmNet/SY.ElmSubstat/1.ElmTerm')
 
 
+def test_107_rf243_la_red_sale_con_las_cargas_del_sistema_y_la_barra_de_cada_codigo_del_f121():
+    """107:RF-243 — la carga del área marca su barra con el código del F-121 y no lleva P; la del resto del sistema y la
+    máquina de Q constante entran como inyección; una carga del área que no está se dice."""
+    app = _AppTransmision()
+    app.cargas[0].loc_name = 'Lod Area'
+    for c, s in zip(app.cargas, ('SX', 'SY')):
+        c.bus1 = _Cub(app.b[(s, '3')])
+    g = app.objetos['*.ElmSym'][1]
+    g.pgini, g.qgini, g.ngnum = 5.0, 1.0, 2
+    suya = {'barra_f121': 'ABC010', 'set': 'ABC ABC010', 'parte_f121': 1.0}
+    elementos = guion.exportar_red(app, {**_PLAN_T, 'cargas_area': {'Lod Area': suya}})
+    barra = next(e for e in elementos if e['id'] == guion._id(app.b[('SX', '3')]))
+    assert barra['rol'] == 'carga' and barra['barra_f121'] == 'ABC010'
+    pq = {e['nombre']: (e['p_mw'], e['q_mvar']) for e in elementos
+          if e['tipo'] == 'red_externa' and e.get('tipo_barra') == 'PQ'}
+    assert pq == {'EQ': (20.0, 5.0), 'C': (-30.0, -9.0), 'G': (10.0, 2.0)}
+    with pytest.raises(ValueError, match='No esta'):
+        guion.exportar_red(app, {**_PLAN_T, 'cargas_area': {'No esta': suya}})
+
+
 def test_ids_repetidos_en_la_exportacion_se_dicen():
     """107:RF-25 — si dos elementos quedan con el mismo id (fuera de una red), la exportación lo dice en vez de unirlos."""
     app = _App(perfil_a(33))

@@ -35,7 +35,8 @@ from ...dominio.pit import PitError
 
 __all__ = ['ESQUEMA_DIAGNOSTICO', 'GRUPOS', 'KV_TRANSMISION', 'TOLERANCIA_MW', 'barras_f121', 'carpeta_de_obra',
            'comparar_detalle', 'comparar_estructuras', 'comparar_f121', 'variaciones_del_plan',
-           'estructura', 'obras_de_la_referencia', 'plan_de_reproduccion', 'regla_de_construccion',
+           'estructura', 'plan_de_reproduccion', 'regla_de_construccion',
+           'regla_de_la_base',
            'tensiones_por_codigo']
 
 ESQUEMA_DIAGNOSTICO = 'csg-pfd-diagnostico-v1'
@@ -501,6 +502,100 @@ def regla_de_construccion(comparacion: Mapping[str, Any], *, parte: float = PART
             'redes_area': list(comparacion.get('redes_area') or ()), 'barras': barras, 'huecos': huecos}
 
 
+def _tramos(ruta: Any) -> list[str]:
+    """Los nombres de una ruta de DIgSILENT, sin sus clases y en minúsculas."""
+    return [re.sub(r'\.(Elm|Int|Sta)\w+$', '', p.strip()).lower() for p in re.split(r'[\\/]', str(ruta or '')) if p.strip()]
+
+
+def cargas_en_barras(diagnostico: Mapping[str, Any], origen: Mapping[str, str],
+                     barras: Mapping[str, str]) -> dict[str, dict[str, float]]:
+    """107:RF-242: las cargas del caso de origen conectadas a la barra del modelo de cada código del F-121 (``{código:
+    barra}``), con su P como parte. El F-100 dice la barra, no la carga: elegirla por el nombre fue un error (usuario,
+    2026-12-23). La barra se da por su nombre o por el final de su ruta («SET\\1»); sin carga, o si el nombre está en
+    dos barras, es un error con su causa: no se elige otra."""
+    caso = next((c for c in _proyecto(diagnostico).get('casos') or () if (
+        _carpeta(_bajo(c.get('ruta'), 'Study Cases')), c.get('caso')) == (origen['carpeta'], origen['caso'])), None)
+    if caso is None:
+        raise PitError(f'el .pfd base no tiene el caso {origen["carpeta"]}\\{origen["caso"]}')
+    cargas = _cargas_del_caso(caso)
+    out: dict[str, dict[str, float]] = {}
+    for codigo, barra in barras.items():
+        final = _tramos(barra)
+        suyas = [x for x in cargas if final and _tramos(x['barra_modelo'])[-len(final):] == final]
+        if not suyas:
+            raise PitError(f'pit.digsilent.barras_f121.{codigo}: ninguna carga en servicio del caso {origen["caso"]} '
+                           f'está en la barra «{barra}»')
+        if len({x['barra_modelo'] for x in suyas}) > 1:
+            raise PitError(f'pit.digsilent.barras_f121.{codigo}: hay varias barras «{barra}»; dé su ruta: '
+                           + ', '.join(sorted({str(x['barra_modelo']) for x in suyas})))
+        con_p = any(x['p_mw'] for x in suyas)
+        out[codigo] = {x['carga']: abs(x['p_mw']) if con_p else 1.0 for x in suyas}
+    return out
+
+
+def regla_de_la_base(comparacion: Mapping[str, Any], barras: Sequence[Mapping[str, Any]],
+                     declaradas: Mapping[str, Sequence[str] | Mapping[str, float]] | None = None) -> dict[str, Any]:
+    """107:RF-242: qué cargas del ``.pfd`` base lleva cada barra del F-121 vigente (``barras``).
+
+    Los dos modelos nombran distinto la misma carga: el 23-12, de las cargas de la regla del vigente ninguna estaba en el
+    del periodo anterior, y su demanda no se habría escrito. ``comparacion`` es la de la base con el F-100 de su propio
+    periodo (:func:`comparar_f121`): basta que un caso identifique la carga de la barra por su P, porque qué carga es no
+    depende del año. ``declaradas`` (barra → cargas) son las del perfil, para los códigos nuevos, y mandan. La barra sin
+    ninguna, o cuya carga ya es de otra, queda en ``huecos`` con su causa: no se elige una por parecido."""
+    vistas: dict[str, Counter] = defaultdict(Counter)
+    partes: dict[tuple[str, tuple[str, ...]], list[list[float]]] = defaultdict(list)
+    redes: dict[str, str | None] = {}
+    for c in comparacion.get('casos') or ():
+        for f in c['barras']:
+            if f['grupo'] not in ('carga', 'reparto'):
+                continue
+            cargas = sorted(f['cargas'], key=lambda x: x['carga'])
+            clave = tuple(x['carga'] for x in cargas)
+            total = sum(x['p_mw'] for x in cargas) or None
+            vistas[f['barra']][clave] += 1
+            partes[(f['barra'], clave)].append([x['p_mw'] / total if total else 1 / len(cargas) for x in cargas])
+            redes[f['barra']] = f.get('red')
+    propuestas: dict[str, dict[str, Any]] = {}
+    for b in barras:
+        codigo = b['barra']
+        if (declaradas or {}).get(codigo):
+            suyas = declaradas[codigo]
+            # Una lista reparte por igual; con ``{carga: parte}``, cada una la suya.
+            pesos = ({str(k): float(v) for k, v in suyas.items()} if isinstance(suyas, Mapping)
+                     else {str(x): 1.0 for x in suyas})
+            total = sum(pesos.values())
+            if total <= 0:
+                raise PitError(f'pit.digsilent.cargas_f121.{codigo}: las partes tienen que sumar más de cero')
+            propuestas[codigo] = {'grupo': 'carga' if len(pesos) == 1 else 'reparto', 'estable': True, 'casos': 0,
+                                  'cargas': [{'carga': n, 'parte': round(v / total, 6)} for n, v in pesos.items()],
+                                  'red': None, 'motivo': 'declarada en el perfil'}
+        elif vistas.get(codigo):
+            clave, n = vistas[codigo].most_common(1)[0]
+            filas = partes[(codigo, clave)]
+            propuestas[codigo] = {
+                'grupo': 'carga' if len(clave) == 1 else 'reparto', 'estable': len(vistas[codigo]) == 1, 'casos': n,
+                'cargas': [{'carga': k, 'parte': round(sum(f[i] for f in filas) / len(filas), 6)}
+                           for i, k in enumerate(clave)],
+                'red': redes.get(codigo), 'motivo': f'su P del F-100 anterior, en {n} casos de la base'}
+    # Una carga es de una sola barra: gana la declarada y, si no, la que más casos identifican.
+    duenia: dict[str, str] = {}
+    huecos: list[dict[str, Any]] = []
+    regla: dict[str, dict[str, Any]] = {}
+    for codigo, r in sorted(propuestas.items(), key=lambda x: (x[1]['motivo'] != 'declarada en el perfil',
+                                                               -x[1]['casos'], x[0])):
+        otra = next((duenia[x['carga']] for x in r['cargas'] if x['carga'] in duenia), None)
+        if otra is not None:
+            huecos.append({'barra': codigo, 'grupo': 'fuera', 'causa': f'su carga en la base ya es la de {otra}'})
+            continue
+        duenia.update({x['carga']: codigo for x in r['cargas']})
+        regla[codigo] = r
+    huecos += [{'barra': b['barra'], 'grupo': 'sin_carga',
+                'causa': 'el .pfd base no la identifica con su F-100 y el perfil no la declara'}
+               for b in barras if b['barra'] not in propuestas]
+    return {'redes_area': list(comparacion.get('redes_area') or ()), 'barras': dict(sorted(regla.items())),
+            'huecos': sorted(huecos, key=lambda h: h['barra'])}
+
+
 # ------------------------------------------------------------------------------------------------ 107:RF-181
 def _instante(anio: int, hora: Any) -> int:
     """La fecha de estudio del caso: la del de referencia si cae en su año (la fijación las tiene todas en el año de su
@@ -586,36 +681,6 @@ def plan_de_reproduccion(referencia: Mapping[str, Any], regla: Mapping[str, Any]
             'carpetas_con_f121': list(regla.get('carpetas_con_f121') or ())}
 
 
-def obras_de_la_referencia(referencia: Mapping[str, Any], base: Mapping[str, Any]) -> dict[str, Any]:
-    """107:RF-181: las variaciones del de referencia que el ``.pfd`` base no tiene (por carpeta y nombre), como obras
-    para ``tools/pit_pf.py``: cada una en su carpeta, con cada etapa en su fecha (la reprogramación se conserva: la
-    etapa va en el año en que el de referencia la tiene, no en el aprobado). Sus cambios no viajan en el diagnóstico
-    (solo su clase y su nombre): la variación y la etapa se crean con su fecha y sus altas y bajas quedan nombradas como
-    hueco, para construirlas desde la red del área (107:RF-168)."""
-    en_base = {(v['carpeta'], v['variacion']) for v in base.get('variaciones') or ()}
-    obras, huecos = [], []
-    for v in referencia.get('variaciones') or ():
-        if (v['carpeta'], v['variacion']) in en_base:
-            continue
-        validas = [e for e in v['etapas'] if e.get('instante') is not None and not e.get('excluida')]
-        for e in v['etapas']:
-            if e not in validas:
-                huecos.append({'variacion': v['variacion'], 'etapa': e.get('etapa'),
-                               'causa': 'etapa sin fecha o excluida en el de referencia: no se crea'})
-        if not validas:
-            continue
-        e = validas[0]                     # la primera graba la obra; las demás se crean con su fecha (reprogramación)
-        obras.append({'obra': f'{v["variacion"]}/{e["etapa"]}', 'origen': 'referencia', 'anio': e.get('anio'),
-                      'variacion': v['variacion'], 'etapa': e['etapa'], 'instante': int(e['instante']),
-                      'carpeta': v['carpeta'], 'costo': None, 'descripcion': None, 'cambios': [],
-                      'etapas_extra': [{'etapa': x['etapa'], 'instante': int(x['instante']), 'anio': x.get('anio')}
-                                       for x in validas[1:]]})
-    if obras:
-        huecos.append({'causa': f'{len(obras)} variaciones creadas con su etapa y su fecha, sin sus altas, bajas y '
-                                'cambios: el diagnóstico solo trae su clase y su nombre'})
-    return {'obras': obras, 'huecos': huecos}
-
-
 def variaciones_del_plan(referencia: Mapping[str, Any], periodo: str) -> list[dict[str, str]]:
     """107:RF-187: las variaciones de la :func:`estructura` cuya carpeta de plan es del ``periodo`` (las obras que el
     conversor quita de la copia para crearlas él)."""
@@ -627,11 +692,30 @@ def variaciones_del_plan(referencia: Mapping[str, Any], periodo: str) -> list[di
             if v.get('periodo_plan') == codigo]
 
 
+def _activas_del_caso(caso: Mapping[str, Any], con_ruta: bool) -> set[str]:
+    """Las variaciones activas de un caso, por su ruta bajo «Variations» si el diagnóstico la trae: la fijación real
+    repite nombres entre «Alternativa 1» y «Alternativa 2» y por el nombre solo no se distinguen."""
+    if con_ruta:
+        return {'\\'.join(_bajo(r, 'Variations')) for r in caso.get('variaciones_rutas') or ()}
+    return {str(v) for v in caso.get('variaciones_activas') or ()}
+
+
+def _contenido_de(variacion: Mapping[str, Any]) -> Counter:
+    """Lo que la variación da de alta, de baja o cambia, sumadas sus etapas: (tipo, clase, nombre) con su número."""
+    return Counter((str(c.get('tipo')), str(c.get('clase')), str(c.get('nombre')))
+                   for e in variacion.get('etapas') or () for c in e.get('cambios') or ())
+
+
 def comparar_detalle(referencia: Mapping[str, Any], resultado: Mapping[str, Any], *, carpetas: Iterable[str],
                      redes_area: Iterable[str], tolerancia: float = TOLERANCIA_MW) -> dict[str, Any]:
     """107:RF-189: lo construido frente al original, de los dos diagnósticos: por caso (los de ``carpetas``), por
-    escenario, por variación (carpeta, nombre y años de sus etapas) y por carga de las ``redes_area`` (su P, ±
-    ``tolerancia``). ``misma`` solo si no hay ninguna diferencia."""
+    escenario, por variación (carpeta, nombre, años de sus etapas y lo que cambia en la red), por las variaciones
+    activas de cada caso y por carga de las ``redes_area`` (su P, ± ``tolerancia``). ``misma`` solo si no hay ninguna
+    diferencia.
+
+    El contenido y las activas entran desde el 2026-12-22: en la fijación real, 55 obras con 720 cambios se volvían a
+    crear vacías, y 80 casos con 29 conjuntos de variaciones activas salían copiados de uno solo; por nombre, carpeta
+    y año aquello era «misma estructura»."""
     pr, ps = _proyecto(referencia), _proyecto(resultado)
     carpetas, redes = set(carpetas), set(redes_area)
     diferencias: list[dict[str, Any]] = []
@@ -650,6 +734,13 @@ def comparar_detalle(referencia: Mapping[str, Any], resultado: Mapping[str, Any]
         if (cr[k].get('escenario') or None) != (cs[k].get('escenario') or None):
             diferencias.append({'tipo': 'escenario', 'carpeta': k[0], 'caso': k[1],
                                 'original': cr[k].get('escenario'), 'construido': cs[k].get('escenario')})
+        con_ruta = bool(cr[k].get('variaciones_rutas')) and 'variaciones_rutas' in cs[k]
+        va, vb = _activas_del_caso(cr[k], con_ruta), _activas_del_caso(cs[k], con_ruta)
+        if va != vb:
+            diferencias.append({'tipo': 'variaciones_activas', 'carpeta': k[0], 'caso': k[1],
+                                'original': sorted(va - vb), 'construido': sorted(vb - va),
+                                'causa': f'{len(va - vb)} activas solo en el original y {len(vb - va)} solo en lo '
+                                         'construido: el caso no estudia la misma red'})
         a = {x['carga']: x for x in _cargas_del_caso(cr[k]) if x['red'] in redes}
         b = {x['carga']: x for x in _cargas_del_caso(cs[k]) if x['red'] in redes}
         for n in sorted(a):
@@ -671,8 +762,8 @@ def comparar_detalle(referencia: Mapping[str, Any], resultado: Mapping[str, Any]
         out = {}
         for v in p.get('variaciones') or ():
             partes = _bajo(v.get('ruta'), 'Variations')
-            out[('\\'.join(partes[:-1]), v.get('variacion'))] = sorted(
-                e.get('anio') for e in v.get('etapas') or () if e.get('anio'))
+            out[('\\'.join(partes[:-1]), v.get('variacion'))] = (
+                sorted(e.get('anio') for e in v.get('etapas') or () if e.get('anio')), _contenido_de(v))
         return out
 
     vr, vs = variaciones_de(pr), variaciones_de(ps)
@@ -681,9 +772,16 @@ def comparar_detalle(referencia: Mapping[str, Any], resultado: Mapping[str, Any]
     for k in sorted(set(vs) - set(vr)):
         diferencias.append({'tipo': 'variacion_de_mas', 'carpeta': k[0], 'variacion': k[1]})
     for k in sorted(set(vr) & set(vs)):
-        if vr[k] != vs[k]:
-            diferencias.append({'tipo': 'etapas', 'carpeta': k[0], 'variacion': k[1], 'original': vr[k],
-                                'construido': vs[k]})
+        if vr[k][0] != vs[k][0]:
+            diferencias.append({'tipo': 'etapas', 'carpeta': k[0], 'variacion': k[1], 'original': vr[k][0],
+                                'construido': vs[k][0]})
+        faltan, sobran = vr[k][1] - vs[k][1], vs[k][1] - vr[k][1]
+        if faltan or sobran:
+            diferencias.append({'tipo': 'contenido', 'carpeta': k[0], 'variacion': k[1],
+                                'original': sum(vr[k][1].values()), 'construido': sum(vs[k][1].values()),
+                                'causa': 'la variación se creó vacía' if not vs[k][1] else
+                                         f'{sum(faltan.values())} cambios del original que faltan y '
+                                         f'{sum(sobran.values())} de más'})
     cuenta = Counter(d['tipo'] for d in diferencias)
     return {'misma': not diferencias, 'diferencias': diferencias, 'por_tipo': dict(sorted(cuenta.items())),
             'casos': len(cr), 'variaciones': len(vr), 'cargas_comparadas': cargas_comparadas,

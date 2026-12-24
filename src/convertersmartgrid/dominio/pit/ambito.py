@@ -129,7 +129,8 @@ def reunir(area: AreaPit, elementos: Iterable[Mapping[str, Any]]) -> Ambito:
                 amb.compartidos_sin_asignar.append(eid)
                 amb.avisos.append(f'{eid} es compartido con {", ".join(a for a in areas if a != area.codigo)} y el '
                                   'perfil no lo asigna (pit.areas[].compartidos): su diagnóstico no será completo')
-        de_set = e.get('set') is not None and str(e.get('set')) in sets
+        # 107:RF-245: lo que ya delimitó la red del proyecto (``en_area``) es del área con cualquier tensión.
+        de_set = bool(e.get('en_area')) or (e.get('set') is not None and str(e.get('set')) in sets)
         kv = e.get('kv')
         if kv is None and e.get('tipo') != 'barra':
             de_barras = [float(kv_barra[str(e[k])]) for k in _EXTREMOS if e.get(k) is not None and str(e[k]) in kv_barra]

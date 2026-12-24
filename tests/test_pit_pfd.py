@@ -476,19 +476,17 @@ def test_107_rf180_la_regla_dice_que_carpetas_llevan_el_f121_y_que_cargas_cada_b
 # ------------------------------------------------------------------------------------------- RF-181, RF-182
 def test_107_rf181_el_plan_reproduce_casos_demanda_por_regla_y_obras_por_carpeta():
     """107:RF-181 — el plan: todos los casos de la referencia en su carpeta, el F-121 de su año por la regla en las
-    carpetas que lo llevan (el reparto con sus partes) y ninguna carga en la valorización; las variaciones que la base no
-    tiene, en su carpeta y con la fecha de su etapa (la reprogramación se conserva)."""
+    carpetas que lo llevan (el reparto con sus partes) y ninguna carga en la valorización; las obras pedidas, en su
+    carpeta y con la fecha de su etapa."""
     diag = D.diagnostico()
     ref = estructura_pfd.estructura(diag)
     regla = estructura_pfd.regla_de_construccion(estructura_pfd.comparar_f121(diag, _barras()))
-    base = estructura_pfd.estructura(D.diagnostico(variaciones=[D.variacion('Variaciones\\1. PI 2017-2021',
-                                                                            '2018_Obra_B', 2018)]))
-    obras = estructura_pfd.obras_de_la_referencia(ref, base)
-    assert [(o['variacion'], o['carpeta'], o['anio']) for o in obras['obras']] == [
-        ('2019_Obra_A', 'Variaciones\\1. PI 2017-2021', 2020),
-        ('2027_Nueva', 'Variaciones\\2. PI 2025-2029\\Alternativa 1', 2027)]
-    plan = estructura_pfd.plan_de_reproduccion(ref, regla, _barras(), obras=obras['obras'], factor_potencia=0.95)
-    assert len(plan['casos']) == 7 and len(plan['variaciones']) == 2
+    obra = {'obra': 'Nueva', 'variacion': '2027_Nueva', 'carpeta': 'Variaciones\\2. PI 2025-2029\\Alternativa 1',
+            'etapa': '2027', 'instante': 1798761600, 'anio': 2027}
+    plan = estructura_pfd.plan_de_reproduccion(ref, regla, _barras(), obras=[obra], factor_potencia=0.95)
+    assert len(plan['casos']) == 7
+    assert [(v['variacion'], v['carpeta'], v['anio']) for v in plan['variaciones']] == [
+        ('2027_Nueva', obra['carpeta'], 2027)]
     diag27 = next(c for c in plan['casos'] if c['carpeta'] == '1. DIAGNOSTICO' and c['anio'] == 2027)
     cargas = {x['carga']: x['p_mw'] for x in diag27['cargas']}
     assert cargas == {'lod abc10': 5.5, 'lod pqr10': 4.4, 'lod defno10a': 6.6, 'lod defno10b': 4.4}
@@ -598,6 +596,28 @@ def test_107_rf182_cerrar_la_construccion_compara_y_guarda(tmp_path):
     assert openpyxl.load_workbook(estado['ficheros']['resultado_xlsx']).sheetnames == ['Diferencias', 'Huecos']
 
 
+def test_107_rf242_las_cargas_de_cada_barra_salen_del_modelo_anterior_con_su_propio_f100():
+    """107:RF-242 — la barra que un solo caso identifica ya tiene su carga; la de código nuevo, la declarada, que manda;
+    una carga no es de dos barras; y la que nadie identifica queda como hueco con su causa."""
+    def fila(barra, grupo, *cargas):
+        return {'barra': barra, 'grupo': grupo, 'red': 'R', 'cargas': [{'carga': c, 'p_mw': p} for c, p in cargas]}
+
+    comparacion = {'redes_area': ['R'], 'casos': [
+        {'barras': [fila('ABC010', 'sin_carga'), fila('DEF010', 'reparto', ('L2', 1.0), ('L3', 3.0)),
+                    fila('GHI010', 'carga', ('L4', 2.0)), fila('XYZ010', 'fuera', ('L9', 2.0))]},
+        {'barras': [fila('ABC010', 'carga', ('L1', 5.0)), fila('GHI010', 'carga', ('L4', 2.0)),
+                    fila('JKL010', 'carga', ('L4', 2.0))]}]}
+    barras = [{'barra': b} for b in ('ABC010', 'DEF010', 'GHI010', 'JKL010', 'NUEVA023', 'XYZ010')]
+    r = estructura_pfd.regla_de_la_base(comparacion, barras, {'NUEVA023': ['L5']})
+    assert {b: [(c['carga'], c['parte']) for c in x['cargas']] for b, x in r['barras'].items()} == {
+        'ABC010': [('L1', 1.0)], 'DEF010': [('L2', 0.25), ('L3', 0.75)], 'GHI010': [('L4', 1.0)],
+        'NUEVA023': [('L5', 1.0)]}
+    assert [(h['barra'], h['grupo']) for h in r['huecos']] == [('JKL010', 'fuera'), ('XYZ010', 'sin_carga')]
+    assert 'GHI010' in r['huecos'][0]['causa']
+    r = estructura_pfd.regla_de_la_base(comparacion, barras, {'NUEVA023': {'L5': 3, 'L6': 1}})
+    assert [(c['carga'], c['parte']) for c in r['barras']['NUEVA023']['cargas']] == [('L5', 0.75), ('L6', 0.25)]
+
+
 # ------------------------------------------------------------------------------------------- RF-187 a RF-189
 def _como_lo_deja_el_guion(diag: dict, plan: dict) -> dict:
     """Lo que releería el guion tras el plan, sin DIgSILENT: las variaciones quitadas y vueltas a crear con su etapa, y
@@ -626,17 +646,18 @@ def _como_lo_deja_el_guion(diag: dict, plan: dict) -> dict:
     return out
 
 
-def test_107_rf187_sobre_la_referencia_se_quitan_las_obras_del_periodo_y_se_vuelven_a_crear(tmp_path):
-    """107:RF-187 — sobre una copia del vigente: el plan quita las variaciones del plan del periodo y las crea con su
-    carpeta y su fecha; solo reconstruye los casos de las carpetas con el F-121, con sus cargas desde el F-121."""
+def test_107_rf187_sobre_la_referencia_se_quitan_las_obras_del_periodo_y_no_se_reponen_vacias(tmp_path):
+    """107:RF-187 — sobre una copia del vigente: el plan quita las variaciones del plan del periodo sin volver a crearlas
+    vacías, y solo escribe en los casos de las carpetas con el F-121, que se conservan, sus cargas desde el F-121."""
     libro = D.libro_f100(tmp_path / 'F-100.xlsx')
     diag = D.diagnostico()
     res = pfd_pit.analizar_referencia(tmp_path / 'ws', diag, libro)
     plan = pfd_pit.plan_de_construccion(res, libro, copia='V_csg', carpeta='PIT-X', sobre_referencia=True,
                                         periodo='2025-2029')
     assert plan['quitar_variaciones'] == [{'carpeta': 'Variaciones\\2. PI 2025-2029\\Alternativa 1', 'variacion': '2027_Nueva'}]
-    assert [(o['variacion'], o['anio'], o['carpeta']) for o in plan['obras_pfd']] == [
-        ('2027_Nueva', 2027, 'Variaciones\\2. PI 2025-2029\\Alternativa 1')]
+    assert plan['obras_pfd'] == [] and 'por_anios' not in plan
+    assert any('red base sin las obras' in h['causa'] for h in plan['estructura']['huecos'])
+    assert all(c['conservar'] and c['cargas'] for c in plan['estructura']['casos'])
     assert {c['carpeta'] for c in plan['estructura']['casos']} == set(res['regla']['carpetas_con_f121'])
     with pytest.raises(PitError, match='periodo'):
         pfd_pit.plan_de_construccion(res, libro, copia='V_csg', carpeta='PIT-X', sobre_referencia=True)
@@ -706,8 +727,175 @@ def test_107_rf189_lo_construido_frente_al_original_por_caso_escenario_variacion
                                         periodo='2025-2029')
     cierre = pfd_pit.cerrar_construccion(tmp_path / 'ws', res, {'estructura': {
         'diagnostico': _como_lo_deja_el_guion(diag, plan)}, 'plan': plan})
-    assert cierre['detalle']['misma'], cierre['detalle']['diferencias']
-    assert pfd_pit.leer_estado(tmp_path / 'ws')['construccion']['por_tipo'] == cierre['detalle']['por_tipo']
+    # La obra del vigente que se quitó es una diferencia; ninguna carga del área cambia.
+    assert not cierre['detalle']['misma'] and cierre['detalle']['por_tipo'] == {'variacion_que_falta': 1}
+    # Una variación creada con su carpeta y su fecha, pero sin lo que cambia en la red, no es la misma.
+    hueca = copy.deepcopy(diag)
+    hueca['proyectos'][0]['variaciones'][-1]['etapas'][0]['cambios'] = []
+    h = estructura_pfd.comparar_detalle(diag, hueca, carpetas=regla['carpetas_con_f121'],
+                                        redes_area=regla['redes_area'])
+    assert [(x['tipo'], x['variacion'], x['original'], x['construido'], x['causa']) for x in h['diferencias']] == [
+        ('contenido', '2027_Nueva', 1, 0, 'la variación se creó vacía')]
+    assert pfd_pit.leer_estado(tmp_path / 'ws')['construccion']['por_tipo'] == {
+        'carpeta_de_plan_que_falta': 1, 'variacion_que_falta': 1}
+
+
+def _estudio(cambios):
+    return {'anios': [{'anio': a, 'relativo': i + 1, 'carpeta': f'PIT/Año {i + 1:02d}'} for i, a in enumerate(D.ANIOS)],
+            'obras': [{'nombre': 'Banco Abc', 'anio_entrada': 2027, 'cambios': cambios, 'variacion': 'PIT_2027_Banco Abc',
+                       'motivo': 'tensión de Abc'}]}
+
+
+def test_107_rf241_sobre_el_vigente_entran_las_obras_del_estudio_con_sus_cambios(tmp_path):
+    """107:RF-241 — con el estudio por años del espacio, la obra entra con sus altas y cada año copia su caso de la carpeta
+    del diagnóstico; una obra sin altas ni bajas se rechaza; sin estudio en el espacio no se inventa ninguna."""
+    libro = D.libro_f100(tmp_path / 'F-100.xlsx')
+    raiz = tmp_path / 'ws'
+    res = pfd_pit.analizar_referencia(raiz, D.diagnostico(), libro)
+    assert pfd_pit.estudio_del_conversor(raiz, 'AD99', '2025-2029') is None
+    alta = {'accion': 'alta', 'elemento': {'id': 'n/banco', 'tipo': 'compensacion', 'barra': 'AREA.ElmNet/b', 'q_mvar': 3}}
+    ruta = raiz / 'expedientes_pit' / 'AD99' / '2025-2029' / 'estudio_por_anios.json'
+    ruta.parent.mkdir(parents=True)
+    ruta.write_text(json.dumps(_estudio([alta])), encoding='utf-8')
+    pedido = {'copia': 'V_csg', 'carpeta': 'PIT-X', 'sobre_referencia': True, 'periodo': '2025-2029'}
+    plan = pfd_pit.plan_de_construccion(res, libro, estudio=pfd_pit.estudio_del_conversor(raiz, 'AD99', '2025-2029'),
+                                        **pedido)
+    assert [(o['obra'], o['anio'], o['cambios']) for o in plan['obras_pfd']] == [('Banco Abc', 2027, [alta])]
+    assert plan['estudios'] == ['ComLdf']
+    assert [(a['anio'], a['origen'], a['origen_carpeta']) for a in plan['por_anios']['anios']] == [
+        (2026, '2026', '1. DIAGNOSTICO'), (2027, '2027', '1. DIAGNOSTICO')]
+    assert [o['variacion'] for o in plan['por_anios']['obras']] == [plan['obras_pfd'][0]['variacion']]
+    with pytest.raises(PitError, match='vacías'):
+        pfd_pit.plan_de_construccion(res, libro, estudio=_estudio([]), **pedido)
+    ruta.write_text('{', encoding='utf-8')
+    with pytest.raises(PitError, match='vuelva a armar'):
+        pfd_pit.estudio_del_conversor(raiz, 'AD99', '2025-2029')
+
+
+def test_107_rf244_sobre_el_modelo_anterior_no_se_quita_ni_se_copia_ninguna_obra(tmp_path):
+    """107:RF-242, 107:RF-244 — sobre el .pfd anterior: ninguna variación se quita ni se copia vacía del vigente; entran las
+    obras del estudio con sus altas, y los casos del diagnóstico de sus años llevan el F-121 en las cargas de la base,
+    copiados de su caso de origen."""
+    libro = D.libro_f100(tmp_path / 'F-100.xlsx')
+    raiz = tmp_path / 'ws'
+    diag = D.diagnostico()
+    res = pfd_pit.analizar_referencia(raiz, diag, libro)
+    base = json.loads(json.dumps(diag))
+    for c in base['proyectos'][0]['casos']:                  # la misma red con otros nombres de carga
+        for x in c['cargas']:
+            x['carga'] = 'Vieja ' + x['carga']
+            x['ruta'] = x['ruta'].replace('lod ', 'Vieja lod ')
+    base['proyectos'][0]['variaciones'] = []
+    origen = {'carpeta': '1. DIAGNOSTICO', 'caso': '2026'}
+    with pytest.raises(PitError, match='no tiene el caso'):
+        pfd_pit.analizar_base(raiz, base, libro, libro, proyecto='Anterior', caso_origen={**origen, 'caso': '1999'})
+    ab = pfd_pit.analizar_base(raiz, base, libro, libro, proyecto='Anterior', caso_origen=origen)
+    assert pfd_pit.leer_analisis_base(raiz, 'Anterior') == ab and pfd_pit.leer_analisis_base(raiz, 'Otro') is None
+    alta = {'accion': 'alta', 'elemento': {'id': 'n/banco', 'tipo': 'compensacion', 'barra': 'AREA.ElmNet/b', 'q_mvar': 3}}
+    plan = pfd_pit.plan_de_construccion(res, libro, copia='A_csg', carpeta='PIT-X', base=base, periodo='2025-2029',
+                                        estudio=_estudio([alta]), analisis_base=ab)
+    assert 'quitar_variaciones' not in plan
+    assert [(o['obra'], o['cambios']) for o in plan['obras_pfd']] == [('Banco Abc', [alta])]
+    assert plan['estructura']['caso_origen'] == origen
+    assert {c['carpeta'] for c in plan['estructura']['casos']} == {'1. DIAGNOSTICO'}
+    for c in plan['estructura']['casos']:
+        assert c['cargas'] and all(x['carga'].startswith('Vieja ') for x in c['cargas'])
+    assert [a['origen_carpeta'] for a in plan['por_anios']['anios']] == ['1. DIAGNOSTICO'] * 2
+
+
+def test_107_rf242_la_demanda_va_a_la_carga_conectada_a_la_barra_que_dice_el_f100(tmp_path):
+    """107:RF-242 — con ``barras_f121`` la carga sale de la barra del modelo en el caso de origen y no de su nombre; sin
+    carga en la barra, con la barra repetida o declarada dos veces, se dice y no se elige otra."""
+    libro = D.libro_f100(tmp_path / 'F-100.xlsx')
+    base = D.diagnostico()
+    origen = {'carpeta': '1. DIAGNOSTICO', 'caso': '2026'}
+    caso = next(c for c in base['proyectos'][0]['casos']
+                if c['caso'] == '2026' and '1. DIAGNOSTICO' in c['ruta'])
+    red = '\\csg.IntUser\\Vigente.IntPrj\\Network Data.IntPrjfolder\\AREA.ElmNet\\'
+    caso['cargas'] = [{**x, 'barra': f'{red}B{i}.ElmTerm'} for i, x in enumerate(caso['cargas'])]
+    caso['cargas'] += [{'carga': n, 'ruta': f'{red}{n}.ElmLod', 'barra': f'{red}{b}.ElmTerm', 'kv': 22.9, 'p_mw': p,
+                        'escala': 1.0} for n, b, p in (('Otro nombre', 'NUEVA 23', 27.0), ('Parecida', 'LEJOS 23', 9.0),
+                                                       ('Una', 'S1.ElmSubstat\\1', 3.0), ('Dos', 'S1.ElmSubstat\\1', 1.0),
+                                                       ('Tres', 'S2.ElmSubstat\\1', 5.0))]
+    codigo = estructura_pfd.barras_f121(leer_formato_publicado(libro, 'F-121'))[0]['barra']
+
+    def analizar(barra, **mas):
+        return pfd_pit.analizar_base(tmp_path / 'ws', base, libro, libro, proyecto='Anterior',
+                                     **{'caso_origen': origen, 'en_barras': {codigo: barra}, **mas})
+    assert [x['carga'] for x in analizar('Nueva 23')['regla']['barras'][codigo]['cargas']] == ['Otro nombre']
+    assert {x['carga']: x['parte'] for x in analizar('S1\\1')['regla']['barras'][codigo]['cargas']} == {'Una': .75, 'Dos': .25}
+    for barra, mas, dice in (('NO HAY', {}, 'ninguna carga'), ('1', {}, 'varias barras'),
+                             ('NUEVA 23', {'caso_origen': None}, 'caso_origen'),
+                             ('NUEVA 23', {'declaradas': {codigo: ['Parecida']}}, 'a la vez')):
+        with pytest.raises(PitError, match=dice):
+            analizar(barra, **mas)
+
+
+def test_107_rf187_cada_caso_conserva_sus_variaciones_y_solo_cambia_su_demanda():
+    """107:RF-187, RF-241 — con el doble de DIgSILENT: dos casos «2026» en carpetas distintas, cada uno con su variación,
+    siguen con la suya tras escribir la demanda; el año del PIT copia el de la carpeta pedida; un caso que falta se
+    dice y la corrida no se da por buena."""
+    app = _app()
+    estudios, esc = app.carpetas['study'], app.carpetas['scen']
+    previo = app.GetActiveStudyCase()
+    carga = next(c for c in app.GetCalcRelevantObjects('*.ElmLod') if c.loc_name == 'F1_S1')
+    for carpeta in ('DIAG', 'ALT'):
+        v = _variacion_fake(app.carpetas['scheme'], f'V_{carpeta}', 2020)
+        previo.Activate()
+        caso = estudios.CreateObject('IntFolder', carpeta).AddCopy(previo, '2026')
+        caso.Activate()
+        v.Activate()
+        e = esc.CreateObject('IntFolder', carpeta).CreateObject('IntScenario', '2026')
+        e.Activate()
+        e.Save()
+    previo.Activate()
+    app.proyecto.desc = [guion.MARCA_COPIA + json.dumps({'de': 'V'})]
+
+    def fila(carpeta, caso, p):
+        return {'carpeta': carpeta, 'caso': caso, 'anio': 2026, 'instante': 1, 'escenario': caso, 'conservar': True,
+                'carpeta_escenario': carpeta, 'cargas': [{'carga': 'F1_S1', 'p_mw': p}]}
+
+    plan = {'obras_pfd': [], 'releer': False, 'estructura': {'casos': [fila('DIAG', '2026', 1.5), fila('ALT', '2026', 2.5)]}}
+    informe, codigo = guion.obras_y_casos(app, {**plan, 'por_anios': {
+        'casos': {'sin': 'Sin proyecto'}, 'anios': [{'anio': 2026, 'relativo': 1, 'carpeta': 'PIT/Año 01', 'origen': '2026',
+                                                     'origen_carpeta': 'ALT'}]}})
+    assert codigo == 0, informe
+    for carpeta, p in (('DIAG', 1.5), ('ALT', 2.5)):
+        casos = _en_carpeta(estudios, carpeta).GetContents('*.IntCase')
+        assert len(casos) == 1
+        casos[0].Activate()
+        assert {v.loc_name for v in app.GetActiveNetworkVariations()} & {'V_DIAG', 'V_ALT'} == {f'V_{carpeta}'}
+        assert carga.plini == pytest.approx(p)
+    del_anio = next(c for c in estudios.GetContents('*.IntCase', 1) if c.loc_name == 'Sin proyecto')
+    del_anio.Activate()
+    assert {v.loc_name for v in app.GetActiveNetworkVariations()} & {'V_DIAG', 'V_ALT'} == {'V_ALT'}
+    previo.Activate()
+    plan['estructura']['casos'] = [fila('DIAG', '2031', 1.0)]
+    informe, codigo = guion.obras_y_casos(app, plan)
+    assert codigo == 2 and '2031' in informe['error'] and 'no está en la copia' in informe['error']
+
+
+@pytest.mark.parametrize('con_rutas', [True, False])
+def test_107_rf189_un_caso_con_otras_variaciones_activas_no_estudia_la_misma_red(con_rutas):
+    """107:RF-189 — dos alternativas con una obra del mismo nombre: el caso que activa la de la otra carpeta es una
+    diferencia por su ruta; sin rutas en el diagnóstico, se comparan los nombres."""
+    import copy
+
+    diag = D.diagnostico()
+    regla = estructura_pfd.regla_de_construccion(estructura_pfd.comparar_f121(diag, _barras()))
+    otro = copy.deepcopy(diag)
+    for d, alternativa, nombre in ((diag, 'Alternativa 1', 'A'), (otro, 'Alternativa 2', 'B')):
+        caso = next(c for c in d['proyectos'][0]['casos'] if c['caso'] == '2026' and 'DIAGNOSTICO' in c['ruta'])
+        caso['variaciones_activas'] = ['Obra' if con_rutas else nombre]
+        if con_rutas:
+            caso['variaciones_rutas'] = [f'\\P.IntPrj\\Variations.IntPrjfolder\\{alternativa}.IntFolder\\Obra.IntScheme']
+        else:
+            caso.pop('variaciones_rutas', None)
+    r = estructura_pfd.comparar_detalle(diag, otro, carpetas=regla['carpetas_con_f121'], redes_area=regla['redes_area'])
+    assert r['por_tipo'] == {'variaciones_activas': 1} and not r['misma']
+    dif = r['diferencias'][0]
+    assert (dif['original'], dif['construido']) == (
+        (['Alternativa 1\\Obra'], ['Alternativa 2\\Obra']) if con_rutas else (['A'], ['B']))
 
 
 # ------------------------------------------------------------------------------------------------------- RF-184
@@ -742,21 +930,21 @@ def test_107_rf184_real_el_pfd_vigente_y_su_f100():
                     reason='sin CSG_PFD_DIAGNOSTICO y CSG_PIT_F100 (el diagnóstico de un .pfd vigente y su F-100)')
 def test_107_rf187_rf189_real_construir_sobre_el_vigente_sin_sus_obras(tmp_path):
     """107:RF-187, RF-189 — con el diagnóstico real: el plan sobre una copia del vigente quita sus obras del periodo
-    del F-100 y las vuelve a crear en su carpeta y su año; lo que releería el guion, frente al original, no tiene
-    casos ni variaciones de más o de menos, y las cargas que difieren son solo las de las barras que el F-121 no
-    reproduce (cada una con su motivo)."""
+    del F-100 y no repone ninguna vacía; lo que releería el guion, frente al original, solo difiere en esas obras, una a
+    una, y ninguna carga del área cambia: es la red base de la demostración."""
     diag = json.loads(Path(os.environ['CSG_PFD_DIAGNOSTICO']).read_text(encoding='utf-8'))
     f100 = os.environ['CSG_PIT_F100']
     periodo = procedimiento.periodo_del_f100(f100)['periodo']
     res = pfd_pit.analizar_referencia(tmp_path / 'ws', diag, f100)
     plan = pfd_pit.plan_de_construccion(res, f100, copia='V_csg', carpeta='PIT-X', sobre_referencia=True,
                                         periodo=periodo)
-    assert plan['quitar_variaciones'] and len(plan['obras_pfd']) == len(plan['quitar_variaciones'])
+    assert plan['quitar_variaciones'] and not plan['obras_pfd']
     cierre = pfd_pit.cerrar_construccion(tmp_path / 'ws', res, {'estructura': {
         'diagnostico': _como_lo_deja_el_guion(diag, plan)}, 'plan': plan})
     tipos = cierre['detalle']['por_tipo']
     # Cada caso con el reparto que tiene (RF-187): ninguna carga del área difiere del original.
-    assert cierre['detalle']['misma'] and cierre['comparacion']['misma'], (tipos, cierre['comparacion'])
+    assert tipos == {'variacion_que_falta': len(plan['quitar_variaciones'])}, tipos
+    assert not cierre['comparacion']['misma']
     assert cierre['detalle']['cargas_iguales'] == cierre['detalle']['cargas_comparadas'] > 0
     print(json.dumps({'periodo': periodo, 'quitadas': len(plan['quitar_variaciones']),
                       'casos_reconstruidos': len(plan['estructura']['casos']), 'detalle': {

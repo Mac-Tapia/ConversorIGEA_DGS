@@ -1,7 +1,7 @@
 """Spec 107, P-REG — la tasa, la vida útil y el COyM del PIT desde el registro normativo REAL (107:RF-5, 107:RF-7,
 107:RF-8 y sus aclaraciones): la tasa del art. 79 de la LCE con su verificación estructurada, la vida útil del
 art. 24.2 de la Norma Tarifas, y los porcentajes del COyM de la RCD 163-2021-OS/CD por elemento, según su ubicación,
-su nivel de tensión y el año, con su vigencia; un año sin porcentaje publicado es un hueco nombrado. La red, la
+su nivel de tensión y el año, con su vigencia; un año sin porcentaje publicado toma el de la apertura (RF-279). La red, la
 demanda y los costos son sintéticos y sorteados (``datos_pit``): ninguna cifra de una empresa."""
 from __future__ import annotations
 
@@ -67,9 +67,9 @@ def _alta(elemento, codigo):
     return {'accion': 'alta', 'elemento': elemento, 'costo': {'codigo': codigo, 'cantidad': 1, 'unidad': 'u'}}
 
 
-def _una(red, demanda, anios, registro, cambios, ubicacion='costa'):
+def _una(red, demanda, anios, registro, cambios, ubicacion='costa', fecha='2025-06-01'):
     comp = evaluar(red, [{'nombre': 'alt', 'cambios': cambios}], demanda, anios, registro, _tablas(),
-                   ubicacion=ubicacion)
+                   ubicacion=ubicacion, fecha=fecha)
     return comp, comp.alternativas[0]
 
 
@@ -175,7 +175,7 @@ def test_transformador_mayor_tension_y_elevador_avisa_la_discrepancia(registro):
     assert f'{CUADRO_163["costa"]["MT"]:g} %' in avisos[0] and f'{CUADRO_163["costa"]["AT"]:g} %' in avisos[0]
 
 
-def _expediente(tmp_path, anios, ubicacion='costa'):
+def _expediente(tmp_path, anios, ubicacion='costa', **cambios):
     """El expediente sintético de punta a punta (test_pit_armado) con el registro REAL solo, llevado a ``anios``."""
     x = _caso_armado(tmp_path)
     x['registro'] = cargar_registro(NORMATIVA)
@@ -188,17 +188,34 @@ def _expediente(tmp_path, anios, ubicacion='costa'):
         c['anio'] = anios[1]
     if ubicacion:
         x['perfil']['pit']['areas'][0]['ubicacion'] = ubicacion
-    return _armar(x)
+    # 107:RF-279: las reglas son las de la apertura, así que se abre con el cuadro vigente y no en el 2001 del caso.
+    return _armar(x, **{'fecha_apertura': '2025-06-01', **cambios})
 
 
-def test_anio_posterior_a_abril_2027_es_hueco_y_el_expediente_es_de_diagnostico(tmp_path):
-    """Aclaración de 107:RF-5 — un año del PIT después de abril de 2027 no tiene porcentaje de COyM publicado: queda
-    con su hueco nombrado, sin suponer ninguno, y el expediente sale «DE DIAGNÓSTICO» con ese pendiente."""
-    r = _expediente(tmp_path, CON_POSTERIOR)
+def test_anio_sin_cuadro_publicado_usa_el_de_la_apertura_y_lo_avisa(registro):
+    """107:RF-279 — los años posteriores a abril de 2027 toman el cuadro vigente en la apertura, con un solo aviso que
+    nombra la norma y los años; el que sí lo tiene publicado no entra en el aviso."""
+    red, demanda, _, trafo = _caso([2025, 2026, 2028])
+    comp, alt = _una(red, demanda, [2025, 2026, 2028], registro, [_alta({**trafo, 'id': 'T-n'}, 'TP-SINT')])
+    assert alt.completa, alt.motivos
+    assert {d['anio']: d['pct'] for d in alt.coym_detalle}[2028] == CUADRO_163['costa']['AT']
+    avisos = [a for a in comp.avisos if 'vigente en la apertura' in a]
+    assert len(avisos) == 1 and '2028' in avisos[0] and '2026' not in avisos[0].split('usa el cuadro')[0]
+    assert 'RCD 163-2021-OS/CD' in avisos[0] and '2027-04-30' in avisos[0]
+
+
+def test_expediente_con_anio_posterior_al_cuadro_sale_como_estudio(tmp_path):
+    """107:RF-279 — abierto con el cuadro vigente, el expediente con un año posterior a abril de 2027 es un estudio."""
+    r = _expediente(tmp_path, CON_POSTERIOR, fecha_apertura='2026-06-01')
+    assert r['tipo'] == TIPO_ESTUDIO, r['pendientes_del_armado']
+
+
+def test_sin_cuadro_en_la_apertura_es_hueco_y_el_expediente_es_de_diagnostico(tmp_path):
+    """Aclaración de 107:RF-5, 107:RF-279 — si la apertura tampoco tiene cuadro publicado, no se supone ninguno: el
+    hueco queda nombrado y el expediente sale «DE DIAGNÓSTICO» con ese pendiente."""
+    r = _expediente(tmp_path, CON_POSTERIOR, fecha_apertura='2028-06-01')
     assert r['tipo'] == TIPO_DIAGNOSTICO
-    huecos = [p for p in r['pendientes'] if p.get('fichero') == 'alternativas.json']
-    assert any(p['campo'].endswith(f'pit.coym_pct.{CON_POSTERIOR[1]}') and 'sin porcentaje de COyM publicado'
-               in p['causa'] for p in huecos), r['pendientes']
+    assert any('falta la regla pit.coym_pct' in str(p) for p in r['pendientes_del_armado']), r['pendientes_del_armado']
 
 
 def test_con_las_reglas_presentes_el_expediente_completo_deja_de_ser_de_diagnostico(tmp_path):

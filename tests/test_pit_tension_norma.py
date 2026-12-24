@@ -55,6 +55,8 @@ def _flujo(monkeypatch, base, n_1=None):
         v = base if not fuera else (n_1 if n_1 is not None else base)
         return {'resultado': ResultadoFlujo(motor, True, tuple(fuera), dict(v))}
     monkeypatch.setattr(dg, 'ejecutar', falso)
+    # Las contingencias las calcula el reparto del N-1 (107:RF-272), que llama al motor desde su propio módulo.
+    monkeypatch.setattr('convertersmartgrid.adaptadores.pit.motores.ejecutar', falso)
 
 
 def _registro():

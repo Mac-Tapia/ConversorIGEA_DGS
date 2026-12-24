@@ -14,14 +14,18 @@ calcula **falte y se diga**, en vez de inventarse; y cada resultado nombra el mo
 """
 from __future__ import annotations
 
+import contextlib
+import os
+import threading
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Iterator, Mapping, Sequence
 
 from ...dominio.pit import PitError
 from ...aplicacion.pit.red_area import RedArea
 from .red_pandapower import calcular, cortocircuito, faltan_para_cortocircuito
 
-__all__ = ['ESTUDIOS', 'MOTORES', 'Capacidad', 'capacidad', 'ejecutar', 'elegir_motor', 'estado_de_trabajo',
+__all__ = ['ESTUDIOS', 'MOTORES', 'Capacidad', 'EstudioCancelado', 'RepartoN1', 'capacidad', 'ejecutar', 'elegir_motor', 'estado_de_trabajo',
            'leer_informe_pf', 'plan_pf']
 
 MOTORES = ('abierto', 'digsilent')
@@ -194,3 +198,92 @@ def ejecutar(estudio: str, red: RedArea, cargas: Mapping[str, tuple[float, float
         return {**base, 'disponible': True, 'resultado': cortocircuito(red, fuera=fuera)}
     r = calcular(red, cargas, fuera=fuera)
     return {**base, 'disponible': True, 'resultado': r}
+
+
+# ------------------------------------------------------------------------------- 107:RF-272, RF-273: el N-1 repartido
+#: Desde cuántas barras compensa arrancar procesos: cada uno tarda unos segundos en cargar pandapower.
+BARRAS_PARA_REPARTIR = 60
+#: Tope de procesos: cada uno ocupa unos 250 MB, y el equipo del operador comparte la memoria con DIgSILENT.
+PROCESOS_N1_MAX = 4
+_HILOS = ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS')
+
+
+class EstudioCancelado(Exception):
+    """El operador canceló: se deja el estudio en la contingencia en que está (107:RF-273)."""
+
+
+def procesos_del_n1(red: RedArea) -> int:
+    """En serie en una red pequeña; en una grande, hasta :data:`PROCESOS_N1_MAX` y nunca más de la mitad del equipo."""
+    if len(red.de_tipo('barra')) < BARRAS_PARA_REPARTIR:
+        return 1
+    return max(1, min(PROCESOS_N1_MAX, (os.cpu_count() or 1) // 2))
+
+
+@contextlib.contextmanager
+def _un_hilo_por_proceso() -> Iterator[None]:
+    """Los procesos nacen con un hilo de cálculo (065:RF-25): el reparto ya lo dan ellos."""
+    previos = {v: os.environ.get(v) for v in _HILOS}
+    for v in _HILOS:
+        os.environ.setdefault(v, '1')
+    try:
+        yield
+    finally:
+        for v, valor in previos.items():
+            if valor is None:
+                os.environ.pop(v, None)
+
+
+def _contingencia(red: RedArea, cargas: Mapping[str, tuple[float, float]], motor: str, eid: str) -> Any:
+    return ejecutar('n_1', red, cargas, motor=motor, fuera=[eid])['resultado']
+
+
+class RepartoN1:
+    """107:RF-272: las contingencias N-1 de un estado de la red, entre varios procesos y en el orden de la norma.
+
+    Cada contingencia es un flujo que no depende de las demás. El 23-12, en el área real, un diagnóstico tardaba cerca de
+    un minuto en serie y la escalera del PIT hace decenas por año. Los procesos se reutilizan entre diagnósticos. Si no
+    arrancan o caen, se calcula en serie y ``avisos`` lo dice: el reparto acelera, no decide."""
+
+    def __init__(self, procesos: int = 1, cancel: threading.Event | None = None) -> None:
+        self.procesos, self.cancel, self.avisos = max(1, int(procesos)), cancel, []
+        self._pool: ProcessPoolExecutor | None = None
+
+    def __enter__(self) -> RepartoN1:
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            self._pool = None
+
+    def comprobar(self) -> None:
+        if self.cancel is not None and self.cancel.is_set():
+            raise EstudioCancelado()
+
+    def __call__(self, red: RedArea, cargas: Mapping[str, tuple[float, float]], motor: str,
+                 ids: Sequence[str]) -> list[Any]:
+        self.comprobar()
+        if self.procesos > 1 and len(ids) > 1:
+            try:
+                with _un_hilo_por_proceso():
+                    if self._pool is None:
+                        self._pool = ProcessPoolExecutor(max_workers=self.procesos)
+                    futuros = [self._pool.submit(_contingencia, red, cargas, motor, e) for e in ids]
+                salida = []
+                for f in futuros:
+                    if self.cancel is not None and self.cancel.is_set():
+                        for otro in futuros:
+                            otro.cancel()
+                    self.comprobar()
+                    salida.append(f.result())
+                return salida
+            except (OSError, RuntimeError) as exc:                 # BrokenProcessPool es un RuntimeError
+                self.avisos.append(f'el N-1 no pudo repartirse entre procesos ({type(exc).__name__}: {exc}); se '
+                                   'calcula en serie')
+                self.__exit__()
+                self.procesos = 1
+        salida = []
+        for e in ids:
+            self.comprobar()
+            salida.append(_contingencia(red, cargas, motor, e))
+        return salida

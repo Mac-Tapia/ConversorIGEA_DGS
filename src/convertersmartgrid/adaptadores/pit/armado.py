@@ -56,6 +56,7 @@ from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.util import publicar_duradero
 from ...dominio.pit import PitError
 from .alternativas import evaluar
+from .capacidad_set import leer_f202
 from .demanda_expediente import fuentes_de_demanda
 from .demanda_norma import obras_fuera_de_concesion
 from .formatos_obras import fuente_ser
@@ -69,10 +70,12 @@ from .estudio_tarifas import estudiar_tarifas
 from .imprimible import imprimir_expediente
 from .libros import aplicar_decimales, escribir_libros
 from .llenado import llenar_formatos, llenar_formatos_de_tarifas
+from .motores import RepartoN1, procesos_del_n1
 from .planeamiento import capacidad_optima_set, seccion_optima, validar_modulo_minimo
 from .vinculos_formatos import vinculos_del_expediente
 from .plantillas import cargar_mapeo
 from .precios_barra import precios_del_estudio
+from .red_partida import pendientes_de as pendientes_de_partida, preparar as preparar_partida
 from ...dominio.pit.programa import programar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
 
@@ -458,6 +461,8 @@ def unifilar_del_expediente(carpeta: Path, red: Any, alternativas: Sequence[Mapp
 
 #: 107 T64: lo que el estudio por años deja en la carpeta del expediente.
 ESTUDIO_POR_ANIOS = 'estudio_por_anios.json'
+#: 107:RF-270: las obras de la red de partida y su contraste con el F-202.
+RED_PARTIDA = 'red_partida.json'
 OBRAS_POR_ANIO = 'obras_por_anio.xlsx'
 _COLUMNAS_OBRAS = ('obra', 'anio_entrada', 'caso', 'escenario', 'carpeta', 'retirada', 'definitiva')
 
@@ -496,16 +501,19 @@ def estudio_por_anios_del_expediente(carpeta: Path, area: Any, red: Any, proyecc
                                      fecha: str | None = None, motor: str = 'abierto', ubicacion: str = '',
                                      cancel: threading.Event | None = None, catalogo: Any = None,
                                      plan_aprobado: Mapping[str, Any] | None = None,
-                                     bajas: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+                                     bajas: Sequence[Mapping[str, Any]] = (),
+                                     partida: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     """107:RF-44 a RF-50 (107 T64): el PIT año a año dentro del expediente, con su resultado en
     ``estudio_por_anios.json`` y la tabla de obras en su libro, los dos en la relación de sustento. ``catalogo``,
     ``plan_aprobado`` y ``bajas`` van a ``por_anio.estudiar_por_anios`` (la escalera, las vinculantes y las bajas)."""
     from .por_anio import estudiar_por_anios
 
-    estudio = estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
-                                 cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha, motor=motor,
-                                 ubicacion=ubicacion, cancel=cancel, catalogo=catalogo, plan_aprobado=plan_aprobado,
-                                 bajas=bajas)
+    with RepartoN1(procesos_del_n1(red), cancel) as n1:
+        estudio = estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
+                                     cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha, motor=motor,
+                                     ubicacion=ubicacion, cancel=cancel, catalogo=catalogo,
+                                     plan_aprobado=plan_aprobado, bajas=bajas, partida=partida, n1=n1)
+    estudio.avisos += n1.avisos
     datos = estudio.como_dict()
     ruta = carpeta / ESTUDIO_POR_ANIOS
     publicar_duradero(ruta, json.dumps(datos, ensure_ascii=False, indent=1, sort_keys=True, default=str) + '\n')
@@ -575,6 +583,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                      vinculos: Sequence[Mapping[str, str]] = (),
                      por_anios: bool = False, cargas_nuevas: Sequence[Mapping[str, Any]] = (),
                      plan_aprobado: Mapping[str, Any] | None = None,
+                     red_partida: Mapping[str, Any] | None = None, f200: Path | str | None = None,
                      cancel: threading.Event | None = None,
                      on_progress: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
     """Arma y emite el expediente del área en ``raiz`` (el espacio de trabajo) y devuelve lo que salió.
@@ -587,7 +596,8 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     Con ``por_anios`` (107 T64) el estudio año a año de ``por_anio`` (con ``cargas_nuevas``) queda en el expediente:
     ``estudio_por_anios.json`` y su tabla obra → año → caso y escenario en ``obras_por_anio.xlsx``; sin alternativas,
     las obras las propone la escalera con los módulos de ``pit.modulos_obra``, y ``plan_aprobado`` (el F-305 del PIT
-    vigente, de ``obras_aprobadas.leer_obras_del_plan``) entra como obras vinculantes desde su año.
+    vigente, de ``obras_aprobadas.leer_obras_del_plan``) entra como obras vinculantes desde su año. ``red_partida`` (de
+    ``red_partida.leer_red_partida``) completa la red con las obras ya aprobadas y ``f200`` la contrasta (107:RF-267).
     """
     raiz = Path(raiz)
     pasos = 6
@@ -605,12 +615,19 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     elementos = leer_libro_red(libro_red, cfg)
     red = desde_ambito(reunir(datos_area, elementos))
     red.avisos.extend(elementos.avisos)
+    partida_futura: list[dict[str, Any]] = []
+    informe_partida = None
+    if red_partida is not None:
+        red, partida_futura, informe_partida = preparar_partida(
+            red, red_partida, int(min(anios)), leer_f202(f200)['sets'] if f200 else ())
     avance(2, pasos, 'diagnóstico')
     # La tensión, por barra desde la norma (107 T7, PIT-TEN); pit.limites del perfil queda como respaldo explícito.
     limites = limites_del_estudio(registro, perfil)
     tension = limites_de_tension(red, datos_area, registro, perfil)
-    diag = diagnosticar(datos_area, red, proyeccion, anios, limites, motor=motor,
-                        cancel=cancel, tension=tension, registro=registro)
+    with RepartoN1(procesos_del_n1(red)) as n1:                                             # 107:RF-272
+        diag = diagnosticar(datos_area, red, proyeccion, anios, limites, motor=motor,
+                            cancel=cancel, tension=tension, registro=registro, n1=n1)
+    diag.avisos += n1.avisos
     pendientes: list[str] = []
     comparacion = programa = None
     celdas: list[dict[str, Any]] = []
@@ -623,6 +640,14 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     barra = precios_del_estudio(raiz, perfil, datos_area.codigo, datos_area.precios_barra_referencia, fecha_apertura)
     pendientes += barra['pendientes']
     sustento: dict[str, Any] = {}
+    if informe_partida is not None:
+        publicar_duradero(carpeta / RED_PARTIDA, json.dumps(informe_partida, ensure_ascii=False, indent=1,
+                                                            sort_keys=True, default=str) + '\n')
+        sustento[RED_PARTIDA] = {
+            'descripcion': 'Red de partida: las obras ya aprobadas, con el documento de cada una, y la potencia instalada '
+                           'de cada SET frente a la del F-202',
+            'uso': 'instalaciones existentes y aprobadas hasta el año de la fijación (num. 5.7.2)'}
+        pendientes += pendientes_de_partida(informe_partida)
     if barra['lectura'].get('resolucion'):
         publicar_duradero(carpeta / PRECIOS_EN_BARRA, json.dumps(
             {'lectura': barra['lectura'], 'precios': barra['precios'], 'demandas_reconocidas': barra['demandas']},
@@ -649,7 +674,8 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
             demanda_alt = agregar_demanda(datos_area, red, proyeccion, factor_potencia=fp)
             comparacion = evaluar(red, elegidas, demanda_alt,
                                   [a.anio for a in diag.anios] or anios, registro,
-                                  tablas, motor=motor, cancel=cancel, ubicacion=datos_area.ubicacion,
+                                  tablas, fecha=fecha_apertura, motor=motor, cancel=cancel,
+                                  ubicacion=datos_area.ubicacion,
                                   precios_barra=barra['precios'],
                                   factor_carga=datos_area.factor_carga,
                                   energia_mwh=_energia_proyectada(datos_area, proyeccion),
@@ -701,7 +727,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
             list((alternativas or {}).get('alternativas') or ()) if elegidas is not None else [],
             tablas_anios, cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha_apertura, motor=motor,
             ubicacion=datos_area.ubicacion, cancel=cancel, catalogo=catalogo, plan_aprobado=plan_aprobado,
-            bajas=bajas)
+            bajas=bajas, partida=partida_futura)
         sustento.update(estudio_anios['sustento'])
         pendientes += estudio_anios['pendientes']
     avance(4, pasos, 'formatos de información general')

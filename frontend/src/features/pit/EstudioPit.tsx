@@ -132,6 +132,9 @@ export function EstudioPit() {
   const [f100, setF100] = useState<Entrada>(null);
   const [proyeccion, setProyeccion] = useState<Entrada>(null);
   const [alternativas, setAlternativas] = useState<Entrada>(null);
+  const [partida, setPartida] = useState<Entrada>(null);
+  const [f200, setF200] = useState<Entrada>(null);
+  const [porAnios, setPorAnios] = useState(false);
   const [red, setRed] = useState<RedDelEspacio | null>(null);
   const [elegida, setElegida] = useState('');
   const [obs, setObs] = useState<File | null>(null);
@@ -191,6 +194,8 @@ export function EstudioPit() {
       workspace_id: ws.id, area, periodo, anios: anios!, motor, ...pf,
       fuente_red_area: await idDe(libro, 'red_area'), ...(await demanda()),
       fuente_alternativas: alt, alternativa_elegida: alt ? elegida.trim() : null,
+      por_anios: porAnios,
+      fuente_red_partida: await idDe(partida, 'red_partida'), fuente_f200: partida ? await idDe(f200, 'f200') : null,
     });
   });
   const otraEmpresa = Boolean(red?.empresa && empresa && red.empresa.trim().toLowerCase() !== empresa.trim().toLowerCase());
@@ -270,6 +275,15 @@ export function EstudioPit() {
         </details>
         <ElegirFuente clase="alternativas" etiqueta="Alternativas (opcional)" accept=".json" disabled={ocupado}
           onElegir={setAlternativas} />
+        <ElegirFuente clase="red_partida" etiqueta="Obras ya aprobadas (opcional)" accept=".json" disabled={ocupado}
+          onElegir={setPartida} />
+        {partida && (
+          <ElegirFuente clase="f200" etiqueta="Libro F-200" accept={LIBROS_RED} disabled={ocupado} onElegir={setF200} />
+        )}
+        <label className="chip">
+          <input type="checkbox" checked={porAnios} disabled={ocupado} onChange={(e) => setPorAnios(e.target.checked)} />
+          Estudio año a año
+        </label>
         {alternativas && (
           <label className="field">
             <span>Alternativa elegida</span>

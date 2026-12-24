@@ -24,7 +24,10 @@ barras sin tensión (aisladas de la red externa).
 """
 from __future__ import annotations
 
+import copy
 import math
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
@@ -54,7 +57,11 @@ class ResultadoFlujo:
     extremos: dict[str, tuple[float, float]] = field(default_factory=dict)
     p_sin_servir_mw: float = 0.0
     sin_tension: list[str] = field(default_factory=list)
+    #: 107:RF-274: de las barras sin tensión, las que tienen demanda en este estado.
+    sin_servir: list[str] = field(default_factory=list)
     mensaje: str = ''
+    #: 107:RF-251: la posición de la toma de cada transformador con la que se calculó el flujo.
+    tomas: dict[str, float] = field(default_factory=dict)
 
 
 #: El tipo de barra de la red externa que la hace referencia del flujo (``bustp`` de DIgSILENT).
@@ -124,6 +131,56 @@ def _tomas(e) -> dict:
     return {**t, 'tap_changer_type': 'Ratio'} if 'tap_step_percent' in t and 'tap_side' in t else {}
 
 
+def en_paralelo(red: RedArea) -> dict[str, str]:
+    """107:RF-277: transformador → su grupo en paralelo: los que parten de la misma barra de alta y comparten una de
+    menor tensión, contando como una las barras unidas por acoplamientos cerrados. Solo los grupos de dos o más."""
+    import networkx as nx
+
+    barras = nx.Graph()
+    barras.add_nodes_from(b['id'] for b in red.de_tipo('barra'))
+    barras.add_edges_from((u['desde'], u['hasta']) for u in red.de_tipo('union') if u.get('cerrado'))
+    zona = {b: k for k, z in enumerate(nx.connected_components(barras)) for b in z}
+    grupos, de_lado = nx.Graph(), {}
+    for e in (*red.de_tipo('trafo2'), *red.de_tipo('trafo3')):
+        if _lados_abiertos(e):
+            continue
+        grupos.add_node(e['id'])
+        for lado in ('mv', 'lv'):
+            if e.get(lado):
+                clave = (zona.get(e['hv']), zona.get(e[lado]))
+                grupos.add_edge(e['id'], de_lado.setdefault(clave, e['id']))
+    return {t: min(g) for g in nx.connected_components(grupos) if len(g) > 1 for t in g}
+
+
+def _regulaciones(red: RedArea, bus: Mapping[str, int], indices: Mapping[str, tuple[str, int]], en_comun
+                  ) -> tuple[list[dict], list[str]]:
+    """107:RF-251: las tomas que regulan solas, con su barra y su banda en la tensión común, y los avisos de las que
+    piden regular y no se puede (sin banda, sin límites o con la barra remota fuera de la red): esas quedan fijas."""
+    out, avisos = [], []
+    grupos = en_paralelo(red)
+    for e in (*red.de_tipo('trafo2'), *red.de_tipo('trafo3')):
+        lado = e.get('reg_lado')
+        if not lado or _lados_abiertos(e):
+            continue
+        barra = e.get('reg_barra') or e.get(lado)
+        falta = [k for k in ('reg_vm_min_pu', 'reg_vm_max_pu', 'tap_min', 'tap_max', 'tap_neutral', 'tap_step_percent',
+                             'tap_side') if e.get(k) is None]
+        if barra not in bus:
+            falta.append(f'la barra {barra}, que no está en la red')
+        if falta:
+            avisos.append(f"{e['id']}: toma automática sin {', '.join(falta)}; queda fija")
+            continue
+        tabla, i = indices[e['id']]
+        # Subir la toma sube la tensión de su propio lado y baja la de los otros; con el escalón negativo, al revés.
+        sube = (1 if lado == e['tap_side'] else -1) * (1 if float(e['tap_step_percent']) > 0 else -1)
+        out.append({'id': e['id'], 'tabla': tabla, 'i': i, 'bus': bus[barra], 'sube': sube,
+                    'grupo': grupos.get(e['id']) if lado != 'hv' else None,
+                    'paso': abs(float(e['tap_step_percent'])) / 100,
+                    'limites': (math.ceil(float(e['tap_min'])), math.floor(float(e['tap_max']))),
+                    'banda': (en_comun(barra, e['reg_vm_min_pu']), en_comun(barra, e['reg_vm_max_pu']))})
+    return out, avisos
+
+
 def nominales_comunes(red: RedArea) -> dict[str, float]:
     """107:RF-29: la tensión nominal con que el motor abierto calcula cada barra: la común de su zona galvánica (las
     barras unidas por líneas, acoplamientos y ramas serie, sin transformadores), la más frecuente de la zona (y, si
@@ -150,7 +207,8 @@ def nominales_comunes(red: RedArea) -> dict[str, float]:
     return comun
 
 
-def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set[str]):
+def _armar(pp, red: RedArea):
+    """La red entera en servicio y sin demanda: lo que no cambia de un caso a otro (107:RF-247)."""
     # 107:RF-27: la frecuencia de las líneas (``f_hz``, la nominal del tipo en DIgSILENT): con la de fábrica de
     # pandapower (50 Hz) la susceptancia de una red de 60 Hz salía un 17 % baja.
     frecuencias = [float(e['f_hz']) for e in red.de_tipo('linea') if e.get('f_hz')]
@@ -168,7 +226,7 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
 
     for g in referencias(red):
         pp.create_ext_grid(net, bus[g['barra']], vm_pu=en_comun(g['barra'], g['vm_pu']), name=g['id'],
-                           in_service=g['id'] not in fuera)
+                           va_degree=float(g.get('va_grados') or 0.0))                         # 107:RF-245
     net['control_remoto'] = []
     for g in inyecciones_externas(red):
         # 107:RF-25: con el convenio de generación de pandapower, la consigna de DIgSILENT (pgini, qgini) tal cual.
@@ -177,7 +235,7 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
             limites = {k: float(g[c]) for k, c in (('min_q_mvar', 'q_min_mvar'), ('max_q_mvar', 'q_max_mvar'))
                        if g.get(c) is not None}
             i = pp.create_gen(net, bus[g['barra']], p_mw=float(g['p_mw']), vm_pu=en_comun(g['barra'], g['vm_pu']),
-                              name=g['id'], in_service=g['id'] not in fuera, **limites)
+                              name=g['id'], **limites)
             remoto = g.get('barra_control')
             if remoto and remoto in bus and remoto == g['barra']:
                 # 107:RF-32: el controlador de estación regula la propia barra de la máquina: su consigna, sin vueltas.
@@ -188,18 +246,16 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
                 net['control_remoto'].append((i, bus[remoto], en_comun(remoto, g['vm_pu'])))
         else:
             pp.create_sgen(net, bus[g['barra']], p_mw=float(g['p_mw']), q_mvar=float(g.get('q_mvar') or 0.0),
-                           name=g['id'], in_service=g['id'] not in fuera)
-    _una_consigna_por_barra(net)
+                           name=g['id'])
     for e in red.de_tipo('union'):
         # 107:RF-25: un acoplamiento cerrado une sus dos barras (interruptor barra-barra de pandapower).
         pp.create_switch(net, bus[e['desde']], bus[e['hasta']], et='b',
-                         closed=bool(e['cerrado']) and e['id'] not in fuera, name=e['id'])
+                         closed=bool(e['cerrado']), name=e['id'])
     for e in red.de_tipo('serie'):
         # 107:RF-26: la rama serie como impedancia de pandapower, en por unidad de la tensión de su barra de origen.
         zb = float(net.bus.vn_kv.at[bus[e['desde']]]) ** 2 / _SN_SERIE_MVA
         pp.create_impedance(net, bus[e['desde']], bus[e['hasta']], rft_pu=float(e['r_ohm']) / zb,
-                            xft_pu=float(e['x_ohm']) / zb, sn_mva=_SN_SERIE_MVA, name=e['id'],
-                            in_service=e['id'] not in fuera)
+                            xft_pu=float(e['x_ohm']) / zb, sn_mva=_SN_SERIE_MVA, name=e['id'])
     lineas, trafos, trafos3 = {}, {}, {}
     for e in red.de_tipo('linea'):
         lineas[e['id']] = pp.create_line_from_parameters(
@@ -208,7 +264,7 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
             c_nf_per_km=float(e['c_nf_per_km']), max_i_ka=float(e['max_i_ka']), name=e['id'],
             # 107:RF-35: la conductancia de la línea, si el tipo la trae.
             g_us_per_km=float(e.get('g_us_per_km') or 0.0),
-            parallel=int(e.get('paralelo') or 1), in_service=e['id'] not in fuera)
+            parallel=int(e.get('paralelo') or 1))
         for lado in _lados_abiertos(e) & {'desde', 'hasta'}:
             pp.create_switch(net, bus[e[lado]], lineas[e['id']], et='l', closed=False)
     for e in red.de_tipo('trafo2'):
@@ -216,7 +272,7 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
             net, bus[e['hv']], bus[e['lv']], sn_mva=float(e['sn_mva']), vn_hv_kv=float(e['vn_hv_kv']),
             vn_lv_kv=float(e['vn_lv_kv']), vkr_percent=float(e['vkr_percent']), vk_percent=float(e['vk_percent']),
             pfe_kw=float(e['pfe_kw']), i0_percent=float(e['i0_percent']), name=e['id'],
-            parallel=int(e.get('paralelo') or 1), in_service=e['id'] not in fuera,
+            parallel=int(e.get('paralelo') or 1),
             shift_degree=float(e.get('shift_degree') or 0.0), **_tomas(e))
         for lado in _lados_abiertos(e) & {'hv', 'lv'}:
             pp.create_switch(net, bus[e[lado]], trafos[e['id']], et='t', closed=False)
@@ -230,18 +286,55 @@ def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set
             vk_lv_percent=float(e['vk_lv_percent']), vkr_hv_percent=float(e['vkr_hv_percent']),
             vkr_mv_percent=float(e['vkr_mv_percent']), vkr_lv_percent=float(e['vkr_lv_percent']),
             pfe_kw=n * float(e['pfe_kw']), i0_percent=float(e['i0_percent']), name=e['id'],
-            in_service=e['id'] not in fuera, shift_mv_degree=float(e.get('shift_mv_degree') or 0.0),
+            shift_mv_degree=float(e.get('shift_mv_degree') or 0.0),
             shift_lv_degree=float(e.get('shift_lv_degree') or 0.0), **_tomas(e))
         for lado in _lados_abiertos(e) & {'hv', 'mv', 'lv'}:
             pp.create_switch(net, bus[e[lado]], trafos3[e['id']], et='t3', closed=False)
     for e in red.de_tipo('compensacion'):
         # 107:RF-29: su Q es la de la nominal propia de su barra.
         pp.create_shunt(net, bus[e['barra']], q_mvar=-float(e['q_mvar']), p_mw=0.0, name=e['id'],
-                        vn_kv=propia[e['barra']], in_service=e['id'] not in fuera)
-    for barra, (p, q) in cargas.items():
-        if barra not in bus:
-            raise PitError(f'la demanda va a la barra {barra}, que no está en la red del área {red.area}')
-        pp.create_load(net, bus[barra], p_mw=float(p), q_mvar=float(q), name=barra)
+                        vn_kv=propia[e['barra']])
+    indices = {**{k: ('trafo', i) for k, i in trafos.items()}, **{k: ('trafo3w', i) for k, i in trafos3.items()}}
+    net['regulacion'], net['avisos_regulacion'] = _regulaciones(red, bus, indices, en_comun)
+    return net, bus, lineas, trafos, trafos3
+
+
+#: 107:RF-247: las redes ya armadas, por su contenido (nunca por identidad: una red cambiada es otra red).
+_ARMADAS: OrderedDict[str, tuple] = OrderedDict()
+_MAX_ARMADAS = 4
+_CERROJO = threading.Lock()
+_TABLAS_CON_SERVICIO = ('ext_grid', 'gen', 'sgen', 'impedance', 'line', 'trafo', 'trafo3w', 'shunt')
+
+
+def _red(pp, red: RedArea, cargas: Mapping[str, tuple[float, float]], fuera: set[str]):
+    """La red de un caso: la armada, copiada, con lo que está ``fuera`` y la demanda (107:RF-247). Armarla elemento a
+    elemento era el 93 % del flujo (2,7 s con 209 barras el 23-12), y un diagnóstico con N-1 la repite en cada caso."""
+    clave = repr(red.elementos)
+    with _CERROJO:
+        armada = _ARMADAS.get(clave)
+        if armada is not None:
+            _ARMADAS.move_to_end(clave)
+    if armada is None:
+        armada = _armar(pp, red)
+        with _CERROJO:
+            _ARMADAS[clave] = armada
+            while len(_ARMADAS) > _MAX_ARMADAS:
+                _ARMADAS.popitem(last=False)
+    base, bus, lineas, trafos, trafos3 = armada
+    net = copy.deepcopy(base)
+    if fuera:
+        for tabla in _TABLAS_CON_SERVICIO:
+            if len(net[tabla]):
+                net[tabla].loc[net[tabla].name.isin(fuera), 'in_service'] = False
+        if len(net.switch):
+            net.switch.loc[net.switch.name.isin(fuera), 'closed'] = False
+    _una_consigna_por_barra(net)
+    ajena = next((b for b in cargas if b not in bus), None)
+    if ajena is not None:
+        raise PitError(f'la demanda va a la barra {ajena}, que no está en la red del área {red.area}')
+    if cargas:
+        pp.create_loads(net, [bus[b] for b in cargas], p_mw=[float(p) for p, _q in cargas.values()],
+                        q_mvar=[float(q) for _p, q in cargas.values()], name=list(cargas))
     return net, bus, lineas, trafos, trafos3
 
 
@@ -296,8 +389,6 @@ def _solucion_alta(pp, net, opciones: dict):
     bajas = int((v < _V_BAJA_PU).sum())
     if not bajas:
         return net, None
-    import copy
-
     otra = copy.deepcopy(net)
     tablas = [(t, c) for t, c in (('load', 'p_mw'), ('load', 'q_mvar'), ('sgen', 'p_mw'), ('sgen', 'q_mvar'),
                                   ('gen', 'p_mw')) if len(otra[t])]
@@ -353,6 +444,105 @@ def _control_remoto(pp, net, opciones: dict) -> None:
             pp.runpp(net, init='results', **opciones)
 
 
+#: 107:RF-251: las vueltas del control de tomas y cuántas veces puede cambiar de sentido una toma antes de dejarla (el
+#: ``Tap Hunting Detection`` de DIgSILENT, de fábrica 3).
+_VUELTAS_TOMAS = 200
+_CAMBIOS_SENTIDO = 3
+
+
+def _con_sus_paralelos(net, primero: tuple, quietas: Mapping[str, str]) -> list[tuple]:
+    """107:RF-277: la toma que toca y, un escalón en el mismo sentido, las de sus transformadores en paralelo.
+
+    El 23-12, moviendo una sola, dos transformadores en paralelo acabaron en las tomas −5 y 0: por ellos circulaban unos
+    12 Mvar, el estudio los daba por sobrecargados al 133 % y otro igual en paralelo subía la carga en vez de bajarla."""
+    r, pos, nueva = primero
+    mover = [primero]
+    sube_tension = (nueva - pos) * r['sube'] > 0
+    for otro in net.get('regulacion') or []:
+        if (otro['id'] == r['id'] or not r.get('grupo') or otro.get('grupo') != r['grupo'] or otro['id'] in quietas
+                or not bool(net[otro['tabla']].in_service.at[otro['i']])):
+            continue
+        p = float(net[otro['tabla']].tap_pos.at[otro['i']])
+        n = min(max(p + otro['sube'] * (1 if sube_tension else -1), otro['limites'][0]), otro['limites'][1])
+        if n != p:
+            mover.append((otro, p, n))
+    return mover
+
+
+def _regular_tomas(pp, net, opciones: dict) -> list[str]:
+    """107:RF-251: mueve las tomas automáticas, en posiciones enteras, hasta que la barra que regula cada una entra en su
+    banda o la toma llega a su límite, como el control discreto de DIgSILENT. Cada vuelta avanza los escalones que
+    caben en lo que falta (uno como mínimo) y rehace el flujo desde el anterior. Devuelve los avisos."""
+    sentido: dict[str, int] = {}
+    cambios: dict[str, int] = {}
+    quietas: dict[str, str] = {}
+    de_una_en_una = False
+    for _vuelta in range(_VUELTAS_TOMAS):
+        mover = []
+        for r in net.get('regulacion') or []:
+            v = float(net.res_bus.vm_pu.at[r['bus']])
+            if r['id'] in quietas or not bool(net[r['tabla']].in_service.at[r['i']]) or math.isnan(v):
+                continue
+            falta = r['banda'][0] - v if v < r['banda'][0] else r['banda'][1] - v if v > r['banda'][1] else 0.0
+            if not falta:
+                continue
+            hacia = r['sube'] * (1 if falta > 0 else -1)
+            pos = float(net[r['tabla']].tap_pos.at[r['i']])
+            salto = 1 if de_una_en_una else max(1, int(abs(falta) / r['paso']))
+            nueva = min(max(pos + hacia * salto, r['limites'][0]), r['limites'][1])
+            if nueva == pos or (nueva - pos) * hacia < 0:
+                continue                                # en su límite: no puede más
+            if sentido.get(r['id'], hacia) != hacia:
+                cambios[r['id']] = cambios.get(r['id'], 0) + 1
+                if cambios[r['id']] >= _CAMBIOS_SENTIDO:
+                    quietas[r['id']] = 'la banda es menor que su escalón'
+                    continue
+            sentido[r['id']] = hacia
+            mover.append((r, pos, nueva))
+        if not mover:
+            break
+        if de_una_en_una:
+            mover = _con_sus_paralelos(net, mover[0], quietas)
+        for r, _pos, nueva in mover:
+            net[r['tabla']].at[r['i'], 'tap_pos'] = nueva
+        try:
+            with oraculo.sin_avisos_numericos():                                        # 057:RF-7
+                pp.runpp(net, init='results', **opciones)
+            _control_remoto(pp, net, opciones)
+        except pp.LoadflowNotConverged:
+            # Con ese movimiento no hay solución: se vuelve a la toma anterior y se sigue de una en una, un escalón cada
+            # vez; la que ni así converge se deja donde estaba.
+            for r, pos, _nueva in mover:
+                net[r['tabla']].at[r['i'], 'tap_pos'] = pos
+                if de_una_en_una:
+                    quietas[r['id']] = 'con otra toma el flujo no converge'
+            de_una_en_una = True
+            with oraculo.sin_avisos_numericos():                                        # 057:RF-7
+                pp.runpp(net, init='auto', **opciones)
+            _control_remoto(pp, net, opciones)
+    else:
+        return [f'las tomas automáticas no se asientan en {_VUELTAS_TOMAS} vueltas']
+    return [f'{k}: su toma automática se deja donde está: {causa}' for k, causa in sorted(quietas.items())]
+
+
+def _con_tomas_desde_media_carga(pp, net, opciones: dict):
+    """107:RF-251: si con las tomas de partida no hay solución, se llega a la demanda entera por pasos, regulando en
+    cada uno: una red que solo se sostiene con las tomas movidas no es una red sin solución."""
+    otra = copy.deepcopy(net)
+    tablas = [(t, c) for t, c in (('load', 'p_mw'), ('load', 'q_mvar'), ('sgen', 'p_mw'), ('sgen', 'q_mvar'),
+                                  ('gen', 'p_mw')) if len(otra[t])]
+    base = {(t, c): otra[t][c].copy() for t, c in tablas}
+    for k, paso in enumerate(_PASOS_CARGA):
+        for (t, c), serie in base.items():
+            otra[t][c] = serie * paso
+        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
+            pp.runpp(otra, init='auto' if k == 0 else 'results', **opciones)
+        _control_remoto(pp, otra, opciones)
+        if paso < 1.0:
+            _regular_tomas(pp, otra, opciones)
+    return otra
+
+
 def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: Iterable[str] = ()) -> ResultadoFlujo:
     """Flujo de potencia con pandapower; ``cargas`` es barra → (P MW, Q Mvar)."""
     if not oraculo.disponible():
@@ -375,16 +565,23 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
         angulos = any(float(net[t][c].abs().sum()) > 0 for t, c in (('trafo', 'shift_degree'),
                                                                      ('trafo3w', 'shift_mv_degree'),
                                                                      ('trafo3w', 'shift_lv_degree')) if len(net[t]))
+        angulos = angulos or bool(net.ext_grid.va_degree.abs().sum() > 0)
         # 107:RF-31: con PV que traen límites de Q (máquinas y SVC), el flujo los aplica: un PV en su límite pasa a PQ
         # y deja de sostener su consigna, como en DIgSILENT.
         limites_q = bool(len(net.gen)) and bool(net.gen[['min_q_mvar', 'max_q_mvar']].notna().any().any()) \
             if {'min_q_mvar', 'max_q_mvar'} <= set(net.gen.columns) else False
         opciones = dict(algorithm='nr', max_iteration=30, calculate_voltage_angles=angulos, numba=False,
                         enforce_q_lims=limites_q)
-        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
-            pp.runpp(net, init='auto', **opciones)
-        _control_remoto(pp, net, opciones)
+        try:
+            with oraculo.sin_avisos_numericos():                                        # 057:RF-7
+                pp.runpp(net, init='auto', **opciones)
+            _control_remoto(pp, net, opciones)
+        except pp.LoadflowNotConverged:
+            if not net['regulacion']:
+                raise
+            net = _con_tomas_desde_media_carga(pp, net, opciones)
         net, aviso_alta = _solucion_alta(pp, net, opciones)
+        avisos_tomas = _regular_tomas(pp, net, opciones)
     except pp.LoadflowNotConverged as exc:
         res.mensaje = f'el flujo no converge con pandapower: {exc}'
         return res
@@ -392,7 +589,12 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
     # 107:RF-37: los trafo3 con potencia de referencia propia del elemento.
     carga_tr3 = {e['id']: {lado: e.get(f'sn_carga_{lado}_mva') for lado in ('hv', 'mv', 'lv')}
                  for e in red.de_tipo('trafo3') if any(e.get(f'sn_carga_{lado}_mva') for lado in ('hv', 'mv', 'lv'))}
-    avisos = list(net.get('avisos_consigna') or []) + ([aviso_alta] if aviso_alta else [])
+    avisos = (list(net.get('avisos_consigna') or []) + ([aviso_alta] if aviso_alta else [])
+              + list(net['avisos_regulacion']) + avisos_tomas)
+    for tabla, ids in (('trafo', trafos), ('trafo3w', trafos3)):
+        if 'tap_pos' in net[tabla]:
+            res.tomas.update({k: float(net[tabla].tap_pos.at[i]) for k, i in ids.items()
+                              if not math.isnan(float(net[tabla].tap_pos.at[i]))})
     aproximados = sorted(g['id'] for g in red.de_tipo('red_externa') if g.get('estatismo_aproximado'))
     if aproximados:
         # 107:RF-34: la limitación, dicha: con otra carga el SVC no reparte por estatismo.
@@ -434,6 +636,7 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
             if not any(math.isnan(x) for x in extremos):
                 res.extremos[nombre] = extremos
     sin = set(res.sin_tension)
+    res.sin_servir = sorted(b for b, (p, q) in cargas.items() if b in sin and (p or q))
     res.p_sin_servir_mw = float(sum(p for b, (p, _q) in cargas.items() if b in sin))
     perdidas = [net.res_line.pl_mw.sum(), net.res_trafo.pl_mw.sum(), net.res_trafo3w.pl_mw.sum()]
     res.perdidas_mw = float(sum(x for x in perdidas if not math.isnan(x)))

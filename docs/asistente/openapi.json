@@ -12661,6 +12661,17 @@
             ],
             "title": "Casos Pf"
           },
+          "f200": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "F200"
+          },
           "fuente_alternativas": {
             "anyOf": [
               {
@@ -12683,6 +12694,17 @@
             ],
             "title": "Fuente F100"
           },
+          "fuente_f200": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente F200"
+          },
           "fuente_proyeccion": {
             "anyOf": [
               {
@@ -12704,6 +12726,17 @@
               }
             ],
             "title": "Fuente Red Area"
+          },
+          "fuente_red_partida": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente Red Partida"
           },
           "libro_red": {
             "anyOf": [
@@ -12777,6 +12810,17 @@
             ],
             "title": "Proyecto Pf"
           },
+          "red_partida": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Red Partida"
+          },
           "workspace_id": {
             "title": "Workspace Id",
             "type": "string"
@@ -12839,6 +12883,20 @@
             ],
             "title": "Area"
           },
+          "caso_origen": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caso Origen"
+          },
           "exportar": {
             "default": true,
             "title": "Exportar",
@@ -12867,6 +12925,17 @@
               }
             ],
             "title": "Fuente"
+          },
+          "fuente_f100_anterior": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuente F100 Anterior"
           },
           "periodo": {
             "anyOf": [
@@ -12949,6 +13018,20 @@
               }
             ],
             "title": "Carpeta Pf"
+          },
+          "caso_origen": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caso Origen"
           },
           "casos_pf": {
             "anyOf": [

@@ -59,6 +59,7 @@ DESARROLLO: dict[str, str] = {
     'corpus_redaccion_pide.py': 'modelos y corpus: consola del desarrollador o Colab: Revisión humana del corpus PIDE que enseña al asistente a redactar (spec 072, RF-19, RF-48 a RF-50).',
     'corpus_regulatorio.py': 'modelos y corpus: consola del desarrollador o Colab: Baja el corpus regulatorio público de todas las distribuidoras sin repetir nada (116 T7, RF-18).',
     'expedientes_corpus.py': 'modelos y corpus: consola del desarrollador o Colab: Lee cada fichero del corpus regulatorio y de sus comprimidos para el dataset, reanudable por huella (116 T12, RF-31 a RF-38).',
+    'historia_pit.py': 'modelos y corpus: consola del desarrollador o Colab: Une en tres libros lo que dejaron todos los PIT: observaciones, clientes de los F-100 y alternativas (107:RF-252 a RF-265).',
     'costos_cruce.py': 'línea de órdenes del desarrollador: Mide cuánto de una red convertida encuentra costo en el SICODI público (spec 072).',
     'digital_twin_auditar.py': 'modelos y corpus: consola del desarrollador o Colab: Audita el dataset de los modelos del agente antes de entrenar (spec 027, T0, RF-29 a RF-34).',
     'digital_twin_buffer.py': 'modelos y corpus: consola del desarrollador o Colab: Consulta y mantiene el búfer de episodios del gemelo digital (spec 024).',
@@ -137,6 +138,10 @@ SIN_LECTOR_DECLARADO: dict[str, str] = {
     # 107:RF-189 (09-12): lo relee `cerrar_construccion` en el mismo módulo, por la constante `DIAGNOSTICO_REFERENCIA`.
     'referencia_diagnostico.json': 'estado propio de pfd_pit: el diagnóstico del vigente, que relee '
                                    'cerrar_construccion para comparar carga por carga',
+    # 107:RF-242: lo relee `leer_analisis_base` en el mismo módulo, por la constante `ANALISIS_BASE`.
+    'analisis_base.json': 'estado propio de pfd_pit: el análisis del modelo de partida, que relee leer_analisis_base',
+    'red_partida.json': 'entregable del expediente del PIT: las obras ya aprobadas con su documento y el contraste con el '
+                        'F-202 (107:RF-270)',
     'colab_informes.json': 'resumen del candidato del clasificador que se lleva a Colab',
     'complementos_tdr.json': 'entregable de la línea del VAD: los complementos que pide el TdR',
     'demanda_sustento.json': 'entregable del expediente del PIT: sustento de los formatos F-113, F-114 y F-116',

@@ -919,12 +919,74 @@ operativos y se supone que ellos también calculan»). Registros en
       Hecho (2026-12-09, rama `tarea/0912-pit_cierre`): con el `node_modules` al día, `npm run build` termina
       («Frontend completo publicado»), `npx tsc --noEmit -p .` sin errores y `node --test test/pitPfd.test.mjs
       test/pitPanel.test.mjs`: 13 pass, 0 fail; el panel muestra además el paso «Espera» y su motivo (RF-204, T92).
+- [x] T115. Construir sobre el vigente sin obras vacías ni casos iguales. (RF-187, RF-189, RF-241)
+      Hecho cuando: la comparación mira lo que cambia cada variación y las activas de cada caso; los casos conservan las
+      suyas; las obras del estudio por años entran con sus altas y bajas; `tests/test_pit_pfd.py` en verde, y con el
+      diagnóstico y el F-100 reales.
+      Hecho (2026-12-22): con la fijación real, 55 obras quitadas y ninguna repuesta vacía, 80 casos y 3 684 cargas del
+      área iguales. La corrida en DIgSILENT es la T87.
+- [x] T116. El F-121 vigente sobre el `.pfd` del periodo anterior, con su red del área cortada en la transmisión y sin
+      quitarle ninguna obra. (RF-181, RF-242 a RF-245)
+      Hecho cuando: cada barra del F-121 tiene su carga o su causa, la red sale del caso de origen y las obras son las del
+      estudio por años.
+      Hecho (2026-12-23): `tests/test_pit_pfd.py` (RF-242, RF-244), `tests/test_pit_pf_guion.py` (RF-243) y
+      `tests/test_pit_escalera_f100.py` (RF-243, RF-245). La corrida en DIgSILENT es la T87.
+- [x] T117. La escalera del área real: el año sin solución dice qué falla, la red se arma una vez, el módulo es el de la
+      tensión y potencia del equipo, y las obras se juntan paso a paso. (RF-246 a RF-250)
+      Hecho cuando: en el área de prueba, cada año tiene conjuntos con su costo y lo que queda sin resolver, por su
+      elemento.
+      Hecho (2026-12-23): `tests/test_pit_escalera_f100.py`, una prueba por requisito.
+- [x] T118. Las tomas automáticas en el motor abierto. (RF-251)
+      Hecho cuando: la barra regulada queda en su banda o la toma en su límite, y el exportador lee el control.
+      Hecho (2026-12-23): `tests/test_pit_tomas.py`, 10 pruebas; sobre la red real del área, con una banda de ensayo de
+      0,99 a 1,01, los 24 transformadores regulados quedan en banda y el flujo pasa de 0,05 a 0,11 s.
+- [x] T119. [DIgSILENT] Exportar otra vez la red del área con el control de tomas y recalcular los años con N-1. (RF-243,
+      RF-251)
+      Hecho cuando: la red trae la regulación que tiene el modelo, y el flujo del caso de origen con el motor abierto se
+      compara con el de DIgSILENT, cada diferencia con su causa.
+      Hecho (2026-12-23): exportada desde una copia que se borró; 28 de los 45 transformadores traen toma automática. Con
+      la demanda del caso de origen (404,9 MW), el motor abierto da la tensión de DIgSILENT en las 209 barras con una
+      diferencia máxima de 0,0008 p.u. y no mueve ninguna toma. Los años 2025 a 2029 recalculados con ella.
+- [x] T120. Lo que dejaron los PIT anteriores, unido en tres libros: observaciones, clientes y alternativas, con
+      `tools/historia_pit.py`. (RF-252 a RF-265)
+      Hecho cuando: `tests/test_pit_historia.py` pasa con una prueba por requisito y los tres libros salen de los
+      documentos publicados, cada uno con su lista de fuentes.
+      Hecho (2026-12-23): 24 pruebas; de los documentos del área 8 y de los informes de todas las áreas salen las
+      observaciones de cuatro periodos, las alternativas y los clientes desde 2010, con el total de cada año cuadrado contra
+      el F-100 que manda (diferencia de hasta 1,2 MW en 2022-2029).
+- [x] T121. La red de partida declarada con su documento y contrastada con el F-202. (RF-266 a RF-271)
+      Hecho cuando: con el modelo del periodo anterior y el F-202 vigente, el contraste señala cada SET cuya potencia
+      cambió, y las obras declaradas entran en su año.
+      Hecho (2026-12-23): `tests/test_pit_red_partida.py` (9 pruebas) y la ruta en `tests/test_pit_web.py`. El modelo
+      anterior solo converge con el 80 % de la demanda de 2025; con las obras declaradas, con el 100 %. Con lo real,
+      el contraste separa las SET iguales de las distintas sin que nadie las dicte; de paso corrige el lector del F-202
+      (042:RF-159): «NUEVA SET …» y un nombre en la segunda fila de su bloque se sumaban a la SET de arriba.
+- [x] T122. El N-1 repartido entre procesos, cada estado diagnosticado una vez, la cancelación dentro del año y la
+      barra sin demanda que no cuenta. (RF-272 a RF-274)
+      Hecho cuando: `tests/test_pit_por_anio.py` pasa con el reparto igual a la serie, la caída a serie dicha y la
+      cancelación a mitad de un año; y en la red real el reparto da lo mismo que en serie.
+      Hecho (2026-12-23): 17 pruebas; en el área real, siete contingencias en 20 s donde en serie tardaban 40, con el mismo resultado.
+- [x] T123. El criterio N-1 que declara el estudio, con su sustento, y la obra sobre el elemento que falla. (RF-275, RF-276)
+      Hecho cuando: sin declaración nada cambia; con ella el N-1 saca solo lo declarado, con su límite, y sin documento ni
+      página se rechaza; y la falla de una línea radial propone su otra terna.
+      Hecho (2026-12-23): tres pruebas en `tests/test_pit_por_anio.py`.
+- [x] T124. Los transformadores en paralelo: tomas juntas y una obra por grupo. (RF-277, RF-278)
+      Hecho cuando: dos transformadores en paralelo acaban en la misma toma cuando se mueve de una en una, y la escalera
+      propone uno por grupo y paso.
+      Hecho (2026-12-23): dos pruebas en `tests/test_pit_por_anio.py`; en la red real, una SET pasó de tomas −5 y 0 a −3 y −3.
+- [x] T125. El COyM de los años sin cuadro publicado y la ubicación del área deducida del F-100. (RF-279, RF-280)
+      Hecho cuando: un estudio con años posteriores al cuadro sale con costo y con su aviso, y sin cuadro en la apertura o
+      sin ubicación sigue siendo un hueco.
+      Hecho (2026-12-23): `tests/test_pit_coym_registro.py` y `tests/test_pit_procedimiento.py`.
 - [ ] T87. [DIgSILENT] Por la web propia (otro puerto que el de la web del operador) en un espacio de prueba: cargar el
       `.pfd` de la fijación vigente desde el módulo PIT (o tomarlo como ya cargado), analizarlo con su F-100, y
-      construir sobre una copia del propio vigente sin sus obras del periodo («Construir sobre el vigente», RF-187);
-      comparar con el original. Después, por orden del usuario, sobre una copia del `.pfd` del periodo anterior.
+      construir sobre una copia del propio vigente sin sus obras del periodo («Construir sobre el vigente», RF-187), con
+      las obras del estudio por años del conversor (RF-241);
+      comparar con el original. Desde el 2026-12-23, por orden del usuario, la construcción es sobre una copia del `.pfd` del
+      periodo anterior sin quitarle obras (RF-244), y el vigente queda para comparar.
       (RF-161 a RF-189)
-      Hecho cuando: la comparación dice «misma estructura» o cada diferencia queda aquí con su causa; la tabla de obras
+      Hecho cuando: cada diferencia con el original queda aquí con su causa (las obras son otras: las decide el
+      conversor) y ninguna carga del F-121 difiere; la tabla de obras
       coincide con lo releído; las copias de prueba borradas de la carpeta del PIT.
 - [x] T88. Los huecos de la matriz de entregables (piezas «parcial» y «no» de `config/pit_entregables.json`): F-123
       sin mapeo, las variantes por SET de F-110, F-116 y F-120, el detalle de alternativas del libro del F-205, COyM,

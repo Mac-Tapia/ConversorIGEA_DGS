@@ -302,6 +302,35 @@ def _toma(tipo, elemento, lado: str, du: str, neutro: str, pos: str, minimo: str
             'tap_min': _num(tipo, minimo), 'tap_max': _num(tipo, maximo)}
 
 
+_LADOS_CONTROL = {0: 'hv', 1: 'lv'}, {0: 'hv', 1: 'mv', 2: 'lv'}
+
+
+def _regulacion_de_la_toma(tr, toma: dict, *, tres: bool) -> dict[str, Any]:
+    """107:RF-251: la toma automática (``ntrcn`` = 1) con control de tensión: el lado que regula (``t2ldc``, ``t3ldc``),
+    su barra si es remota (``i_rem``, ``p_rem``) y la banda (``usp_low``, ``usp_up``); con el cambiador continuo
+    (``i_cont`` = 1), medio escalón a cada lado de la consigna. La posición es la del flujo hecho (``c:nntap``), porque
+    ``nntap`` es solo la inicial. Un trafo que sigue a otro (EXT) o que regula P o Q sale con su toma fija."""
+    if not toma or _num(tr, 'ntrcn') != 1:
+        return {}
+    modo = getattr(tr, 'imldc', None)
+    lado = _LADOS_CONTROL[tres].get(int(_num(tr, 't3ldc' if tres else 't2ldc') or 0))
+    if modo not in (None, 0, '', 'V') or lado is None:
+        return {}
+    if tres and _num(tr, 'ictrlside') not in (None, {'hv': 0, 'mv': 1, 'lv': 2}[toma['tap_side']]):
+        return {}                                       # el control es de otra toma, que no es la exportada
+    minimo, maximo = _num(tr, 'usp_low'), _num(tr, 'usp_up')
+    if _num(tr, 'i_cont') == 1:
+        consigna = _num(tr, 'usetp')
+        medio = abs(toma['tap_step_percent']) / 200
+        minimo, maximo = (None, None) if consigna is None else (consigna - medio, consigna + medio)
+    if _num(tr, 'uset_mode') == 1:
+        minimo = maximo = None                          # la banda es la de la barra: el motor lo avisa y no regula
+    remota = _objeto(tr, 'p_rem') if _num(tr, 'i_rem') == 1 else None
+    pos = _num(tr, f"c:n3tap_{toma['tap_side'][0]}" if tres else 'c:nntap')
+    return {'reg_lado': lado, 'reg_barra': None if remota is None else _id(remota), 'reg_vm_min_pu': minimo,
+            'reg_vm_max_pu': maximo, **({} if pos is None else {'tap_pos': pos})}
+
+
 def _desfase(grupo) -> float | None:
     """107:RF-28: el desfase en grados de un grupo horario de DIgSILENT (``nt2ag``, ``nt3ag_*``): 30° por hora."""
     return None if grupo is None else (30.0 * grupo) % 360.0
@@ -402,6 +431,76 @@ def _desfases_tr3(tipo) -> dict[str, float]:
     return out
 
 
+def _activar_caso(app, origen: dict) -> str:
+    """107:RF-243: activa el caso ``{carpeta, caso}`` de la copia. El nombre solo no basta (se repite entre carpetas) y
+    el caso con que se abre el proyecto no es el del estudio: el 23-12 el del periodo anterior se abría en 2020."""
+    estudios = app.GetProjectFolder('study')
+    carpeta = estudios
+    for parte in [x for x in str(origen.get('carpeta') or '').replace('\\', '/').split('/') if x]:
+        carpeta = next((x for x in carpeta.GetContents('*.IntPrjfolder') + carpeta.GetContents('*.IntFolder')
+                        if str(x.loc_name) == parte), None)
+        if carpeta is None:
+            raise ValueError(f'el proyecto no tiene la carpeta de casos {origen["carpeta"]!r}')
+    caso = _de_nombre(carpeta, 'IntCase', str(origen['caso']))
+    if caso is None:
+        raise ValueError(f'el proyecto no tiene el caso {origen["carpeta"]}/{origen["caso"]}')
+    caso.Activate()
+    return str(caso.loc_name)
+
+
+def _demanda_del_sistema(app, out: list[dict[str, Any]], cargas_area: dict[str, dict], comun: dict, fuente, ident) -> None:
+    """107:RF-243: las cargas del proyecto en la red exportada. Las del área (``cargas_area``: carga → código del F-121,
+    SET y parte) marcan su barra como barra de carga, sin su P: la da el F-100. Las demás y las máquinas de Q constante
+    entran como inyección con la P y la Q del caso: sin ellas el motor abierto resolvía el sistema con toda su
+    generación y sin sus 9 800 MW de carga."""
+    por_id = {e['id']: e for e in out if e['tipo'] == 'barra'}
+    vistas: dict[str, int] = {}
+    for c in _objetos(app, '*.ElmLod'):
+        nombre = str(c.loc_name)
+        if nombre in cargas_area:
+            vistas[nombre] = vistas.get(nombre, 0) + 1
+            barra = por_id.get(_barra(c, 'bus1') or '')
+            if barra is None:
+                raise ValueError(f'la carga {nombre!r} del área no tiene barra en la red exportada')
+            if barra.get('barra_f121') == cargas_area[nombre]['barra_f121']:
+                # Dos cargas de la misma barra se reparten su F-121: la barra lleva la suma de sus partes.
+                barra['parte_f121'] += cargas_area[nombre]['parte_f121']
+                continue
+            if barra.get('barra_f121'):
+                raise ValueError(f'{barra["id"]}: la barra lleva dos cargas del F-121 ({barra["barra_f121"]} y '
+                                 f'{cargas_area[nombre]["barra_f121"]})')
+            barra.update({'rol': 'carga', **cargas_area[nombre]})
+            continue
+        if _fuera_de_servicio(c) or _abiertos(c, (('bus1', 'barra'),)):
+            continue
+        # m:Psum es la trifásica en cualquier flujo; sin flujo hecho, la consigna con su escala.
+        p, q = _num(c, 'm:Psum:bus1'), _num(c, 'm:Qsum:bus1')
+        if p is None or q is None:
+            escala = _num(c, 'scale0')
+            escala = 1.0 if escala is None else escala
+            p, q = (_num(c, 'plini') or 0.0) * escala, (_num(c, 'qlini') or 0.0) * escala
+        if p or q:
+            out.append(_sin_vacios({**ident(c), 'tipo': 'red_externa', 'barra': _barra(c, 'bus1'),
+                                    'kv': _kv_barra(c, 'bus1'), 'vm_pu': 1.0, 'tipo_barra': 'PQ', 'p_mw': -p,
+                                    'q_mvar': -q, 'carga_del_sistema': True, **comun, 'fuente': fuente(c)}))
+    mal = sorted(n for n in cargas_area if vistas.get(n, 0) != 1)
+    if mal:
+        raise ValueError('cargas del área que no están una sola vez en el caso: '
+                         + ', '.join(f'{n} ({vistas.get(n, 0)})' for n in mal))
+    for patron in ('*.ElmSym', '*.ElmGenstat'):
+        for m in _objetos(app, patron):
+            if (_fuera_de_servicio(m) or _num(m, 'ip_ctrl') == 1 or _texto(m, 'av_mode') == 'constv'
+                    or _abiertos(m, (('bus1', 'barra'),))):
+                continue
+            unidades = _num(m, 'ngnum') or 1.0
+            p, q = (_num(m, 'pgini') or 0.0) * unidades, (_num(m, 'qgini') or 0.0) * unidades
+            if p or q:
+                base = ident(m)
+                out.append(_sin_vacios({**base, 'id': f'{base["id"]}#pq', 'tipo': 'red_externa',
+                                        'barra': _barra(m, 'bus1'), 'kv': _kv_barra(m, 'bus1'), 'vm_pu': 1.0,
+                                        'tipo_barra': 'PQ', 'p_mw': p, 'q_mvar': q, **comun, 'fuente': fuente(m)}))
+
+
 def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
     """Los elementos del proyecto activo en el contrato ``RedArea`` (claves de ``REQUERIDOS``), cada uno con su id
     único (``_id``) y su nombre (107:RF-25)."""
@@ -423,7 +522,11 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
     # sin límites y marcado.
     resuelto = bool(_ejecutar(app, 'ComLdf').get('hecho'))
     for b in _objetos(app, '*.ElmTerm'):
-        out.append(_sin_vacios({**ident(b), 'tipo': 'barra', 'kv': _num(b, 'uknom'), **comun, 'fuente': fuente(b)}))
+        # 107:RF-245: con las cargas del área, la tensión y el ángulo resueltos, para la frontera con el sistema.
+        res = ({'vm_res_pu': _num(b, 'm:u'), 'va_res_grados': _num(b, 'm:phiu')}
+               if resuelto and plan.get('cargas_area') else {})
+        out.append(_sin_vacios({**ident(b), 'tipo': 'barra', 'kv': _num(b, 'uknom'), **res, **comun,
+                                'fuente': fuente(b)}))
     for g in _objetos(app, '*.ElmXnet'):
         # El tipo de barra (``bustp``: SL, PV o PQ) dice cuál es la referencia cuando hay varias (107:RF-3); la
         # consigna de potencia, con qué entra una red externa PQ o PV que no es la referencia (107:RF-25).
@@ -568,10 +671,11 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
         t = getattr(tr, 'typ_id', None)
         sn = _num(t, 'strn')
         lado = 'lv' if _num(t, 'tap_side') == 1 else 'hv'
+        toma = _toma(t, tr, lado, 'dutap', 'nntap0', 'nntap', 'ntpmn', 'ntpmx')
         out.append(_sin_vacios({
             'paralelo': _paralelo(tr, 'ntnum'), 'abierto_en': _abiertos(tr, (('bushv', 'hv'), ('buslv', 'lv'))),
             'shift_degree': _desfase(_num(t, 'nt2ag')),
-            **_toma(t, tr, lado, 'dutap', 'nntap0', 'nntap', 'ntpmn', 'ntpmx'),
+            **toma, **_regulacion_de_la_toma(tr, toma, tres=False),
             **ident(tr), 'tipo': 'trafo2', 'hv': _barra(tr, 'bushv'), 'lv': _barra(tr, 'buslv'),
             'kv': _num(t, 'utrn_h'), 'sn_mva': sn, 'vn_hv_kv': _num(t, 'utrn_h'), 'vn_lv_kv': _num(t, 'utrn_l'),
             'vk_percent': _num(t, 'uktr'), 'vkr_percent': _pct_cobre(_num(t, 'pcutr'), sn),
@@ -593,6 +697,7 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
             'pfe_kw': _num(t, 'pfe'), 'i0_percent': _num(t, 'curm3'), 'paralelo': _paralelo(tr, 'nt3nm'),
             **_potencia_de_carga_tr3(tr, sn),
             'abierto_en': _abiertos(tr, (('bushv', 'hv'), ('busmv', 'mv'), ('buslv', 'lv'))), **toma3,
+            **_regulacion_de_la_toma(tr, toma3, tres=True),
             **_desfases_tr3(t), **comun,
             'fuente': fuente(tr)}))
     for q in _objetos(app, '*.ElmShnt'):
@@ -621,6 +726,8 @@ def exportar_red(app, plan: dict) -> list[dict[str, Any]]:
         out.append(_sin_vacios({**ident(q), 'tipo': 'compensacion', 'barra': _barra(q, 'bus1'),
                                 'kv': kv, 'q_mvar': q_real, **comun,
                                 'fuente': fuente(q)}))
+    if plan.get('cargas_area'):
+        _demanda_del_sistema(app, out, dict(plan['cargas_area']), comun, fuente, ident)
     vistos: dict[str, int] = {}
     for e in out:
         vistos[e['id']] = vistos.get(e['id'], 0) + 1
@@ -793,7 +900,12 @@ def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[s
                 informe['cancelado'] = True
                 informe['error'] = f'cancelado antes del año {fila["anio"]}: el estudio no está completo'
                 break
-            origen = origenes.get(fila['origen'])
+            if fila.get('origen_carpeta') is not None:
+                # 107:RF-241: un .pfd de fijación repite «2026» en cada carpeta de alternativas; el nombre solo no basta.
+                origen = _de_nombre(_ruta_de_carpetas(estudios, str(fila['origen_carpeta']).replace('\\', '/')),
+                                    'IntCase', fila['origen'])
+            else:
+                origen = origenes.get(fila['origen'])
             if origen is None:
                 informe['por_anios'].append({'anio': fila['anio'], 'error': f'el proyecto no tiene el caso '
                                                                             f'{fila["origen"]!r}'})
@@ -1203,6 +1315,8 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
     est = plan['estructura']
     estudios = app.GetProjectFolder('study')
     escenarios = app.GetProjectFolder('scen', 1)
+    if est.get('caso_origen'):
+        _activar_caso(app, est['caso_origen'])                                   # 107:RF-244
     previo = app.GetActiveStudyCase()
     if previo is None:
         return {'error': 'el proyecto no tiene un caso activo del que copiar la red'}, 2
@@ -1216,6 +1330,9 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
                 break
             en_casos = _ruta_de_carpetas(estudios, str(fila['carpeta']).replace('\\', '/'))
             viejo = _de_nombre(en_casos, 'IntCase', fila['caso'])
+            if fila.get('conservar'):
+                informe['casos'].append(_demanda_en_el_caso_propio(app, viejo, fila, informe['sin_carga']))
+                continue
             if viejo is not None and viejo.GetFullName() != previo.GetFullName():
                 viejo.Delete()                                                  # se renueva, sin duplicar
             previo.Activate()
@@ -1251,6 +1368,26 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
         informe['diagnostico'] = {'esquema': 'csg-pfd-diagnostico-v1',
                                   'proyectos': [_modulo_pfd().diagnosticar(app, prj)]}
     return informe, 2 if informe.get('cancelado') else 0
+
+
+def _demanda_en_el_caso_propio(app, caso, fila: dict, sin_carga: dict) -> dict[str, Any]:
+    """107:RF-187: el caso de la copia del vigente se queda con sus variaciones, su fecha y su escenario; solo cambia la P
+    de sus cargas, la del F-121. Rehacerlo desde el caso activo daba a los 80 casos de la fijación real las variaciones
+    de uno solo, cuando el original tiene 29 conjuntos distintos. Un caso o un escenario que no está se dice."""
+    d = {'carpeta': fila['carpeta'], 'caso': fila['caso'], 'anio': fila['anio'], 'escenario': None, 'conservado': True}
+    if caso is None:
+        return {**d, 'error': 'el caso no está en la copia del vigente'}
+    caso.Activate()
+    esc = app.GetActiveScenario()
+    if esc is None:
+        return {**d, 'error': 'el caso no tiene escenario: la demanda del F-121 no se escribe en los datos de red'}
+    d['escenario'] = esc.loc_name
+    if fila.get('cargas'):
+        d['demanda'] = _demanda_en_el_escenario_p(app, fila['cargas'])
+        for nombre in d['demanda']['sin_carga']:
+            sin_carga.setdefault(nombre, []).append(fila['caso'])
+        esc.Save()
+    return d
 
 
 def _demanda_en_el_escenario_p(app, cargas: list[dict]) -> dict[str, Any]:
@@ -1427,6 +1564,10 @@ def obras_y_casos(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[str
     codigo = 0
     if plan.get('estructura'):
         informe['estructura'], codigo = reproducir_estructura(app, plan, cancelado=cancelado)      # 107:RF-181
+        fallidos = [f'{c["carpeta"]}\\{c["caso"]}: {c["error"]}' for c in informe['estructura'].get('casos') or ()
+                    if c.get('error')]
+        if fallidos and codigo == 0:
+            informe['estructura']['error'], codigo = '; '.join(fallidos), 2
     if plan.get('por_anios') and codigo == 0:
         casos, codigo = casos_por_anios(app, plan, cancelado=cancelado)
         informe['casos_por_anios'] = casos
@@ -1484,7 +1625,8 @@ def main(argv=None) -> int:
             informe, codigo = cortocircuito(app, plan)                                        # 107:RF-61, T73
         elif args.exportar_red or plan.get('exportar_red'):
             # 107:RF-19: desde la web, la red del área del proyecto (en su copia) para el libro de la red del espacio.
-            informe, codigo = {'elementos': exportar_red(app, plan)}, 0
+            caso = _activar_caso(app, plan['caso_origen']) if plan.get('caso_origen') else None
+            informe, codigo = {'elementos': exportar_red(app, plan), 'caso': caso}, 0
         elif plan.get('por_anios'):
             informe, codigo = casos_por_anios(app, plan, cancelado=cancelado_por(args.cancel_file))   # 107 T64
         else:

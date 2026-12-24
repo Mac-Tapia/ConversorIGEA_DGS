@@ -531,3 +531,180 @@ def test_114_rf141_reproduccion_real_del_pit_aprobado(tmp_path):
     almacen = AlmacenEpisodios(tmp_path / 'ep')
     eps = episodios_de_la_reproduccion(rep, empresa='expediente_real')
     assert eps and all(e['procedencia']['origen'] == 'pit_aprobado' and almacen.guardar(e) for e in eps)
+
+
+def test_107_rf243_el_codigo_del_f121_manda_sobre_la_tension_y_se_reparte():
+    """107:RF-243 — dos barras de 10 kV de la misma SET reciben cada una la suya, un código repartido va a sus dos barras
+    y el que ninguna lleva queda fuera."""
+    from convertersmartgrid.aplicacion.pit.red_area import RedArea
+
+    def barra(i, codigo, parte=1.0):
+        return {'id': i, 'tipo': 'barra', 'kv': 10.0, 'rol': 'carga', 'set': f'S {i}', 'barra_f121': codigo,
+                'parte_f121': parte}
+
+    red = RedArea('A', elementos={'barra': [barra('b1', 'X010'), barra('b2', 'X010A'), barra('b3', 'Y010', 0.25),
+                                            barra('b4', 'Y010', 0.75)]})
+    fmt = {'forma': 'por_barra', 'codigo': 'F-121', 'libro': 'l', 'sha256': '', 'anios': [2027], 'filas': [
+        {'set': 'X', 'barra': b, 'tension_kv': 10.0, 'serie': [v]} for b, v in
+        (('X010', 5.0), ('X010A', 7.0), ('Y010', 8.0), ('Z220', 9.0))]}
+    c = cargas_del_f100(fmt, red, factor_potencia=0.95)
+    assert {b: p for b, (p, _q) in c.por_anio[2027].items()} == {'b1': 5.0, 'b2': 7.0, 'b3': 2.0, 'b4': 6.0}
+    assert [f['barra'] for f in c.fuera] == ['Z220'] and not c.sin_fila
+
+
+def test_107_rf245_el_area_se_corta_en_la_transmision_y_conserva_sus_barras_de_media_tension():
+    """107:RF-245 — del proyecto con todo el sistema quedan las barras que se alcanzan desde las del F-121 (también las
+    de 10 kV), y cada barra de transmisión de la frontera es un suministro con la tensión y el ángulo de DIgSILENT; lo del
+    otro lado, lo conectado a la frontera y el acoplamiento abierto no entran. El flujo sale con ella."""
+    from convertersmartgrid.adaptadores.pit.red_pandapower import calcular
+    from convertersmartgrid.aplicacion.pit.red_area import area_electrica, desde_ambito
+    from convertersmartgrid.dominio.pit import PitError
+    from convertersmartgrid.dominio.pit.ambito import AreaPit, reunir
+    comun = {'areas': ['8'], 'titular': 'T'}
+    tr = {'tipo': 'trafo2', 'vk_percent': 10.0, 'vkr_percent': .5, 'pfe_kw': 0.0, 'i0_percent': 0.0, 'sn_mva': 50.0}
+    ln = {'tipo': 'linea', 'longitud_km': 10.0, 'r_ohm_per_km': .1, 'x_ohm_per_km': .4, 'c_nf_per_km': 9.0, 'max_i_ka': .4}
+    barra = lambda i, kv, **m: {'id': i, 'tipo': 'barra', 'kv': kv, 'vm_res_pu': 1.02, 'va_res_grados': -12.0, **m}  # noqa: E731
+    els = [barra('T1', 220.0), barra('T2', 220.0), barra('LEJOS', 60.0), barra('A60', 60.0), barra('B60', 60.0),
+           barra('B10', 10.0, rol='carga', set='B B010', barra_f121='B010'), barra('S10', 10.0),
+           {'id': 'tr1', 'hv': 'T1', 'lv': 'A60', 'vn_hv_kv': 220.0, 'vn_lv_kv': 60.0, **tr},
+           {'id': 'tr2', 'hv': 'B60', 'lv': 'B10', 'vn_hv_kv': 60.0, 'vn_lv_kv': 10.0, **tr},
+           {'id': 'tr3', 'hv': 'T2', 'lv': 'LEJOS', 'vn_hv_kv': 220.0, 'vn_lv_kv': 60.0, **tr},
+           {'id': 'l1', 'desde': 'A60', 'hasta': 'B60', **ln}, {'id': 'l220', 'desde': 'T1', 'hasta': 'T2', **ln},
+           {'id': 'ab', 'tipo': 'union', 'desde': 'B60', 'hasta': 'LEJOS', 'cerrado': False},
+           {'id': 'g220', 'tipo': 'red_externa', 'barra': 'T1', 'vm_pu': 1.0, 'tipo_barra': 'PV', 'p_mw': 90.0},
+           {'id': 'c60', 'tipo': 'red_externa', 'barra': 'A60', 'vm_pu': 1.0, 'tipo_barra': 'PQ', 'p_mw': -5.0}]
+    els = [{**e, **comun} for e in els]
+    area = area_electrica(els, 138.0)
+    assert {e['id'] for e in area} == {'T1', 'A60', 'B60', 'B10', 'tr1', 'tr2', 'l1', 'c60', 'T1#frontera'}
+    red = desde_ambito(reunir(AreaPit('8', ('T',), (), {}, 33.0, {}), area))
+    assert not red.faltantes and any('T1' in a for a in red.avisos)
+    r = calcular(red, {'B10': (10.0, 3.0)})
+    assert r.converge and abs(r.tensiones_pu['T1'] - 1.02) < 1e-6 and .9 < r.tensiones_pu['B10'] < 1.02
+    sin = [{k: v for k, v in e.items() if k != 'vm_res_pu'} for e in els]
+    for mal, dice in ((sin, 'T1'), ([{**e, 'barra_f121': None} for e in els], 'F-121'),
+                      ([e for e in els if e['id'] != 'tr1'], 'sin suministro')):
+        with pytest.raises(PitError, match=dice):
+            area_electrica(mal, 138.0)
+
+
+def test_107_rf246_un_anio_que_no_converge_dice_que_falla_y_la_candidata_que_no_converge_no_cumple():
+    """107:RF-246 — la SET al final de una línea larga no tiene solución con toda su demanda: el diagnóstico sigue sin
+    converger, da la fracción con la que sí y nombra su barra con baja tensión, que es la que pide obra."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import diagnosticar
+    from convertersmartgrid.adaptadores.pit.escalera import violaciones_por_anio
+    from convertersmartgrid.aplicacion.pit.red_area import desde_ambito
+    from convertersmartgrid.dominio.pit.ambito import AreaPit, reunir
+    comun = {'areas': ['8'], 'titular': 'T'}
+    els = [{'id': 'A', 'tipo': 'barra', 'kv': 60.0}, {'id': 'B', 'tipo': 'barra', 'kv': 60.0, 'rol': 'carga', 'set': 'B'},
+           {'id': 'g', 'tipo': 'red_externa', 'barra': 'A', 'vm_pu': 1.0},
+           {'id': 'l', 'tipo': 'linea', 'desde': 'A', 'hasta': 'B', 'longitud_km': 150.0, 'r_ohm_per_km': .2,
+            'x_ohm_per_km': .5, 'c_nf_per_km': 9.0, 'max_i_ka': .4}]
+    area = AreaPit('8', ('T',), ('B',), {}, 33.0, {})
+    red = desde_ambito(reunir(area, [{**e, **comun} for e in els]))
+    lim = {k: {'valor': v} for k, v in (('tension_min_pu', .95), ('tension_max_pu', 1.05), ('cargabilidad_max_pct', 100.0))}
+
+    def diag(p):
+        return diagnosticar(area, red, [], [2025], lim, anios_resueltos=True, demanda={2025: {'B': (p, p / 3)}})
+    base = diag(25.0).anios[0].base
+    assert not base.converge and 0 < base.margen_demanda < 1
+    baja = [v for v in base.violaciones if v['elemento'] == 'B' and v['magnitud'] == 'tension_pu']
+    assert baja and baja[0]['valor'] < .95 and baja[0]['fraccion_demanda'] == base.margen_demanda
+    assert 'no_converge' in {v['magnitud'] for v in violaciones_por_anio(diag(25.0))[2025]}
+    leve = diag(1.0)
+    assert leve.anios[0].base.margen_demanda is None and not leve.anios[0].base.violaciones
+    assert 'no_converge' not in {v['magnitud'] for v in violaciones_por_anio(leve)[2025]}
+
+
+def test_107_rf247_la_red_armada_se_reutiliza_sin_arrastrar_el_caso_anterior(monkeypatch):
+    """107:RF-247 — la red se arma una vez por contenido; lo que un caso saca de servicio o carga no pasa al siguiente,
+    y una red con otro dato es otra red."""
+    from convertersmartgrid.adaptadores.pit import red_pandapower as rp
+    red = _red_radial(10.0)
+    monkeypatch.setattr(rp, '_ARMADAS', type(rp._ARMADAS)())
+    armadas, original = [], rp._armar
+    monkeypatch.setattr(rp, '_armar', lambda pp, r: armadas.append(1) or original(pp, r))
+    v = rp.calcular(red, {'B': (5.0, 1.0)}).tensiones_pu['B']
+    assert rp.calcular(red, {'B': (5.0, 1.0)}, fuera=['l']).sin_tension == ['B']
+    rp.calcular(red, {'B': (9.0, 3.0)})
+    assert rp.calcular(red, {'B': (5.0, 1.0)}).tensiones_pu['B'] == v and len(armadas) == 1
+    red.elementos['linea'][0]['longitud_km'] = 20.0
+    assert rp.calcular(red, {'B': (5.0, 1.0)}).tensiones_pu['B'] < v and len(armadas) == 2
+
+
+def _red_radial(km):
+    from convertersmartgrid.dominio.pit.ambito import AreaPit
+    comun = {'areas': ['8'], 'titular': 'T'}
+    els = [{'id': 'A', 'tipo': 'barra', 'kv': 60.0}, {'id': 'B', 'tipo': 'barra', 'kv': 60.0, 'rol': 'carga', 'set': 'B'},
+           {'id': 'g', 'tipo': 'red_externa', 'barra': 'A', 'vm_pu': 1.0},
+           {'id': 'l', 'tipo': 'linea', 'desde': 'A', 'hasta': 'B', 'longitud_km': km, 'r_ohm_per_km': .2,
+            'x_ohm_per_km': .5, 'c_nf_per_km': 9.0, 'max_i_ka': .4}]
+    return desde_ambito(reunir(AreaPit('8', ('T',), ('B',), {}, 33.0, {}), [{**e, **comun} for e in els]))
+
+
+def _variantes(clase, *variantes):
+    return catalogo_de_obras({clase: [{'codigo': 'TP-SINT', 'unidad': 'u', **v} for v in variantes]}, tablas())
+
+
+def test_107_rf248_el_modulo_es_el_de_la_tension_y_la_potencia_del_equipo():
+    """107:RF-248 — de las variantes de una clase, la de su tensión y devanados con la menor potencia que lo cubre; sin
+    ninguna, un error que dice qué falta, no la más parecida."""
+    from convertersmartgrid.aplicacion.modulos_estandar import ModuloFueraDeCatalogo
+    cat = _variantes('transformador', {'kv': 60, 'sn_mva': 25, 'devanados': 2}, {'kv': 60, 'sn_mva': 10, 'devanados': 2},
+                     {'kv': 220, 'sn_mva': 60, 'devanados': 3})
+    assert cat.para('transformador', kv=58.0, sn_mva=8.4, devanados=2).sn_mva == 10
+    assert cat.para('transformador', kv=62.0, sn_mva=12.0, devanados=2).sn_mva == 25
+    assert cat.para('transformador', kv=210.0, sn_mva=50.0, devanados=3).kv == 220
+    with pytest.raises(ModuloFueraDeCatalogo, match='220 kV, 100 MVA'):
+        cat.para('transformador', kv=220.0, sn_mva=100.0, devanados=3)
+
+
+def test_107_rf249_el_conjunto_se_arma_paso_a_paso_hasta_cumplir():
+    """107:RF-249 — una SET lejana que ni con un banco cumple: el conjunto con compensación suma los que hacen falta, el
+    otro refuerza la línea, y lo que no se puede resolver se dice."""
+    from convertersmartgrid.adaptadores.pit.alternativas import aplicar
+    from convertersmartgrid.adaptadores.pit.escalera import conjuntos
+    from convertersmartgrid.adaptadores.pit.red_pandapower import calcular
+    red = _red_radial(60.0)
+
+    def medir(r):
+        f = calcular(r, {'B': (12.0, 4.0)})
+        v = f.tensiones_pu.get('B', 0.0)
+        return {2025: [{'elemento': 'B', 'magnitud': 'tension_pu', 'valor': v, 'limite': .95}] if v < .95 else []}
+    antes = medir(red)
+    assert antes[2025]
+    decl = {'compensacion': [{'codigo': 'TP-SINT', 'unidad': 'u', 'kv': 60, 'q_mvar': 1.0}],
+            'terna': {'codigo': 'LT-SINT', 'unidad': 'km', 'kv': 60}}
+    conj, avisos = conjuntos(red, antes, catalogo_de_obras(decl, tablas()), medir)
+    por = {c['nombre']: c for c in conj}
+    bancos, lineas = por['conjunto con compensación'], por['conjunto con refuerzo de líneas']
+    assert len(bancos['cambios']) > 1 and bancos['escalones'] == ['compensacion']
+    assert len({c['elemento']['id'] for c in bancos['cambios']}) == len(bancos['cambios'])
+    assert lineas['cambios'][0]['tipo_obra'] == 'terna' and lineas['cambios'][0]['costo']['cantidad'] == 60.0
+    for c in conj:
+        assert not medir(aplicar(red, c['cambios']))[2025]
+    assert not avisos
+    sin, avisos = conjuntos(red, antes, catalogo_de_obras({'transformador': {'codigo': 'TP-SINT'}}, tablas()), medir)
+    assert sin == [] and any('B tension_pu' in a for a in avisos)
+
+
+def test_107_rf250_sin_solucion_y_sin_nada_fuera_de_norma_se_sigue_por_la_barra_mas_debil():
+    """107:RF-250 — con la mayor fracción que tiene solución todo cumple, pero con la demanda entera no la hay: el
+    diagnóstico nombra la barra de carga más baja y el conjunto sigue por ella hasta que el año converge."""
+    from convertersmartgrid.adaptadores.pit.alternativas import aplicar
+    from convertersmartgrid.adaptadores.pit.diagnostico import diagnosticar
+    from convertersmartgrid.adaptadores.pit.escalera import conjuntos, violaciones_por_anio
+    from convertersmartgrid.dominio.pit.ambito import AreaPit
+    red = _red_radial(150.0)
+    # Límites que ninguna fracción con solución incumple: lo único que queda es que el año no converge.
+    lim = {k: {'valor': v} for k, v in (('tension_min_pu', .3), ('tension_max_pu', 1.5), ('cargabilidad_max_pct', 900.0))}
+
+    def medir(r):
+        v = violaciones_por_anio(diagnosticar(AreaPit('8', ('T',), ('B',), {}, 33.0, {}), r, [], [2025], lim,
+                                              anios_resueltos=True, demanda={2025: {'B': (25.0, 25.0 / 3)}}))
+        # Sin registro normativo el N-1 se pide a todo, también a la única línea de esta red: aquí, solo el caso base.
+        return {2025: [x for x in v[2025] if x['caso'] == 'base']}
+    antes = medir(red)[2025]
+    assert [(v['elemento'], v['magnitud']) for v in antes] == [('B', 'no_converge')] and 0 < antes[0]['valor'] < 1
+    cat = _variantes('compensacion', {'kv': 60, 'q_mvar': 5.0})
+    conj, avisos = conjuntos(red, {2025: antes}, cat, medir)
+    assert conj and not medir(aplicar(red, conj[0]['cambios']))[2025] and not any('quedan sin resolver' in a for a in avisos if 'compensación:' in a)
