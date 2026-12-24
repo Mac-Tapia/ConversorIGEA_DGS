@@ -1,6 +1,6 @@
 # Spec 107 — Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario
 
-Estado: implementada (2026-12-23: RF-242 a RF-280, el PIT sobre el `.pfd` del periodo anterior con el F-100 vigente, lo que dejaron los PIT anteriores en tres libros y la red de partida, por orden del usuario; T116 a T125) · antes implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
+Estado: implementada (2026-12-24: RF-281 a RF-299, la escalera sin obras por síntoma ni sobrantes, el N-1 por enlace, la SET nueva con sus celdas y las pérdidas en la elección y los planes completos, T126 a T133) · antes implementada (2026-12-23: RF-242 a RF-280, el PIT sobre el `.pfd` del periodo anterior con el F-100 vigente, lo que dejaron los PIT anteriores en tres libros y la red de partida, por orden del usuario; T116 a T125) · antes implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
 «haz nuevos spec» para las brechas sin spec. G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -1167,6 +1167,48 @@ PIT; nunca se supone.
   y el valor presente mira diez. El 23-12 las obras que cumplían en siete años se descartaron por no tener costo.)
 - RF-280: DONDE el perfil declare `pit.ubicacion`, EL SISTEMA la usará como ubicación del área deducida del F-100, sin
   valor por defecto.
+- RF-281: CUANDO un conjunto de obras cumpla, EL SISTEMA retirará las obras sin las que el conjunto también cumple, con un
+  aviso que las nombra. (Art. 5.9.3 de la RCD 217-2013: la alternativa es la de mínimo costo total.)
+- RF-282: SI la sobrecarga de un transformador o de una línea queda dentro de su límite al multiplicarla por la tensión de
+  su extremo fuera de norma en el mismo caso, ENTONCES EL SISTEMA resolverá antes la tensión, y propondrá la obra de
+  capacidad solo cuando la tensión no tenga más obras. (Por qué: el 24-12 una SET cargada al 63 % de su placa salía al
+  133 % porque su barra de 60 kV caía a 0,49 p.u., y la escalera proponía otro transformador.)
+- RF-283: CUANDO una barra con baja tensión no reciba demanda, EL SISTEMA propondrá la compensación en las barras con
+  demanda de los transformadores que cuelgan de ella. (Por qué: ninguna barra de 60 kV se podía compensar, porque la
+  demanda está en la media tensión de su SET.)
+- RF-284: EL SISTEMA contará, para exigir el N-1 de más de 30 MW, la demanda que atiende el enlace: la suma de los
+  circuitos que unen las mismas subestaciones, con sus derivaciones. (Art. 12.3.1: «la transmisión que atienda una
+  demanda superior a los 30 MW». El 24-12 una doble terna de 25,4 MW por circuito quedaba fuera.)
+- RF-285: SI el caso base de un año no converge, ENTONCES EL SISTEMA avisará que su N-1 queda sin evaluar.
+- RF-286: CUANDO una SET con sus SED ubicadas quede fuera de norma, EL SISTEMA planteará como alternativa una SET nueva en el
+  punto que, con la existente fija, hace mínima la suma de la potencia de cada SED por su distancia a la SET más cercana.
+- RF-287: EL SISTEMA alimentará la SET nueva desde la barra que hoy alimenta a la que se descarga, con la longitud de la recta
+  por el desvío de la línea existente y el menor transformador que cubra la carga que toma en el peor año del estudio.
+- RF-288: EL SISTEMA llevará a la SET nueva la parte de la demanda de sus SED en cada año, sin cambiar la demanda total.
+- RF-289: EL SISTEMA costeará la SET nueva con sus líneas, su transformador, sus celdas y sus módulos comunes; SI falta el
+  módulo de alguno, ENTONCES no la planteará y dirá cuál falta.
+- RF-290: EL SISTEMA costeará cada transformador y cada terna que añada con sus celdas, y avisará de la que no tenga módulo.
+- RF-291: EL SISTEMA aplicará a los bancos y a las celdas de media que no son de alimentador el COyM del nivel del lado
+  primario de su SET, con un aviso que cite la nota (**) de la RCD 163-2021-OS/CD.
+- RF-292: CUANDO una SET nueva pase a DIgSILENT, EL SISTEMA creará su carga y le dará en cada caso con la obra activa la parte
+  de la demanda que toma, y nombrará las celdas como elementos de solo costo.
+- RF-293: CUANDO la escalera pregunte solo si la red cumple sin una obra, EL SISTEMA parará el diagnóstico de esa red en su
+  primera violación, y el estudio por años dirá el año que empieza. (24-12: en un área real, quitar las obras sobrantes repetía
+  el N-1 entero de redes que ya fallaban en el caso base: 17 s por prueba en vez de 1,2 s.)
+- RF-294: CUANDO el estudio por años compare obras, EL SISTEMA valorará sus pérdidas con los precios de la Barra de Referencia
+  (art. 11.3), pasados a la moneda de la inversión con el tipo de cambio que la transcripción cita con su fecha y su fuente.
+- RF-295: CUANDO la proyección no traiga energía, EL SISTEMA tomará la del F-119 del mismo libro en alta y media tensión, sin la
+  muy alta, cuyos clientes no están en la demanda por SET del F-121.
+- RF-296: CUANDO el operador no traiga alternativas, EL SISTEMA estudiará un plan de todos los años por cada estrategia (bancos,
+  refuerzo de líneas y SET nueva), con sus obras heredadas de un año al siguiente. (24-12: en un área real los tres conjuntos
+  de 2025 cumplían y ninguno se elegía, porque a la obra de 2025 se le pedía tener flujo hasta 2034 sin las posteriores.)
+- RF-297: EL SISTEMA valorará cada plan al primer año con la inversión y el COyM de cada obra desde su año y las pérdidas de la
+  red de cada año (art. 11.3), y nombrará lo que falte.
+- RF-298: EL SISTEMA elegirá el plan de menor valor presente entre los que cumplen todos los años (art. 5.9.3); SI ninguno
+  cumple, ENTONCES entregará el que menos deja fuera de norma, dicho como tal.
+- RF-299: CUANDO haya una tensión fuera de norma, EL SISTEMA probará, antes de comprar una obra, a cerrar cada línea existente
+  con un extremo abierto, y la cerrará sin inversión solo si quita problemas y no crea ninguno. (24-12: en un área real el plan
+  ponía ocho bancos en una SET que tenía un enlace abierto de 11,5 km con la SET vecina.)
 
 ## Todas las hojas del expediente vigente y el diagnóstico que espera al F-121 (orden del usuario del 2026-12-09, RF-190 a RF-205)
 

@@ -43,10 +43,12 @@ ORIGENES = ('regulador', 'conversor')
 #: Los tipos de cada columna; lo que no está aquí es texto.
 ENTEROS = frozenset({'anio_previsto', 'anio_real', 'anio', 'anio_entrada', 'previstos', 'en_servicio', 'pendientes',
                      'concluido_sin_acta', 'meses_vencido', 'retraso_meses', 'orden', 'parte', 'partes', 'paso',
-                     'pasos', 'hecho'})
+                     'pasos', 'hecho', 'opciones', 'elegida'})
 REALES = frozenset({'cumplimiento', 'sancion_uit', 'multa_uit', 'costo', 'costo_primera_etapa', 'metrado',
-                    'nivel_tension_kv', 'recompensa'})
-LISTAS = frozenset({'etapas', 'faltantes'})
+                    'nivel_tension_kv', 'recompensa', 'costo_total'})
+#: 116:RF-62: las listas de magnitudes; las demás son de texto.
+LISTAS_NUMERO = frozenset({'kv', 'mva', 'km', 'anios'})
+LISTAS = frozenset({'etapas', 'faltantes', 'tipos', 'kv', 'mva', 'km', 'anios', 'temas'})
 #: Las columnas de control de cada fila: no son datos y no salen en las exportaciones.
 CONTROL = ('huella', 'vigente', 'version_alta', 'version_cambio', 'version_baja')
 #: Las columnas por las que se consulta: cada una que tenga la tabla lleva su índice.
@@ -56,7 +58,8 @@ CLAVES = {'obras_pit': ('obra',), 'obras_vad': ('obra',), 'obras_pide': ('obra',
           'documentos': ('documento', 'parte'), 'estructuras': ('expediente', 'orden'), 'registros': ('documento',),
           'cumplimiento': ('empresa', 'periodo', 'corte', 'anio_previsto'), 'frenaje': ('empresa', 'corte', 'factor'),
           'elementos': ('empresa', 'periodo', 'elemento', 'corte'),
-          'episodios': ('episodio',), 'pasos': ('episodio', 'paso')}
+          'episodios': ('episodio',), 'pasos': ('episodio', 'paso'),
+          'alternativas': ('opcion',), 'observaciones': ('observacion_id',)}
 
 
 class AlmacenError(ValueError):
@@ -307,7 +310,7 @@ def filas_nuevas_desde(base: Path | str, version: int) -> dict[str, Any]:
 # ------------------------------------------------------------------------------------------- exportaciones (RF-44)
 def esquema_arrow(columnas: Sequence[str]):
     import pyarrow as pa
-    tipos = {c: (pa.int64() if c in ENTEROS else pa.float64() if c in REALES else pa.list_(pa.string()) if c in LISTAS
+    tipos = {c: (pa.int64() if c in ENTEROS else pa.float64() if c in REALES else pa.list_(pa.float64() if c in LISTAS_NUMERO else pa.string()) if c in LISTAS
                  else pa.string()) for c in columnas}
     return pa.schema([(c, tipos[c]) for c in columnas])
 

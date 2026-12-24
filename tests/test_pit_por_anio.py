@@ -368,6 +368,36 @@ def test_107_rf272_el_mismo_estado_se_diagnostica_una_vez(tmp_path, monkeypatch)
     assert not e.no_cumplen and veces == [[a] for a in _anios(x, 3)]
 
 
+@pytest.mark.parametrize(('factor', 'con_n1', 'falla'), [(0.3, False, None), (0.3, True, 'N-1'), (5.0, True, 'base')])
+def test_107_rf293_hasta_fallar_responde_lo_mismo_con_menos_flujos(tmp_path, factor, con_n1, falla):
+    """107:RF-293 — pararse en la primera violación da el mismo «cumple» que el diagnóstico entero: el que cumple es
+    idéntico, y el que no, se corta en su primera violación, del caso base o del N-1."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import diagnosticar
+    from convertersmartgrid.adaptadores.pit.por_anio import _problemas
+
+    x = _caso(perfil_a, 11, {1: factor})
+    registro = _registro(tmp_path, sin=('pit.n1_demanda_min_mw',) if con_n1 else ())
+    entero, corto = (diagnosticar(x['area'], x['red'], x['filas'], [x['a0']], LIMITES, registro=registro,
+                                  anios_resueltos=True, hasta_fallar=h).anios[0] for h in (False, True))
+    if falla is None:
+        assert corto == entero and not _problemas(entero)
+        return
+    assert _problemas(entero)[0]['caso'].startswith(falla) and _problemas(corto)[0] == _problemas(entero)[0]
+    n = len(corto.contingencias)
+    assert n < len(entero.contingencias) and corto.contingencias == entero.contingencias[:n]
+    assert (n == 0) == (falla == 'base')
+
+
+def test_107_rf293_el_avance_dice_el_anio_antes_de_estudiarlo(tmp_path):
+    """107:RF-293 — el estudio por años dice qué año empieza y cuántos son."""
+    x = _caso(perfil_a, 11, {1: 0.3, 2: 0.3})
+    vistos = []
+    estudiar_por_anios(x['area'], x['red'], x['filas'], _anios(x, 2), LIMITES, _registro(tmp_path), [], {},
+                       on_progress=lambda i, n, a: vistos.append((i, n, a)))
+    a1, a2 = _anios(x, 2)
+    assert vistos == [(1, 2, a1), (2, 2, a2)]
+
+
 def test_107_rf273_cancelar_a_mitad_de_un_anio_deja_los_anteriores(tmp_path, monkeypatch):
     """107:RF-273 — la cancelación se atiende entre contingencias: el año a medias no se entrega y los anteriores sí."""
     from convertersmartgrid.adaptadores.pit import motores

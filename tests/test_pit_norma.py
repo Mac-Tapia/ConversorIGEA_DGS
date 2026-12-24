@@ -88,6 +88,28 @@ def test_107_rf20_el_n1_solo_donde_la_norma_lo_exige(tmp_path):
     assert todos == ['L1', 'T1'] and aviso == ''
 
 
+def test_107_rf284_el_n1_cuenta_la_demanda_del_enlace_y_rf285_sin_flujo_lo_dice(tmp_path):
+    """107:RF-284, 107:RF-285 — dos circuitos de 25 MW entre las mismas subestaciones, uno de ellos con una derivación, atienden
+    50 MW y piden N-1; el de otra subestación, no. Sin flujos no se da por hecho que no hace falta: se avisa."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.adaptadores.pit.red_pandapower import enlaces
+    linea = lambda i, a, b: {'id': i, 'tipo': 'linea', 'desde': a, 'hasta': b}  # noqa: E731
+    els = {'barra': [{'id': b, 'tipo': 'barra', **({'rol': 'carga'} if b in 'BC' else {})} for b in ('A', 'A2', 'D', 'B', 'C')],
+           'union': [{'id': 'u', 'tipo': 'union', 'desde': 'A', 'hasta': 'A2', 'cerrado': True}],
+           'red_externa': [{'id': 'g', 'tipo': 'red_externa', 'barra': 'A'}],
+           'linea': [linea('uno', 'A', 'B'), linea('dos_a', 'A2', 'D'), linea('dos_b', 'D', 'B'), linea('otra', 'A', 'C')]}
+    red = SimpleNamespace(elementos=els, de_tipo=lambda t: els.get(t, []))
+    e = enlaces(red)
+    assert e['uno'][0] == e['dos_a'][0] == e['dos_b'][0] != e['otra'][0] and e['dos_a'][1] == e['dos_b'][1] != e['uno'][1]
+    x, norma, cand = _caso(tmp_path), _norma(), ['uno', 'dos_a', 'dos_b', 'otra']
+    flujos = {'uno': (25.0, 1.0), 'dos_a': (25.0, 1.0), 'dos_b': (-24.8, 1.0), 'otra': (25.0, 1.0)}
+    assert norma.elementos_con_n1(x['registro'], flujos, cand, enlaces=e)[0] == ['uno', 'dos_a', 'dos_b']
+    assert norma.elementos_con_n1(x['registro'], {**flujos, 'uno': (4.0, 0.0)}, cand, enlaces=e)[0] == []
+    exigen, aviso = norma.elementos_con_n1(x['registro'], {}, cand, enlaces=e)
+    assert exigen == [] and 'sin evaluar' in aviso and 'no converge' in aviso
+
+
 def test_107_rf20_el_expediente_cita_las_reglas_de_la_norma(tmp_path):
     """107:RF-20 — las reglas de los años, el factor de potencia, el N-1 y las de la comparación (criterio, costo
     total, COyM y fuente de la tasa) se leen del registro y figuran en las reglas aplicadas del expediente."""

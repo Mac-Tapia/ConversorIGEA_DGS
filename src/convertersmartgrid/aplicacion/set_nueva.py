@@ -450,7 +450,7 @@ def _plano(puntos, origen):
     return [((lo - lon0) * k, (la - lat0) * M_POR_GRADO, w) for la, lo, w in puntos], k
 
 
-def _weber(puntos_xy: Sequence[tuple[float, float, float]]) -> tuple[float, float]:
+def punto_de_weber(puntos_xy: Sequence[tuple[float, float, float]]) -> tuple[float, float]:
     """Mínimo de Σ w·d por Weiszfeld, desde el centro de gravedad."""
     total = sum(w for _x, _y, w in puntos_xy)
     if total <= 0:
@@ -557,7 +557,7 @@ def ubicacion_optima(existentes: Sequence[tuple[float, float, float]],
         return origen[0] + xy[1] / M_POR_GRADO, origen[1] + xy[0] / k
 
     xy, k = _plano(esperados, origen)
-    lat, lon = a_grados(_weber(xy), k)
+    lat, lon = a_grados(punto_de_weber(xy), k)
     rng = random.Random(semilla)
     puntos = []
     for _ in range(sorteos if incremento_kw > 0 else 0):
@@ -571,7 +571,7 @@ def ubicacion_optima(existentes: Sequence[tuple[float, float, float]],
                     break
         sorteo = todos + [(c[0], c[1], w) for (c, _p), w in zip(zonas, reparto) if w > 0]
         sxy, sk = _plano(sorteo, origen)
-        puntos.append(a_grados(_weber(sxy), sk))
+        puntos.append(a_grados(punto_de_weber(sxy), sk))
     dispersion = (math.sqrt(sum(distancia_m((lat, lon), p) ** 2 for p in puntos) / len(puntos))
                   if puntos else 0.0)
     return {'lat': lat, 'lon': lon, 'pesos': esperados, 'zonas': [

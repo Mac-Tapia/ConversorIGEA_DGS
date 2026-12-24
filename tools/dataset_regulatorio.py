@@ -24,6 +24,9 @@ esa carpeta se actualiza en una transacción (lo nuevo entra, lo cambiado se act
 calidad (lo que no, a cuarentena) y exporta su versión ``dataset_regulatorio_v<NNNN>_<fecha>/`` con Parquet, CSV, JSONL
 y ``calidad.xlsx``. ``--espacios``: los estudios de la web entran con origen «conversor» (RF-47).
 
+``--historia`` (116:RF-62 a RF-64): la carpeta que dejó ``tools/historia_pit.py``; sus alternativas y observaciones entran
+como tablas. Sola, actualiza esas dos y deja las demás de la base como están.
+
 Códigos de salida: 0 hecho; 1 error; 2 sin ninguna fila leída.
 """
 from __future__ import annotations
@@ -45,6 +48,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
                     help='carpeta nueva del dataset (con seudónimos); por defecto, junto a los anteriores (116:RF-37)')
     ap.add_argument('--expedientes', type=Path,
                     help='carpeta de trabajo de tools/expedientes_corpus.py: obras, documentos y estructuras (116:RF-34)')
+    ap.add_argument('--historia', type=Path,
+                    help='carpeta de tools/historia_pit.py: alternativas y observaciones de los planes anteriores (116:RF-62)')
     ap.add_argument('--corpus', type=Path, help='carpeta del corpus: marca en su índice lo extraído (116:RF-35)')
     ap.add_argument('--base', type=Path,
                     help='carpeta de la base viva dataset_regulatorio.sqlite: la actualiza y exporta su versión (116:RF-43)')
@@ -140,8 +145,8 @@ def main(argv: list[str] | None = None) -> int:
     from convertersmartgrid.aplicacion.entrenamiento_remoto import sal_colab
 
     alias = dict(par.split('=', 1) for par in a.alias if '=' in par)
-    if not a.informes and not a.expedientes:
-        print('Diga --informes, --expedientes o los dos.', file=sys.stderr)
+    if not a.informes and not a.expedientes and not a.historia:
+        print('Diga --informes, --expedientes, --historia o varios.', file=sys.stderr)
         return 1
     # 116:RF-43: sin --destino (una carpeta suelta, como antes), la base viva: la de --base o la carpeta del dataset.
     raiz_base = None if a.destino and not a.base else (a.base or dr.destino_nuevo().parent)     # 116:RF-37
@@ -185,6 +190,21 @@ def main(argv: list[str] | None = None) -> int:
             problemas = [p for l in lecturas for p in l.get('problemas') or ()]
         dataset = dr.construir(informes, sal=sal_colab(), prueba=prueba, alias=alias, expedientes=expedientes,
                                periodos_prueba=a.periodo_prueba, **registros)
+        if a.historia:
+            from convertersmartgrid.aplicacion import historia_regulatoria as hr
+            if a.siglas:
+                historia = hr.leer_historia(a.historia)
+                nombres = {str(r.get('empresa') or '') for t in historia.values() for f in t.values() for r in f}
+                alias = {**dr.alias_de_siglas(nombres, lambda n: cg._sigla(n, siglas)), **alias}
+            h = hr.tablas_de_historia(hr.leer_historia(a.historia), sal=sal_colab(), canon=alias, prueba=prueba,
+                                      periodos_prueba=a.periodo_prueba)
+            dataset.update(h['tablas'])
+            dataset['resumen']['historia'] = {**{t: len(f) for t, f in h['tablas'].items()},
+                                              'descartadas': len(h['descartadas'])}
+            if raiz_base is not None and not a.informes and not a.expedientes:
+                # 116:RF-64: una tabla presente y vacía da de baja lo que hay en la base; lo que no se leyó no se toca.
+                for t in ('cumplimiento', 'frenaje', *(x for x in ('elementos', 'sanciones') if not registros[x])):
+                    dataset.pop(t, None)
         origenes = ['regulador']
         episodios_web: tuple[list, list] = ([], [])
         if a.espacios:
@@ -240,8 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     if not (manifiesto['resumen'].get('empresas_por_particion') or {}).get('prueba'):
         # 116:RF-30: sin una empresa de prueba nada mide lo aprendido con una empresa que el modelo no vio.
         print('Aviso: ninguna empresa en la partición de prueba; dé --prueba o «prueba» en las siglas.', file=sys.stderr)
-    return 0 if dataset['cumplimiento'] or dataset['elementos'] or any(
-        dataset.get(t) for t in dr.TABLAS_EXPEDIENTES) else 2
+    return 0 if any(dataset.get(t) for t in ('cumplimiento', 'elementos', *dr.TABLAS_EXPEDIENTES, *dr.TABLAS_HISTORIA)) else 2
 
 
 if __name__ == '__main__':

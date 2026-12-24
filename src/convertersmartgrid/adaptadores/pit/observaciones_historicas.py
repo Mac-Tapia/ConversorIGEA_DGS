@@ -18,6 +18,7 @@ lea sepa por qué se clasificó así; una observación puede tener más de un te
 """
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -425,7 +426,8 @@ def sin_repetir(observaciones: Iterable[Mapping[str, Any]]) -> list[Mapping[str,
 def escribir_libro(destino: str | Path, observaciones: Sequence[Mapping[str, Any]],
                    fuentes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """El archivo unido: lo que se repite, lo de cada empresa, todas las observaciones, las fuentes y la regla de cada
-    tema."""
+    tema; a su lado, el ``.jsonl`` con las que cuentan, para el dataset del entrenamiento (116:RF-62)."""
+    from ...dominio.util import publicar_duradero
     from .libro_historico import escribir_hojas
 
     cuenta = sin_repetir(observaciones)
@@ -465,5 +467,7 @@ def escribir_libro(destino: str | Path, observaciones: Sequence[Mapping[str, Any
                                   'extraidas', 'resultado')] for f in fuentes], [11, 6, 14, 48, 9, 13, 14, 13, 70]),
         ('Regla de cada tema', 'Las palabras (sin tildes) por las que una observación entra en cada tema.',
          ['Tema', 'Qué exige la norma', 'Palabras'], [[n, q, p] for n, q, p in TEMAS], [48, 52, 120])])
+    publicar_duradero(Path(destino).with_suffix('.jsonl'),
+                      ''.join(json.dumps(dict(o), ensure_ascii=False, sort_keys=True) + '\n' for o in cuenta))
     return {'libro': str(destino), 'observaciones': len(cuenta), 'periodos': periodos, 'fuentes': len(fuentes),
             'temas': [(t['tema'], len(t['periodos']), t['empresas'], t['observaciones']) for t in c['temas']]}

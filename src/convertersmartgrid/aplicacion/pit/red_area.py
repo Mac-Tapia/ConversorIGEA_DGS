@@ -42,6 +42,8 @@ REQUERIDOS: dict[str, tuple[str, ...]] = {
     # 107:RF-26: una rama serie entre dos barras (condensador serie ``ElmScap`` o reactancia serie ``ElmSind`` de
     # DIgSILENT), con su resistencia y su reactancia en ohmios; la de un condensador, negativa.
     'serie': ('desde', 'hasta', 'r_ohm', 'x_ohm'),
+    # 107:RF-288: la parte de la demanda de una barra que pasa a otra (de una SET existente a una nueva).
+    'traslado': ('desde', 'hasta', 'fraccion'),
     # 107:RF-238: una máquina en servicio como fuente del cortocircuito (IEC 60909): la síncrona con su reactancia
     # subtransitoria y la estática con su factor k. No entra en el flujo: allí es la red externa PV o una inyección.
     # Sus datos los pide el cortocircuito (``red_pandapower.faltan_para_cortocircuito``), no el flujo.

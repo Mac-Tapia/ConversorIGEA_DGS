@@ -97,6 +97,41 @@ def test_107_rf83_el_estudio_usa_la_resolucion_y_si_falta_lo_dice(tmp_path):
     assert nada['precios'] is None and 'sin precios en barra' in nada['pendientes'][0]
 
 
+def test_107_rf294_el_tipo_de_cambio_viene_con_su_fecha_y_la_barra_del_pit(tmp_path):
+    """107:RF-294 — el tipo de cambio de la transcripción llega con los precios; sin fecha ni fuente es un error. Con el
+    área deducida del F-100, la barra de referencia es la de ``pit``."""
+    pb = _modulo('precios_barra')
+    ruta = _resolucion(tmp_path / 'pb')
+    datos = json.loads(ruta.read_text(encoding='utf-8'))
+    datos['tipo_cambio'] = {'moneda': 'USD', 'valor': 4, 'fecha': '2026-03-31', 'fuente': 'venta, sintético'}
+    ruta.write_text(json.dumps(datos), encoding='utf-8')
+    perfil = {'pit': {'precios_barra': 'pb/precios.json', 'barra_referencia': 'BARRA-REF 220',
+                      'areas': [{'codigo': 'A1'}]}}
+    con = pb.precios_del_estudio(tmp_path, perfil, 'A1', None, '2026-12-08')
+    assert con['precios']['energia_kwh'] == 0.18 and con['precios']['tipo_cambio']['valor'] == 4.0
+    datos['tipo_cambio'].pop('fecha')
+    ruta.write_text(json.dumps(datos), encoding='utf-8')
+    with pytest.raises(PitError, match='fecha'):
+        pb.leer_precios_barra(ruta, '2026-12-08')
+
+
+def test_107_rf295_la_energia_del_f119_sin_la_muy_alta_tension(tmp_path):
+    """107:RF-295 — la energía del área es la de alta y media del F-119; un libro sin esa hoja no da ninguna."""
+    import openpyxl
+    from convertersmartgrid.adaptadores.pit.procedimiento import energia_del_f100
+
+    wb = openpyxl.Workbook()
+    wb.active.title = 'F-119'
+    for fila in (['OSINERGMIN'], [], [None, 'AÑO', 'MAT (1)', 'AT (1)', 'MT (1)', 'TOTAL'], [None, 2031, 900, 10, 90, 1000],
+                 [None, 2032, 900, 12, 95, 1007], [None, 'Tasa Promedio', 0.01], ['(1) Sumatoria']):
+        wb['F-119'].append(fila)
+    wb.save(tmp_path / 'f.xlsx')
+    assert energia_del_f100(tmp_path / 'f.xlsx') == {2031: 100000.0, 2032: 107000.0}
+    wb['F-119'].title = 'F-118'
+    wb.save(tmp_path / 'g.xlsx')
+    assert energia_del_f100(tmp_path / 'g.xlsx') == {}
+
+
 def test_107_rf83_demandas_nuevas_solo_con_su_sustento(tmp_path):
     """107:RF-83 (num. 8.1.2.c) — las reconocidas entran con su cita; las del estudio, solo con factibilidad o el
     documento de la institución, y su tasa comparada con la del sistema."""

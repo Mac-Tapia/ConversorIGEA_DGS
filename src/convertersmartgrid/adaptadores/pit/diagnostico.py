@@ -40,7 +40,7 @@ from ...dominio.pit import PitError
 from ...dominio.pit.ambito import AreaPit
 from .motores import RepartoN1, ejecutar
 from ...aplicacion.pit.red_area import RedArea
-from .red_pandapower import ResultadoFlujo
+from .red_pandapower import ResultadoFlujo, enlaces
 from ...dominio.util import cuenta as _cuenta
 
 __all__ = ['Diagnostico', 'agregar_demanda', 'diagnosticar', 'emergencia_rm129', 'limites_de_tension',
@@ -742,8 +742,13 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                  tension: Mapping[str, Any] | None = None, registro: Any = None,
                  anios_resueltos: bool = False,
                  demanda: Mapping[int, Mapping[str, tuple[float, float]]] | None = None,
-                 n1: RepartoN1 | None = None) -> Diagnostico:
-    """El diagnóstico del horizonte ``anios`` (los da el estudio, nunca el código). ``tension``: los límites por barra
+                 n1: RepartoN1 | None = None, hasta_fallar: bool = False) -> Diagnostico:
+    """El diagnóstico del horizonte ``anios`` (los da el estudio, nunca el código).
+
+    ``hasta_fallar`` (107:RF-293): cada año se para en su primera violación, para quien solo pregunta si la red cumple. Si
+    cumple, se ha calculado todo y el resultado es el mismo que sin él. El 24-12, en el área real, quitar las obras
+    sobrantes repetía el N-1 entero de redes que ya fallaban en el caso base, y un año del estudio pasaba de 15 minutos.
+    ``tension``: los límites por barra
     de ``limites_de_tension``; sin ellos, los de tensión del perfil para todas las barras (como antes de PIT-TEN).
 
     ``anios_resueltos``: los años ya salen de la norma (el estudio por años, 107:RF-51, diagnostica uno cada vez); sin
@@ -813,18 +818,28 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
                 return ejecutar('n_1' if fuera else 'flujo', red, c, motor=motor, **extra)['resultado']
 
             tensiones[(anio, 'base')] = dict(base.tensiones_pu) if base.converge else {}
+            if hasta_fallar:
+                primero = _caso('base', base, limites, incompletos, tension)
+                if not primero.converge or primero.violaciones:
+                    diag.anios.append(AnioDiagnostico(anio, sum(p for p, _q in cargas.values()), primero))
+                    continue
             ad = AnioDiagnostico(anio, sum(p for p, _q in cargas.values()),
                                  _con_margen(_caso('base', base, limites, incompletos, tension), resolver, cargas,
                                              limites, incompletos, tension, False))
             if ad.base.margen_demanda is not None:
                 diag.avisos.append(f'el año {anio} no converge con toda su demanda; con el {ad.base.margen_demanda:.0%} '
                                    'sí, y de ahí salen sus violaciones')
-            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, contingencias)
+            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, contingencias, enlaces=enlaces(red))
             if aviso_n1 and aviso_n1 not in diag.avisos:
                 diag.avisos.append(aviso_n1)
-            for eid, r in zip(exigen, n1(red, cargas, motor, exigen)):
-                tensiones[(anio, f'N-1 {eid}')] = dict(r.tensiones_pu) if r.converge else {}
-                ad.contingencias.append(_caso(f'N-1 {eid}', r, del_n1, incompletos, tension, n_1=True))
+            tanda = max(1, getattr(n1, 'procesos', 1)) if hasta_fallar else max(1, len(exigen))
+            for k in range(0, len(exigen), tanda):
+                ids = exigen[k:k + tanda]
+                for eid, r in zip(ids, n1(red, cargas, motor, ids)):
+                    tensiones[(anio, f'N-1 {eid}')] = dict(r.tensiones_pu) if r.converge else {}
+                    ad.contingencias.append(_caso(f'N-1 {eid}', r, del_n1, incompletos, tension, n_1=True))
+                if hasta_fallar and any(c.violaciones or not c.converge for c in ad.contingencias):
+                    break
             diag.anios.append(ad)
         if on_progress is not None:
             on_progress(i + 1, len(anios), anio)

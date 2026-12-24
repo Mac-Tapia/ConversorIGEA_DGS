@@ -42,6 +42,7 @@ from ...aplicacion.pide_economia import frc
 from ...dominio.registro_normativo import ReglaAmbigua, RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 from ...dominio.pit import norma as norma_pit
+from .red_pandapower import enlaces
 from .motores import RepartoN1, capacidad, ejecutar
 from ...aplicacion.pit.red_area import RedArea
 
@@ -102,6 +103,10 @@ class Comparacion:
         return asdict(self)
 
 
+#: 107:RF-299: la acción que cambia el estado de un elemento existente (cerrar un enlace), sin inversión.
+MANIOBRA = 'maniobra'
+
+
 def aplicar(red: RedArea, cambios: Iterable[Mapping[str, Any]]) -> RedArea:
     """La red con las altas y sin las bajas de una alternativa; la red de partida no cambia."""
     nueva = copy.deepcopy(red)
@@ -114,8 +119,15 @@ def aplicar(red: RedArea, cambios: Iterable[Mapping[str, Any]]) -> RedArea:
             e = dict(c['elemento'])
             e.setdefault('area', red.area)
             nueva.elementos.setdefault(str(e['tipo']), []).append(e)
+        elif c.get('accion') == MANIOBRA:
+            # 107:RF-299: un elemento que ya existe, en otro estado; ni alta ni inversión.
+            e = c['elemento']
+            lista = nueva.elementos.get(str(e['tipo'])) or []
+            if not any(x['id'] == e['id'] for x in lista):
+                raise PitError(f'maniobra en {e["id"]}: no está en la red')
+            nueva.elementos[str(e['tipo'])] = [dict(e) if x['id'] == e['id'] else x for x in lista]
         else:
-            raise PitError(f'cambio con acción {c.get("accion")!r}: las alternativas dan altas y bajas')
+            raise PitError(f'cambio con acción {c.get("accion")!r}: las alternativas dan altas, bajas y maniobras')
     return nueva
 
 
@@ -167,6 +179,16 @@ def _kv_del_elemento(e: Mapping[str, Any], red: RedArea) -> tuple[float | None, 
     return None, None
 
 
+def _primario_de_su_set(e: Mapping[str, Any], red: RedArea) -> float | None:
+    """La mayor tensión de los transformadores de la SET del elemento: la declarada (``kv_primario``) o la del que alimenta
+    su barra."""
+    if e.get('kv_primario') not in (None, ''):
+        return float(e['kv_primario'])
+    barra = str(e.get('barra') or '')
+    return max((float(t['vn_hv_kv']) for tipo in _TRAFOS for t in red.de_tipo(tipo)
+                if barra and barra in (str(t.get('mv')), str(t.get('lv')))), default=None)
+
+
 def _nivel(kv: float, niveles: Iterable[Mapping[str, Any]], e: Mapping[str, Any]) -> tuple[str | None, str]:
     """El nivel del cuadro en que cae ``kv``, o ``None`` con la causa: fuera de los rangos, o un nivel que el cuadro
     reserva a las celdas de alimentadores de MT dentro de las SET y el elemento no lo es."""
@@ -203,12 +225,23 @@ def _pct_del_elemento(valor: Any, e: Mapping[str, Any], red: RedArea, ubicacion:
         return None, {}, 'sin tensión nominal: no se sabe su nivel en el cuadro', ''
     niveles = valor.get('niveles') or ()
     nivel, causa = _nivel(mayor, niveles, e)
+    de_la_set = ''
+    if nivel is None and e.get('tipo') in ('celda', 'compensacion'):
+        # 107:RF-291: la celda de media de un transformador, la de medición y un banco no son de un alimentador: son de la
+        # transformación de su SET, y el cuadro la mide por el lado primario. Sin esto, ninguna obra con un banco tenía COyM.
+        primario_set = _primario_de_su_set(e, red)
+        if primario_set is not None:
+            nivel, _ = _nivel(primario_set, niveles, e)
+        if nivel is not None:
+            de_la_set = (f'{e["tipo"]} de {mayor:g} kV: su COyM es el del nivel del lado primario de su SET, '
+                         f'{primario_set:g} kV ({nivel}), según la nota (**) de la RCD 163-2021-OS/CD; la (*) deja la media '
+                         'solo para las celdas de alimentadores')
     if nivel is None:
         return None, {}, causa, ''
     pct = float(porcentajes[zona][nivel])
     detalle = {'ubicacion': zona, 'nivel': nivel, 'kv': mayor,
                'codigo': ((valor.get('codigos') or {}).get(zona) or {}).get(nivel)}
-    aviso = ''
+    aviso = de_la_set
     if e.get('tipo') in _TRAFOS and primario != mayor:
         # El nivel del primario, como lo leería la nota (**): sin la restricción de las celdas de MT.
         nivel_p, _ = _nivel(primario, [{k: v for k, v in n.items() if k != 'solo'} for n in niveles], e)
@@ -282,8 +315,8 @@ def _coym(res: ResultadoAlternativa, cambios: Iterable[Mapping[str, Any]], red: 
 def _inversion(cambios, tablas) -> tuple[dict[str, float], dict[str, Any], list[str]]:
     oficiales, motivos, empresa = [], [], []
     for c in cambios:
-        if c.get('accion') != 'alta':
-            continue
+        if c.get('accion') != 'alta' or c.get('sin_inversion'):
+            continue                                       # 107:RF-288: una barra del modelo o un traslado no se compra
         e = c['elemento']
         if c.get('modulo_pit'):
             m = c['modulo_pit']
@@ -337,7 +370,7 @@ def _nivel_f205(e: Mapping[str, Any], red: RedArea, niveles: Mapping[str, Iterab
         return None, f'devanados de {kvs} kV sin pareja MAT/AT ni AT/MT en los niveles del art. 12.1.1'
     kv = _kv_del_elemento(e, red)[0]
     nivel = _nivel_regulatorio(kv, niveles)
-    if nivel == 'MT' and e.get('tipo') == 'celda':
+    if nivel == 'MT' and e.get('tipo') in ('celda', 'compensacion'):    # el banco es de la SET, como sus celdas (RF-291)
         return 'AT/MT', ''
     if nivel in ('MAT', 'AT'):
         return nivel, ''
@@ -376,6 +409,19 @@ def _precios_validos(precios: Mapping[str, Any] | None) -> tuple[dict[str, Any] 
     if p < 0 or e < 0 or not (math.isfinite(p) and math.isfinite(e)):
         return None, f'{donde}: precios imposibles ({p}, {e})'
     return {**precios, 'potencia_kw_mes': p, 'energia_kwh': e}, ''
+
+
+def _precios_en(precios: Mapping[str, Any] | None, monedas: Iterable[str]) -> dict[str, Any] | None:
+    """107:RF-294: los precios en barra en la moneda de la inversión, con el tipo de cambio de su transcripción (cuántas
+    unidades de la moneda de los precios vale una de la inversión); None si no se pueden sumar."""
+    monedas = set(monedas)
+    if precios is None or not monedas or precios['moneda'] in monedas:
+        return dict(precios) if precios is not None else None
+    tc = precios.get('tipo_cambio') or {}
+    if monedas != {tc.get('moneda')}:
+        return None
+    return {**precios, 'moneda': tc['moneda'], 'potencia_kw_mes': precios['potencia_kw_mes'] / tc['valor'],
+            'energia_kwh': precios['energia_kwh'] / tc['valor']}
 
 
 def _factores_de_carga(anios: list[int], demanda: Mapping[int, Mapping[str, tuple]],
@@ -534,13 +580,13 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                         for c in _REGLAS if c not in reglas]
         if norma.NIVELES in reglas:
             _inversion_por_nivel(res, cambios, red, reglas[norma.NIVELES]['valor'])
+        red_alt = aplicar(red, cambios)
         if 'pit.coym_pct' in reglas and not motivos:
-            usadas, avisos = _coym(res, cambios, red, registro, evaluados, ubicacion,
+            usadas, avisos = _coym(res, cambios, red_alt, registro, evaluados, ubicacion,
                                    reglas['pit.coym_pct'])
             for r in usadas:
                 comp.avisos += [a for a in _aviso_pendientes(r) if a not in comp.avisos]
             comp.avisos += [a for a in avisos if a not in comp.avisos]
-        red_alt = aplicar(red, cambios)
         peor = 0.0
         calculadas: dict[int, float] = {}
         for anio in evaluados:
@@ -570,7 +616,7 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                 res.violaciones += [{**v, 'anio': anio, 'caso': 'base'}
                                     for v in _caso('base', base, limites, incompletos, tension).violaciones]
             candidatos = [e['id'] for t in tipos_n1 for e in red_alt.de_tipo(t)]
-            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha)
+            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha, enlaces(red_alt))
             if aviso_n1 and aviso_n1 not in comp.avisos:
                 comp.avisos.append(aviso_n1)
             for eid, r in zip(exigen, n1(red_alt, cargas, motor, exigen)):
@@ -589,7 +635,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
         res.anios_faltantes = list(faltan)
         res.huecos += [{'regla': _HORIZONTE, 'anio': a, 'elemento': None,
                         'causa': 'sin demanda proyectada: el año no entra en la comparación'} for a in faltan]
-        moneda_ok = precios is not None and (not res.inversion or precios['moneda'] in res.inversion)
+        en_moneda = _precios_en(precios, res.inversion)
+        moneda_ok = en_moneda is not None
         if valorar_perdidas and not moneda_ok:
             aviso = (f'los precios en barra están en {precios["moneda"]} y la inversión de {nombre} en '
                      f'{sorted(res.inversion)}: sin tipo de cambio declarado sus pérdidas no se valoran')
@@ -602,8 +649,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                 res.factor_carga[anio] = fc[anio]
                 res.perdidas_mwh[anio] = mw * norma.factor_de_perdidas(fc[anio], coef) * norma.horas_del_anio(anio)
                 # 11.3: la diferencia con el primer año sin instalación, en potencia (12 meses) y en energía.
-                res.perdidas_valor[anio] = ((mw - base_mw) * 1000 * 12 * precios['potencia_kw_mes']
-                                            + (res.perdidas_mwh[anio] - e0) * 1000 * precios['energia_kwh'])
+                res.perdidas_valor[anio] = ((mw - base_mw) * 1000 * 12 * en_moneda['potencia_kw_mes']
+                                            + (res.perdidas_mwh[anio] - e0) * 1000 * en_moneda['energia_kwh'])
         res.confiabilidad = {'motor': motor, 'alcance': conf.alcance, 'texto': conf.texto,
                              'p_sin_servir_peor_n_1_mw': peor}
         if limites is not None:
@@ -645,4 +692,9 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
 # 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
 kv_del_elemento = _kv_del_elemento
 pct_del_elemento = _pct_del_elemento
+coym_de_cambios = _coym                       # 107:RF-297: las piezas del valor presente, para los planes
+factores_de_carga = _factores_de_carga
+inversion_de_cambios = _inversion
+precios_en = _precios_en
+precios_validos = _precios_validos
 regla_vigente = _regla                       # 107:RF-196: el cuadro «COYM» de las hojas del expediente

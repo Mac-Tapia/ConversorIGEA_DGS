@@ -974,6 +974,25 @@ operativos y se supone que ellos también calculan»). Registros en
       Hecho cuando: dos transformadores en paralelo acaban en la misma toma cuando se mueve de una en una, y la escalera
       propone uno por grupo y paso.
       Hecho (2026-12-23): dos pruebas en `tests/test_pit_por_anio.py`; en la red real, una SET pasó de tomas −5 y 0 a −3 y −3.
+- [x] T133. Cerrar un enlace existente antes de comprar por tensión. (RF-299)
+      Hecho cuando: `pytest tests/test_pit_set_nueva.py` en verde.
+- [x] T132. Los planes completos y su elección por valor presente. (RF-296, RF-297, RF-298)
+      Hecho cuando: `pytest tests/test_pit_planes.py` en verde.
+- [x] T131. Las pérdidas en la elección de la obra de cada año. (RF-294, RF-295)
+      Hecho cuando: `pytest tests/test_pit_precios_barra.py tests/test_pit_horizonte_perdidas.py` en verde.
+- [x] T130. La poda de obras se para en la primera violación y el avance dice el año. (RF-293)
+      Hecho cuando: `pytest tests/test_pit_por_anio.py` en verde.
+- [ ] T129. [DIgSILENT] La SET nueva del estudio en el proyecto del PIT. (RF-292)
+      Hecho cuando: los casos del año de la obra convergen con la SET nueva y su carga, y el total de la demanda no cambia.
+- [x] T128. La SET nueva en la escalera, las celdas de cada obra y el COyM de los equipos de media. (RF-286 a RF-292)
+      Hecho cuando: `pytest tests/test_pit_set_nueva.py` en verde. Red real de un área, 24-12: la obra dejó sin sobrecarga los
+      transformadores de la SET descargada y con solución los dos N-1 que no la tenían.
+- [x] T127. El N-1 por la demanda del enlace, y el aviso cuando el caso base no converge. (RF-284, RF-285)
+      Hecho cuando: `pytest tests/test_pit_norma.py` pasa y el área real evalúa el N-1 de sus dobles ternas.
+- [x] T126. La escalera sin obras por síntoma de tensión, con los bancos en la media tensión de la SET y sin obras que
+      sobran. (RF-281 a RF-283)
+      Hecho cuando: `pytest tests/test_pit_escalera_f100.py` pasa y un área real cumple su banda de tensión en operación
+      normal en tres años del horizonte. Evidencia (24-12): 2026, 2028 y 2030 cumplen por los dos conjuntos.
 - [x] T125. El COyM de los años sin cuadro publicado y la ubicación del área deducida del F-100. (RF-279, RF-280)
       Hecho cuando: un estudio con años posteriores al cuadro sale con costo y con su aviso, y sin cuadro en la apertura o
       sin ubicación sigue siendo un hueco.

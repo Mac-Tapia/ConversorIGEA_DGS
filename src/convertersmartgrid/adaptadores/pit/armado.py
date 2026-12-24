@@ -75,6 +75,7 @@ from .planeamiento import capacidad_optima_set, seccion_optima, validar_modulo_m
 from .vinculos_formatos import vinculos_del_expediente
 from .plantillas import cargar_mapeo
 from .precios_barra import precios_del_estudio
+from ...aplicacion.pit.sitio_set import leer_carga_ubicada
 from .red_partida import pendientes_de as pendientes_de_partida, preparar as preparar_partida
 from ...dominio.pit.programa import programar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
@@ -231,6 +232,14 @@ def _energia_proyectada(area: Any, filas: Sequence[Mapping[str, Any]]) -> dict[i
         por_anio[anio] = None if e in (None, '') or actual is None else actual + float(e) / 1000
     completos = {a: v for a, v in por_anio.items() if v is not None}
     return completos or None
+
+
+def _energia_del_f119(raiz: Path) -> dict[int, float] | None:
+    """107:RF-295: con la demanda del F-100, su energía es la del F-119 del mismo libro (art. 21.3)."""
+    from .procedimiento import energia_del_f100, libro_f100
+
+    libro = libro_f100(raiz)
+    return (energia_del_f100(libro['ruta']) or None) if libro and not libro.get('error') else None
 
 
 def fallas_del_area(raiz: Path, perfil: Mapping[str, Any], area: str) -> dict[str, Any] | None:
@@ -463,6 +472,8 @@ def unifilar_del_expediente(carpeta: Path, red: Any, alternativas: Sequence[Mapp
 ESTUDIO_POR_ANIOS = 'estudio_por_anios.json'
 #: 107:RF-270: las obras de la red de partida y su contraste con el F-202.
 RED_PARTIDA = 'red_partida.json'
+#: 107:RF-286: las SED y las SET del área con su punto, que deja ``tools/pit_carga_ubicada.py`` en el espacio.
+CARGA_UBICADA = Path('entradas_pit') / 'carga_ubicada.json'
 OBRAS_POR_ANIO = 'obras_por_anio.xlsx'
 _COLUMNAS_OBRAS = ('obra', 'anio_entrada', 'caso', 'escenario', 'carpeta', 'retirada', 'definitiva')
 
@@ -502,17 +513,33 @@ def estudio_por_anios_del_expediente(carpeta: Path, area: Any, red: Any, proyecc
                                      cancel: threading.Event | None = None, catalogo: Any = None,
                                      plan_aprobado: Mapping[str, Any] | None = None,
                                      bajas: Sequence[Mapping[str, Any]] = (),
-                                     partida: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+                                     partida: Sequence[Mapping[str, Any]] = (),
+                                     carga_ubicada: Mapping[str, Any] | None = None,
+                                     on_progress: Callable[[str, int, int, int], None] | None = None,
+                                     valoracion: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """107:RF-44 a RF-50 (107 T64): el PIT año a año dentro del expediente, con su resultado en
     ``estudio_por_anios.json`` y la tabla de obras en su libro, los dos en la relación de sustento. ``catalogo``,
     ``plan_aprobado`` y ``bajas`` van a ``por_anio.estudiar_por_anios`` (la escalera, las vinculantes y las bajas)."""
+    from .planes import estudiar_planes, valorar_plan
     from .por_anio import estudiar_por_anios
 
+    hechos: dict[str, Any] = {}
     with RepartoN1(procesos_del_n1(red), cancel) as n1:
-        estudio = estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
-                                     cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha, motor=motor,
-                                     ubicacion=ubicacion, cancel=cancel, catalogo=catalogo,
-                                     plan_aprobado=plan_aprobado, bajas=bajas, partida=partida, n1=n1)
+        def estudiar(estrategia: str | None, avance: Any) -> Any:
+            return estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
+                                      cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha, motor=motor,
+                                      ubicacion=ubicacion, cancel=cancel, catalogo=catalogo,
+                                      plan_aprobado=plan_aprobado, bajas=bajas, partida=partida, n1=n1,
+                                      carga_ubicada=carga_ubicada, on_progress=avance, valoracion=valoracion,
+                                      estrategia=estrategia, hechos=hechos)
+
+        if alternativas or catalogo is None or not catalogo.modulos:
+            estudio = estudiar(None, on_progress and (lambda i, n, a: on_progress('', i, n, a)))
+        else:
+            # 107:RF-296: sin alternativas del operador se comparan planes enteros, no la obra de cada año.
+            demanda = agregar_demanda(area, red, proyeccion, factor_potencia=factor_potencia(registro))
+            estudio = estudiar_planes(estudiar, lambda e: valorar_plan(
+                e, red, demanda, registro, tablas, fecha=fecha, ubicacion=ubicacion, valoracion=valoracion), on_progress)
     estudio.avisos += n1.avisos
     datos = estudio.como_dict()
     ruta = carpeta / ESTUDIO_POR_ANIOS
@@ -727,7 +754,13 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
             list((alternativas or {}).get('alternativas') or ()) if elegidas is not None else [],
             tablas_anios, cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha_apertura, motor=motor,
             ubicacion=datos_area.ubicacion, cancel=cancel, catalogo=catalogo, plan_aprobado=plan_aprobado,
-            bajas=bajas, partida=partida_futura)
+            bajas=bajas, partida=partida_futura,
+            carga_ubicada=leer_carga_ubicada(ubicada) if (ubicada := raiz / CARGA_UBICADA).is_file() else None,
+            on_progress=lambda plan, i, n, anio: avance(
+                3, pasos, f'estudio por años{f", {plan}" if plan else ""}: {anio} ({i} de {n})'),
+            # 107:RF-294: la obra de cada año se elige también por sus pérdidas (art. 11.3).
+            valoracion={'precios_barra': barra['precios'], 'factor_carga': datos_area.factor_carga,
+                        'energia_mwh': _energia_proyectada(datos_area, proyeccion) or _energia_del_f119(raiz)})
         sustento.update(estudio_anios['sustento'])
         pendientes += estudio_anios['pendientes']
     avance(4, pasos, 'formatos de información general')

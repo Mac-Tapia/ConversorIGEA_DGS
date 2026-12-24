@@ -26,7 +26,7 @@ from typing import Any
 #: Fuera de ellos la fila es un error de lectura o de digitación, no un dato: el 2026-12-17 un libro inventado de la
 #: prueba con «22900» kV mostró que una tensión en voltios sin convertir pasaba como 22 900 kV.
 RANGOS: dict[str, tuple[float, float]] = {
-    'nivel_tension_kv': (0.1, 500.0), 'metrado': (0.0, 50_000.0), 'costo': (0.0, 5e9),
+    'nivel_tension_kv': (0.1, 500.0), 'metrado': (0.0, 50_000.0), 'costo': (0.0, 5e9), 'costo_total': (0.0, 5e9),
     'costo_primera_etapa': (0.0, 5e9), 'anio_entrada': (1990, 2100), 'anio_previsto': (1990, 2100),
     'anio_real': (1990, 2100), 'anio': (1990, 2100), 'cumplimiento': (0.0, 1.0), 'previstos': (0, 100_000),
     'en_servicio': (0, 100_000), 'pendientes': (0, 100_000), 'concluido_sin_acta': (0, 100_000),

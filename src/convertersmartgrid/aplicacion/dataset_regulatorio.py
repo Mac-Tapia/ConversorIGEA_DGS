@@ -113,7 +113,7 @@ _ESTADO_TEXTO = {'ENSERVICIO': 'en_servicio', 'CONCLUIDOENSERVICIO': 'en_servici
                  'ENEJECUCIONDEOBRAFISICA': 'en_ejecucion', 'SINAVANCE': 'sin_avance', 'DEBAJA': 'de_baja'}
 
 
-def _seudonimo_de(prefijo: str, *partes: str, sal: bytes) -> str:
+def seudonimo_de(prefijo: str, *partes: str, sal: bytes) -> str:
     return prefijo + hashlib.sha256(sal + '|'.join(partes).encode('utf-8')).hexdigest()[:10]
 
 
@@ -158,7 +158,7 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
             clave = (empresa, periodo, codigo)
             multas[clave] = multas.get(clave, 0.0) + float(multa)
         filas_s.append({'empresa': seudonimo(empresa, sal), 'periodo': periodo,
-                        'elemento': _seudonimo_de('ELE_', empresa, codigo, sal=sal) if codigo else None,
+                        'elemento': seudonimo_de('ELE_', empresa, codigo, sal=sal) if codigo else None,
                         'multa_uit': float(multa), 'anio': _entero(r.get('anio')),
                         'particion': particion_de(empresa, prueba=prueba, sal=sal, periodo=periodo,
                                                   periodos_prueba=periodos_prueba)})
@@ -180,8 +180,8 @@ def tablas_de_elementos(elementos: Iterable[Mapping], sanciones: Iterable[Mappin
         else:
             retraso = None
         area = str(r.get('area') or '').strip()
-        filas_e.append({'empresa': seudonimo(empresa, sal), 'area': _seudonimo_de('AREA_', area, sal=sal) if area
-                        else None, 'periodo': periodo, 'elemento': _seudonimo_de('ELE_', empresa, codigo, sal=sal),
+        filas_e.append({'empresa': seudonimo(empresa, sal), 'area': seudonimo_de('AREA_', area, sal=sal) if area
+                        else None, 'periodo': periodo, 'elemento': seudonimo_de('ELE_', empresa, codigo, sal=sal),
                         'modulo': str(r.get('modulo') or '') or None, 'anio_previsto': previsto, 'anio_real': real,
                         'retraso_meses': retraso, 'estado': estado, 'corte': str(r.get('corte') or '') or None,
                         'sancion_uit': multas.get((empresa, periodo, codigo), 0.0),
@@ -449,7 +449,7 @@ def documentos_de_estudios(registros: Iterable[Mapping], *, empresa: str, sal: b
         out.append({'empresa': emp, 'entregable': entregable_de.get(str(r.get('fuente')), 'general'),
                     'periodo': str(datos.get('periodo') or datos.get('anio') or ''), 'etapa': 'elaborado',
                     'tipo_documento': str(r.get('tipo') or r.get('fuente') or 'estudio'),
-                    'documento': _seudonimo_de('DOC_', emp, str(r.get('espacio')), str(r.get('documento')),
+                    'documento': seudonimo_de('DOC_', emp, str(r.get('espacio')), str(r.get('documento')),
                                                str(r.get('seccion')), sal=sal),
                     'parte': 0, 'texto': texto, 'origen': 'conversor', 'particion': particion})
     return out
@@ -493,7 +493,14 @@ CAMPOS.update({'obras_pit': _CAMPOS_OBRA, 'obras_vad': _CAMPOS_OBRA, 'obras_pide
                'episodios': frozenset({'empresa', 'episodio', 'tarea', 'entregable', 'periodo', 'agente', 'marca',
                                        'pasos', 'faltantes', 'origen'}),
                'pasos': frozenset({'empresa', 'episodio', 'paso', 'tarea', 'observacion', 'accion', 'recompensa',
-                                   'recompensa_terminos', 'siguiente', 'hecho', 'faltantes', 'origen'})})
+                                   'recompensa_terminos', 'siguiente', 'hecho', 'faltantes', 'origen'}),
+               # 116:RF-62, RF-63: lo que dejaron los planes anteriores, sin el texto de los documentos.
+               'alternativas': frozenset({'empresa', 'periodo', 'tarea', 'etapa', 'area', 'documento', 'grupo', 'opcion',
+                                          'opciones', 'tipos', 'kv', 'mva', 'km', 'anios', 'costo_total', 'elegida',
+                                          'origen'}),
+               'observaciones': frozenset({'empresa', 'periodo', 'tarea', 'etapa', 'area', 'documento', 'observacion_id',
+                                           'alcance', 'temas', 'conclusion', 'origen'})})
+TABLAS_HISTORIA = ('alternativas', 'observaciones')
 TABLAS_EXPEDIENTES = ('obras_pit', 'obras_vad', 'obras_pide', 'elementos_vnr', 'documentos', 'estructuras')
 TABLAS_EPISODIOS = ('episodios', 'pasos')
 #: Los campos de texto libre que pueden nombrar a otra concesionaria por su seudónimo (113:RF-136).

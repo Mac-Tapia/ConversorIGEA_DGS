@@ -35,7 +35,8 @@ from .. import oraculo
 from ...dominio.pit import PitError
 from ...aplicacion.pit.red_area import RedArea
 
-__all__ = ['ResultadoCortocircuito', 'ResultadoFlujo', 'calcular', 'cortocircuito', 'faltan_para_cortocircuito',
+__all__ = ['ResultadoCortocircuito', 'ResultadoFlujo', 'calcular', 'cortocircuito', 'enlaces',
+           'faltan_para_cortocircuito',
            'inyecciones_externas', 'referencias']
 
 
@@ -150,6 +151,40 @@ def en_paralelo(red: RedArea) -> dict[str, str]:
                 clave = (zona.get(e['hv']), zona.get(e[lado]))
                 grupos.add_edge(e['id'], de_lado.setdefault(clave, e['id']))
     return {t: min(g) for g in nx.connected_components(grupos) if len(g) > 1 for t in g}
+
+
+def enlaces(red: RedArea) -> dict[str, tuple[str, str]]:
+    """107:RF-284: línea o transformador → (enlace, circuito). Un circuito son los tramos unidos por derivaciones (barras
+    sin demanda, transformador, fuente ni generación); un enlace, los circuitos que unen las mismas subestaciones."""
+    import networkx as nx
+
+    barras = nx.Graph()
+    barras.add_nodes_from(b['id'] for b in red.de_tipo('barra'))
+    barras.add_edges_from((u['desde'], u['hasta']) for u in red.de_tipo('union') if u.get('cerrado'))
+    zona = {b: k for k, z in enumerate(nx.connected_components(barras)) for b in z}
+    extremos = {b['id'] for b in red.de_tipo('barra') if b.get('rol') == 'carga'}
+    for lista in red.elementos.values():
+        for e in lista:
+            if e.get('tipo') not in ('barra', 'union', 'linea'):
+                extremos |= {e[k] for k in ('hv', 'mv', 'lv', 'barra') if e.get(k)}
+    subestaciones = {zona[b] for b in extremos if b in zona}
+    tramos, toca = nx.Graph(), {}
+    for e in red.de_tipo('linea'):
+        tramos.add_node(e['id'])
+        for b in (e['desde'], e['hasta']):
+            z = zona.get(b)
+            if z in subestaciones:
+                toca.setdefault(e['id'], set()).add(z)
+            else:
+                tramos.add_edge(e['id'], ('derivación', z))
+    out = {t: (g, t) for t, g in en_paralelo(red).items()}
+    for c in nx.connected_components(tramos):
+        lineas = sorted(x for x in c if isinstance(x, str))
+        une = sorted(set().union(*(toca.get(x, set()) for x in lineas)))
+        # Un ramal sin salida o que une una sola subestación no comparte enlace con nadie.
+        enlace = 'enlace ' + '-'.join(map(str, une)) if len(une) > 1 else lineas[0]
+        out.update({x: (enlace, lineas[0]) for x in lineas})
+    return out
 
 
 def _regulaciones(red: RedArea, bus: Mapping[str, int], indices: Mapping[str, tuple[str, int]], en_comun
@@ -543,6 +578,20 @@ def _con_tomas_desde_media_carga(pp, net, opciones: dict):
     return otra
 
 
+def _con_traslados(red: RedArea, cargas: Mapping[str, tuple[float, float]]) -> Mapping[str, tuple[float, float]]:
+    """107:RF-288: la demanda con la parte que pasa a otra SET. Va en la red, y no en la demanda de quien llama, para que
+    el diagnóstico, el N-1 y la valoración de una alternativa vean el mismo traslado; el total no cambia."""
+    out = dict(cargas)
+    for t in red.de_tipo('traslado'):
+        p, q = cargas.get(t['desde'], (0.0, 0.0))
+        f = float(t['fraccion'])
+        for barra, signo in ((t['desde'], -f), (t['hasta'], f)):
+            if p or q:
+                antes = out.get(barra, (0.0, 0.0))
+                out[barra] = (antes[0] + signo * p, antes[1] + signo * q)
+    return out
+
+
 def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: Iterable[str] = ()) -> ResultadoFlujo:
     """Flujo de potencia con pandapower; ``cargas`` es barra → (P MW, Q Mvar)."""
     if not oraculo.disponible():
@@ -553,6 +602,7 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
     desconocidos = fuera - red.ids()
     if desconocidos:
         raise PitError(f'no se puede sacar de servicio {sorted(desconocidos)}: no están en la red del área')
+    cargas = _con_traslados(red, cargas)
     net, bus, lineas, trafos, trafos3 = _red(pp, red, cargas, fuera)
     res = ResultadoFlujo('abierto', False, tuple(sorted(fuera)))
     if not net.ext_grid.in_service.any():

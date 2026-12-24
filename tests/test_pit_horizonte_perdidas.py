@@ -207,6 +207,23 @@ def test_107_rf71_factor_de_carga_de_la_proyeccion_o_declarado_y_lo_que_falta(tm
     assert any('XTS' in a and 'tipo de cambio' in a for a in otra_moneda.avisos), otra_moneda.avisos
 
 
+@pytest.mark.parametrize('seed', [5])
+def test_107_rf294_los_precios_se_pasan_a_la_moneda_de_la_inversion(tmp_path, seed):
+    """107:RF-294 — con tipo de cambio, las pérdidas entran al valor presente en la moneda de la inversión: a 4 por
+    unidad, la cuarta parte. Con el de otra moneda siguen sin valorarse, y se dice."""
+    caso, red, demanda, reg = _caso(tmp_path, seed)
+    anios, alts = caso['anios'], _alternativas(caso, red)
+    propia, cambio, ajena = (
+        evaluar(red, alts, demanda, anios, reg, _tablas('USD'), factor_carga=FC, precios_barra=p)
+        for p in (_precios('USD'), {**_precios('XTS'), 'tipo_cambio': {'moneda': 'USD', 'valor': 4.0}},
+                  {**_precios('XTS'), 'tipo_cambio': {'moneda': 'ZZZ', 'valor': 4.0}}))
+    a, b = _alt(propia), _alt(cambio)
+    assert a.perdidas_valor and b.perdidas_valor == pytest.approx({k: v / 4 for k, v in a.perdidas_valor.items()})
+    d = b.valor_presente_desglose['USD']
+    assert d['total'] == pytest.approx(d['inversion'] + d['coym'] + d['perdidas']) and d['perdidas']
+    assert not _alt(ajena).perdidas_valor and any('tipo de cambio' in x for x in ajena.avisos)
+
+
 @pytest.mark.parametrize('seed', SEMILLAS)
 def test_107_rf72_f205_con_el_valor_presente_por_concepto_y_la_seleccionada(tmp_path, seed):
     """107:RF-72 — art. 37, Formato F-205: el costo total presente de cada alternativa al inicio del año 1, con la

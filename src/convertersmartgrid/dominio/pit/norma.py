@@ -184,13 +184,25 @@ def q_con_factor(p_mw: float, fp: float) -> float:
 
 
 def elementos_con_n1(registro: RegistroNormativo | None, flujos: Mapping[str, tuple[float, float]],
-                     candidatos: Sequence[str], fecha: str | None = None) -> tuple[list[str], str]:
+                     candidatos: Sequence[str], fecha: str | None = None,
+                     enlaces: Mapping[str, tuple[str, str]] | None = None) -> tuple[list[str], str]:
     """Los elementos cuyo N-1 exige la norma (art. 12.3.1: más de ``pit.n1_demanda_min_mw`` MW en el caso base), y un
-    aviso con los que quedan fuera. Sin la regla, todos y el aviso lo dice."""
+    aviso con los que quedan fuera. Sin la regla, todos y el aviso lo dice.
+
+    107:RF-284: el artículo habla de «la transmisión que atienda» esa demanda: con ``enlaces`` (elemento → enlace y
+    circuito) cuenta la suma de los circuitos del enlace, no cada uno; una doble terna de 25 MW por circuito atiende 50.
+    107:RF-285: sin flujos (el caso base no converge) no se sabe qué atiende cada uno, y se dice."""
     minimo = valor(registro, N1, fecha)
     if minimo is None:
         return list(candidatos), _falta(N1) if registro is not None else ''
-    exigen = [e for e in candidatos if abs(float((flujos.get(e) or (0.0, 0.0))[0])) > float(minimo)]
+    if candidatos and not flujos:
+        return [], 'N-1 sin evaluar: el caso base no converge y no se sabe qué elementos atienden más de ' + f'{minimo} MW'
+    enlaces, circuitos = enlaces or {}, {}
+    for e, (p, *_q) in flujos.items():
+        enlace, circuito = enlaces.get(e, (e, e))
+        de = circuitos.setdefault(enlace, {})
+        de[circuito] = max(de.get(circuito, 0.0), abs(float(p)))
+    exigen = [e for e in candidatos if sum(circuitos.get(enlaces.get(e, (e, e))[0], {}).values()) > float(minimo)]
     fuera = len(candidatos) - len(exigen)
     aviso = (f'N-1 solo en los {len(exigen)} elementos que atienden más de {minimo} MW en el caso base (art. 12.3.1, '
              f'RCD 018-2018); {fuera} quedan fuera') if fuera else ''

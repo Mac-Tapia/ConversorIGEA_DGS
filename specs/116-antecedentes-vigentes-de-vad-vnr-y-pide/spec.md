@@ -253,6 +253,14 @@ ingresar a los MADRL».
 - RF-61: SI el texto leído de un fichero trae un carácter que UTF-8 no puede escribir, ENTONCES EL SISTEMA guardará su
   lectura con ese carácter cambiado por «?», en vez de abortar la corrida entera. (2026-12-18: un sustituto suelto en el
   texto de un PDF del corpus tumbó la lectura de 3 731 ficheros al guardar.)
+- RF-62: DONDE se dé la carpeta de la historia de los planes, EL SISTEMA añadirá al dataset una fila por alternativa (tipos
+  de obra, tensión, potencia, longitud, años, costo y si se eligió) y una por observación (temas y conclusión), con la
+  tarea a la que pertenecen (PIT o VAD). (Usuario, 2026-12-24: lo extraído de los PIT no llegaba al entrenamiento.)
+- RF-63: SI el documento no dice qué alternativa se eligió, ENTONCES EL SISTEMA dejará vacía la elección de todo su grupo,
+  en vez de contarlas como rechazadas; y ninguna fila llevará el texto del documento.
+- RF-64: CUANDO se actualice la base solo con la historia, EL SISTEMA no dará de baja las filas de las demás tablas.
+- RF-65: SI un documento no nombra empresa y sí su área de demanda, ENTONCES EL SISTEMA guardará sus filas a nombre del
+  área. (2026-12-24: 162 de 406 alternativas venían de informes del regulador sobre un área entera y se perdían.)
 
 ## Requisitos no funcionales
 

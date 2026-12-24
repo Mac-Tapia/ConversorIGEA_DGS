@@ -43,6 +43,7 @@ __all__ = [
     'catalogo_de_areas',
     'codigo_de_area',
     'demanda_del_f100',
+    'energia_del_f100',
     'libro_f100',
     'perfil_con_area',
     'periodo_del_f100',
@@ -227,6 +228,26 @@ def libro_f100(raiz: Path | str, fuente: str | None = None) -> dict[str, Any] | 
                                 for x in formato.get('filas') or () if x.get('set')}),
                 'filas': len(formato.get('filas') or ())}
     return None
+
+
+def energia_del_f100(ruta: Path | str) -> dict[int, float]:
+    """107:RF-295: los MWh de cada año del F-119 en alta y media tensión, los de la demanda por SET del F-121. La muy alta
+    tensión no entra: sus clientes no están en el F-121 y con ella el factor de carga de un área real pasaba de 1."""
+    from ...aplicacion.demanda_medida import abrir_libro, filas_de_hoja
+
+    libro = abrir_libro(Path(ruta))
+    hoja = next((h for h in libro.sheet_names if h.strip() == 'F-119'), None)
+    columnas: dict[str, int] = {}
+    out: dict[int, float] = {}
+    for fila in filas_de_hoja(libro, hoja) if hoja else ():
+        titulos = {m.group(1): i for i, c in enumerate(fila) if (m := re.match(r'(ANO|AT|MT)\b', _normal(c).strip()))}
+        if len(titulos) == 3:
+            columnas = titulos
+        elif columnas:
+            valores = [fila[columnas[k]] if columnas[k] < len(fila) else None for k in ('ANO', 'AT', 'MT')]
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in valores) and 1900 < valores[0] < 2200:
+                out[int(valores[0])] = (float(valores[1]) + float(valores[2])) * 1000
+    return out
 
 
 def _tension_min_del_ambito(registro: RegistroNormativo | None) -> tuple[float | None, str]:

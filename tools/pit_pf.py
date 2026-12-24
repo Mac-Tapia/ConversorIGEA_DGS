@@ -969,6 +969,11 @@ def casos_por_anios(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict[s
                     esc.Activate()
                     if fila.get('cargas'):
                         d['demanda'] = _demanda_en_el_escenario(app, fila['cargas'])        # 107:RF-169
+                    if fila.get('cargas') or esc_existente is None:
+                        traslados = _trasladar_demanda(app, plan, {str(x['carga']) for x in fila['cargas']}
+                                                       if fila.get('cargas') else None)
+                        if traslados:
+                            d['traslados'] = traslados
                     esc.Save()
                     d['escenario'] = ruta
                 elif fila.get('cargas'):
@@ -1185,7 +1190,45 @@ def _crear_alta(app, e: dict, por_id: dict, tipos) -> tuple[Any, str | None]:
             sh.shtype, sh.qrean = 1, -q
         _conectar(sh, 'bus1', _cubiculo(barra, f'bus1_{nombre}'))
         return sh, None
+    if tipo == 'traslado':
+        # 107:RF-292: la carga de la SET nueva nace en cero; :func:`_trasladar_demanda` le da su parte en cada caso.
+        faltan = _faltan(e, ('desde', 'hasta', 'fraccion'))
+        extremos = [por_id.get(str(e.get(k))) for k in ('desde', 'hasta')]
+        if faltan or None in extremos:
+            return None, f'faltan {faltan or ["una de sus barras en el proyecto"]}'
+        c = _red_de(extremos[1]).CreateObject('ElmLod', nombre)
+        c.plini = c.qlini = 0.0
+        _conectar(c, 'bus1', _cubiculo(extremos[1], f'bus1_{nombre}'))
+        return c, None
     return None, f'el conversor no construye todavía la clase «{tipo}»'
+
+
+def _trasladar_demanda(app, plan: dict, escritas: set[str] | None) -> list[dict[str, Any]]:
+    """107:RF-292: en el caso activo, la parte de la demanda que toma cada SET nueva pasa de las cargas de su barra a la
+    de la SET. Solo donde la variación de la obra está activa (su carga existe en la red) y solo con las cargas recién
+    escritas (``escritas``; ``None``, todas las del caso recién copiado): repetirlo sobre una ya rebajada la bajaría dos
+    veces."""
+    traslados = [c['elemento'] for o in plan.get('obras_pfd') or () for c in o.get('cambios') or ()
+                 if c.get('accion') == 'alta' and (c.get('elemento') or {}).get('tipo') == 'traslado']
+    if not traslados:
+        return []
+    cargas = _objetos(app, '*.ElmLod')
+    por_nombre = {str(c.loc_name): c for c in cargas}
+    hechos = []
+    for t in traslados:
+        nueva = por_nombre.get(str(t.get('nombre'))[:40])      # como lo recorta :func:`_crear_alta`
+        if nueva is None:
+            continue
+        f, p, q = float(t['fraccion']), 0.0, 0.0
+        for c in cargas:
+            if c is nueva or _barra(c, 'bus1') != str(t['desde']) or (
+                    escritas is not None and str(c.loc_name) not in escritas):
+                continue
+            p, q = p + f * float(c.plini), q + f * float(c.qlini)
+            c.plini, c.qlini = (1 - f) * float(c.plini), (1 - f) * float(c.qlini)
+        nueva.plini, nueva.qlini = p, q
+        hechos.append({'carga': str(t['nombre']), 'desde': str(t['desde']), 'p_mw': p, 'q_mvar': q})
+    return hechos
 
 
 def _variacion_con_fecha(app, carpeta, nombre: str, etapa: str, instante: int):
@@ -1267,7 +1310,7 @@ def construir_obras(app, plan: dict, *, cancelado=lambda: False) -> dict[str, An
             if o.get('descripcion'):
                 etapa.desc = [str(o['descripcion'])]
             por_id = _por_id(app)
-            hechos, sin = [], []
+            hechos, sin, solo_costo = [], [], []
             for c in o.get('cambios') or ():
                 e = c.get('elemento')
                 if c.get('accion') == 'baja':
@@ -1277,6 +1320,8 @@ def construir_obras(app, plan: dict, *, cancelado=lambda: False) -> dict[str, An
                     else:
                         obj.Delete()                       # grabado como «Delete Object» (IntSdel) de la etapa
                         hechos.append(str(e))
+                elif c.get('accion') == 'alta' and isinstance(e, dict) and e.get('tipo') == 'celda':
+                    solo_costo.append(str(e.get('id')))    # 107:RF-292: sin parámetros eléctricos, no hay qué construir
                 elif c.get('accion') == 'alta' and isinstance(e, dict):
                     obj, motivo = _crear_alta(app, e, por_id, tipos)
                     if obj is None:
@@ -1289,7 +1334,7 @@ def construir_obras(app, plan: dict, *, cancelado=lambda: False) -> dict[str, An
             variacion.Deactivate()
             filas.append({'obra': o['obra'], 'variacion': o['variacion'], 'etapa': o['etapa'],
                           'instante': int(o['instante']), 'estado': 'creada', 'construidos': hechos,
-                          'sin_construir': sin})
+                          'sin_construir': sin, **({'solo_costo': solo_costo} if solo_costo else {})})
     finally:
         for v in activas:
             v.Activate()
@@ -1331,7 +1376,7 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
             en_casos = _ruta_de_carpetas(estudios, str(fila['carpeta']).replace('\\', '/'))
             viejo = _de_nombre(en_casos, 'IntCase', fila['caso'])
             if fila.get('conservar'):
-                informe['casos'].append(_demanda_en_el_caso_propio(app, viejo, fila, informe['sin_carga']))
+                informe['casos'].append(_demanda_en_el_caso_propio(app, viejo, fila, informe['sin_carga'], plan))
                 continue
             if viejo is not None and viejo.GetFullName() != previo.GetFullName():
                 viejo.Delete()                                                  # se renueva, sin duplicar
@@ -1356,6 +1401,10 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
                     d['demanda'] = _demanda_en_el_escenario_p(app, cargas)
                     for nombre in d['demanda']['sin_carga']:
                         informe['sin_carga'].setdefault(nombre, []).append(fila['caso'])
+                traslados = _trasladar_demanda(app, plan, {str(x['carga']) for x in fila['cargas']}
+                                               if fila.get('cargas') else None)
+                if traslados:
+                    d['traslados'] = traslados
                 esc.Save()
                 d['escenario'] = fila['escenario']
             elif fila.get('cargas'):
@@ -1370,7 +1419,7 @@ def reproducir_estructura(app, plan: dict, *, cancelado=lambda: False) -> tuple[
     return informe, 2 if informe.get('cancelado') else 0
 
 
-def _demanda_en_el_caso_propio(app, caso, fila: dict, sin_carga: dict) -> dict[str, Any]:
+def _demanda_en_el_caso_propio(app, caso, fila: dict, sin_carga: dict, plan: dict) -> dict[str, Any]:
     """107:RF-187: el caso de la copia del vigente se queda con sus variaciones, su fecha y su escenario; solo cambia la P
     de sus cargas, la del F-121. Rehacerlo desde el caso activo daba a los 80 casos de la fijación real las variaciones
     de uno solo, cuando el original tiene 29 conjuntos distintos. Un caso o un escenario que no está se dice."""
@@ -1386,6 +1435,9 @@ def _demanda_en_el_caso_propio(app, caso, fila: dict, sin_carga: dict) -> dict[s
         d['demanda'] = _demanda_en_el_escenario_p(app, fila['cargas'])
         for nombre in d['demanda']['sin_carga']:
             sin_carga.setdefault(nombre, []).append(fila['caso'])
+        traslados = _trasladar_demanda(app, plan, {str(x['carga']) for x in fila['cargas']})
+        if traslados:
+            d['traslados'] = traslados
         esc.Save()
     return d
 

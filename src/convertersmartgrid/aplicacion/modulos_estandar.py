@@ -34,6 +34,8 @@ from ..dominio.metodologia_entregables import Metodologia, factor_valor_presente
 
 #: Las clases de obra que se traducen: las de la escalera de distribución y las del PIT (ESCALONES_PIT).
 TIPOS_OBRA = ('banco', 'seccion', 'terna', 'regulador', 'traslado', 'compensacion', 'transformador', 'set_nueva')
+#: 107:RF-289, RF-290: los módulos que acompañan a una obra y no son una obra por sí solos.
+AUXILIARES = ('celda_transformador', 'celda_linea', 'celda_alimentador', 'celda_medicion', 'set_comun')
 #: Dónde declara el perfil el módulo de cada clase de obra, por entregable.
 CLAVE_DEL_PERFIL = {'pit': ('pit', 'modulos_obra'), 'pide': ('escalera', 'modulos_obra'),
                     'estudios': ('escalera', 'modulos_obra')}
@@ -92,7 +94,7 @@ class CatalogoObras:
     @property
     def tipos(self) -> tuple[str, ...]:
         return tuple(t for t in TIPOS_OBRA if t in self.modulos) + tuple(
-            sorted(t for t in self.modulos if t not in TIPOS_OBRA))
+            sorted(t for t in self.modulos if t not in TIPOS_OBRA and t not in AUXILIARES))
 
     def modulo(self, tipo: str) -> ModuloDeObra:
         m = self.modulos.get(tipo)

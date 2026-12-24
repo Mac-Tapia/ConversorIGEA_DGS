@@ -269,3 +269,9 @@
       Hecho cuando: `pytest -q tests/test_expedientes_corpus_116.py -k rf61` en verde con su rojo.
       Hecho (2026-12-18): `tests/test_expedientes_corpus_116.py` 20 passed; rojo, sin la limpieza: `UnicodeEncodeError:
       'utf-8' codec can't encode character '\ude2f' … surrogates not allowed`, el mismo de la corrida real.
+- [x] T30. Las alternativas y las observaciones de los planes anteriores entran en el dataset. (RF-62 a RF-65)
+      Hecho cuando: `pytest -q tests/test_historia_regulatoria_116.py` en verde y la base real suma sus filas sin bajas.
+- [ ] T31. Las alternativas y las observaciones del VAD de todos sus periodos, con su propio lector. (RF-62)
+      Hecho cuando: `alternativas_vad.jsonl` y `observaciones_vad.jsonl` salen de los informes publicados y entran en la base.
+      Medido (2026-12-24): el lector del PIT, sobre nueve informes de absolución del VAD, toma índices y títulos por
+      observaciones y no reconoce ninguna conclusión.

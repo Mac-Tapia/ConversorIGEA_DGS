@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 655 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 659 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 171 |
+| Herramientas y guiones | `tools/` | 172 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 907 |
+| Pruebas | `tests/` | 910 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 15 |
 | retirada | 1 |
 
-118 specs con 6045 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6068 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 298 |
-| aplicacion | Apl | 180 |
+| adaptadores | Ada | 300 |
+| aplicacion | Apl | 182 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-642 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+646 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -608,6 +608,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/expedientes_corpus.py` | Apl | 116 | Sin E/S, los expedientes del corpus regulatorio para el dataset: entregable, etapa, periodo, formato y tipo de cada fichero. |
 | `adaptadores/lector_corpus.py` | Ada | 116 | El lector del corpus regulatorio fichero por fichero: inventario del índice y de los sueltos, comprimidos (también anidados) abiertos en una carpeta… |
 | `aplicacion/almacen_dataset.py` | Apl | 116 | La base SQLite viva y única del dataset regulatorio: una tabla por entregable y tipo con su clave natural e índices, cada construcción como una… |
+| `aplicacion/historia_regulatoria.py` | Apl | 116 | Las alternativas y las observaciones de los planes anteriores (PIT, VAD) como tablas del dataset regulatorio, con seudónimos, partición y sin el… |
 | `aplicacion/calidad_dataset.py` | Apl | 116 | La etapa de calidad del dataset regulatorio antes de los agentes y de Colab: esquema y rango físico de cada fila con su cuarentena, estadísticas de… |
 | `adaptadores/episodios_regulatorios.py` | Ada | 116 | Las carteras de obras de los expedientes como episodios de decisión con la tupla del coordinador de la 114 (observación, acción, recompensa con sus… |
 | `adaptadores/entrada/catalogo_regulador.py` | Ada | 116 | El catálogo de lo publicado por el regulador: recorre sus páginas índice (procesos del VAD y del PIT, liquidaciones, ciclos del VNR, supervisión del… |
@@ -631,6 +632,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/libro_historico.py` | Ada | 107, 256, 261, 265 | La forma común de los libros que unen los PIT anteriores: aviso, títulos, filtro y anchos. |
 | `adaptadores/pit/demanda_f100.py` | Ada | 114 | Cargas concentradas del PIT por barra de SET desde el F-100 publicado (F-121), con su traza a la celda, y el área con un alimentador concentrado por… |
 | `adaptadores/pit/escalera.py` | Ada | 114 | Escalera de obras del PIT con el flujo de distribución: vinculantes, candidatas por escalón y módulo, valoración con `alternativas.evaluar`, elección… |
+| `adaptadores/pit/obra_set_nueva.py` | Ada | 107, 286, 291 | La SET nueva de la escalera del PIT: su línea desde la barra que alimenta a la que se descarga, su transformador, sus celdas, sus módulos comunes y… |
+| `aplicacion/pit/sitio_set.py` | Apl | 107, 286 | El sitio de una SET nueva con la existente fija, por la suma de potencia por distancia de sus SED, y el lector de la carga ubicada del área. |
 | `adaptadores/pit/cuadros.py` | Ada | 107 | Cuadros desde su definición en el registro, formatos aplicables de la norma vigente (transcritos o nombrados), celdas con traza, vínculos entre… |
 | `adaptadores/pit/reproduccion.py` | Ada | 107 | Aceptación con un expediente publicado (orden del 2026-11-19): lee por contenido los formatos publicados del PIT, reproduce F-119 a F-122 con… |
 | `adaptadores/pit/obras_pfd.py` | Ada | 107, 164, 171 | Las obras del PIT sobre un `.pfd`: la carpeta del PIT del perfil, el instante del 1 de enero de cada año, las obras existentes del `.pfd`, las… |
@@ -672,6 +675,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/planeamiento.py` | Ada | 107, 150, 157 | Los criterios del planeamiento de los arts. |
 | `adaptadores/pit/formatos_obras.py` | Ada | 107, 158, 130 | F-201 a F-204, F-206, F-207 y F-209 a F-211 (el Sistema Eléctrico a Remunerar) celda a celda en su plantilla oficial: secciones apiladas por grupo… |
 | `adaptadores/pit/usuarios_libres.py` | Ada | 107, 160 | F-113 a F-118: las demandas incorporadas del libro de cargas nuevas y los usuarios libres de `pit.usuarios_libres`, ubicados por su alimentador en la… |
+| `adaptadores/pit/planes.py` | Ada | 107, 296, 298 | Los planes completos del PIT: el estudio por años de cada estrategia (bancos, líneas, SET nueva), su valor presente con inversión, COyM y pérdidas, y… |
 | `adaptadores/pit/por_anio.py` | Ada | 107 | El PIT año a año con la metodología de los estudios por año (030): años y horizonte del registro, demanda de diagnóstico y regulatoria de cada año,… |
 | `adaptadores/pit/capacidad_set.py` | Ada | 042, 159 | El F-202 del F-200 del PIT vigente (buscado junto a su F-100) y la `CentroTransformacion` de VNR-GIS leídos para la capacidad de cada SET, su… |
 | `adaptadores/pit/formatos_plantilla.py` | Ada | 107, 210, 215 | El F-100 del periodo nuevo sobre el vigente como plantilla: clasifica cada hoja (entradas, fórmulas, parámetros, hojas de origen, año base, años de… |
@@ -1098,6 +1102,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `transferencia_pf.py` | — | 011, 104, 129, 016 | Guion de DIgSILENT: transferencia de carga entre dos alimentadores por su enlace, paso a paso en los dos sentidos, con la capacidad y el margen del… |
 | `transformador_set_pf.py` | — | 017 | Guion de DIgSILENT: cargabilidad del devanado de la SET en el proyecto de transmisión, sin proyecto (el caso tal cual) y con proyecto (la carga de la… |
 | `pit_pf.py` | — | 107, 165, 171, 181 | Guion de DIgSILENT del PIT: exporta la red de transmisión al contrato RedArea, con un id único por elemento (su ruta desde la red), los acoplamientos… |
+| `pit_carga_ubicada.py` | — | 107, 286 | La carga ubicada del área para el PIT: cada SED con su punto y su demanda calibrada, y cada SET con el suyo, en `entradas_pit/carga_ubicada.json`. |
 | `pit_modelo_area_pf.py` | — | 114 | Sonda de DIgSILENT del modelo oficial del Área de Demanda: inventario (barras, cargas, transformadores de tres devanados y casos) y cargas del F-100… |
 | `pit_expediente.py` | — | 107, 175, 234 | El expediente del PIT frente al conversor sin DIgSILENT: la matriz de lo que el conversor emite de cada hoja del expediente vigente, y el F-100… |
 | `variacion_plano_pf.py` | — | 111 | Guion de DIgSILENT del plano de la red: la variación en una variación temporal del conversor dentro de una copia del caso (y del escenario de… |

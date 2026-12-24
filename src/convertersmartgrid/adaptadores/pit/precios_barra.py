@@ -80,6 +80,13 @@ def leer_precios_barra(ruta: Path | str | None, fecha: str) -> dict[str, Any]:
         salida['huecos'].append(f'{salida["resolucion"]} no está vigente el {fecha} (vigencia {desde} a {hasta}): '
                                 'sus precios y sus demandas no se usan')
         return salida
+    tc = datos.get('tipo_cambio')
+    if tc:
+        # 107:RF-294: la inversión está en la moneda de los módulos y los precios en barra en soles.
+        faltan = [k for k in ('moneda', 'valor', 'fecha', 'fuente') if tc.get(k) in (None, '')]
+        if faltan or not float(tc.get('valor') or 0) > 0:
+            raise PitError(f'{ruta.name}: el tipo de cambio necesita {", ".join(faltan) or "un valor mayor que 0"}')
+        salida['tipo_cambio'] = {**tc, 'valor': float(tc['valor'])}
     for i, b in enumerate(datos.get('barras') or ()):
         faltan = [k for k in _BARRA if b.get(k) in (None, '')]
         if faltan:
@@ -114,21 +121,21 @@ def precios_de_referencia(precios: Mapping[str, Any], barra: str | None) -> tupl
     if fila is None:
         return None, f'la barra {barra} no está en {precios.get("resolucion")}: sus precios no se suponen'
     return {'moneda': fila['moneda'], 'potencia_kw_mes': fila['potencia_kw_mes'], 'energia_kwh': fila['energia_kwh'],
-            'fuente': fila['cita']}, ''
+            'fuente': fila['cita'], **({'tipo_cambio': precios['tipo_cambio']} if precios.get('tipo_cambio') else {})}, ''
 
 
 def precios_del_estudio(raiz: Path | str, perfil: Mapping[str, Any], area: str, respaldo: Mapping[str, Any] | None,
                         fecha: str) -> dict[str, Any]:
     """Lo que el armado del expediente usa de la fijación: la resolución que nombra el perfil en
     ``pit.precios_barra`` (ruta relativa a ``raiz``) y la Barra de Referencia del área (``barra_referencia`` de su
-    entrada en ``pit.areas``). Devuelve ``{'precios', 'demandas', 'pendientes', 'lectura'}``: los precios con su cita
+    entrada en ``pit.areas`` o, con el área deducida del F-100, ``pit.barra_referencia``). Devuelve ``{'precios', 'demandas', 'pendientes', 'lectura'}``: los precios con su cita
     si la resolución está vigente y trae la barra; si no, los del perfil (``respaldo``) con el motivo de que no tienen
     resolución citada; sin ninguno, None y el motivo."""
     pit = perfil.get('pit') or {}
     nombre = pit.get('precios_barra')
     lectura = leer_precios_barra(Path(raiz) / str(nombre) if nombre else None, fecha)
     entrada = next((a for a in pit.get('areas') or () if str(a.get('codigo')) == str(area)), {})
-    precios, motivo = precios_de_referencia(lectura, entrada.get('barra_referencia'))
+    precios, motivo = precios_de_referencia(lectura, entrada.get('barra_referencia') or pit.get('barra_referencia'))
     pendientes = list(lectura['avisos'])
     if precios is None:
         if respaldo:

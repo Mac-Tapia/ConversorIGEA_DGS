@@ -41,10 +41,12 @@ from ...aplicacion.pit.red_area import RedArea
 from ...dominio.metodologia_entregables import ESCALONES_PIT, Metodologia
 from ...dominio.pit import PitError
 from ...dominio.util import plural
-from .alternativas import aplicar, evaluar
+from .alternativas import MANIOBRA, aplicar, evaluar
+from .obra_set_nueva import OBRA as OBRA_SET, celdas_de, set_nueva
+from .planeamiento import cita
 from .red_pandapower import en_paralelo, referencias
 
-__all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas',
+__all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas', 'CONJUNTOS',
            'confirmacion_en_digsilent', 'conjuntos', 'escalera_pit', 'parametros_de_la_tasa', 'parametros_pit',
            'red_con_vinculantes', 'violaciones_por_anio']
 
@@ -161,7 +163,8 @@ def _cambio(catalogo: CatalogoObras, escalon: str, e: Mapping[str, Any], red: Re
 _MAX_PASOS = 40
 _SUFIJO = re.compile(r'-PIT\d*$')
 #: Cómo resuelve cada conjunto la baja tensión: con bancos, o reforzando la línea que alimenta la barra.
-CONJUNTOS = {'compensacion': 'conjunto con compensación', 'terna': 'conjunto con refuerzo de líneas'}
+CONJUNTOS = {'compensacion': 'conjunto con compensación', 'terna': 'conjunto con refuerzo de líneas',
+             OBRA_SET: 'conjunto con SET nueva'}
 
 
 def _lineas_que_alimentan(red: RedArea, barra: str) -> list[dict[str, Any]]:
@@ -192,18 +195,50 @@ def _lineas_que_alimentan(red: RedArea, barra: str) -> list[dict[str, Any]]:
     return [d['linea'] for a, b in zip(camino, camino[1:]) if (d := g[a][b]).get('linea')]
 
 
+def _por_tension(red: RedArea, lista: Sequence[Mapping[str, Any]], v: Mapping[str, Any]) -> bool:
+    """107:RF-282: si la sobrecarga de un transformador o de una línea es solo el efecto de una tensión hundida: con la
+    misma potencia y su barra en tensión nominal, la corriente baja en proporción y el elemento queda en su límite. En el
+    área real una SET cargada al 63 % de su placa salía al 133 % porque su barra de 60 kV caía a 0,49 p.u."""
+    if v.get('magnitud') != 'cargabilidad_pct' or (h := _elemento(red, str(v.get('elemento')))) is None:
+        return False
+    tipo, e = h
+    extremos = {str(e[k]) for k in (('desde', 'hasta') if tipo == 'linea' else ('hv',)) if e.get(k)}
+    bajas = [float(x['valor']) for x in lista if x.get('magnitud') == 'tension_pu' and str(x.get('elemento')) in extremos
+             and x.get('caso') == v.get('caso') and float(x['valor']) < float(x['limite'])]
+    return bool(bajas) and float(v['valor']) * min(bajas) <= float(v['limite'])
+
+
+def _barras_con_carga(red: RedArea, barra: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """107:RF-283: dónde se compensa una barra: en ella si recibe demanda; si no, en las barras con demanda de los
+    transformadores que cuelgan de ella, que es donde una SET tiene sus bancos."""
+    if barra.get('rol') == 'carga':
+        return [dict(barra)]
+    juntas = {str(barra['id'])}
+    for _n in range(len(red.de_tipo('union')) + 1):
+        nuevas = {str(e[b]) for e in red.de_tipo('union') if e.get('cerrado')
+                  for a, b in (('desde', 'hasta'), ('hasta', 'desde')) if str(e[a]) in juntas} - juntas
+        if not nuevas:
+            break
+        juntas |= nuevas
+    bajo = {str(e[k]) for t in ('trafo2', 'trafo3') for e in red.de_tipo(t) if str(e['hv']) in juntas
+            for k in ('mv', 'lv') if e.get(k)}
+    return [e for e in sorted(red.de_tipo('barra'), key=lambda x: str(x['id']))
+            if e.get('rol') == 'carga' and str(e['id']) in bajo | juntas]
+
+
 def _paso(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]], catalogo: CatalogoObras, tension: str,
           avisos: list[str]) -> list[tuple[str, dict[str, Any]]]:
     """Las obras del siguiente paso: las del primer problema sin resolver, en el orden de la metodología (transformación,
     líneas, tensión). Un elemento con paralelo ya puesto cuenta una vez."""
     hallados: dict[str, dict[str, tuple[dict[str, Any], float]]] = {}
+    por_tension: dict[str, dict[str, tuple[dict[str, Any], float]]] = {}
     for lista in viol.values():
         for v in lista:
             if (h := _escalon_de(red, v)) is not None:
                 # 107:RF-250: lo que se ve fuera de norma va antes que la barra débil de un caso sin solución.
                 exceso = (0.0 if v['magnitud'] in ('no_converge', 'sin_tension')
                           else abs(float(v['valor']) - float(v['limite'])) / float(v['limite']))
-                grupo = hallados.setdefault(h[0], {})
+                grupo = (por_tension if _por_tension(red, lista, v) else hallados).setdefault(h[0], {})
                 clave = _SUFIJO.sub('', str(h[1]['id']))
                 if clave not in grupo or exceso > grupo[clave][1]:
                     grupo[clave] = (h[1], exceso)
@@ -240,29 +275,99 @@ def _paso(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]], catalog
                 obra = intentar('terna', max(libres, key=lambda e: float(e['x_ohm_per_km']) * float(e['longitud_km'])))
                 if obra:
                     return obra
-        if b.get('rol') == 'carga' and (obra := intentar('compensacion', b)):
-            return obra
+        for destino in _barras_con_carga(red, b):
+            if obra := intentar('compensacion', destino):
+                return obra
+    # 107:RF-282: sin más obras para la tensión, la sobrecarga que dependía de ella vuelve a pedir la suya.
+    for escalon in ('transformador', 'terna'):
+        obras = [o for _k, (e, _x) in sorted(por_tension.get(escalon, {}).items()) for o in intentar(escalon, e)]
+        if obras:
+            return obras
     return []
 
 
+def _cierres(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]],
+             medir: Callable[[RedArea], Mapping[int, Sequence[Mapping[str, Any]]]], avisos: list[str],
+             ) -> tuple[list[dict[str, Any]], RedArea, Mapping[int, Sequence[Mapping[str, Any]]]]:
+    """107:RF-299: las líneas existentes con un extremo abierto que, cerradas, quitan problemas de tensión sin crear otro.
+    No se compra nada: van antes que un banco o una terna. El 24-12, en un área real, ocho bancos sostenían una SET a
+    0,92 p.u. y el enlace de 11,5 km que ya tenía, abierto en la SET vecina, la dejaba en 0,95."""
+    hechas: list[dict[str, Any]] = []
+
+    def problemas(v):
+        return {(a, str(x['elemento']), x['magnitud'], x.get('caso')) for a, lista in v.items() for x in lista}
+
+    for e in sorted(red.de_tipo('linea'), key=lambda x: str(x['id'])):
+        if not e.get('abierto_en') or not any(x['magnitud'] != 'cargabilidad_pct' for lista in viol.values() for x in lista):
+            continue
+        cambio = {'accion': MANIOBRA, 'sin_inversion': True, 'elemento': {k: v for k, v in e.items() if k != 'abierto_en'},
+                  'descripcion': f'cerrar {e.get("nombre") or e["id"]}, abierta en {e["abierto_en"]}'}
+        cerrada = aplicar(red, [cambio])
+        nuevas = medir(cerrada)
+        if problemas(nuevas) < problemas(viol):
+            hechas.append(cambio)
+            red, viol = cerrada, nuevas
+            avisos.append(f'{cambio["descripcion"]}: quita problemas sin inversión; el operador confirma que puede operar cerrada')
+    return hechas, red, viol
+
+
+def _sin_sobrantes(red: RedArea, cambios: list[dict[str, Any]], cumple: Callable[[RedArea], bool]) -> tuple[list[dict[str, Any]], list[str]]:
+    """107:RF-281: las obras de un conjunto que cumple, sin las que no hacen falta, y los elementos de las retiradas."""
+    retiradas: list[str] = []
+    # 107:RF-299: la maniobra no cuesta; se prueba a quitar la última, para que no la sustituya una compra.
+    for c in sorted(cambios, key=lambda x: x.get('accion') == MANIOBRA):
+        # 107:RF-289: la SET nueva es la alternativa y va entera; una obra sale con sus celdas (RF-290).
+        if c.get('obra'):
+            continue
+        suya = str(c['elemento']['id'])
+        resto = [x for x in cambios if x is not c and x.get('obra') != suya]
+        if resto and cumple(aplicar(red, resto)):
+            cambios = resto
+            retiradas.append(str(c['elemento']['id']))
+    return cambios, retiradas
+
+
 def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]]], catalogo: CatalogoObras,
-              medir: Callable[[RedArea], Mapping[int, Sequence[Mapping[str, Any]]]]
-              ) -> tuple[list[dict[str, Any]], list[str]]:
+              medir: Callable[[RedArea], Mapping[int, Sequence[Mapping[str, Any]]]],
+              plantear_set: Callable[[RedArea], Any] | None = None,
+              cumple: Callable[[RedArea], bool] | None = None,
+              solo: str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """107:RF-249: los conjuntos de obras de un área que ninguna obra suelta deja en norma. Paso a paso: las obras del
     primer problema, la red medida otra vez con ellas, y así hasta cumplir o no tener con qué seguir. El 23-12, en el
     área real, una SET al final de 190 km de línea, tres barras bajas y seis transformadores sobrecargados pedían obras
-    a la vez, y cada escalón por separado (o su suma, calculada sobre la red sin obras) dejaba el flujo sin solución."""
+    a la vez, y cada escalón por separado (o su suma, calculada sobre la red sin obras) dejaba el flujo sin solución.
+
+    ``solo`` (107:RF-296): una estrategia nada más; la de la SET nueva sigue con los demás pasos el año en que ninguna SET
+    pide otra."""
     out: list[dict[str, Any]] = []
     avisos: list[str] = []
     for tension, nombre in CONJUNTOS.items():
+        if solo not in (None, tension):
+            continue
         actual, viol = red, violaciones
         obras: list[tuple[str, dict[str, Any]]] = []
+        if tension == OBRA_SET:
+            # 107:RF-286: primero la SET nueva; lo que quede fuera de norma, por los pasos de siempre.
+            planteada = plantear_set(red) if plantear_set is not None else None
+            avisos += [a for a in (planteada or ((), (), ()))[2] if a not in avisos]
+            if planteada and planteada[1]:
+                nombre = f'{nombre} de {planteada[0]}'
+                obras = [(OBRA_SET, c) for c in planteada[1]]
+                actual = aplicar(red, planteada[1])
+                viol = medir(actual)
+            elif solo is None:
+                continue
+        cierres, actual, viol = _cierres(actual, viol, medir, avisos)
+        obras += [('traslado', c) for c in cierres]
         for _n in range(_MAX_PASOS):
             if not any(viol.values()):
                 break
             paso = _paso(actual, viol, catalogo, tension, avisos)
             if not paso:
                 break
+            # 107:RF-290: cada transformador y cada terna, con sus celdas.
+            paso = [y for e, c in paso for y in ((e, c), *((e, {**x, 'obra': str(c['elemento']['id'])})
+                                                           for x in celdas_de(catalogo, e, c['elemento'], avisos)))]
             obras += paso
             actual = aplicar(actual, [c for _e, c in paso])
             viol = medir(actual)
@@ -271,8 +376,13 @@ def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]
             avisos.append(f'{nombre}: con {len(obras)} {plural(len(obras), "obra", "obras")} quedan sin resolver '
                           f'{", ".join(quedan[:8])}')
         cambios = [c for _e, c in obras]
+        if not quedan and len(cambios) > 1:
+            cambios, retiradas = _sin_sobrantes(
+                red, cambios, cumple or (lambda r: not any(medir(r).values())))
+            if retiradas:
+                avisos.append(f'{nombre}: sin {", ".join(retiradas)} también cumple; no se {plural(len(retiradas), "propone", "proponen")}')
         if cambios and cambios not in [c['cambios'] for c in out]:
-            presentes = {e for e, _c in obras}
+            presentes = {e for e, c in obras if any(c is x for x in cambios)}
             out.append({'nombre': nombre, 'escalones': [e for e in GRUPOS_PIT if e in presentes], 'cambios': cambios,
                         'origen': 'conjunto'})
     return out, avisos
@@ -299,6 +409,10 @@ def candidatas(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any
                 aviso = f'{escalon} en {e["id"]}: {exc}'
                 if aviso not in avisos:
                     avisos.append(aviso)
+                continue
+            nueva = por_escalon[escalon][e['id']]['elemento']
+            por_escalon[escalon].update({x['elemento']['id']: {**x, 'obra': str(nueva['id'])}
+                                         for x in celdas_de(catalogo, escalon, nueva, avisos)})
     orden = sorted(por_escalon, key=lambda s: (GRUPOS_PIT.get(s, 99), ESCALONES_PIT.index(s) if s in ESCALONES_PIT else 99))
     out: list[dict[str, Any]] = []
     acumulados: list[dict[str, Any]] = []
@@ -357,11 +471,17 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
                  propuestas: Sequence[Mapping[str, Any]] = (),
                  preseleccionar: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
                  motor: str = 'abierto', ubicacion: str = '', fecha: str | None = None,
-                 flujo: Mapping[str, Any] | None = None, tipos_n1: Sequence[str] | None = None, n1: Any = None) -> EscaleraPit:
+                 flujo: Mapping[str, Any] | None = None, carga_ubicada: Mapping[str, Any] | None = None,
+                 tipos_n1: Sequence[str] | None = None, n1: Any = None,
+                 cumple: Callable[[RedArea], bool] | None = None,
+                 valoracion: Mapping[str, Any] | None = None, estrategia: str | None = None) -> EscaleraPit:
     """La escalera del PIT de un área en sus años (ver el docstring del módulo).
 
     ``diagnosticar_red(red)`` devuelve el ``Diagnostico`` del PIT de esa red con la demanda y los límites del área (quien
     llama lo arma con ``diagnostico.diagnosticar``): así la escalera mide con el mismo diagnóstico que el expediente.
+    ``cumple``: lo mismo, sin medir más que hasta la primera violación (107:RF-293).
+    ``valoracion``: ``precios_barra``, ``energia_mwh`` y ``factor_carga`` de las pérdidas (107:RF-294).
+    ``estrategia`` (107:RF-296): solo su conjunto, elegido sin comparar: lo que se compara es el plan de todos los años.
     ``vinculantes``: ``{nombre, anio, origen, cambios}``, las obras del PIT aprobado y del operador.
     ``flujo``: el de ``flujo_pit_agentes.estado_del_flujo``; la propuesta del agente solo entra con el F-100, la red y el
     diagnóstico hechos y con su modelo (114:RF-145); la que no, se avisa y no se mide.
@@ -378,7 +498,7 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
         eleccion = {'elegida': None, 'ya_cumple': True, 'tabla': [], 'alternativas': []}
         return EscaleraPit(eleccion, [], vinc, viol, [*avisos, 'con las obras vinculantes la red cumple en todos los años'],
                            citas)
-    cands, avisos_c = candidatas(red_v, viol, catalogo, propuestas)
+    cands, avisos_c = candidatas(red_v, viol, catalogo, propuestas) if estrategia is None else ([], [])
     avisos += avisos_c
     nombres_vinc = {str(c.get('elemento', {}).get('id')) for v in vinc for c in v.get('cambios') or ()
                     if isinstance(c.get('elemento'), Mapping)}
@@ -401,7 +521,13 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
     medidas = {c['nombre']: medir(aplicar(red_v, c['cambios'])) for c in cands}
     if not any(m and not any(m.values()) for m in medidas.values()):
         # 107:RF-249: ninguna obra suelta basta; se arma el conjunto paso a paso.
-        nuevos, avisos_conj = conjuntos(red_v, viol, catalogo, medir)
+        plantear = None
+        if carga_ubicada:
+            fu = float(cita(registro, 'pit.factor_utilizacion_max', fecha)['valor'])
+            plantear = lambda r: set_nueva(r, viol, catalogo, carga_ubicada, demanda, fu, _lineas_que_alimentan)  # noqa: E731
+        else:
+            avisos.append('sin la carga ubicada del área (carga_ubicada.json) no se plantea una SET nueva')
+        nuevos, avisos_conj = conjuntos(red_v, viol, catalogo, medir, plantear, cumple, estrategia)
         avisos += [a for a in avisos_conj if a not in avisos]
         nuevos = [c for c in nuevos if not any(str((x.get('elemento') or {}).get('id')) in nombres_vinc
                                                or (set_normal((x.get('elemento') or {}).get('set')), x.get('tipo_obra'))
@@ -411,8 +537,13 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
     if not cands:
         eleccion = {'elegida': None, 'ya_cumple': False, 'tabla': [], 'alternativas': []}
         return EscaleraPit(eleccion, [], vinc, viol, avisos + ['ninguna candidata con módulo en el catálogo'], citas)
+    if estrategia is not None:
+        nombre = cands[0]['nombre']
+        cumple_ya = not any(medidas[nombre].values())
+        eleccion = {'elegida': nombre, 'ya_cumple': False, 'tabla': [], 'alternativas': [], 'cumple': cumple_ya}
+        return EscaleraPit(eleccion, cands, vinc, viol, avisos, citas)
     comp = evaluar(red_v, cands, demanda, anios, registro, tablas, fecha=fecha, motor=motor, ubicacion=ubicacion,
-                   tipos_n1=tipos_n1, n1=n1)
+                   tipos_n1=tipos_n1, n1=n1, **(valoracion or {}))
     por_nombre = {a.nombre: a for a in comp.alternativas}
     evaluadas = []
     for c in cands:

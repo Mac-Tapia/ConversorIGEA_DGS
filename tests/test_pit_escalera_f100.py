@@ -3,6 +3,8 @@ concentradas desde el F-100, las obras del PIT aprobado como vinculantes y el mo
 costos y registro sintéticos: ningún dato de una empresa."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import openpyxl
 import pytest
 
@@ -682,7 +684,7 @@ def test_107_rf249_el_conjunto_se_arma_paso_a_paso_hasta_cumplir():
     assert lineas['cambios'][0]['tipo_obra'] == 'terna' and lineas['cambios'][0]['costo']['cantidad'] == 60.0
     for c in conj:
         assert not medir(aplicar(red, c['cambios']))[2025]
-    assert not avisos
+    assert len(avisos) == 1 and 'sin la celda de 60 kV' in avisos[0]          # 107:RF-290
     sin, avisos = conjuntos(red, antes, catalogo_de_obras({'transformador': {'codigo': 'TP-SINT'}}, tablas()), medir)
     assert sin == [] and any('B tension_pu' in a for a in avisos)
 
@@ -708,3 +710,69 @@ def test_107_rf250_sin_solucion_y_sin_nada_fuera_de_norma_se_sigue_por_la_barra_
     cat = _variantes('compensacion', {'kv': 60, 'q_mvar': 5.0})
     conj, avisos = conjuntos(red, {2025: antes}, cat, medir)
     assert conj and not medir(aplicar(red, conj[0]['cambios']))[2025] and not any('quedan sin resolver' in a for a in avisos if 'compensación:' in a)
+
+
+def test_107_rf281_un_conjunto_que_cumple_no_lleva_obras_que_sobran(monkeypatch):
+    """107:RF-281 — la obra pedida por un síntoma (la red sin solución) sale del conjunto si las demás ya cumplen; la que
+    hace falta se queda, y un conjunto que no cumple no se poda."""
+    from convertersmartgrid.adaptadores.pit import escalera
+    from convertersmartgrid.aplicacion.pit.red_area import RedArea
+
+    alta = {n: {'accion': 'alta', 'elemento': {'id': n, 'tipo': 'compensacion'}} for n in ('sintoma', 'causa')}
+    pasos = iter([[('transformador', alta['sintoma'])], [('compensacion', alta['causa'])]] * 2)
+    monkeypatch.setattr(escalera, '_paso', lambda *a: next(pasos, []))
+    red = RedArea('X', {})
+    falla = {2028: [{'elemento': 'B', 'magnitud': 'tension', 'valor': 0.8, 'limite': 0.95}]}
+
+    def medir(r):
+        return {2028: []} if any(e['id'] == 'causa' for e in r.elementos.get('compensacion', ())) else falla
+
+    conj, avisos = escalera.conjuntos(red, falla, None, medir)
+    assert [[c['elemento']['id'] for c in x['cambios']] for x in conj] == [['causa']]
+    assert conj[0]['escalones'] == ['compensacion']
+    assert any('sin sintoma también cumple' in a for a in avisos), avisos
+    pasos = iter([[('transformador', alta['sintoma'])], [('compensacion', alta['causa'])]])
+    conj, _ = escalera.conjuntos(red, falla, None, lambda r: falla)
+    assert len(conj[0]['cambios']) == 2
+
+def _red_con_set():
+    """A60 -l- B60 -t- B10, con la demanda en B10."""
+    els = {'barra': [{'id': 'A60'}, {'id': 'B60'}, {'id': 'B10', 'rol': 'carga'}, {'id': 'OTRA', 'rol': 'carga'}],
+           'linea': [{'id': 'l', 'desde': 'A60', 'hasta': 'B60'}], 'trafo2': [{'id': 't', 'hv': 'B60', 'lv': 'B10', 'sn_mva': 15.0}]}
+    return SimpleNamespace(area='X', elementos=els, de_tipo=lambda t: els.get(t, []),
+                           ids=lambda: {e['id'] for v in els.values() for e in v})
+
+
+def _viol(elemento, magnitud, valor, limite, caso='base'):
+    return {'elemento': elemento, 'magnitud': magnitud, 'valor': valor, 'limite': limite, 'caso': caso}
+
+
+def test_107_rf282_la_sobrecarga_por_tension_hundida_no_pide_capacidad(monkeypatch):
+    """107:RF-282 — al 133 % con su barra en 0,49 p.u. se resuelve la tensión; al 210 % en la misma barra, o sin la barra
+    baja en ese caso, se pide el transformador; y sin obra posible para la tensión, la de capacidad vuelve."""
+    from convertersmartgrid.adaptadores.pit import escalera
+    monkeypatch.setattr(escalera, '_cambio', lambda _c, escalon, e, _r: {'elemento': {'id': e['id']}})
+    monkeypatch.setattr(escalera, 'en_paralelo', lambda _r: {})
+    red, baja = _red_con_set(), _viol('B60', 'tension_pu', .49, .95)
+
+    def paso(*v):
+        return [(s, c['elemento']['id']) for s, c in escalera._paso(red, {2028: list(v)}, None, 'compensacion', [])]
+    assert paso(_viol('t', 'cargabilidad_pct', 133.0, 100.0), baja) == [('compensacion', 'B10')]
+    assert paso(_viol('l', 'cargabilidad_pct', 133.0, 100.0), baja) == [('compensacion', 'B10')]
+    assert paso(_viol('t', 'cargabilidad_pct', 210.0, 100.0), baja) == [('transformador', 't')]
+    assert paso(_viol('t', 'cargabilidad_pct', 133.0, 100.0), {**baja, 'caso': 'N-1 l'}) == [('transformador', 't')]
+    monkeypatch.setattr(escalera, '_barras_con_carga', lambda *_a: [])
+    assert paso(_viol('t', 'cargabilidad_pct', 133.0, 100.0), baja) == [('transformador', 't')]
+
+
+def test_107_rf283_la_barra_sin_demanda_se_compensa_en_la_media_de_su_set():
+    """107:RF-283 — la barra de 60 kV se compensa en la de media que alimenta, no en la de otra SET; la que recibe demanda,
+    en ella misma; y la barra unida a la del transformador por un acoplamiento cerrado cuenta como la misma."""
+    from convertersmartgrid.adaptadores.pit.escalera import _barras_con_carga
+    red = _red_con_set()
+    ids = lambda b: [e['id'] for e in _barras_con_carga(red, b)]  # noqa: E731
+    assert ids({'id': 'B60'}) == ['B10'] and ids({'id': 'B10', 'rol': 'carga'}) == ['B10'] and ids({'id': 'A60'}) == []
+    red.elementos['union'] = [{'id': 'u', 'desde': 'A60', 'hasta': 'B60', 'cerrado': True}]
+    assert ids({'id': 'A60'}) == ['B10']
+    red.elementos['union'][0]['cerrado'] = False
+    assert ids({'id': 'A60'}) == []
