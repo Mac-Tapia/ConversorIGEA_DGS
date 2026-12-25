@@ -112,3 +112,23 @@ def test_107_rf251_el_trafo_de_tres_devanados_lee_su_lado_y_su_toma():
     assert (r['reg_lado'], r['tap_pos']) == ('mv', 4)
     object.__setattr__(tr, 'ictrlside', 1)
     assert guion._regulacion_de_la_toma(tr, toma, tres=True) == {}
+
+
+def test_107_rf301_si_mover_las_tomas_no_converge_se_sigue_desde_la_ultima_solucion(monkeypatch):
+    """107:RF-301 — el primer movimiento falla: no se recalcula desde cero (podía caer en la tensión baja), se vuelve a la
+    solución de antes y se sigue de una en una hasta la misma posición y tensión que sin el fallo."""
+    import pandapower as pp
+    red, original, arranques = _red(**BANDA), pp.runpp, []
+    limpio = calcular(red, CARGA)
+
+    def runpp(net, *a, init='auto', **k):
+        arranques.append(init)
+        if len(arranques) == 2:
+            net.res_bus['vm_pu'] = 0.5                   # lo que deja un Newton que no llegó
+            raise pp.LoadflowNotConverged('prueba')
+        return original(net, *a, init=init, **k)
+    monkeypatch.setattr(pp, 'runpp', runpp)
+    r = calcular(red, CARGA)
+    assert arranques[0] == 'auto' and set(arranques[1:]) == {'results'} and len(arranques) > 3
+    assert r.converge and 0.99 <= r.tensiones_pu['B10'] <= 1.01
+    assert abs(r.tomas['T'] - limpio.tomas['T']) <= 1

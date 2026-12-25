@@ -246,6 +246,8 @@ class RepartoN1:
 
     def __init__(self, procesos: int = 1, cancel: threading.Event | None = None) -> None:
         self.procesos, self.cancel, self.avisos = max(1, int(procesos)), cancel, []
+        #: 107:RF-293: las contingencias que descartaron una red, la última primero: son las que más descartan de las siguientes.
+        self.fallidas: list[str] = []
         self._pool: ProcessPoolExecutor | None = None
 
     def __enter__(self) -> RepartoN1:

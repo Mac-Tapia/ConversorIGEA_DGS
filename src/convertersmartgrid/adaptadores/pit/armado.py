@@ -524,6 +524,11 @@ def estudio_por_anios_del_expediente(carpeta: Path, area: Any, red: Any, proyecc
     from .por_anio import estudiar_por_anios
 
     hechos: dict[str, Any] = {}
+    demanda = agregar_demanda(area, red, proyeccion, factor_potencia=factor_potencia(registro))
+
+    def valorar(e: Any) -> dict[str, Any]:
+        return valorar_plan(e, red, demanda, registro, tablas, fecha=fecha, ubicacion=ubicacion, valoracion=valoracion)
+
     with RepartoN1(procesos_del_n1(red), cancel) as n1:
         def estudiar(estrategia: str | None, avance: Any) -> Any:
             return estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
@@ -531,15 +536,13 @@ def estudio_por_anios_del_expediente(carpeta: Path, area: Any, red: Any, proyecc
                                       ubicacion=ubicacion, cancel=cancel, catalogo=catalogo,
                                       plan_aprobado=plan_aprobado, bajas=bajas, partida=partida, n1=n1,
                                       carga_ubicada=carga_ubicada, on_progress=avance, valoracion=valoracion,
-                                      estrategia=estrategia, hechos=hechos)
+                                      estrategia=estrategia, hechos=hechos, valorar=valorar)
 
         if alternativas or catalogo is None or not catalogo.modulos:
             estudio = estudiar(None, on_progress and (lambda i, n, a: on_progress('', i, n, a)))
         else:
             # 107:RF-296: sin alternativas del operador se comparan planes enteros, no la obra de cada año.
-            demanda = agregar_demanda(area, red, proyeccion, factor_potencia=factor_potencia(registro))
-            estudio = estudiar_planes(estudiar, lambda e: valorar_plan(
-                e, red, demanda, registro, tablas, fecha=fecha, ubicacion=ubicacion, valoracion=valoracion), on_progress)
+            estudio = estudiar_planes(estudiar, valorar, on_progress)
     estudio.avisos += n1.avisos
     datos = estudio.como_dict()
     ruta = carpeta / ESTUDIO_POR_ANIOS

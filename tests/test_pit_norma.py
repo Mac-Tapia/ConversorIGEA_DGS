@@ -110,6 +110,15 @@ def test_107_rf284_el_n1_cuenta_la_demanda_del_enlace_y_rf285_sin_flujo_lo_dice(
     assert exigen == [] and 'sin evaluar' in aviso and 'no converge' in aviso
 
 
+def test_107_rf305_el_n1_cuenta_lo_que_el_elemento_entrega(tmp_path):
+    """107:RF-305 — la línea que sale con 30,004 MW y entrega 27,7 no atiende más de 30, en cualquiera de los dos sentidos; la
+    que entrega 30,5, sí; sin sus extremos cuenta el flujo que haya."""
+    x, norma = _caso(tmp_path), _norma()
+    flujos = {'L1': (30.004, 1.0), 'L2': (-27.7, 1.0), 'L3': (32.0, 1.0), 'L4': (31.0, 0.0)}
+    extremos = {'L1': (30.004, 27.7), 'L2': (-27.7, -30.004), 'L3': (32.0, 30.5)}
+    assert norma.elementos_con_n1(x['registro'], flujos, list(flujos), extremos=extremos)[0] == ['L3', 'L4']
+
+
 def test_107_rf20_el_expediente_cita_las_reglas_de_la_norma(tmp_path):
     """107:RF-20 — las reglas de los años, el factor de potencia, el N-1 y las de la comparación (criterio, costo
     total, COyM y fuente de la tasa) se leen del registro y figuran en las reglas aplicadas del expediente."""

@@ -616,7 +616,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                 res.violaciones += [{**v, 'anio': anio, 'caso': 'base'}
                                     for v in _caso('base', base, limites, incompletos, tension).violaciones]
             candidatos = [e['id'] for t in tipos_n1 for e in red_alt.de_tipo(t)]
-            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha, enlaces(red_alt))
+            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha, enlaces(red_alt),
+                                                            base.extremos)
             if aviso_n1 and aviso_n1 not in comp.avisos:
                 comp.avisos.append(aviso_n1)
             for eid, r in zip(exigen, n1(red_alt, cargas, motor, exigen)):

@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 659 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 661 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
 | Herramientas y guiones | `tools/` | 172 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 910 |
+| Pruebas | `tests/` | 912 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 15 |
 | retirada | 1 |
 
-118 specs con 6068 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6074 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 300 |
+| adaptadores | Ada | 302 |
 | aplicacion | Apl | 182 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-646 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+648 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -676,6 +676,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/formatos_obras.py` | Ada | 107, 158, 130 | F-201 a F-204, F-206, F-207 y F-209 a F-211 (el Sistema Eléctrico a Remunerar) celda a celda en su plantilla oficial: secciones apiladas por grupo… |
 | `adaptadores/pit/usuarios_libres.py` | Ada | 107, 160 | F-113 a F-118: las demandas incorporadas del libro de cargas nuevas y los usuarios libres de `pit.usuarios_libres`, ubicados por su alimentador en la… |
 | `adaptadores/pit/planes.py` | Ada | 107, 296, 298 | Los planes completos del PIT: el estudio por años de cada estrategia (bancos, líneas, SET nueva), su valor presente con inversión, COyM y pérdidas, y… |
+| `adaptadores/pit/mejora_plan.py` | Ada | 107, 300, 302, 304 | El plan de obras del PIT ya hecho, con los cambios que bajan su valor presente sin sacar ningún año de norma. |
+| `adaptadores/pit/unidad_unica.py` | Ada | 107, 300 | Los transformadores que un plan del PIT repite entre las mismas barras y los tamaños que lo evitan. |
 | `adaptadores/pit/por_anio.py` | Ada | 107 | El PIT año a año con la metodología de los estudios por año (030): años y horizonte del registro, demanda de diagnóstico y regulatoria de cada año,… |
 | `adaptadores/pit/capacidad_set.py` | Ada | 042, 159 | El F-202 del F-200 del PIT vigente (buscado junto a su F-100) y la `CentroTransformacion` de VNR-GIS leídos para la capacidad de cada SET, su… |
 | `adaptadores/pit/formatos_plantilla.py` | Ada | 107, 210, 215 | El F-100 del periodo nuevo sobre el vigente como plantilla: clasifica cada hoja (entradas, fórmulas, parámetros, hojas de origen, año base, años de… |

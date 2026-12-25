@@ -29,7 +29,7 @@ import math
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping
+from typing import Any, Iterable, Mapping
 
 from .. import oraculo
 from ...dominio.pit import PitError
@@ -504,6 +504,21 @@ def _con_sus_paralelos(net, primero: tuple, quietas: Mapping[str, str]) -> list[
     return mover
 
 
+def _solucion(net) -> dict:
+    """La solución de un flujo hecho: sus resultados y las consignas que movió el control remoto."""
+    return {**{k: net[k].copy() for k in list(net.keys()) if k.startswith('res_') and hasattr(net[k], 'copy')},
+            'consignas': net.gen.vm_pu.copy()}
+
+
+def _volver_a(net, solucion: Mapping[str, Any]) -> None:
+    """107:RF-301: deja la red como estaba en ``solucion``, sin calcular otra vez."""
+    for k, tabla in solucion.items():
+        if k == 'consignas':
+            net.gen['vm_pu'] = tabla
+        else:
+            net[k] = tabla.copy()
+
+
 def _regular_tomas(pp, net, opciones: dict) -> list[str]:
     """107:RF-251: mueve las tomas automáticas, en posiciones enteras, hasta que la barra que regula cada una entra en su
     banda o la toma llega a su límite, como el control discreto de DIgSILENT. Cada vuelta avanza los escalones que
@@ -538,6 +553,7 @@ def _regular_tomas(pp, net, opciones: dict) -> list[str]:
             break
         if de_una_en_una:
             mover = _con_sus_paralelos(net, mover[0], quietas)
+        buena = _solucion(net)
         for r, _pos, nueva in mover:
             net[r['tabla']].at[r['i'], 'tap_pos'] = nueva
         try:
@@ -552,9 +568,9 @@ def _regular_tomas(pp, net, opciones: dict) -> list[str]:
                 if de_una_en_una:
                     quietas[r['id']] = 'con otra toma el flujo no converge'
             de_una_en_una = True
-            with oraculo.sin_avisos_numericos():                                        # 057:RF-7
-                pp.runpp(net, init='auto', **opciones)
-            _control_remoto(pp, net, opciones)
+            # 107:RF-301: calcular desde cero caía en la solución de tensión baja (el 24-12, una barra de 0,89 a 0,68 p.u. al
+            # añadir un banco en otra rama) y las tomas seguían bajando desde ella.
+            _volver_a(net, buena)
     else:
         return [f'las tomas automáticas no se asientan en {_VUELTAS_TOMAS} vueltas']
     return [f'{k}: su toma automática se deja donde está: {causa}' for k, causa in sorted(quietas.items())]

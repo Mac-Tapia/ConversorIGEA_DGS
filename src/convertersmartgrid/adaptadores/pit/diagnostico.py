@@ -829,17 +829,25 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
             if ad.base.margen_demanda is not None:
                 diag.avisos.append(f'el año {anio} no converge con toda su demanda; con el {ad.base.margen_demanda:.0%} '
                                    'sí, y de ahí salen sus violaciones')
-            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, contingencias, enlaces=enlaces(red))
+            exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, contingencias, enlaces=enlaces(red),
+                                                       extremos=base.extremos)
             if aviso_n1 and aviso_n1 not in diag.avisos:
                 diag.avisos.append(aviso_n1)
+            fallidas, de_la_norma = getattr(n1, 'fallidas', []), {f'N-1 {e}': i for i, e in enumerate(exigen)}
+            if hasta_fallar:
+                exigen = sorted(exigen, key=lambda e: fallidas.index(e) if e in fallidas else len(fallidas))
             tanda = max(1, getattr(n1, 'procesos', 1)) if hasta_fallar else max(1, len(exigen))
             for k in range(0, len(exigen), tanda):
                 ids = exigen[k:k + tanda]
                 for eid, r in zip(ids, n1(red, cargas, motor, ids)):
                     tensiones[(anio, f'N-1 {eid}')] = dict(r.tensiones_pu) if r.converge else {}
                     ad.contingencias.append(_caso(f'N-1 {eid}', r, del_n1, incompletos, tension, n_1=True))
-                if hasta_fallar and any(c.violaciones or not c.converge for c in ad.contingencias):
+                if hasta_fallar and (malas := [e for e, c in zip(ids, ad.contingencias[-len(ids):])
+                                               if c.violaciones or not c.converge]):
+                    fallidas[:] = [*malas, *(e for e in fallidas if e not in malas)]
                     break
+            else:
+                ad.contingencias.sort(key=lambda c: de_la_norma[c.caso])       # la que cumple, igual que sin ``hasta_fallar``
             diag.anios.append(ad)
         if on_progress is not None:
             on_progress(i + 1, len(anios), anio)

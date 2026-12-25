@@ -9,6 +9,7 @@ import importlib.util
 import json
 import math
 import threading
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -386,6 +387,29 @@ def test_107_rf293_hasta_fallar_responde_lo_mismo_con_menos_flujos(tmp_path, fac
     n = len(corto.contingencias)
     assert n < len(entero.contingencias) and corto.contingencias == entero.contingencias[:n]
     assert (n == 0) == (falla == 'base')
+
+
+def test_107_rf293_primero_la_contingencia_que_descarto_la_red_anterior(tmp_path):
+    """107:RF-293 — la contingencia que descartó una red se mira primero en la siguiente: el mismo «cumple» con menos flujos; y
+    la red que cumple da el resultado entero en el orden de siempre."""
+    from convertersmartgrid.adaptadores.pit.diagnostico import diagnosticar
+    from convertersmartgrid.adaptadores.pit.motores import RepartoN1
+    from convertersmartgrid.adaptadores.pit.red_pandapower import calcular
+
+    x = _caso(perfil_a, 11, {1: 0.3})
+    registro, n1 = _registro(tmp_path, sin=('pit.n1_demanda_min_mw',)), RepartoN1()
+    uno = lambda limites, h, r=n1: diagnosticar(x['area'], x['red'], x['filas'], [x['a0']], limites, registro=registro,  # noqa: E731
+                                                anios_resueltos=True, hasta_fallar=h, n1=r).anios[0]
+    primera, segunda = uno(LIMITES, True), uno(LIMITES, True)
+    assert primera.contingencias[-1].violaciones and len(segunda.contingencias) == 1 <= len(primera.contingencias)
+    assert segunda.contingencias[0] == primera.contingencias[-1] and n1.fallidas == [primera.contingencias[-1].fuera[0]]
+
+    class Malla(RepartoN1):            # una red mallada: ninguna salida deja nada fuera de norma
+        def __call__(self, red, cargas, motor, ids):
+            return [replace(calcular(red, cargas), fuera=(i,)) for i in ids]
+    con, sin = Malla(), Malla()
+    con.fallidas[:] = [c.fuera[0] for c in reversed(uno(LIMITES, False).contingencias)]
+    assert len(con.fallidas) > 1 and uno(LIMITES, True, con) == uno(LIMITES, True, sin) == uno(LIMITES, False, sin)
 
 
 def test_107_rf293_el_avance_dice_el_anio_antes_de_estudiarlo(tmp_path):

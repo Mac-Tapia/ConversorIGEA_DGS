@@ -412,6 +412,8 @@
     "adaptadores/pit/formatos_obras.py",
     "adaptadores/pit/usuarios_libres.py",
     "adaptadores/pit/planes.py",
+    "adaptadores/pit/mejora_plan.py",
+    "adaptadores/pit/unidad_unica.py",
     "adaptadores/pit/por_anio.py",
     "adaptadores/pit/capacidad_set.py",
     "adaptadores/pit/formatos_plantilla.py",

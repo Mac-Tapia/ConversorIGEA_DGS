@@ -22,7 +22,7 @@ import copy
 import hashlib
 import json
 import threading
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from ...aplicacion.modulos_estandar import CatalogoObras
@@ -37,7 +37,8 @@ from ...dominio.util import nombre_seguro
 from . import planeamiento
 from .alternativas import aplicar, evaluar
 from .diagnostico import AnioDiagnostico, agregar_demanda, diagnosticar, tipos_n1
-from .escalera import escalera_pit, parametros_pit, red_con_vinculantes
+from .escalera import escalera_pit, parametros_pit, red_con_vinculantes, remedios_de_tension
+from .mejora_plan import mejorar
 from .motores import EstudioCancelado, RepartoN1
 from .obras_aprobadas import vinculantes_del_plan
 
@@ -283,7 +284,8 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
                        partida: Sequence[Mapping[str, Any]] = (), n1: RepartoN1 | None = None,
                        carga_ubicada: Mapping[str, Any] | None = None,
                        valoracion: Mapping[str, Any] | None = None, estrategia: str | None = None,
-                       hechos: dict[str, Any] | None = None) -> EstudioPorAnios:
+                       hechos: dict[str, Any] | None = None,
+                       valorar: Callable[[EstudioPorAnios], Mapping[str, Any]] | None = None) -> EstudioPorAnios:
     """107:RF-44 a RF-51: el PIT año a año.
 
     Por cada año del horizonte normativo, en orden: «Sin proyecto» (la red sin obras y la demanda del año), «Cargas
@@ -298,7 +300,9 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
     la escalera del PIT (114:RF-78) con los módulos del ``catalogo``; sin él, se dice y no se propone ninguna.
 
     ``estrategia`` (107:RF-296): una de ``escalera.CONJUNTOS``; las obras de cada año son las suyas, sin comparar, porque
-    lo que se compara es el plan entero (``planes``). ``hechos``: los diagnósticos ya calculados, para compartirlos."""
+    lo que se compara es el plan entero (``planes``). ``hechos``: los diagnósticos ya calculados, para compartirlos.
+    ``valorar`` (107:RF-300, RF-302): el valor presente del plan; con él, el plan terminado se mejora entero
+    (``mejora_plan``)."""
     resueltos = anios_del_estudio(registro, anios_pedidos, fecha)
     anios, primero = resueltos['anios'], resueltos['primero']
     estudio = EstudioPorAnios(area.codigo, motor, horizonte=resueltos['horizonte'], reglas=list(resueltos['reglas']),
@@ -407,8 +411,69 @@ def estudiar_por_anios(area: AreaPit, red: RedArea, filas: Sequence[Mapping[str,
             'demanda_regulatoria_set_mw': demanda['regulatoria'][anio],
             'vinculantes': [v['nombre'] for v in vinculantes if int(v['anio']) <= anio],
             'casos': {'sin': sin, 'cargas': cargas, 'con': con}})
+    if estrategia is not None and catalogo is not None and valorar is not None and not estudio.cancelado:
+        # 107:RF-300, RF-302: el plan entero, no la obra de cada año. El año que ya no cumplía no se le pide al cambio.
+        exigidos = [a for a in anios if a not in estudio.no_cumplen]
+
+        def con_proyecto(obras: Sequence[Obra], anio: int, hasta_fallar: bool = False) -> tuple[AnioDiagnostico | None, Any]:
+            return diagnostico(_red_con(red_del_anio(anio), _obras_hasta(obras, anio)),
+                               filas_de[anio] + _nuevas_hasta(cargas_nuevas, anio), anio, hasta_fallar=hasta_fallar)
+
+        def falla(obras: Sequence[Obra]) -> int | None:
+            for a in list(exigidos):
+                if _problemas(con_proyecto(obras, a, True)[0]):
+                    # El año que descartó un cambio es el que más descarta de los siguientes: se mira primero.
+                    exigidos.remove(a)
+                    exigidos.insert(0, a)
+                    return a
+            return None
+
+        def remedios(obras: Sequence[Obra], anio: int) -> list[dict[str, Any]]:
+            return remedios_de_tension(_red_con(red_del_anio(anio), obras), _problemas(con_proyecto(obras, anio, True)[0]), catalogo)
+
+        def con_obras(obras: Sequence[Obra]) -> EstudioPorAnios:
+            filas_con = [{**f, 'casos': {**f['casos'], 'con': caso('con', f['anio'], *con_proyecto(obras, f['anio']),
+                                                                   _obras_hasta(obras, f['anio']))}} for f in estudio.anios]
+            return replace(estudio, obras=list(obras), anios=filas_con)
+
+        def inversion(obras: Sequence[Obra]) -> float | None:
+            v = valorar(replace(estudio, obras=list(obras)))
+            return None if v.get('inversion') is None else v['inversion'] + v['coym']
+
+        def nueva(anio: int) -> Obra:
+            return Obra(f'obras del plan ({anio})', anio, [], variacion=nombre_seguro(f'PIT_{anio}_obras_del_plan'))
+        try:
+            obras, dichos = mejorar(estudio.obras, anios, catalogo, nueva, inversion, falla,
+                                    lambda obras: valorar(con_obras(obras)).get('valor_presente'), remedios,
+                                    [c for e in estudio.escaleras for x in e['resultado']['candidatas']
+                                     for c in x.get('sobrantes') or ()])
+            if dichos:
+                estudio = con_obras(obras)
+                estudio.escaleras = _con_las_del_plan(estudio.escaleras, obras)
+                for a in dichos:
+                    _avisar(estudio, a)
+        except EstudioCancelado:
+            estudio.cancelado = True
+            estudio.avisos.append('cancelado al buscar un plan de menor valor presente')
     _horizonte_del_planeamiento(estudio, registro, resueltos['relativo'], fecha)
     return estudio
+
+
+def _con_las_del_plan(escaleras: Sequence[Mapping[str, Any]], obras: Sequence[Obra]) -> list[dict[str, Any]]:
+    """114:RF-80 con 107:RF-302: la elegida de cada año lleva las obras que el plan mejorado dejó en él, que son las que
+    DIgSILENT confirma; el año que se quedó sin obras no tiene elegida."""
+    out = copy.deepcopy([dict(e) for e in escaleras])
+    for e in out:
+        r = e['resultado']
+        if (elegida := r['eleccion'].get('elegida')) is None:
+            continue
+        cambios = [c for o in obras if o.anio_entrada == e['anio'] for c in o.cambios]
+        if not cambios:
+            r['eleccion']['elegida'] = None
+        for c in r['candidatas']:
+            if c['nombre'] == elegida and cambios:
+                c['cambios'] = copy.deepcopy(cambios)
+    return out
 
 
 def _bajas_validas(estudio: EstudioPorAnios, registro: RegistroNormativo, bajas: Sequence[Mapping[str, Any]],

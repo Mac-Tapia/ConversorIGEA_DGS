@@ -47,7 +47,7 @@ from .planeamiento import cita
 from .red_pandapower import en_paralelo, referencias
 
 __all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas', 'CONJUNTOS',
-           'confirmacion_en_digsilent', 'conjuntos', 'escalera_pit', 'parametros_de_la_tasa', 'parametros_pit',
+           'confirmacion_en_digsilent', 'conjuntos', 'escalera_pit', 'parametros_de_la_tasa', 'parametros_pit', 'remedios_de_tension',
            'red_con_vinculantes', 'violaciones_por_anio']
 
 #: 114:RF-78: escalón → grupo de la elección. La propuesta del AD08 (pág. 144, «4.2 Metodología») resuelve primero la
@@ -226,6 +226,64 @@ def _barras_con_carga(red: RedArea, barra: Mapping[str, Any]) -> list[dict[str, 
             if e.get('rol') == 'carga' and str(e['id']) in bajo | juntas]
 
 
+#: 107:RF-302: lo que se cubre con un banco pequeño (p.u.); lo que falta de más pide otra obra.
+_POCA_TENSION_PU = 0.02
+
+
+def remedios_de_tension(red: RedArea, problemas: Sequence[Mapping[str, Any]], catalogo: CatalogoObras) -> list[dict[str, Any]]:
+    """107:RF-302 y RF-303: lo que puede devolver ``problemas`` a la norma si todos son tensiones fuera por poco; con otra cosa,
+    nada. Primero, otra consigna u otra toma en el transformador que alimenta la barra, que no cuesta; después, un banco por cada
+    barra baja. ``red`` lleva todas las obras del plan: sus ids no se repiten."""
+    if not problemas or any(p.get('magnitud') != 'tension_pu' or abs(float(p['limite']) - float(p['valor'])) > _POCA_TENSION_PU
+                            for p in problemas):
+        return []
+    peores = sorted(problemas, key=lambda p: (-abs(float(p['valor']) - float(p['limite'])), str(p['elemento'])))
+    tomas: dict[str, dict[str, Any]] = {}
+    bancos: dict[str, dict[str, Any]] = {}
+    for p in peores:
+        baja = float(p['valor']) < float(p['limite'])
+        for c in _otra_toma(red, str(p['elemento']), baja):
+            tomas.setdefault(c['elemento']['id'], c)
+        if not baja or (h := _elemento(red, str(p['elemento']))) is None:
+            continue
+        for barra in _barras_con_carga(red, h[1]):
+            try:
+                bancos.setdefault(str(barra['id']), _cambio(catalogo, 'compensacion', barra, red))
+            except ModuloFueraDeCatalogo:
+                continue
+    return [*tomas.values(), *bancos.values()]
+
+
+#: 107:RF-303: entre qué tensiones (p.u.) puede quedar la consigna de un regulador: las del caso base (12.2.1.a).
+_CONSIGNA_PU = (0.95, 1.05)
+
+
+def _otra_toma(red: RedArea, barra: str, subir: bool) -> list[dict[str, Any]]:
+    """107:RF-303: un escalón en cada transformador que alimenta ``barra``: en la consigna del que regula solo, y en la toma del
+    que la tiene fija. En el área real, un transformador de tres devanados sostenía sus 10 kV entre 1,00 y 1,03 p.u. y dejaba
+    sus 23 kV a 1,052. Uno en paralelo con otro no se toca: los dos tienen que ir juntos (RF-277)."""
+    out = []
+    juntos = en_paralelo(red)
+    for e in (e for t in ('trafo2', 'trafo3') for e in red.de_tipo(t)):
+        lado = next((k for k in ('mv', 'lv') if e.get(k) == barra), None)
+        if lado is None or e['id'] in juntos or not e.get('tap_step_percent') or not e.get('tap_side'):
+            continue
+        nombre, escalon, signo = e.get('nombre') or e['id'], float(e['tap_step_percent']), 1 if subir else -1
+        if e.get('reg_lado') in ('mv', 'lv') and e.get('reg_vm_min_pu') is not None and e.get('reg_vm_max_pu') is not None:
+            banda = [round(float(e[k]) + signo * abs(escalon) / 100, 4) for k in ('reg_vm_min_pu', 'reg_vm_max_pu')]
+            if banda[0] >= _CONSIGNA_PU[0] and banda[1] <= _CONSIGNA_PU[1]:
+                out.append({'accion': MANIOBRA, 'sin_inversion': True,
+                            'elemento': {**e, 'reg_vm_min_pu': banda[0], 'reg_vm_max_pu': banda[1]},
+                            'descripcion': f'consigna del regulador de {nombre} entre {banda[0]:g} y {banda[1]:g} p.u.'})
+        elif not e.get('reg_lado') and None not in (e.get('tap_pos'), e.get('tap_min'), e.get('tap_max')):
+            # Subir la toma sube la tensión de su propio lado y baja la de los otros; con el escalón negativo, al revés.
+            pos = float(e['tap_pos']) + signo * (1 if lado == e['tap_side'] else -1) * (1 if escalon > 0 else -1)
+            if float(e['tap_min']) <= pos <= float(e['tap_max']):
+                out.append({'accion': MANIOBRA, 'sin_inversion': True, 'elemento': {**e, 'tap_pos': pos},
+                            'descripcion': f'toma de {nombre} de {float(e["tap_pos"]):+g} a {pos:+g}'})
+    return out
+
+
 def _paso(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]], catalogo: CatalogoObras, tension: str,
           avisos: list[str]) -> list[tuple[str, dict[str, Any]]]:
     """Las obras del siguiente paso: las del primer problema sin resolver, en el orden de la metodología (transformación,
@@ -375,7 +433,7 @@ def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]
         if quedan:
             avisos.append(f'{nombre}: con {len(obras)} {plural(len(obras), "obra", "obras")} quedan sin resolver '
                           f'{", ".join(quedan[:8])}')
-        cambios = [c for _e, c in obras]
+        cambios = todos = [c for _e, c in obras]
         if not quedan and len(cambios) > 1:
             cambios, retiradas = _sin_sobrantes(
                 red, cambios, cumple or (lambda r: not any(medir(r).values())))
@@ -383,8 +441,9 @@ def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]
                 avisos.append(f'{nombre}: sin {", ".join(retiradas)} también cumple; no se {plural(len(retiradas), "propone", "proponen")}')
         if cambios and cambios not in [c['cambios'] for c in out]:
             presentes = {e for e, c in obras if any(c is x for x in cambios)}
+            # 107:RF-304: lo que sobra este año puede ser lo que otro año necesita; el plan entero lo vuelve a mirar.
             out.append({'nombre': nombre, 'escalones': [e for e in GRUPOS_PIT if e in presentes], 'cambios': cambios,
-                        'origen': 'conjunto'})
+                        'origen': 'conjunto', 'sobrantes': [c for c in todos if not any(c is x for x in cambios)]})
     return out, avisos
 
 

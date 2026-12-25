@@ -185,12 +185,15 @@ def q_con_factor(p_mw: float, fp: float) -> float:
 
 def elementos_con_n1(registro: RegistroNormativo | None, flujos: Mapping[str, tuple[float, float]],
                      candidatos: Sequence[str], fecha: str | None = None,
-                     enlaces: Mapping[str, tuple[str, str]] | None = None) -> tuple[list[str], str]:
+                     enlaces: Mapping[str, tuple[str, str]] | None = None,
+                     extremos: Mapping[str, tuple[float, float]] | None = None) -> tuple[list[str], str]:
     """Los elementos cuyo N-1 exige la norma (art. 12.3.1: más de ``pit.n1_demanda_min_mw`` MW en el caso base), y un
     aviso con los que quedan fuera. Sin la regla, todos y el aviso lo dice.
 
     107:RF-284: el artículo habla de «la transmisión que atienda» esa demanda: con ``enlaces`` (elemento → enlace y
     circuito) cuenta la suma de los circuitos del enlace, no cada uno; una doble terna de 25 MW por circuito atiende 50.
+    107:RF-305: «atienda» es lo que entrega: con ``extremos`` (elemento → MW en cada extremo) cuenta el menor, sin las pérdidas
+    del propio elemento. El 25-12, un banco subía de 29,6 a 30,004 MW la salida de una línea que entregaba 27,7.
     107:RF-285: sin flujos (el caso base no converge) no se sabe qué atiende cada uno, y se dice."""
     minimo = valor(registro, N1, fecha)
     if minimo is None:
@@ -201,7 +204,8 @@ def elementos_con_n1(registro: RegistroNormativo | None, flujos: Mapping[str, tu
     for e, (p, *_q) in flujos.items():
         enlace, circuito = enlaces.get(e, (e, e))
         de = circuitos.setdefault(enlace, {})
-        de[circuito] = max(de.get(circuito, 0.0), abs(float(p)))
+        atiende = min(abs(float(x)) for x in (extremos or {}).get(e) or (p,))
+        de[circuito] = max(de.get(circuito, 0.0), atiende)
     exigen = [e for e in candidatos if sum(circuitos.get(enlaces.get(e, (e, e))[0], {}).values()) > float(minimo)]
     fuera = len(candidatos) - len(exigen)
     aviso = (f'N-1 solo en los {len(exigen)} elementos que atienden más de {minimo} MW en el caso base (art. 12.3.1, '

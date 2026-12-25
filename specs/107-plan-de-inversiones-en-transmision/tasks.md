@@ -974,6 +974,18 @@ operativos y se supone que ellos también calculan»). Registros en
       Hecho cuando: dos transformadores en paralelo acaban en la misma toma cuando se mueve de una en una, y la escalera
       propone uno por grupo y paso.
       Hecho (2026-12-23): dos pruebas en `tests/test_pit_por_anio.py`; en la red real, una SET pasó de tomas −5 y 0 a −3 y −3.
+- [x] T139. El N-1 por la demanda que el enlace entrega. (RF-305)
+      Hecho cuando: `pytest tests/test_pit_norma.py` en verde.
+- [x] T138. La obra que sobró un año, en lugar de otra del plan. (RF-304)
+      Hecho cuando: `pytest tests/test_pit_mejora_plan.py` en verde.
+- [x] T137. La consigna, la toma o el banco que cubre lo poco que falta de tensión. (RF-303)
+      Hecho cuando: `pytest tests/test_pit_mejora_plan.py` en verde.
+- [x] T136. El plan completo, mejorado sin sacar ningún año de norma. (RF-302)
+      Hecho cuando: `pytest tests/test_pit_mejora_plan.py` en verde.
+- [x] T135. Las tomas que no convergen vuelven a la última solución. (RF-301)
+      Hecho cuando: `pytest tests/test_pit_tomas.py` en verde.
+- [x] T134. Un transformador del tamaño del horizonte en lugar de varios iguales. (RF-300)
+      Hecho cuando: `pytest tests/test_pit_unidad_unica.py` en verde.
 - [x] T133. Cerrar un enlace existente antes de comprar por tensión. (RF-299)
       Hecho cuando: `pytest tests/test_pit_set_nueva.py` en verde.
 - [x] T132. Los planes completos y su elección por valor presente. (RF-296, RF-297, RF-298)
