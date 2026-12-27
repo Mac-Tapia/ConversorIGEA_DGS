@@ -255,3 +255,22 @@ def test_107_rf205_el_manual_describe_el_flujo_del_pit_en_su_orden():
     assert all(p >= 0 for p in posiciones), [h for h, p in zip(hitos, posiciones) if p < 0]
     orden = [seccion.find(h) for h in ('20xx_D', 'escalera', 'periodo, año y obra', '20xx_P', 'F-200')]
     assert orden == sorted(orden)
+
+
+def test_107_rf328_las_hojas_del_libro_publicado_no_se_piden_y_la_set_sale_de_su_barra(tmp_path):
+    """107:RF-328, RF-329 — con el libro de demanda publicado, sus hojas no se dan por falta; el transformador toma la SET de su
+    barra aunque la red la nombre con la barra y la carga; y un dato que falta en varios se dice una vez."""
+    f120 = [_fila('S', 'SET A', 'BA010', 10.0, [1.0, 2.0, 3.0])]
+    red = SimpleNamespace(elementos={'barra': [{'id': 'b1', 'set': 'SET A BA010 Lod 1'}, {'id': 'b2', 'set': 'OTRA'}, {'id': 'h'}],
+                                     'trafo2': [{'id': 'T1', 'hv': 'h', 'lv': 'b1'}, {'id': 'T2', 'hv': 'h', 'lv': 'b2'}]})
+    assert hv.set_de_cada_barra(red, f120) == {'b1': 'SET A', 'b2': 'OTRA'}
+    assert hv.sets_del_ser(red, [{'elemento': {'lv': 'b1', 'set': 'SET A BA010'}}], hv.set_de_cada_barra(red, f120)) == ['SET A']
+    comun = dict(area='X', anio_0=2025, red=red, fuentes={}, registros=None, resumen={'filas': {'F-120': f120}},
+                 demandas_nuevas=None, comparacion=None)
+    sin = hv.hojas_del_expediente(tmp_path / 'a', **comun)['pendientes']
+    con = hv.hojas_del_expediente(tmp_path / 'b', **comun, publicado={'hojas': ['Registros', 'Tasas', 'F-110 (SET)', 'F-116 (SET)',
+                                                                               'F-120 (SET)', 'Factib. X']})['pendientes']
+    assert [p.split(':')[0] for p in sin if p not in con] == ['Registros', 'Tasas', 'F-110 (SET)', 'F-116 (SET)', 'Factib.']
+    modulo = [p for p in con if 'Módulo Estándar' in p]
+    assert len(modulo) == 1 and '(2)' in modulo[0] and 'T1' in modulo[0] and 'T2' in modulo[0]
+    assert next(p for p in con if 'sin demanda por año' in p).endswith('T2 (OTRA)')

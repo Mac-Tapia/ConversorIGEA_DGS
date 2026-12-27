@@ -38,6 +38,8 @@ def repetidas(obras: Sequence[Any]) -> list[list[tuple[int, dict[str, Any]]]]:
     """Los transformadores que el plan añade más de una vez entre las mismas barras: ``(año, cambio)`` por entrada."""
     grupos: dict[tuple, list[tuple[int, dict[str, Any]]]] = {}
     for o in obras:
+        if getattr(o, 'fija', False):                 # 107:RF-322: la de un plan aprobado no se cambia de tamaño
+            continue
         for c in o.cambios:
             e = c.get('elemento')
             # Los de una SET nueva van enteros con ella (RF-289).

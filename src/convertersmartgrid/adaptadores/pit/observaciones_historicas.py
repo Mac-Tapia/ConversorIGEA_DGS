@@ -23,7 +23,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 __all__ = ['CONCLUSIONES', 'TEMAS', 'conclusion_de', 'conclusiones_en', 'consolidar', 'empresa_unica',
            'escribir_libro', 'extraer', 'renglones', 'sin_repetir',
@@ -144,8 +144,9 @@ def conclusion_de(texto: str) -> str:
     return 'subsanada'
 
 
-def renglones(paginas: Sequence[Mapping[str, Any]]) -> list[tuple[int, str]]:
-    """Los renglones con su página, sin los encabezados ni pies que se repiten en el documento."""
+def renglones(paginas: Sequence[Mapping[str, Any]], conserva: Callable[[str], Any] | None = None) -> list[tuple[int, str]]:
+    """Los renglones con su página, sin los encabezados ni pies que se repiten en el documento. ``conserva`` reconoce los que se
+    repiten porque son marcas del texto («Análisis:»), no encabezados."""
     veces: Counter[str] = Counter()
     por_pagina = []
     for p in paginas:
@@ -155,7 +156,7 @@ def renglones(paginas: Sequence[Mapping[str, Any]]) -> list[tuple[int, str]]:
         veces.update({re.sub(r'\d+', '#', r) for r in filas[:6] + filas[-6:]})
     tope = max(4, 0.25 * len(por_pagina))
     return [(n, r) for n, filas in por_pagina for r in filas
-            if not _PIE.match(r) and veces[re.sub(r'\d+', '#', r)] < tope]
+            if not _PIE.match(r) and (veces[re.sub(r'\d+', '#', r)] < tope or conserva and conserva(r))]
 
 
 def _cabeceras(filas: Sequence[tuple[int, str]]) -> dict[int, str]:
@@ -371,7 +372,8 @@ def conclusiones_en(paginas: Sequence[Mapping[str, Any]]) -> int:
     return n
 
 
-def consolidar(observaciones: Iterable[Mapping[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def consolidar(observaciones: Iterable[Mapping[str, Any]],
+               reglas: Sequence[tuple[str, str, str]] = TEMAS) -> dict[str, list[dict[str, Any]]]:
     """Lo que se repite: por tema, en cuántos periodos y a cuántas empresas, y por empresa, qué temas reincide.
 
     Una empresa reincide en un tema si se le observó en dos o más periodos. Cada empresa y periodo cuenta una vez por
@@ -389,7 +391,7 @@ def consolidar(observaciones: Iterable[Mapping[str, Any]]) -> dict[str, list[dic
             e['periodos'].add(o['periodo'])
             e['n'] += 1
             e['c'][o['conclusion']] += 1
-    pide = {n: q for n, q, _ in TEMAS}
+    pide = {n: q for n, q, _ in reglas}
     temas = [{'tema': t, 'exige': pide.get(t, ''), 'observaciones': f['n'], 'empresas': len(f['empresas']),
               'periodos': {p: len(v) for p, v in sorted(f['periodos'].items())}, 'conclusiones': dict(f['c']),
               'reinciden': sorted(e for (e, u), x in por_empresa.items() if u == t and len(x['periodos']) > 1)}
@@ -424,14 +426,15 @@ def sin_repetir(observaciones: Iterable[Mapping[str, Any]]) -> list[Mapping[str,
 
 
 def escribir_libro(destino: str | Path, observaciones: Sequence[Mapping[str, Any]],
-                   fuentes: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+                   fuentes: Sequence[Mapping[str, Any]],
+                   reglas: Sequence[tuple[str, str, str]] = TEMAS) -> dict[str, Any]:
     """El archivo unido: lo que se repite, lo de cada empresa, todas las observaciones, las fuentes y la regla de cada
     tema; a su lado, el ``.jsonl`` con las que cuentan, para el dataset del entrenamiento (116:RF-62)."""
     from ...dominio.util import publicar_duradero
     from .libro_historico import escribir_hojas
 
     cuenta = sin_repetir(observaciones)
-    c = consolidar(cuenta)
+    c = consolidar(cuenta, reglas)
     periodos = sorted({o['periodo'] for o in cuenta})
 
     def pct(d: Mapping[str, int], *k: str) -> float | None:
@@ -466,7 +469,7 @@ def escribir_libro(destino: str | Path, observaciones: Sequence[Mapping[str, Any
          [[f.get(k, '') for k in ('periodo', 'area', 'empresa', 'documento', 'paginas', 'observaciones', 'conclusiones',
                                   'extraidas', 'resultado')] for f in fuentes], [11, 6, 14, 48, 9, 13, 14, 13, 70]),
         ('Regla de cada tema', 'Las palabras (sin tildes) por las que una observación entra en cada tema.',
-         ['Tema', 'Qué exige la norma', 'Palabras'], [[n, q, p] for n, q, p in TEMAS], [48, 52, 120])])
+         ['Tema', 'Qué exige la norma', 'Palabras'], [[n, q, p] for n, q, p in reglas], [48, 52, 120])])
     publicar_duradero(Path(destino).with_suffix('.jsonl'),
                       ''.join(json.dumps(dict(o), ensure_ascii=False, sort_keys=True) + '\n' for o in cuenta))
     return {'libro': str(destino), 'observaciones': len(cuenta), 'periodos': periodos, 'fuentes': len(fuentes),

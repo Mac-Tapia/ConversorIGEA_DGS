@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -835,3 +836,51 @@ def test_113_rf185_sin_tiempo_para_leerlos_el_aviso_dice_que_la_cuenta_es_parcia
     services.recomendaciones_de_reentreno(ahora=ahora, presupuesto_s=60)
     d = pinn()
     assert d['criterios']['volumen']['nuevos'] == 1 and 'parcial' not in d['motivo']
+
+
+def _registro_con(tmp_path, *paquetes):
+    registro = tmp_path / 'preparados.json'
+    for i, (huella, ejemplos) in enumerate(paquetes):
+        er.registrar_preparado(registro, familia='masac_obras', origen=tmp_path, ejemplos=ejemplos, huella=huella,
+                               revision='a' * 40, ahora=lambda i=i: datetime(2026, 12, 10 + i))
+    return registro
+
+
+def test_113_rf186_un_paquete_que_nadie_entreno_no_impide_preparar_otro(tmp_path):
+    """113:RF-186 — el 27-12 MASAC pedía 98 episodios más que los de un paquete sin candidato; sin entrenar, sale."""
+    registro = _registro_con(tmp_path, ('f' * 64, 489))
+    anterior = er.anterior_entrenado(registro, 'masac_obras', [tmp_path / 'candidatos', tmp_path / 'no_existe'])
+    assert anterior == {}
+    er.exigir_dataset_nuevo(anterior, huella='e' * 64, revision='b' * 40, familia='masac_obras', ejemplos=489)
+    assert er.anterior_entrenado(tmp_path / 'sin_registro.json', 'masac_obras', [tmp_path]) == {}
+
+
+@pytest.mark.parametrize('prueba', ['drive', 'traido', 'registro'])
+def test_113_rf186_se_compara_con_el_ultimo_que_si_entreno(tmp_path, prueba):
+    """113:RF-186 — con dos paquetes, manda el que dejó candidato (o el que Colab ya empezó en Drive), no el último
+    preparado; y con ese el mismo dataset sigue sin salir."""
+    registro = _registro_con(tmp_path, ('e' * 64, 100), ('f' * 64, 489))
+    base = tmp_path / 'candidatos'
+    if prueba == 'drive':
+        (base / f'masac_obras_{"a" * 8}_{"e" * 8}_e1_s11').mkdir(parents=True)
+    else:
+        ruta = base / ('masac_obras/uno/candidato.json' if prueba == 'traido' else
+                       'masac_obras/candidates/uno/dataset_manifest.json')
+        ruta.parent.mkdir(parents=True)
+        ruta.write_text(json.dumps({'paquete': 'e' * 64}), encoding='utf-8')
+        (ruta.parent.parent / 'roto').mkdir()
+        (ruta.parent.parent / 'roto' / ruta.name).write_text('{', encoding='utf-8')
+    anterior = er.anterior_entrenado(registro, 'masac_obras', [base])
+    assert (anterior['huella'], anterior['ejemplos']) == ('e' * 64, 100)
+    with pytest.raises(er.DatasetRepetido, match='mismo dataset'):
+        er.exigir_dataset_nuevo(anterior, huella='e' * 64, revision='b' * 40, familia='masac_obras', ejemplos=100)
+    assert er.anterior_entrenado(registro, 'madrl_obras', [base]) == {}
+
+
+def test_113_rf186_la_web_y_la_orden_comparan_con_lo_entrenado():
+    """113:RF-186 — ninguno de los tres caminos que preparan un paquete compara con lo solo preparado."""
+    raiz = Path(__file__).resolve().parents[1]
+    for ruta in ('src/convertersmartgrid/presentacion/web/entrenar_colab.py',
+                 'src/convertersmartgrid/presentacion/web/services.py', 'tools/entrenamiento_remoto.py'):
+        texto = (raiz / ruta).read_text(encoding='utf-8')
+        assert 'anterior=er.anterior_entrenado(' in texto and 'anterior=er.leer_preparados(' not in texto, ruta

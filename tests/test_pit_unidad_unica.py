@@ -45,7 +45,7 @@ def test_107_rf300_una_mayor_en_el_primer_anio_si_cumple_y_cuesta_menos(tmp_path
     assert altas == [(a2, pytest.approx(2.0), f'TP-{sn * 2:g}')] and e['no_cumplen'] == []
     con = {a['anio']: a['casos']['con'] for a in e['anios']}
     assert con[a3]['cumple'] and con[a3]['obras'] == con[a2]['obras'] == [f['obra'] for f in e['tabla_de_obras']]
-    assert any('una sola unidad de' in a and 'el valor presente del plan baja' in a for a in e['avisos'])
+    assert any(f'de {sn * 2:g} MVA en {a2}' in a and 'el valor presente del plan baja' in ' '.join(a.split()) for a in e['avisos'])
     # 114:RF-80: DIgSILENT confirma lo que hay en las escaleras: son las del plan mejorado.
     (esc,) = [s for s in e['escaleras'] if s['resultado']['eleccion']['elegida']]
     elegida = next(c for c in esc['resultado']['candidatas'] if c['nombre'] == esc['resultado']['eleccion']['elegida'])

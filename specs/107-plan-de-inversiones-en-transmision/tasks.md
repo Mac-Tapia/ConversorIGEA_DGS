@@ -974,6 +974,52 @@ operativos y se supone que ellos también calculan»). Registros en
       Hecho cuando: dos transformadores en paralelo acaban en la misma toma cuando se mueve de una en una, y la escalera
       propone uno por grupo y paso.
       Hecho (2026-12-23): dos pruebas en `tests/test_pit_por_anio.py`; en la red real, una SET pasó de tomas −5 y 0 a −3 y −3.
+- [x] T152. Las explicativas del F-104 desde los libros del INEI, y los años escritos como fórmula. (RF-336 a RF-340)
+      Hecho cuando: `pytest tests/test_pit_exogenas_area.py` en verde y, con los libros reales, los años ya cerrados salen iguales a los
+      del F-100 publicado.
+      Hecho (2026-12-27): 5 pruebas; con los libros que publica hoy el INEI, 2023 y 2024 salen iguales a un F-100 publicado en PBI,
+      población y tarifa (menos de 0,001 %), y 2025 en población y tarifa; su PBI baja 0,28 % porque el INEI lo actualizó después.
+- [x] T153. Las barras del F-100 salen de la estructura y del formato, y las que faltan se añaden. (RF-343 a RF-347)
+      Hecho cuando: `pytest tests/test_pit_f100_barras.py` en verde y, con el libro real, todas las cargas nuevas suman en el F-121.
+      Hecho (2026-12-27): con el libro real, tres barras nuevas y las 113 cargas suman en el F-121, sin errores de cálculo.
+- [x] T151. El F-113 con el bloque de cargas nuevas entero: cronograma, reserva, código de barra y las que faltan. (RF-332 a RF-335, RF-341, RF-342)
+      Hecho cuando: `pytest tests/test_pit_f100_actualizar.py tests/test_pit_f100_usuarios.py` en verde y, con el libro real, todas
+      las cargas válidas suman en el F-121.
+      Hecho (2026-12-27): las 113 cargas (105,5 MW) con su barra, su cronograma y sus factores; ninguna queda fuera de los totales.
+- [x] T150. El F-100 se actualiza sin borrar lo ya publicado del mismo año. (RF-330, RF-331)
+      Hecho cuando: `pytest tests/test_pit_f100_actualizar.py tests/test_pit_f100_periodo.py` en verde y, con las fuentes reales, el
+      F-121 y el F-122 salen sin errores de cálculo.
+      Hecho (2026-12-27): el F-121 y el F-122 de 2025 salen sin errores y su año base cuadra con el publicado (558,1 MW).
+- [ ] T149. El F-100 publicado como libro de demanda del expediente, y un aviso por causa. (RF-328, RF-329)
+      Hecho cuando: `pytest tests/test_pit_expediente_demanda.py tests/test_pit_hojas_vigente.py tests/test_pit_unifilar.py` en verde
+      y, en el área real, ningún formato de demanda sale como plantilla.
+- [ ] T148. Ningún año «no converge» por el punto de partida ni por faltarle la red de su año. (RF-326, RF-327)
+      Hecho cuando: `pytest tests/test_pit_tomas.py tests/test_pit_comparacion_planes.py` en verde y, en la red real, el F-212
+      converge en los años 1 a 30.
+- [ ] T147. Los planes del estudio por años dan la comparación, el programa y los formatos de obras, y el expediente propone sus
+      volúmenes. (RF-323 a RF-325)
+      Hecho cuando: `pytest tests/test_pit_comparacion_planes.py` en verde y, en la red real, el expediente sale como estudio, con
+      su programa y sin documentos fuera de volumen.
+- [ ] T146. El plan vigente con solución en todos los años, su COyM entero y completado hasta cumplir. (RF-320 a RF-322)
+      Hecho cuando: `pytest tests/test_pit_tomas.py tests/test_pit_plan_vigente.py` en verde y, en la red real, el plan vigente
+      completado sale con su valor presente junto al elegido.
+- [ ] T145. El enlace cerrado también en el plan que gana sin cerrarlo, completado y mejorado. (RF-319)
+      Hecho cuando: `pytest tests/test_pit_planes.py` en verde y, en la red real, el expediente trae ese plan con su valor.
+- [ ] T144. El enlace abierto o cerrado, comparado por valor presente. (RF-318)
+      Hecho cuando: `pytest tests/test_pit_planes.py` en verde y, en la red real, el expediente trae los dos planes con su valor.
+- [ ] T143. La reserva compartida de transformadores, calculada por el conversor. (RF-313 a RF-317)
+      Hecho cuando: `pytest tests/test_pit_reserva_calculada.py` en verde y, en la red real, el expediente trae la potencia no
+      servida de cada transformador y las reservas que convienen.
+- [ ] T142. El plan vigente, estudiado en la red del área como referencia de las alternativas. (RF-308 a RF-312)
+      Hecho cuando: `pytest tests/test_pit_plan_vigente.py` en verde y, en la red real, el plan vigente sale con sus años, su
+      inversión y sus pérdidas junto a las alternativas.
+- [x] T141. Las alternativas que la mejora iguala conservan su plan propio. (RF-307)
+      Hecho cuando: `pytest tests/test_pit_planes.py` en verde.
+- [x] T140. El calendario de obras del plan, decidido de una vez. (RF-306)
+      Hecho cuando: `pytest tests/test_pit_calendario_obras.py` en verde y, en la red real, el plan elegido no cuesta más que
+      el mejor hallado en los ensayos.
+      Hecho (2026-12-26): 32 pruebas; en la red real, 10,33 M USD de valor presente frente a 10,82 M de partida y 10,37 M del
+      mejor hallado a mano, con los siete años comprobados y 274 comprobaciones.
 - [x] T139. El N-1 por la demanda que el enlace entrega. (RF-305)
       Hecho cuando: `pytest tests/test_pit_norma.py` en verde.
 - [x] T138. La obra que sobró un año, en lugar de otra del plan. (RF-304)

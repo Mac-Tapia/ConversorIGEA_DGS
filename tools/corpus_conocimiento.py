@@ -79,13 +79,16 @@ def _regulatorio(args) -> tuple[dict | None, dict]:
     frenaje = datos['frenaje']
     # 116:RF-40: las páginas y hojas de los expedientes del corpus, ya con seudónimos en su texto.
     documentos = datos.get('documentos') or {}
+    # 116:RF-66: lo observado y las alternativas de los planes anteriores, sin texto y con seudónimos.
+    historia = {t: datos.get(t) or {} for t in dr.TABLAS_HISTORIA}
+    filas_historia = {t: {p: len(v) for p, v in por.items()} for t, por in historia.items()}
     if fuera:
         # 113:RF-136: el corpus sale a Colab; un frenaje con nombres reales en su texto no entra.
-        return {'documentos': documentos}, {'incluido': False, 'motivo': fuera}
-    return {'frenaje': frenaje, 'documentos': documentos}, {
+        return {'documentos': documentos, 'historia': historia}, {'incluido': False, 'motivo': fuera, 'historia': filas_historia}
+    return {'frenaje': frenaje, 'documentos': documentos, 'historia': historia}, {
         'incluido': True, 'factores': {p: len(v) for p, v in frenaje.items()},
         'empresas': {p: len({f['empresa'] for f in v}) for p, v in frenaje.items()},
-        'documentos': {p: len(v) for p, v in documentos.items()}}
+        'documentos': {p: len(v) for p, v in documentos.items()}, 'historia': filas_historia}
 
 
 def _construir(args) -> int:
@@ -109,7 +112,7 @@ def _construir(args) -> int:
         m = cc.construir_corpus(args.destino, registro=cargar_biblioteca(args.fecha, raiz=REPO), estudios=estudios,
                                 sal=sal_colab(), tokenizador=tok, ficha_tokenizador=ficha, fecha=args.fecha,
                                 huella_biblioteca=huella_biblioteca(REPO), supervision=supervision,
-                                documentos=documentos)
+                                documentos=documentos, historia=(del_dataset or {}).get('historia'))
     except cc.CorpusConocimientoError as exc:
         _informe(args, {'sale': False, 'motivo': str(exc), 'faltan': exc.faltan, 'motivos': exc.motivos,
                         'estudios_por_fuente': por_fuente, 'avisos_de_lectura': avisos, 'regulatorio': regulatorio})

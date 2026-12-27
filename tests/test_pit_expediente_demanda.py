@@ -158,3 +158,36 @@ def test_107_rf82_la_cadena_entera_de_la_demanda_llena_f101_a_f122(tmp_path, mon
     assert r['demanda_sein'][2030]['BA'] > 0
     sustento = json.loads((carpeta / 'demanda_sustento.json').read_text(encoding='utf-8'))
     assert {'anio_representativo', 'medida_anio_representativo', 'proyeccion_ventas', 'cadena'} <= set(sustento)
+
+
+def test_107_rf328_el_f100_publicado_es_el_libro_de_demanda_del_expediente(tmp_path):
+    """107:RF-328 — la demanda del estudio sale de un F-100 publicado: el libro va entero al expediente, su F-120 alimenta las hojas
+    por SET y el libro oficial no sale vacío; si la demanda es otra, sigue pidiendo las entradas."""
+    import openpyxl
+    from types import SimpleNamespace
+
+    from datos_pit_pfd import libro_f100
+    from convertersmartgrid.aplicacion import fuentes_empresa
+    from convertersmartgrid.adaptadores.pit import procedimiento
+    from convertersmartgrid.adaptadores.pit.demanda_expediente import fuentes_de_demanda
+
+    origen = libro_f100(tmp_path / 'F-100_sintetico.xlsx')
+    wb = openpyxl.load_workbook(origen)
+    wb.copy_worksheet(wb['F-121']).title = 'F-120 (SET)'
+    wb.save(origen)
+    raiz = tmp_path / 'ws'
+    fuentes_empresa.registrar(raiz, 'pit', origen, periodo='2025-2029')
+    libro = procedimiento.libro_f100(raiz)
+    carpeta = tmp_path / 'exp'
+    carpeta.mkdir()
+    area = SimpleNamespace(codigo='99')
+    del_f100 = [{'alimentador': 'F100:B', 'origen': f'F-121 {libro["ruta"].name}'}]
+    r = fuentes_de_demanda(raiz, {}, None, area, None, carpeta, anio_0=2025, proyeccion=del_f100)
+    assert r['pendientes'] == [] and (carpeta / libro['nombre']).read_bytes() == libro['ruta'].read_bytes()
+    assert libro['nombre'] in r['sustento'] and r['publicada']['hojas'] == ['F-121', 'F-120 (SET)']
+    fila = next(f for f in r['resumen']['filas']['F-120'] if f['barra'] == 'ABC010')
+    leida = next(f for f in libro['formato']['filas'] if f['barra'] == 'ABC010')
+    assert fila['potencia_mw'] == leida['serie'][1:]                       # desde el año 0 pedido, no desde el del libro
+    for otra in ([{'alimentador': 'A1'}], ()):
+        r = fuentes_de_demanda(raiz, {}, None, area, None, carpeta, anio_0=2025, proyeccion=otra)
+        assert r['publicada'] is None and 'no declara las entradas' in r['pendientes'][0]

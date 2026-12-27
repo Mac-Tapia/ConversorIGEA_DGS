@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,7 +38,7 @@ from ...dominio.registro_normativo import RegistroNormativo
 from ...dominio.util import publicar_duradero
 from ...aplicacion.pit.red_area import RedArea
 
-__all__ = ['SUSTENTO_DEMANDA', 'fuentes_de_demanda']
+__all__ = ['SUSTENTO_DEMANDA', 'demanda_publicada', 'fuentes_de_demanda']
 
 #: El fichero del expediente con el cálculo de sustento de la demanda (art. 5.4: los archivos de cálculo).
 SUSTENTO_DEMANDA = 'demanda_sustento.json'
@@ -72,9 +73,34 @@ def _json(ruta: Path, donde: str) -> Any:
         raise PitError(f'{donde}: {ruta.name} no es un JSON ({exc})') from None
 
 
+def demanda_publicada(raiz: Path, area: Any, proyeccion: Sequence[Mapping[str, Any]], anio_0: int) -> dict[str, Any] | None:
+    """107:RF-328: el F-100 del que sale la demanda del estudio, con su resumen por SET (F-120) desde ``anio_0``.
+
+    El 26-12, un estudio con la demanda de un F-100 publicado emitía el libro oficial de demanda vacío y pedía al operador la
+    medición y la historia que ese F-100 ya resume. ``None`` si la demanda del estudio no sale de él."""
+    from .procedimiento import codigo_de_area, libro_f100
+    from .reproduccion import abrir_libro, leer_formato_publicado
+
+    libro = libro_f100(raiz)
+    if not libro or libro.get('error') or (libro.get('area') and codigo_de_area(libro['area']) != codigo_de_area(area.codigo)):
+        return None
+    ruta = Path(libro['ruta'])
+    if not any(str(f.get('origen') or '').endswith(ruta.name) for f in proyeccion):
+        return None
+    hojas = [h.strip() for h in abrir_libro(ruta).sheet_names]
+    f120 = leer_formato_publicado(ruta, next((h for h in ('F-120 (SET)', 'F-120') if h in hojas), 'F-120'))
+    filas = []
+    for f in f120['filas']:
+        de = dict(zip(f120['anios'], f['serie']))
+        filas.append({k: f[k] for k in ('sistema', 'set', 'barra', 'tension_kv')}
+                     | {'potencia_mw': [de.get(a) for a in range(anio_0, max(f120['anios']) + 1)]})
+    return {'nombre': libro['nombre'], 'ruta': ruta, 'huella': libro['huella'], 'hojas': hojas, 'filas': filas}
+
+
 def fuentes_de_demanda(raiz: Path | str, perfil: Mapping[str, Any], registro: RegistroNormativo, area: Any,
                        red: RedArea, carpeta: Path | str, *, anio_0: int, fecha: str | None = None,
-                       reconocidas: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
+                       reconocidas: Sequence[Mapping[str, Any]] = (),
+                       proyeccion: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     """Las fuentes de F-101 a F-124 para ``llenado.llenar_formatos``, el sustento del cálculo y lo que falta.
 
     ``reconocidas``: las demandas nuevas de la resolución de Precios en Barra vigente
@@ -90,7 +116,14 @@ def fuentes_de_demanda(raiz: Path | str, perfil: Mapping[str, Any], registro: Re
     cruda = _area_cruda(perfil, area.codigo)
     entradas = cruda.get('demanda') if isinstance(cruda.get('demanda'), Mapping) else None
     salida: dict[str, Any] = {'fuentes': {}, 'sustento': {}, 'pendientes': [], 'avisos': [], 'demanda_sein': {},
-                              'registros': None, 'demandas_nuevas': None, 'resumen': None}
+                              'registros': None, 'demandas_nuevas': None, 'resumen': None, 'publicada': None}
+    if not entradas and (publicada := demanda_publicada(raiz, area, proyeccion, anio_0)) is not None:
+        shutil.copyfile(publicada['ruta'], carpeta / publicada['nombre'])
+        salida['publicada'], salida['resumen'] = publicada, {'filas': {'F-120': publicada['filas']}}
+        salida['sustento'][publicada['nombre']] = {
+            'descripcion': f'Libro F-100 publicado con la demanda que usa el estudio, sin cambios (sha256 {publicada["huella"]})',
+            'uso': 'formatos de demanda F-101 a F-124 y sus hojas de trabajo (107:RF-328)'}
+        return salida
     if not entradas:
         salida['pendientes'].append(f'pit.areas[{area.codigo}].demanda: el área no declara las entradas de la demanda '
                                     '(medición, historia, cargas nuevas, densidad): F-101 a F-124 salen como plantilla')

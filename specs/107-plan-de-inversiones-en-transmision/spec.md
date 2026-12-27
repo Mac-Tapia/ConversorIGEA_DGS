@@ -1,6 +1,6 @@
 # Spec 107 — Plan de Inversiones en Transmisión (PIT) del sistema secundario y complementario
 
-Estado: implementada (2026-12-24: RF-281 a RF-305, la escalera sin obras por síntoma ni sobrantes, el N-1 por enlace, la SET nueva con sus celdas y las pérdidas en la elección y los planes completos, T126 a T139) · antes implementada (2026-12-23: RF-242 a RF-280, el PIT sobre el `.pfd` del periodo anterior con el F-100 vigente, lo que dejaron los PIT anteriores en tres libros y la red de partida, por orden del usuario; T116 a T125) · antes implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
+Estado: aprobada (2026-12-27: RF-330 a RF-347, el F-100 actualizado con las cargas nuevas, sus barras y sus exógenas, T150 a T153 cerradas; faltan T142 a T149, que se cierran con el expediente real) · antes implementada (2026-12-26: RF-308 a RF-329, el plan vigente en la red del estudio, la reserva de transformadores calculada y el enlace abierto o cerrado por valor presente, T142 a T149; antes, RF-306 y RF-307, el calendario de obras del plan decidido de una vez y las alternativas que la mejora iguala, T140 y T141) · antes implementada (2026-12-24: RF-281 a RF-305, la escalera sin obras por síntoma ni sobrantes, el N-1 por enlace, la SET nueva con sus celdas y las pérdidas en la elección y los planes completos, T126 a T139) · antes implementada (2026-12-23: RF-242 a RF-280, el PIT sobre el `.pfd` del periodo anterior con el F-100 vigente, lo que dejaron los PIT anteriores en tres libros y la red de partida, por orden del usuario; T116 a T125) · antes implementada (2026-12-09: RF-210 a RF-237, el F-100 del periodo nuevo desde sus fuentes, T106 a T111 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-210 a RF-235, T106 a T111 abiertas) · antes implementada (2026-12-09: RF-190 a RF-205, todas las hojas del expediente vigente, el diagnóstico que espera al F-121 y el flujo en el manual, T91 a T93 cerradas; quedan T65, T73 y T87 en DIgSILENT) · antes aprobada (2026-12-09: RF-161 a RF-189, el PIT sobre el .pfd de un periodo cargado desde la web, por orden del usuario; T80 a T90 con su código y las corridas T87 en DIgSILENT) · antes implementada (2026-12-06: RF-52 a RF-60, el procedimiento de la Norma Tarifas desde la biblioteca normativa, el F-100 como fuente de la demanda y la norma completa en el corpus del asistente, T66 a T69) · antes aprobada (2026-12-05: RF-44 a RF-51, el PIT año a año con la metodología de los estudios por año, por orden del usuario: «esta misma metodología es para PIT, solo que según normativa»; queda T64 y la corrida T65 en DIgSILENT) · antes cumplida (2026-11-24: T14 cerrada con la corrida real en DIgSILENT, 3 barras y 9 ramas fuera de tolerancia explicadas, y T62; todas sus tareas cerradas) · antes implementada (2026-11-19: el PIT con DIgSILENT desde la web, T42 y T43 cerradas; queda T14 en DIgSILENT) · Fecha: 2026-11-14 · Origen: Plan Maestro v1.6, BP-17, y orden del usuario del 2026-11-14:
 «haz nuevos spec» para las brechas sin spec. G0: `D:/csg/G0_PLAN_MAESTRO/D/D_FILAS_BP.md`.
 
 ## Contexto y objetivo
@@ -892,7 +892,8 @@ PIT; nunca se supone.
 - RF-213: CUANDO se construya el F-100 del periodo nuevo, EL SISTEMA copiará la plantilla y correrá los años según la
   diferencia de años base, tanto los rótulos constantes como los textos de cabecera. Reescribirá solo las celdas de
   entrada, desde la fuente de su clase. SI una columna no tiene fuente o la fuente no la trae, ENTONCES la dejará vacía
-  como hueco con su hoja, columna, cabecera, número de celdas y motivo. Nunca conservará un valor del periodo anterior.
+  como hueco con su hoja, columna, cabecera, número de celdas y motivo. Nunca conservará el valor de otro año (el del mismo
+  año, RF-330).
 - RF-214: EL SISTEMA comprobará que las fórmulas de cada hoja son idénticas antes y después de construir, con su huella
   por hoja, y que la plantilla no cambia (sha256). SI difieren, ENTONCES no dejará el libro. Pondrá `fullCalcOnLoad`
   para que Excel recalcule al abrir, y dirá cuántos gráficos tenía la plantilla.
@@ -1226,6 +1227,102 @@ PIT; nunca se supone.
 - RF-304: CUANDO la escalera retire de un año una obra que sobra, EL SISTEMA la guardará y, con el plan completo, la probará en
   lugar de cada obra comprada, con la regla de RF-302. (24-12: en un área real sobraba en 2025 una línea que, puesta en 2026,
   evitaba ampliar un transformador de 220 kV y comprar otra línea y un banco.)
+- RF-308: DONDE el área declare su plan vigente, EL SISTEMA armará en la red del estudio las obras de sus F-301, F-302 y F-305,
+  cada una desde su año, y nombrará la que no pueda conectar en vez de suponerla.
+- RF-309: EL SISTEMA estudiará el plan vigente con la demanda, los años, el N-1, las pérdidas y los costos de las alternativas, y
+  lo mostrará junto a ellas como referencia, sin elegirlo. (26-12: comparar los montos de dos planes con costos de fechas
+  distintas los hacía parecer iguales.)
+- RF-310: SI el plan vigente no se arma entero, ENTONCES EL SISTEMA dirá que su valor presente no es comparable.
+- RF-311: EL SISTEMA tomará lo que los formatos dicen solo en texto (carga que se traslada, transformador que rota o sale,
+  conexión de una SET) de una declaración del área con su documento y su página.
+- RF-312: EL SISTEMA dejará aparte del valor presente del plan vigente los transformadores de reserva, con su inversión, porque
+  las alternativas no los llevan.
+- RF-313: EL SISTEMA calculará la potencia no servida de cada transformador del área, en cada año del horizonte del registro, con
+  dos flujos sobre la red del plan elegido, con él y sin él (art. 5.4 de la RCD 094-2022); SI sin él el flujo no converge, usará
+  el balance de carga de sus barras y lo dirá.
+- RF-314: EL SISTEMA calculará la energía que evita una reserva con la tasa de falla grave, las horas de reposición y de
+  instalación y el costo de racionamiento que el área declara con su documento y su página, con el factor de carga de cada SET
+  que el área declare (sin él, el del área) y con el tiempo en que la reserva ya está ocupada por otra falla del mismo grupo.
+- RF-315: EL SISTEMA asignará a cada reserva los transformadores de sus mismos niveles de tensión y de igual o menor capacidad
+  (art. 6.3), y descontará lo que ya cubren las reservas existentes declaradas.
+- RF-316: EL SISTEMA añadirá reservas de una en una mientras superen el beneficio/costo del registro con los dos extremos de la
+  tasa de falla; la que solo conviene con uno se nombra y no se elige.
+- RF-317: DONDE el área declare la energía evitada de sus candidatos, EL SISTEMA usará la declarada en vez de calcularla.
+- RF-319: CUANDO EL SISTEMA compare un enlace cerrado sobre un plan que lo dejaba abierto, completará con la escalera los años
+  que dejen de cumplir y mejorará el plan resultante; y si el plan sin cerrar gana al que cerraba, lo cerrará en él y volverá a
+  comparar. (26-12: en un área real el plan elegido perdía menos con el enlace cerrado e incumplía desde el cuarto año, y solo se
+  había comparado con otro plan de obras distintas cuya búsqueda paró en su tope.)
+- RF-320: SI mover una toma o aumentar la demanda lleva una barra de una tensión sana a la solución de tensión baja, ENTONCES EL
+  SISTEMA volverá a la solución anterior y avanzará en pasos menores, y solo dirá que un año no converge cuando ni el paso menor
+  tenga solución. (26-12: en un área real una barra pasaba de 0,89 a 0,47 p.u. con un 1 % más de demanda y dos años salían sin
+  solución; los siete la tienen.)
+- RF-321: CUANDO una SET del plan vigente nazca de un transformador que rota, EL SISTEMA tomará de su barra de mayor tensión el
+  nivel de sus celdas y de sus obras comunes en el cuadro del COyM.
+- RF-322: SI el plan vigente deja algún año fuera de norma, ENTONCES EL SISTEMA lo estudiará además completado con la estrategia del
+  plan elegido, sin quitar, aplazar ni cambiar ninguna de sus obras, y comparará el valor presente de los dos planes que cumplen.
+- RF-323: CUANDO el estudio por años compare planes completos y el operador no dé alternativas, EL SISTEMA emitirá la comparación, el
+  programa de inversiones y los formatos de obras del expediente desde esos planes, con cada obra en su año y el plan vigente fuera
+  de la comparación. (26-12: un expediente real con cuatro planes comparados y uno elegido salía de diagnóstico, «sin
+  alternativas».)
+- RF-324: SI nadie da la organización por volúmenes, ENTONCES EL SISTEMA la propondrá: los textos en Word y los PDF, impresos y
+  foliados por volumen (num. 5.5), y los demás archivos en medio electrónico, sin folio (num. 5.6).
+- RF-325: EL SISTEMA dibujará el F-212 de cada año con la red de ese año, incluidas las obras ya aprobadas que entran después del
+  año base. (26-12: en un área real el año 10 se dibujaba sin ellas, con un flujo que no era el del estudio.)
+- RF-326: SI el flujo no arranca a media carga con toda la compensación puesta, ENTONCES EL SISTEMA repetirá el camino llevando la
+  compensación con la carga, antes de decir que la red no converge. (26-12: en un área real un tercer banco dejaba el año «sin
+  converger» y la escalera lo descartaba; con él, el año cumplía entero.)
+- RF-327: CUANDO el F-212 pida años posteriores a los del plan, EL SISTEMA buscará con la misma escalera, en estado normal, las obras
+  indicativas de esos años, y las dibujará sin sumarlas al plan ni a su valor presente. (26-12: el año 30 se dibujaba con la red
+  del año 10 y salía «no converge».)
+- RF-328: DONDE la demanda del estudio salga de un F-100 publicado y el área no declare otras entradas, EL SISTEMA pondrá ese libro, sin
+  cambios, como el libro de demanda del expediente, y tomará de él las hojas por SET. (26-12: el expediente salía con los formatos
+  F-101 a F-124 vacíos teniendo el F-100 lleno.)
+- RF-329: CUANDO falte el mismo dato en varios equipos, EL SISTEMA lo dirá una vez, con la lista de los equipos. (26-12: más de
+  doscientos avisos de un expediente eran cinco causas.)
+- RF-330: CUANDO se construya el F-100 en el espacio y ninguna fuente traiga una celda de entrada, EL SISTEMA conservará el valor
+  que la plantilla ya publica para ese mismo año y esa misma serie, y contará por hoja cuántas celdas conserva. (26-12: al correr
+  los años se borraba la historia de ventas ya publicada.)
+- RF-331: DONDE los años de una hoja se repitan por bloques, EL SISTEMA casará cada fila con la fuente por su año y por el sistema
+  de su bloque; SI más de una fila de la fuente vale, ENTONCES la dejará como hueco.
+- RF-332: DONDE el libro de cargas nuevas dé etapas o año de ingreso, EL SISTEMA repartirá cada carga por año con su cronograma en
+  lugar de la rampa común del formato, y anotará las fórmulas que cambia: es la única excepción a RF-214.
+- RF-333: SI hay más cargas nuevas que filas de demandas incorporadas, ENTONCES EL SISTEMA usará las filas de reserva del formato y,
+  si aún no caben, juntará las menores de una misma barra; nombrará las que junte y las que no quepan.
+- RF-334: EL SISTEMA escribirá cada usuario del F-113 con el código de barra, el sistema y la SET con que las demás hojas suman.
+  (26-12: con otro texto, el usuario se veía en su hoja y no llegaba al total.)
+- RF-335: CUANDO el libro de cargas nuevas no traiga una demanda incorporada que la plantilla publicaba, EL SISTEMA la
+  nombrará, por confirmar.
+- RF-336: CUANDO la empresa declare sus ventas por departamento, su facturación y el IPC de cada ciudad, EL SISTEMA calculará el PBI, la
+  población y la tarifa real del F-104 con los libros del INEI, ponderando cada año con las ventas de ese mismo año. (27-12: así salen
+  iguales a un F-100 publicado; con los pesos de otro año, no.)
+- RF-337: SI falta un dato de un año, ENTONCES EL SISTEMA dejará vacía esa variable en ese año y dirá qué dato falta.
+- RF-338: EL SISTEMA dejará el resultado en un libro que entra como la fuente de exógenas del F-100, con el cálculo por departamento, la
+  dirección y la huella de cada libro del INEI y qué cifras son preliminares.
+- RF-339: DONDE los años de una hoja sean fórmulas («=A9+1»), EL SISTEMA casará sus filas por ese año. (27-12: las tomaba por filas sin
+  año y escribía la fuente en orden.)
+- RF-340: EL SISTEMA no correrá el año de una moneda o de un índice («S/. de 2007», «base 2009») al pasar de periodo.
+- RF-341: SI la estructura no ubica la barra de un alimentador, ENTONCES EL SISTEMA usará la que declare el operador o la que el
+  F-100 publicado da a la misma carga, con sus factores si son del mismo año base. (27-12: 20 de 113 cargas nuevas no llegaban a los
+  totales porque su SET se llama distinto en el formato.)
+- RF-342: EL SISTEMA dirá cuántas cargas nuevas, y con cuánta potencia, no suman en los totales por no tener barra.
+- RF-343: SI ni la estructura ni una carga publicada ubican un alimentador, ENTONCES EL SISTEMA tomará la barra del formato cuya SET
+  se llama como la suya, la que da nombre a su sistema o la única de su sistema, siempre a su tensión.
+- RF-344: SI la barra no está en el formato, ENTONCES EL SISTEMA la dará por nueva, con su código y con los factores medios de las
+  barras medidas de su SET, de su sistema o del área, y lo dirá. (27-12, el usuario: «lo que no está, es nuevo».)
+- RF-345: EL SISTEMA añadirá una fila por barra nueva en todas las hojas por barra, con sus fórmulas, sin cambiar ningún otro total.
+- RF-346: EL SISTEMA tratará como dato una cuenta escrita a mano sin referencias («=2.14*0»), y comprobará que la potencia de cada
+  carga nueva llega al total de su barra; SI no llega, lo dirá con su nombre. (27-12: tres cargas quedaban en cero sin aviso.)
+- RF-347: SI a la barra de una carga nueva, aunque esté en el formato, le falta un factor, ENTONCES EL SISTEMA usará el medio de
+  las barras medidas de su SET, de su sistema o del área, y lo dirá.
+- RF-318: DONDE la red tenga líneas con un extremo abierto, EL SISTEMA comparará por valor presente el plan elegido con esos
+  enlaces cerrados y sin cerrar, cada uno como plan completo. (26-12: en un área real el plan cerraba un enlace porque quitaba una
+  baja tensión, y nadie había medido qué costaba dejarlo abierto.)
+- RF-307: SI la mejora de RF-302 lleva dos estrategias a las mismas obras, ENTONCES EL SISTEMA comparará la segunda con su
+  plan sin mejorar, y lo dirá.
+- RF-306: CUANDO un plan esté completo, EL SISTEMA decidirá a la vez qué equipos suyos o retirados por la escalera entran, de
+  qué tamaño y en qué año, por el menor valor presente con pérdidas, y aceptará el resultado solo si todos los años están
+  comprobados en la red y baja el valor presente real. (25-12: en un área real el plan un 4 % más barato estaba a cinco
+  cambios a la vez, y los dos primeros, solos, encarecían el plan.)
 - RF-305: EL SISTEMA medirá la demanda que atiende un elemento, para los 30 MW del art. 12.3.1, en el extremo que entrega, sin las
   pérdidas del propio elemento. (25-12: en un área real una línea entregaba 27,7 MW y se le exigía el N-1 por los 30,004 MW
   de su salida; el año entero quedaba fuera de norma por añadir un banco.)

@@ -37,7 +37,7 @@ from ...aplicacion.pit.red_area import RedArea
 
 __all__ = ['ResultadoCortocircuito', 'ResultadoFlujo', 'calcular', 'cortocircuito', 'enlaces',
            'faltan_para_cortocircuito',
-           'inyecciones_externas', 'referencias']
+           'con_traslados', 'inyecciones_externas', 'referencias']
 
 
 @dataclass
@@ -396,6 +396,26 @@ _V_BAJA_PU = 0.8
 _PASOS_CARGA = (0.5, 0.75, 1.0)
 
 
+def _de_los_pasos(net, con_bancos: bool) -> dict:
+    """107:RF-326: lo que se lleva de una parte al total en cada paso; con ``con_bancos``, también la compensación."""
+    return {(t, c): net[t][c].copy() for t, c in (('load', 'p_mw'), ('load', 'q_mvar'), ('sgen', 'p_mw'),
+                                                  ('sgen', 'q_mvar'), ('gen', 'p_mw'),
+                                                  *((('shunt', 'q_mvar'),) if con_bancos else ())) if len(net[t])}
+
+
+def _por_un_camino(pp, net, camino):
+    """107:RF-326: ``camino`` con la compensación entera desde el primer paso y, si no converge, llevándola con la carga.
+
+    El 26-12, a media carga y con todos sus bancos puestos, el final de una radial larga no tenía desde dónde arrancar: el
+    motor decía que la red con un banco más «no converge», y la escalera descartaba el banco que la dejaba cumplir."""
+    try:
+        return camino(_de_los_pasos(net, False))
+    except pp.LoadflowNotConverged:
+        if not len(net.shunt):
+            raise
+        return camino(_de_los_pasos(net, True))
+
+
 def _cargabilidad_tr3(net, i, potencias: dict) -> float:
     """107:RF-37: la cargabilidad del trafo3 como la da DIgSILENT: la corriente del devanado más cargado sobre su
     corriente nominal, Snom / (raíz de 3 · tensión nominal del devanado), con la potencia de referencia del elemento
@@ -415,6 +435,16 @@ def _tension_propia(net):
     return net.res_bus.vm_pu * net.bus.vn_kv / net.bus.kv_propio
 
 
+#: 107:RF-320: la caída (p.u.) que un movimiento de toma o un paso de demanda no produce sin cambiar de solución.
+_SALTO_PU = 0.1
+
+
+def _salta_a_baja(antes, ahora) -> bool:
+    """107:RF-320: si alguna barra pasó de una tensión sana a la solución de tensión baja. Bajar de 0,8 poco a poco no es un
+    salto: es una red al final de su capacidad, y su solución vale."""
+    return bool(((antes >= _V_BAJA_PU) & (ahora < _V_BAJA_PU) & (antes - ahora > _SALTO_PU)).any())
+
+
 def _solucion_alta(pp, net, opciones: dict):
     """107:RF-33: si el flujo deja barras por debajo de 0,8 p.u., puede haber caído en la solución de tensión baja de una
     radial larga (en la copia de transmisión, 0,50 p.u. donde DIgSILENT da 1,00). Se repite con la carga, la generación
@@ -424,17 +454,18 @@ def _solucion_alta(pp, net, opciones: dict):
     bajas = int((v < _V_BAJA_PU).sum())
     if not bajas:
         return net, None
-    otra = copy.deepcopy(net)
-    tablas = [(t, c) for t, c in (('load', 'p_mw'), ('load', 'q_mvar'), ('sgen', 'p_mw'), ('sgen', 'q_mvar'),
-                                  ('gen', 'p_mw')) if len(otra[t])]
-    base = {(t, c): otra[t][c].copy() for t, c in tablas}
-    try:
+    def camino(base):
+        otra = copy.deepcopy(net)
         with oraculo.sin_avisos_numericos():                                            # 057:RF-7
             for k, paso in enumerate(_PASOS_CARGA):
                 for (t, c), serie in base.items():
                     otra[t][c] = serie * paso
                 pp.runpp(otra, init='auto' if k == 0 else 'results', **opciones)
             _control_remoto(pp, otra, opciones)
+        return otra
+
+    try:
+        otra = _por_un_camino(pp, net, camino)
     except pp.LoadflowNotConverged:
         return net, (f'{bajas} barras por debajo de {_V_BAJA_PU} p.u.; el segundo intento por continuación de la carga no '
                      'converge: queda la primera solución')
@@ -553,13 +584,17 @@ def _regular_tomas(pp, net, opciones: dict) -> list[str]:
             break
         if de_una_en_una:
             mover = _con_sus_paralelos(net, mover[0], quietas)
-        buena = _solucion(net)
+        buena, antes = _solucion(net), _tension_propia(net)
         for r, _pos, nueva in mover:
             net[r['tabla']].at[r['i'], 'tap_pos'] = nueva
         try:
             with oraculo.sin_avisos_numericos():                                        # 057:RF-7
                 pp.runpp(net, init='results', **opciones)
             _control_remoto(pp, net, opciones)
+            # 107:RF-320: el 26-12, al final de una radial larga, una barra pasó de 0,89 a 0,47 p.u. por mover una toma: el
+            # flujo había saltado a la solución de tensión baja, y las demás tomas siguieron bajando desde ella.
+            if _salta_a_baja(antes, _tension_propia(net)):
+                raise pp.LoadflowNotConverged('la toma lleva el flujo a la solución de tensión baja')
         except pp.LoadflowNotConverged:
             # Con ese movimiento no hay solución: se vuelve a la toma anterior y se sigue de una en una, un escalón cada
             # vez; la que ni así converge se deja donde estaba.
@@ -576,25 +611,45 @@ def _regular_tomas(pp, net, opciones: dict) -> list[str]:
     return [f'{k}: su toma automática se deja donde está: {causa}' for k, causa in sorted(quietas.items())]
 
 
+#: 107:RF-320: el menor aumento de la demanda que se prueba antes de decir que no hay solución.
+_PASO_MINIMO = 0.005
+
+
 def _con_tomas_desde_media_carga(pp, net, opciones: dict):
     """107:RF-251: si con las tomas de partida no hay solución, se llega a la demanda entera por pasos, regulando en
     cada uno: una red que solo se sostiene con las tomas movidas no es una red sin solución."""
-    otra = copy.deepcopy(net)
-    tablas = [(t, c) for t, c in (('load', 'p_mw'), ('load', 'q_mvar'), ('sgen', 'p_mw'), ('sgen', 'q_mvar'),
-                                  ('gen', 'p_mw')) if len(otra[t])]
-    base = {(t, c): otra[t][c].copy() for t, c in tablas}
-    for k, paso in enumerate(_PASOS_CARGA):
+    return _por_un_camino(pp, net, lambda base: _por_pasos(pp, copy.deepcopy(net), base, opciones))
+
+
+def _por_pasos(pp, otra, base: Mapping[tuple[str, str], Any], opciones: dict):
+    """La red llevada al total de ``base`` por pasos, con las tomas reguladas en cada uno (107:RF-251, RF-320)."""
+    hecho, pasos = 0.0, list(_PASOS_CARGA)
+    while pasos:
+        paso = pasos[0]
+        buena = _solucion(otra) if hecho else None
+        antes = _tension_propia(otra) if hecho else None
         for (t, c), serie in base.items():
             otra[t][c] = serie * paso
-        with oraculo.sin_avisos_numericos():                                            # 057:RF-7
-            pp.runpp(otra, init='auto' if k == 0 else 'results', **opciones)
-        _control_remoto(pp, otra, opciones)
-        if paso < 1.0:
+        try:
+            with oraculo.sin_avisos_numericos():                                        # 057:RF-7
+                pp.runpp(otra, init='results' if hecho else 'auto', **opciones)
+            _control_remoto(pp, otra, opciones)
+            if antes is not None and _salta_a_baja(antes, _tension_propia(otra)):
+                raise pp.LoadflowNotConverged('el paso de carga lleva a la solución de tensión baja')
+        except pp.LoadflowNotConverged:
+            # 107:RF-320: cerca de su límite, una red admite el 1 % más de carga y no el 10 %: se prueba la mitad del paso.
+            if buena is None or paso - hecho <= _PASO_MINIMO:
+                raise
+            _volver_a(otra, buena)
+            pasos.insert(0, (hecho + paso) / 2)
+            continue
+        hecho = pasos.pop(0)
+        if hecho < 1.0:
             _regular_tomas(pp, otra, opciones)
     return otra
 
 
-def _con_traslados(red: RedArea, cargas: Mapping[str, tuple[float, float]]) -> Mapping[str, tuple[float, float]]:
+def con_traslados(red: RedArea, cargas: Mapping[str, tuple[float, float]]) -> Mapping[str, tuple[float, float]]:
     """107:RF-288: la demanda con la parte que pasa a otra SET. Va en la red, y no en la demanda de quien llama, para que
     el diagnóstico, el N-1 y la valoración de una alternativa vean el mismo traslado; el total no cambia."""
     out = dict(cargas)
@@ -618,7 +673,7 @@ def calcular(red: RedArea, cargas: Mapping[str, tuple[float, float]], *, fuera: 
     desconocidos = fuera - red.ids()
     if desconocidos:
         raise PitError(f'no se puede sacar de servicio {sorted(desconocidos)}: no están en la red del área')
-    cargas = _con_traslados(red, cargas)
+    cargas = con_traslados(red, cargas)
     net, bus, lineas, trafos, trafos3 = _red(pp, red, cargas, fuera)
     res = ResultadoFlujo('abierto', False, tuple(sorted(fuera)))
     if not net.ext_grid.in_service.any():

@@ -13,6 +13,7 @@ libro, se desplazan los años y solo se reescriben las celdas con datos de entra
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import os
 import re
@@ -144,6 +145,12 @@ class Hoja:
     etiquetas: dict[int, tuple[Any, ...]] = field(default_factory=dict, repr=False)
     textos_datos: dict[tuple[int, int], str] = field(default_factory=dict, repr=False)
     parametros: dict[tuple[int, int], Any] = field(default_factory=dict, repr=False)
+    #: 107:RF-339: los años escritos como fórmula («=A9+1»). Van aparte de ``anios``, cuyas celdas se reescriben.
+    anios_formula: dict[tuple[int, int], int] = field(default_factory=dict, repr=False)
+
+    @property
+    def anios_todos(self) -> dict[tuple[int, int], int]:
+        return {**self.anios_formula, **self.anios}
 
     def a_dict(self) -> dict[str, Any]:
         return {'hoja': self.nombre, 'tipo': self.tipo, 'entradas': self.entradas, 'formulas': self.formulas,
@@ -241,6 +248,14 @@ def _hoja_de_filas(nombre: str, filas: Iterable[tuple[int, Sequence[Any]]]) -> t
         columna = (es_vecino((r + 1, c)) or es_vecino((r - 1, c))) and 2 * anio_c[c] >= num_c[c]
         if (r, c) in citados or fila or columna:
             anios[(r, c)] = y
+    # 107:RF-339: los que siguen a otro por fórmula («=A9+1», «=A10+1»…): el F-104 solo trae escrito el primero.
+    anios_formula: dict[tuple[int, int], int] = {}
+    for p in sorted(formulas):
+        m = _SIGUIENTE.match(formulas[p])
+        previo = (int(m.group(2)), numero(m.group(1))) if m else None
+        y = anios.get(previo, anios_formula.get(previo)) if previo else None
+        if y is not None and es_anio(paso := y + (-1 if re.search(r'-\s*1\s*$', formulas[p]) else 1)):
+            anios_formula[p] = paso
     # Numeración (1, 2, 3…): una columna cuyas constantes van con su fila (valor − fila constante en el 90 %) es un
     # índice, no un dato (Registros, columna A: 1 en la fila 5 … 35 040 en la fila 35 044).
     por_col: dict[int, list[tuple[int, Any]]] = defaultdict(list)
@@ -306,6 +321,9 @@ def _hoja_de_filas(nombre: str, filas: Iterable[tuple[int, Sequence[Any]]]) -> t
     for (r, c), (k, v) in constantes.items():
         if r in primera_de_fila and c < primera_de_fila[r] and (k == 'texto' or (r, c) in anios):
             por_fila[r].append((c, v))
+    for (r, c), y in anios_formula.items():
+        if r in primera_de_fila and c < primera_de_fila[r]:
+            por_fila[r].append((c, y))
     etiquetas = {r: tuple(v for _, v in sorted(vs, key=lambda x: x[0])) for r, vs in por_fila.items()}
     origenes = sorted({o for f in formulas.values() for o in hojas_de_formula(f)} - {nombre})
     huella = hashlib.sha256('\n'.join(f'{r},{c}={f}' for (r, c), f in sorted(formulas.items())).encode('utf-8'))
@@ -316,7 +334,7 @@ def _hoja_de_filas(nombre: str, filas: Iterable[tuple[int, Sequence[Any]]]) -> t
             else 'entrada' if not formulas else 'mixta')
     hoja = Hoja(nombre, tipo, entradas, len(formulas), len(textos), origenes, anios_cab, columnas, huella.hexdigest(),
                 celdas=celdas, anios=anios, fila_datos=primera, textos_cabecera=textos_cabecera, etiquetas=etiquetas,
-                textos_datos=textos_datos, parametros=parametros)
+                textos_datos=textos_datos, parametros=parametros, anios_formula=anios_formula)
     return hoja, anios_fecha
 
 
@@ -362,17 +380,19 @@ def clasificar_libro(ruta: Path | str) -> Clasificacion:
                          hojas)
 
 
-def huellas_de_formulas(ruta: Path | str) -> dict[str, tuple[int, str]]:
+def huellas_de_formulas(ruta: Path | str, excluir: Mapping[str, Iterable[str]] | None = None
+                        ) -> dict[str, tuple[int, str]]:
     """Por hoja, el número de fórmulas y la huella de sus textos con su posición: lo que ``construir_libro`` compara
-    antes y después."""
+    antes y después. ``excluir``: por hoja, las celdas que un productor declara cambiar (107:RF-332)."""
     wb = _abrir(Path(ruta), read_only=True, data_only=False)
+    fuera = {hoja: set(cs) for hoja, cs in (excluir or {}).items()}
     try:
         salida = {}
         for ws in wb.worksheets:
             partes = []
             for r, fila in enumerate(ws.iter_rows(values_only=True), start=1):
                 for c0, v in enumerate(fila):
-                    if _clase_valor(v) == 'formula':
+                    if _clase_valor(v) == 'formula' and f'{letra(c0 + 1)}{r}' not in fuera.get(ws.title, ()):
                         partes.append(f'{r},{c0 + 1}={_texto_formula(v)}')
             salida[ws.title] = (len(partes), hashlib.sha256('\n'.join(partes).encode('utf-8')).hexdigest())
         return salida
@@ -472,14 +492,19 @@ class ResultadoHoja:
     escritas: int = 0
     vaciadas: int = 0
     huecos: list[Hueco] = field(default_factory=list)
+    #: 107:RF-330: las celdas que conservan lo publicado para ese mismo año, porque ninguna fuente las trae.
+    conservadas: int = 0
+    #: 107:RF-332: las fórmulas que el productor cambió a propósito (el cronograma propio de una carga nueva).
+    sustituidas: list[str] = field(default_factory=list)
 
     @property
     def estado(self) -> str:
-        return 'actualizada' if self.escritas else 'sin_fuente'
+        return 'actualizada' if self.escritas else 'publicada' if self.conservadas else 'sin_fuente'
 
     def a_dict(self) -> dict[str, Any]:
         return {'hoja': self.hoja, 'tipo': self.tipo, 'clases': self.clases, 'estado': self.estado,
-                'escritas': self.escritas, 'vaciadas': self.vaciadas, 'huecos': [asdict(h) for h in self.huecos],
+                'escritas': self.escritas, 'vaciadas': self.vaciadas, 'conservadas': self.conservadas,
+                'sustituidas': len(self.sustituidas), 'huecos': [asdict(h) for h in self.huecos],
                 'motivo': '; '.join(dict.fromkeys(h.motivo for h in self.huecos))}
 
 
@@ -495,11 +520,18 @@ def clase_de_columna(reglas: Sequence[Mapping[str, Any]], hoja: str, cabecera: s
     return None
 
 
+#: Lo que va antes del año de una moneda o de un índice, sin tildes ni signos (``normal``); «año base 2025» sí es del periodo.
+_MONEDA_DE = re.compile(r'(?:\b(?:s|sol|soles|us|usd|dolares|constantes)|(?<!ano )\bbase)[\s.]*(?:del?\s*)?(?:ano\s*)?$')
+
+
 def _desplazar_texto(t: str, base: int, delta: int) -> str:
     """Los años de un rótulo de columna («SICOM 2022», «MD [MW] (2022)») desplazados al periodo nuevo; solo los del
     entorno del año base, para no mover el año de una norma citada en el título."""
     def mover(m: re.Match) -> str:
         y = int(m.group(1))
+        # 107:RF-340: el año de una moneda («Millones S/. de 2007», «base 2009») no es del periodo.
+        if _MONEDA_DE.search(normal(t[:m.start()])):
+            return m.group(1)
         return str(y + delta) if base - 30 <= y <= base + 40 else m.group(1)
     return _ANIO_TEXTO.sub(mover, t)
 
@@ -534,12 +566,117 @@ def _elegir_tabla(tablas: Sequence[TablaFuente], claves: Mapping[int, str]) -> t
     return mejor[1], mejor[2]
 
 
+def _bloques_por_anio(ws: Any, h: Hoja) -> dict[int, tuple[int, str]]:
+    """107:RF-331: por fila rotulada con un año, su año (el de la plantilla) y el título de su bloque: los textos entre
+    el bloque anterior y él, sin lo que repiten todos los bloques (el F-105 repite 1996-2022 una vez por sistema y lo
+    único que los distingue es «SISTEMA ELÉCTRICO: …»). Vacío si los años no se repiten."""
+    filas = {r: y for (r, c), y in sorted(h.anios_todos.items()) if r in h.etiquetas and y in h.etiquetas[r]}
+    if len(set(filas.values())) == len(filas):
+        return {}
+    bloques: list[list[int]] = []
+    for r in sorted(filas):
+        if bloques and r == bloques[-1][-1] + 1 and filas[r] == filas[bloques[-1][-1]] + 1:
+            bloques[-1].append(r)
+        else:
+            bloques.append([r])
+    titulos, antes = [], 0
+    for b in bloques:
+        textos = [str(v) for fila in ws.iter_rows(min_row=antes + 1, max_row=b[0] - 1, values_only=True) for v in fila
+                  if isinstance(v, str) and not v.startswith('=')]
+        titulos.append(fichas(' '.join(textos)))
+        antes = b[-1]
+    comun = set.intersection(*titulos) if titulos else set()
+    # Una palabra que está en todos los bloques menos en el del total («sistema», «electrico») tampoco distingue.
+    cuenta = Counter(p for t in titulos for p in t)
+    comun |= {p for p, n in cuenta.items() if len(titulos) > 2 and n >= len(titulos) - 1}
+    return {r: (filas[r], ' '.join(sorted(t - comun))) for b, t in zip(bloques, titulos) for r in b}
+
+
+def _fila_de_bloque(tabla: TablaFuente, anio: int, titulo: str, titulos: set[str], j: int) -> list[Any] | None:
+    """La fila de la fuente de ese año y de ese bloque (el sistema de su fila), o ``None``. El bloque del total solo
+    toma una fila que no nombre a ningún otro bloque."""
+    otros = [set(t.split()) for t in titulos if t and t != titulo]
+    propio = set(titulo.split())
+    halladas = []
+    for f in tabla.filas:
+        if not any(i != j and es_anio(v) and int(v) == anio for i, v in enumerate(f)):
+            continue
+        palabras = {p for v in f if isinstance(v, str) for p in fichas(v)}
+        nombra = [o for o in [propio, *otros] if o and o <= palabras]
+        if not nombra:
+            # Un nombre escrito a medias («Costa» por «Costa - Valle - Sierra») vale si solo lo tiene este bloque.
+            parciales = [o for o in [propio, *otros] if o & palabras]
+            if parciales == [propio]:
+                halladas.append(f)
+            continue
+        if max(nombra, key=len) == propio:
+            halladas.append(f)
+    return halladas[0] if len(halladas) == 1 else None
+
+
+def valores_publicados(ws: Any, h: Hoja, base: int, delta: int,
+                       calculado: Callable[[str, int, int], Any] | None = None) -> dict[tuple[int, int], Any]:
+    """107:RF-330: lo que la plantilla ya publica para el mismo año que tendrá cada celda en el periodo nuevo.
+
+    Una fila rotulada con el año A pasa a ser la de A+delta; su valor publicado es el de la fila A+delta de la misma
+    serie, si ese año no pasa del año base de la plantilla: es historia (las ventas de 2010 son las mismas en cualquier
+    periodo), no una proyección. Con el mismo año base (delta 0) todo el libro es de ese año y cada celda es la suya.
+    Si en la fila de origen hay una fórmula (el total de los sistemas), vale su resultado guardado (``calculado``)."""
+    salida: dict[tuple[int, int], Any] = {}
+    anios = h.anios_todos
+    for c, filas in h.celdas.items():
+        for r in filas:
+            if delta == 0:
+                salida[(r, c)] = ws.cell(r, c).value
+                continue
+            cols = [cc for (rr, cc) in anios if rr == r and cc < c]
+            if not cols:
+                continue
+            ca = max(cols)
+            y = anios[(r, ca)] + delta
+            origen = r + delta
+            seguidos = all(anios.get((r + i, ca)) == anios[(r, ca)] + i for i in range(min(0, delta), max(0, delta) + 1))
+            if y <= base and seguidos and origen in filas:
+                v = ws.cell(origen, c).value
+                salida[(r, c)] = calculado(h.nombre, origen, c) if calculado and _clase_valor(v) == 'formula' else v
+    return {k: v for k, v in salida.items() if v not in (None, '') and not str(v).startswith('=')}
+
+
+def _conservar(ws: Any, h: Hoja, publicados: Mapping[tuple[int, int], Any], res: ResultadoHoja,
+               ajenas: set[tuple[int, int]]) -> None:
+    """Pone lo publicado en las celdas que ninguna fuente llenó y descuenta esos huecos. ``ajenas``: las celdas cuya
+    fila ya es de otro (otro usuario, otra fila de la lista) o que el conversor dejó vacías a propósito."""
+    por_columna: Counter = Counter()
+    for (r, c), v in publicados.items():
+        if (r, c) in ajenas or ws.cell(r, c).value is not None:
+            continue
+        _poner(ws, r, c, v)
+        por_columna[letra(c)] += 1
+    if not por_columna:
+        return
+    res.conservadas += sum(por_columna.values())
+    res.vaciadas = max(0, res.vaciadas - sum(por_columna.values()))
+    quedan = []
+    for x in res.huecos:
+        n = min(por_columna[x.columna], x.celdas)
+        por_columna[x.columna] -= n
+        x.celdas -= n
+        if x.celdas:
+            quedan.append(x)
+    res.huecos = quedan
+
+
 def _llenar_grupo(ws: Any, h: Hoja, cols: list[int], clase: str, tablas: Sequence[TablaFuente], delta: int,
-                  base: int, res: ResultadoHoja, fecha_fuente: str) -> None:
+                  base: int, res: ResultadoHoja, fecha_fuente: str, bloques: Mapping[int, tuple[int, str]] | None = None
+                  ) -> set[tuple[int, int]]:
     """Escribe las columnas ``cols`` de una hoja desde las tablas de su fuente.
 
     Si cada fila tiene una etiqueta única (un año, un sistema, una barra), se casa por etiqueta («clave»); si no, las
-    filas de la fuente se escriben en orden («lista»: Registros, Factib.). Lo que no casa queda vacío como hueco."""
+    filas de la fuente se escriben en orden («lista»: Registros, Factib.). Lo que no casa queda vacío como hueco. Si los
+    años se repiten por bloques (F-105), casa por año y sistema (107:RF-331). Devuelve las celdas escritas como lista,
+    que ya son de otra fila y no pueden conservar lo publicado."""
+    listas: set[tuple[int, int]] = set()
+    bloques = bloques or {}
     claves = {c: _desplazar_texto(next((col.cabecera for col in h.columnas_entrada if col.letra == letra(c)), ''),
                                   base, delta) for c in cols}
     tabla, casadas = _elegir_tabla(tablas, claves)
@@ -559,7 +696,15 @@ def _llenar_grupo(ws: Any, h: Hoja, cols: list[int], clase: str, tablas: Sequenc
                      for r in filas]
         unicas = bool(filas) and all(etiquetas) and len(set(etiquetas)) == len(etiquetas) and not filas_texto
         escritas = faltan = 0
-        if unicas:
+        if bloques and all(r in bloques for r in filas):
+            titulos = {t for _, t in bloques.values()}
+            for r in filas:
+                fila = _fila_de_bloque(tabla, bloques[r][0] + delta, bloques[r][1], titulos, j)
+                v = fila[j] if fila is not None else None
+                _poner(ws, r, c, v if v != '' else None)
+                faltan += v in (None, '')
+                escritas += v not in (None, '')
+        elif unicas:
             # Cada fila por su etiqueta: un elemento distintivo (el que no repite otra fila) en la fila de la fuente.
             cuenta = Counter(_clave(e) for et in etiquetas for e in et)
             indice: dict[str, list[list[Any]]] = defaultdict(list)
@@ -580,6 +725,7 @@ def _llenar_grupo(ws: Any, h: Hoja, cols: list[int], clase: str, tablas: Sequenc
                     escritas += 1
         else:
             valores = [f[j] for f in tabla.filas]
+            listas |= {(r, c) for r in todas}
             for i, r in enumerate(todas):
                 v = valores[i] if i < len(valores) else None
                 _poner(ws, r, c, v if v != '' else None)
@@ -596,6 +742,7 @@ def _llenar_grupo(ws: Any, h: Hoja, cols: list[int], clase: str, tablas: Sequenc
         if faltan:
             res.huecos.append(Hueco(h.nombre, letra(c), claves[c], faltan,
                                     f'la fuente «{clase}» no trae el valor de {faltan} filas'))
+    return listas
 
 
 #: Un productor de hoja: calcula las celdas de entrada de una hoja desde lo ya escrito en el libro (F-106 desde las
@@ -605,12 +752,14 @@ ProductorHoja = Callable[[Any, 'Hoja', 'Clasificacion', int], tuple[dict[tuple[i
 
 
 def _producir_hoja(ws: Any, h: Hoja, productor: ProductorHoja, wb: Any, clas: Clasificacion,
-                   delta: int) -> ResultadoHoja:
+                   delta: int, ajenas: set[tuple[int, int]] | None = None) -> ResultadoHoja:
     """Escribe una hoja con su productor: lo que da se escribe; el resto de sus entradas queda vacío como hueco.
 
     Los motivos pueden ser una lista (valen para toda la hoja) o, por columna, ``{letra: motivo}`` (107:RF-231: en
     «Registros» cada barra tiene el suyo). Las celdas que da el productor fuera de las de entrada son rótulos de fila
-    (el nombre del usuario libre del F-113, 107:RF-234): se escriben, y un ``None`` las vacía."""
+    (el nombre del usuario libre del F-113, 107:RF-234): se escriben, y un ``None`` las vacía. Esa fila ya es de otro, y
+    una celda que el productor da como ``None`` está vacía a propósito: van a ``ajenas`` (107:RF-330). Una fórmula solo se
+    cambia si el productor lo declara (``sustituye_formulas``), y queda anotada (107:RF-332)."""
     res = ResultadoHoja(h.nombre, h.tipo, ['conversor'])
     try:
         celdas, motivos = productor(wb, h, clas, delta)
@@ -620,13 +769,27 @@ def _producir_hoja(ws: Any, h: Hoja, productor: ProductorHoja, wb: Any, clas: Cl
     motivo = ('; '.join(motivos) if not isinstance(motivos, Mapping) else por_columna.pop('*', '')) \
         or 'el modelo del conversor no da esta celda'
     entrada = {(r, c) for c, filas in h.celdas.items() for r in filas}
+    rotuladas = {r for (r, c) in celdas if (r, c) not in entrada}
+    if ajenas is not None:
+        ajenas |= {(r, c) for (r, c) in entrada if r in rotuladas or ((r, c) in celdas and celdas[(r, c)] is None)}
     for (r, c), v in celdas.items():
-        if (r, c) not in entrada:
-            _poner(ws, r, c, v)
+        if (r, c) in entrada:
+            continue
+        actual = ws.cell(r, c).value
+        if (_clase_valor(actual) == 'formula' or _clase_valor(v) == 'formula') and actual != v:
+            if not getattr(productor, 'sustituye_formulas', False):
+                raise FormatosError(f'{h.nombre}!{letra(c)}{r}: el productor cambiaría una fórmula sin declararlo')
+            res.sustituidas.append(f'{letra(c)}{r}')
+        _poner(ws, r, c, v)
     for c, filas in h.celdas.items():
         faltan = 0
         for r in filas:
             v = celdas.get((r, c))
+            # 107:RF-346: el productor añade como entrada una cuenta escrita a mano, que para el libro es una fórmula.
+            if _clase_valor(ws.cell(r, c).value) == 'formula' and ws.cell(r, c).value != v:
+                if not getattr(productor, 'sustituye_formulas', False):
+                    raise FormatosError(f'{h.nombre}!{letra(c)}{r}: el productor cambiaría una fórmula sin declararlo')
+                res.sustituidas.append(f'{letra(c)}{r}')
             _poner(ws, r, c, v)
             if v is None:
                 faltan += 1
@@ -645,14 +808,15 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
                     motivos: Mapping[str, str] | None = None, clasificacion: Clasificacion | None = None,
                     progreso: Callable[[str], None] | None = None,
                     tras_escribir: Callable[[Any, Clasificacion], dict[str, Any]] | None = None,
-                    productores_hoja: Sequence[tuple[str, ProductorHoja]] = ()) -> dict[str, Any]:
+                    productores_hoja: Sequence[tuple[str, ProductorHoja]] = (), conservar: bool = False) -> dict[str, Any]:
     """El libro del periodo nuevo desde la plantilla vigente.
 
     ``fuentes``: por clase, la ruta del libro del espacio que la alimenta (``None`` si falta, con su motivo en
     ``motivos``). ``reglas``: qué clase alimenta cada hoja o columna. ``tras_escribir(wb, clasificacion)``: lo que se
     calcula sobre el libro escrito antes de guardarlo (los totales que necesita el conversor), devuelto en
     ``calculado``. La plantilla no se modifica (se comprueba su huella) y las fórmulas de todas las hojas son las mismas
-    antes y después; si no, ``FormatosError`` y no queda libro."""
+    antes y después, salvo las que un productor declara cambiar; si no, ``FormatosError`` y no queda libro. Con
+    ``conservar``, lo que ninguna fuente trae mantiene lo publicado para ese mismo año (107:RF-330)."""
     plantilla, destino = Path(plantilla), Path(destino)
     avisar = progreso or (lambda _m: None)
     motivos = dict(motivos or {})
@@ -661,7 +825,6 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
     if clas.anio_base is None:
         raise FormatosError(f'{plantilla.name}: no se reconoce su año base (ni medición fechada ni series de años)')
     delta = int(anio_base) - clas.anio_base
-    antes = huellas_de_formulas(plantilla)
     graficos = graficos_del_libro(plantilla)
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.with_name(f'.{destino.stem}.tmp{destino.suffix}')
@@ -679,6 +842,17 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
                 cache[clase] = (list(ruta) if isinstance(ruta, (list, tuple)) else tablas_de_fuente(ruta) if ruta
                                 else [])
             return cache[clase]
+        valores: dict[str, dict[tuple[int, int], Any]] = {}
+
+        def calculado_de(hoja: str, r: int, c: int) -> Any:
+            if hoja not in valores:
+                con_valores = _abrir(plantilla, read_only=True, data_only=True)
+                try:
+                    valores[hoja] = {(i, j): v for i, f in enumerate(con_valores[hoja].iter_rows(values_only=True), 1)
+                                     for j, v in enumerate(f, 1) if v is not None}
+                finally:
+                    con_valores.close()
+            return valores[hoja].get((r, c))
         resultados = []
         # Las hojas con productor van al final: calculan desde lo ya escrito (el F-106 desde el F-105 nuevo).
         con_productor = [n for n in clas.orden_de_calculo()
@@ -688,6 +862,9 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
             if h.tipo not in ('entrada', 'mixta'):
                 continue
             ws = wb[nombre]
+            publicados = valores_publicados(ws, h, clas.anio_base, delta, calculado_de) if conservar else {}
+            bloques = _bloques_por_anio(ws, h)
+            ajenas: set[tuple[int, int]] = set()
             # Los años de cabecera, desplazados (también los de las etiquetas de fila: F-104, F-106…).
             if delta:
                 for (r, c), y in h.anios.items():
@@ -701,7 +878,9 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
             productor = next((f for patron, f in productores_hoja if re.search(patron, nombre, re.IGNORECASE)), None)
             if productor is not None:
                 avisar(f'{nombre}: modelos del conversor')
-                resultados.append(_producir_hoja(ws, h, productor, wb, clas, delta))
+                res = _producir_hoja(ws, h, productor, wb, clas, delta, ajenas)
+                _conservar(ws, h, publicados, res, ajenas)
+                resultados.append(res)
                 continue
             grupos: dict[str | None, list[int]] = defaultdict(list)
             for col in h.columnas_entrada:
@@ -722,16 +901,27 @@ def construir_libro(plantilla: Path | str, destino: Path | str, *, anio_base: in
                     continue
                 avisar(f'{nombre}: {clase}')
                 origen = fuentes[clase]
-                _llenar_grupo(ws, h, cols, clase, tablas(clase), delta, clas.anio_base, res,
-                              origen[0].libro if isinstance(origen, (list, tuple)) and origen else Path(origen).name)
+                ajenas |= _llenar_grupo(ws, h, cols, clase, tablas(clase), delta, clas.anio_base, res, origen[0].libro
+                                        if isinstance(origen, (list, tuple)) and origen else Path(origen).name, bloques)
+            _conservar(ws, h, publicados, res, ajenas)
             resultados.append(res)
         calculado = tras_escribir(wb, clas) if tras_escribir else {}
         # openpyxl no recalcula: Excel o LibreOffice lo hacen al abrir el libro.
         wb.calculation.fullCalcOnLoad = True
+        # Lo leído para escribir ya no hace falta, y guardar es lo que más memoria pide.
+        cache.clear()
+        valores.clear()
+        gc.collect()
         avisar('Guardando el libro')
         wb.save(temporal)
         wb.close()
-        despues = huellas_de_formulas(temporal)
+        # Las que declara un productor (107:RF-332) y las que corrieron al insertar barras nuevas (107:RF-345).
+        sustituidas = {h: [*cs] for h, cs in (calculado.pop('formulas_corridas', None) or {}).items()}
+        for r in resultados:
+            if r.sustituidas:
+                sustituidas.setdefault(r.hoja, []).extend(r.sustituidas)
+        antes = huellas_de_formulas(plantilla, sustituidas)
+        despues = huellas_de_formulas(temporal, sustituidas)
         distintas = sorted(n for n in antes if antes[n] != despues.get(n))
         if distintas:
             raise FormatosError(f'las fórmulas de {", ".join(distintas)} cambiaron al escribir el libro: no se publica')

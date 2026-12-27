@@ -107,6 +107,16 @@ def test_107_rf110_el_libro_sale_sobre_su_plantilla_con_su_pdf_y_su_manifiesto(t
     assert set(r['sustento']) == {fila['fichero'], fila['pdf']}
     assert json.loads((carpeta / 'libros.json').read_text(encoding='utf-8')) == r['manifiesto']
     assert hashlib.sha256((fuentes / 'demo.xlsx').read_bytes()).hexdigest() == sha
+    # 107:RF-328: con sus formatos en un libro ya publicado no se escribe vacío; con otro que no los trae todos, sí.
+    monkeypatch.setattr(libros, 'libros_de_la_entrega', lambda registro, ll, fecha=None: [
+        {'libro': 'demo.xlsx', 'sha256': sha, 'formatos': [{'codigo': c, 'estado': 'plantilla', 'causa': 'x', 'huecos': []}
+                                                           for c in ('F-001', 'F-002')]}])
+    assert (carpeta / 'demo-AD-X_2025-2029.xlsx').is_file()                  # el de la vuelta anterior, que se retira
+    for hojas, sale in ((['F-001', 'F-002', 'Otra'], False), (['F-001'], True)):
+        r = libros.escribir_libros(carpeta, REG, llenado, tmp_path / 'fuentes', ejecutar=_excel_con_pdf, mapeo=mapeo,
+                                   publicado={'nombre': 'F-100.xlsx', 'hojas': hojas})
+        assert all((carpeta / f'demo-AD-X_2025-2029.{s}').is_file() is sale for s in ('xlsx', 'pdf'))
+        assert bool(r['manifiesto']['libros'][0]['fichero']) is sale and bool(r['manifiesto']['pendientes']) is sale
     monkeypatch.setattr(libros, 'libros_de_la_entrega', lambda registro, ll, fecha=None: [
         {'libro': 'demo.xlsx', 'sha256': 'f' * 64, 'formatos': [{'codigo': 'F-001', 'estado': 'llenado'}]}])
     with pytest.raises(PitError, match='FUENTE ALTERADA'):

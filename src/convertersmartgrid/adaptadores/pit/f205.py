@@ -64,7 +64,8 @@ def _fila(alt: Mapping[str, Any], alternativas: Any) -> dict[str, Any]:
     fila.update(inversion=round(desglose['inversion'], 2), coym=round(desglose['coym'], 2),
                 perdidas=round(desglose['perdidas'], 2), costo_total=round(desglose['total'], 2))
     actualizado = f'valor presente al inicio del año {anio} (año 1) con la tasa del registro, por el año de cada flujo'
-    motivos.update({'_calculo:inversion': 'inversión del año 1, sin actualizar',
+    motivos.update({'_calculo:inversion': (f'inversión de cada obra en su año, {actualizado}' if desglose.get('inversion_actualizada')
+                                           else 'inversión del año 1, sin actualizar'),
                     '_calculo:coym': f'COyM de los años 2 en adelante, {actualizado}',
                     '_calculo:perdidas': f'diferencia de pérdidas con el año 1 sin instalación (art. 11.3), {actualizado}',
                     '_calculo:costo_total': 'inversión + COyM + pérdidas'})

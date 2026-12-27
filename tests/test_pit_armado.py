@@ -331,3 +331,32 @@ def test_107_rf16_la_reserva_del_area_sale_en_el_expediente_con_sus_tablas(tmp_p
     assert libro['Tabla 1']['A2'].value == area
     relacion = {f['fichero'] for f in json.loads(Path(r['salidas']['relacion']).read_text(encoding='utf-8'))}
     assert {'reserva.json', 'tablas_reserva.xlsx'} <= relacion
+
+
+def test_107_rf313_la_reserva_se_calcula_sobre_la_red_del_plan(tmp_path, monkeypatch):
+    """107:RF-313, RF-314 — con los parámetros en ``entradas_pit/reserva.json``, el armado calcula la reserva con la red y la
+    demanda de cada año del plan elegido y el factor de carga del área; sin estudio por años dice por qué no la calcula."""
+    from convertersmartgrid.adaptadores.pit import armado
+    x = _caso(tmp_path)
+    doc = {'documento': 'DOC-SINT', 'pagina': '1'}
+    declarado = {'parametros': {'tasa_falla_grave': {'valor': [0.01, 0.02], **doc}, 'horas_reposicion': {'valor': 3000, **doc},
+                                'horas_instalacion': {'valor': 5, **doc}, 'costo_racionamiento_usd_mwh': {'valor': 700, **doc}}}
+    (x['espacio'] / 'entradas_pit').mkdir(exist_ok=True)
+    (x['espacio'] / 'entradas_pit' / 'reserva.json').write_text(json.dumps(declarado), encoding='utf-8')
+    _area_del_perfil(x)['factor_carga'] = 0.6
+    r0 = _armar(x, fecha_apertura='2026-06-01')
+    assert any('sin la red del plan no se calcula la PNS' in p for p in r0['pendientes_del_armado'])
+    # El horizonte del registro son diez años: el último, con la demanda del segundo.
+    a0, a1, ultimo = x['anios'][0], x['anios'][1], x['anios'][0] + 9
+    x['caso']['proyeccion'] = [*x['caso']['proyeccion'], *({**f, 'anio_calendario': ultimo} for f in x['caso']['proyeccion']
+                                                           if int(f['anio_calendario']) == a1)]
+    vistos = {}
+    original = armado.calcular_reserva
+    monkeypatch.setattr(armado, 'calcular_reserva', lambda d, **k: vistos.update(k, declarado=d) or original(d, **k))
+    r = _armar(x, fecha_apertura='2026-06-01', por_anios=True, anios=[a0, a1, ultimo])
+    assert vistos['declarado'] == declarado and set(vistos['redes']) == set(vistos['demanda']) == {a0, a1, ultimo}
+    assert set(vistos['factor_carga'].values()) == {0.6}
+    evaluacion = json.loads(Path(r['salidas']['reserva']).read_text(encoding='utf-8'))
+    assert len(evaluacion['horizonte']) == 10 and any(any(t['pns_mw'].values()) for t in evaluacion['transformadores'])
+    libro = openpyxl.load_workbook(r['salidas']['tablas_reserva'])
+    assert libro['Tabla 1'].max_row > 1 and libro['Tabla 2'].max_row > 1

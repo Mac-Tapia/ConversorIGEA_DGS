@@ -69,6 +69,7 @@ DESARROLLO: dict[str, str] = {
     'estadistica_ordenes.py': 'modelos y corpus: consola del desarrollador o Colab: Estadística de las órdenes de DIgSILENT: descriptiva, contraste entre versiones y fallos repetidos (081:RF-72 a RF-74).',
     'estado_specs.py': 'gobierno del repositorio: Estado de las specs: lee cada `specs/NNN-*/` con sus tareas y las citas de las pruebas.',
     'evaluacion_final.py': 'aceptación y regresión del desarrollador: Consolida la evaluación final de la 1.0 en ``docs/evaluaciones/044/EVALUACION_FINAL_1.0.json`` (044:RF-10, RF-11).',
+    'exogenas_f104.py': 'línea de órdenes del desarrollador: Baja los libros del INEI y calcula las explicativas del F-104; su libro se carga en la web como la fuente «Exógenas» del F-100 (107:RF-336 a RF-338).',
     'evaluar_harness.py': 'modelos y corpus: consola del desarrollador o Colab: Entrada de consola del arnés de evaluación: no carga motores ni altera los modelos activos.',
     'fases_del_grafo.py': 'modelos y corpus: consola del desarrollador o Colab: Pone las letras de fase a un grafo del gemelo leído antes del 2026-12-03, desde el DGS de su misma conversión, para reusar los datasets de los agentes (082:RF-19, 114 T48); los grafos nuevos ya salen con sus letras de DIgSILENT.',
     'fidelidad_seleccion.py': 'aceptación y regresión del desarrollador: Comprueba que una selección de alimentadores pasa entera del TXT al DGS.',

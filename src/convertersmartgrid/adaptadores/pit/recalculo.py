@@ -568,6 +568,27 @@ def _funcion(libro: Libro, nombre: str, args: list[Callable]) -> Callable:
                 return libro.valor(tabla.hoja, tabla.r1 + i, tabla.c1 + k - 1)
             return libro.valor(tabla.hoja, tabla.r1 + k - 1, tabla.c1 + i)
         return busca
+    if nombre == 'XLOOKUP' and len(args) in (3, 4):
+        # Solo la coincidencia exacta, que es la de por defecto; con modo de coincidencia o de búsqueda queda sin calcular.
+        def buscax(ctx):
+            x = esc(args[0](ctx))
+            if isinstance(x, ErrorXL):
+                return x
+            claves, salida = args[1](ctx), args[2](ctx)
+            if not isinstance(claves, Rango) or not isinstance(salida, Rango):
+                return VALOR
+            alto, ancho = libro.dim.get(claves.hoja, (claves.r2, claves.c2))
+            r2, c2 = min(claves.r2, alto), min(claves.c2, ancho)
+            if claves.c1 == claves.c2:
+                i = _exacta([libro.valor(claves.hoja, r, claves.c1) for r in range(claves.r1, r2 + 1)], x)
+                hallado = None if i is None else (salida.r1 + i, salida.c1)
+            else:
+                i = _exacta([libro.valor(claves.hoja, claves.r1, c) for c in range(claves.c1, c2 + 1)], x)
+                hallado = None if i is None else (salida.r1, salida.c1 + i)
+            if hallado is None:
+                return esc(args[3](ctx)) if len(args) > 3 else NA
+            return libro.valor(salida.hoja, *hallado)
+        return buscax
     if nombre == 'MATCH':
         def coincide(ctx):
             x = esc(args[0](ctx))
@@ -709,6 +730,10 @@ def calcular(wb: Any, hojas: Iterable[str], *, nombre: str = 'libro.xlsx') -> di
                                  for (r, c), v in sorted(valores.items())}
         salida['errores'][hoja] = sum(1 for v in valores.values() if isinstance(v, ErrorXL))
     salida['desconocidas'] = sorted(libro.desconocidas)
+    # Las fórmulas compiladas apuntan al libro y el libro a ellas: sin vaciarlo, su copia de todas las celdas seguía en
+    # memoria al guardar, el paso que más pide (F-100 del área de referencia, 2026-12-27: cortado por falta de memoria).
+    for d in (libro.celdas, libro._memo, libro._compiladas):
+        d.clear()
     return salida
 
 

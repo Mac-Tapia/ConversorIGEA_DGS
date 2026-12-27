@@ -987,3 +987,33 @@ def test_072_rf190_el_tokenizador_se_busca_tambien_en_la_cache_compartida_del_us
     tok, identidad = cc.tokenizador_base()
     assert tok == 'tokenizador' and identidad['id']
     assert vistas == [(str(propia), True), (str(compartida), True)]
+
+
+def test_116_rf66_la_historia_de_los_planes_ensena_lo_que_consta():
+    """116:RF-66 — las observaciones se cuentan por tema, periodo y empresa en su partición, y solo una comparación con una
+    elegida y otra descartada es ejemplo de elección."""
+    obs = [{'empresa': f'EMP_{k:010x}', 'periodo': '2017-2021', 'tarea': 'pit', 'temas': ['Demanda', 'Costos'][:1 + k % 2],
+            'conclusion': 'subsanada' if k else 'no subsanada'} for k in range(3)]
+    alt = [{'empresa': 'EMP_0000000001', 'periodo': '2017-2021', 'tarea': 'pit', 'grupo': g, 'tipos': t, 'kv': [60.0], 'mva': [],
+            'km': [], 'elegida': e} for g, t, e in (('G1', ['SET nueva'], True), ('G1', ['Transformador'], False),
+                                                    ('G2', ['Celdas'], None), ('G2', ['Transformador'], None))]
+    ejemplos = cc.ejemplos_de_historia({'entrenamiento': obs, 'prueba': []}, {'entrenamiento': alt})
+    por = {f: [e for e in ejemplos if e['forma'] == f] for f in {e['forma'] for e in ejemplos}}
+    assert {f: len(v) for f, v in por.items()} == {'observaciones_tema': 2, 'observaciones_periodo': 1, 'observaciones_empresa': 3,
+                                                   'alternativa_elegida': 1}
+    demanda = next(e for e in por['observaciones_tema'] if '«Demanda»' in e['entrada'])
+    assert '3 observaciones a 3 empresas' in demanda['salida'] and 'subsanada (2); no subsanada (1)' in demanda['salida']
+    assert por['alternativa_elegida'][0]['salida'] == 'Se eligió: SET nueva (60 kV). Se descartó: Transformador (60 kV).'
+    assert {e['particion'] for e in ejemplos} == {'entrenamiento'} and {e['fuente'] for e in ejemplos} <= set(cc.FUENTES_OPCIONALES)
+
+
+def test_116_rf66_un_plan_entero_se_cuenta_una_vez():
+    """116:RF-66 — la cuenta de un tema reúne las empresas de entrenamiento y validación en un solo ejemplo, y el periodo de
+    examen se queda en prueba."""
+    def fila(k, periodo):
+        return {'empresa': f'EMP_{k:010x}', 'periodo': periodo, 'tarea': 'vad', 'temas': ['Demanda'], 'conclusion': 'subsanada'}
+    e = cc.ejemplos_de_historia({'entrenamiento': [fila(1, '2022-2026')], 'validacion': [fila(2, '2022-2026')],
+                                 'prueba': [fila(1, '2026-2030')]}, {})
+    temas = [(x['particion'], x['salida'][:47]) for x in e if x['forma'] == 'observaciones_tema']
+    assert temas == [('entrenamiento', 'En «Demanda» hubo 2 observaciones a 2 empresas '), ('prueba', 'En «Demanda» hubo 1 observaciones a 1 empresas ')]
+    assert sorted(x['particion'] for x in e if x['forma'] == 'observaciones_empresa') == ['entrenamiento', 'prueba', 'validacion']

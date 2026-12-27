@@ -230,6 +230,8 @@ RELACION_DOCUMENTOS = 'relacion_documentos.json'
 #: Cómo se rotula el expediente en su resumen: con alternativas es el estudio; sin ellas, solo un diagnóstico.
 TIPO_ESTUDIO = 'estudio del PIT de la empresa'
 TIPO_DIAGNOSTICO = 'DE DIAGNÓSTICO, no presentable a Osinergmin'
+#: 107:RF-324: donde figuran, en la relación de sustento, los documentos que no se imprimen.
+MEDIO_ELECTRONICO = 'Medio electrónico'
 SIN_ALTERNATIVAS = 'sin alternativas: no hay comparación ni programa'
 SIN_ELEGIDA = 'sin una alternativa elegida completa: no hay programa ni resumen ejecutivo'
 #: Código del formato de información general que el regulador pide junto con la relación de sustento.
@@ -415,7 +417,9 @@ def _relacion(carpeta: Path, sustento: Mapping[str, Mapping[str, Any]], volumene
         f['sha256'] = (hashlib.sha256(ruta.read_bytes()).hexdigest()
                        if n != RELACION_DOCUMENTOS and ruta.is_file() else None)
     grupos = [(o, [n for n in colocados if colocados[n]['volumen'] == o['volumen'] and n in filas]) for o in orden]
-    sueltos = sorted(n for n in filas if n not in colocados)
+    # 107:RF-324: lo que va en medio electrónico (num. 5.6) no lleva folio: el num. 5.5 solo folia los impresos.
+    electronicos = sorted(n for n in filas if n not in colocados and n in set((volumenes or {}).get('electronicos') or ()))
+    sueltos = sorted(n for n in filas if n not in colocados and n not in electronicos)
     folio, interrumpe, numero = 1, None, 0
     for o, miembros in [*grupos, (None, sueltos)]:
         for n in miembros:
@@ -423,6 +427,9 @@ def _relacion(carpeta: Path, sustento: Mapping[str, Mapping[str, Any]], volumene
             numero += 1
             f.update(numero=numero, volumen=o['volumen'] if o else None, folios=None, folio_desde=None,
                      folio_hasta=None)
+            if o is None and (causa := ((volumenes or {}).get('sin_imprimir') or {}).get(n)):
+                f['huecos'].append({'campo': 'folios', 'causa': causa})
+                continue
             if o is None:
                 causa = ('el expediente no declara su organización por volúmenes («volumenes»)' if not orden
                          else 'no está colocado en ningún volumen')
@@ -439,12 +446,18 @@ def _relacion(carpeta: Path, sustento: Mapping[str, Mapping[str, Any]], volumene
             else:
                 f['folio_desde'], f['folio_hasta'] = folio, folio + f['folios'] - 1
                 folio += f['folios']
+    for n in electronicos:
+        numero += 1
+        filas[n].update(numero=numero, volumen=MEDIO_ELECTRONICO, folios=None, folio_desde=None, folio_hasta=None)
     salida = []
     for o, miembros in grupos:
         foliados = [filas[n] for n in miembros if filas[n]['folio_desde'] is not None]
         salida.append({**o, 'documentos': [filas[n]['numero'] for n in miembros],
                        'folio_desde': foliados[0]['folio_desde'] if foliados else None,
                        'folio_hasta': foliados[-1]['folio_hasta'] if foliados else None})
+    if electronicos:
+        salida.append({'volumen': MEDIO_ELECTRONICO, 'titulo': 'Archivos electrónicos (num. 5.6)',
+                       'documentos': [filas[n]['numero'] for n in electronicos], 'folio_desde': None, 'folio_hasta': None})
     if sueltos:
         salida.append({'volumen': None, 'titulo': None, 'documentos': [filas[n]['numero'] for n in sueltos],
                        'folio_desde': None, 'folio_hasta': None})

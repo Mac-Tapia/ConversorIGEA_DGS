@@ -3,7 +3,6 @@ heredadas, se valora entera (inversión, COyM y pérdidas) y se elige por valor 
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace as NS
 
 import pytest
 
@@ -11,7 +10,7 @@ from datos_norma import DECLARACION, tablas
 from datos_pit import perfil_a
 from test_pit_por_anio import LIMITES, _anios, _caso, _registro
 
-from convertersmartgrid.adaptadores.pit import armado, escalera, planes
+from convertersmartgrid.adaptadores.pit import armado, escalera, planes, por_anio
 from convertersmartgrid.adaptadores.pit.por_anio import EstudioPorAnios, Obra
 from convertersmartgrid.aplicacion.modulos_estandar import catalogo_de_obras
 
@@ -99,6 +98,25 @@ def test_107_rf296_cada_estrategia_es_un_plan_y_los_iguales_cuentan_una_vez():
     assert c.cancelado and not any('plan elegido' in a for a in c.avisos)
 
 
+def test_107_rf307_dos_estrategias_que_acaban_igual_siguen_siendo_dos_alternativas():
+    """107:RF-307 — la mejora lleva las líneas a las obras de los bancos, en otro orden: se compara el plan propio de las
+    líneas, y se dice; sin plan propio distinto cuenta una vez."""
+    a, b, propio = _obra('a', 2031), _obra('b', 2031), _obra('l', 2031)
+    junta = Obra('ab', 2031, [*b.cambios, *a.cambios])
+
+    def estudiar(s, _a):
+        e = _estudio({'compensacion': [a, b], 'terna': [junta], 'set_nueva': [_obra('s', 2031)]}[s])
+        e.sin_mejorar = _estudio([propio]) if s == 'terna' and con_propio else None
+        return e
+    vp = lambda x: {'valor_presente': 1.0 if x.obras[0].nombre in ('a', 'ab') else 2.0}  # noqa: E731
+    con_propio = True
+    e = planes.estudiar_planes(estudiar, vp)
+    assert [p['cambios'][0]['elemento']['id'] for p in e.planes] == ['a', 'l', 's'] and e.planes[0]['elegido']
+    assert any('sin mejorar' in x for x in e.planes[1]['avisos']) and e.sin_mejorar is None
+    con_propio = False
+    assert len(planes.estudiar_planes(estudiar, vp).planes) == 2
+
+
 def test_107_rf296_el_expediente_compara_planes_y_la_obra_no_responde_por_los_anios_siguientes(tmp_path):
     """107:RF-296 — con el motor real: la obra del año 2 entra aunque el año 3 necesite otra más, y el plan elegido queda en
     el fichero del estudio con los comparados."""
@@ -113,3 +131,68 @@ def test_107_rf296_el_expediente_compara_planes_y_la_obra_no_responde_por_los_an
     assert {o['anio_entrada'] for o in e['obras']} == {a2, a3}
     assert sum(p['elegido'] for p in e['planes']) == 1 and any('plan elegido' in a for a in e['avisos'])
     assert (next(iter(escalera.CONJUNTOS.values())), 1, 3, a1) in avances
+
+
+ENLACE = {'id': 'L9', 'nombre': 'L9', 'tipo': 'linea', 'abierto_en': 'hasta'}
+
+
+def _con_enlaces(vp, cierra, no_cumplen=()):
+    """El estudio de una red con un enlace abierto: ``vp`` por estado del enlace; ``cierra``: si la escalera lo cierra."""
+    pedidos = []
+
+    def estudiar(estrategia, _avance, cierres=True, obras_dadas=None):
+        obras = list(obras_dadas) if obras_dadas is not None else [_obra(f'o-{estrategia}', 2031)]
+        if cierra and cierres and obras_dadas is None:
+            obras.append(Obra('cierre', 2031, [escalera.cierre_de(ENLACE)]))
+        cerrado = any(c['accion'] == 'maniobra' for o in obras for c in o.cambios)
+        e = _estudio(obras, no_cumplen if not cerrado else ())
+        e.vp = vp[cerrado]
+        pedidos.append((estrategia, cierres, obras_dadas is not None))
+        return e
+    valorar = lambda e: {'valor_presente': e.vp, 'moneda': 'USD', 'motivos': []}   # noqa: E731
+    return planes.estudiar_planes(estudiar, valorar, None, None, [ENLACE]), pedidos
+
+
+@pytest.mark.parametrize('cierra', [True, False])
+@pytest.mark.parametrize('vp, queda_cerrado', [({True: 90.0, False: 100.0}, True), ({True: 100.0, False: 90.0}, False)])
+def test_107_rf318_el_enlace_se_decide_por_valor_presente(cierra, vp, queda_cerrado):
+    """107:RF-318 — lo cierre o no la escalera, se estudia el plan con el otro estado y gana el que cuesta menos."""
+    e, pedidos = _con_enlaces(vp, cierra)
+    cerrado = any(c['accion'] == 'maniobra' for o in e.obras for c in o.cambios)
+    assert cerrado is queda_cerrado and sum(p['elegido'] for p in e.planes) == 1
+    ultimo = (False, False) if cierra and queda_cerrado else (True, True)
+    assert pedidos[-1][1:] == ultimo and any(a.startswith('enlaces: ') for a in e.avisos)
+
+
+def test_107_rf318_abrirlo_y_no_cumplir_no_gana():
+    """107:RF-318 — el plan sin cerrar que deja un año fuera de norma no se elige aunque cueste menos, y se dice."""
+    e, _ = _con_enlaces({True: 100.0, False: 50.0}, True, no_cumplen=(2033,))
+    assert any(c['accion'] == 'maniobra' for o in e.obras for c in o.cambios)
+    assert any(a.startswith('enlaces: ') and 'no cumple en 2033' in a for a in e.avisos)
+
+
+def test_107_rf319_el_enlace_se_cierra_tambien_en_el_plan_que_gana_abierto():
+    """107:RF-319 — ganó el plan sin cerrar: se cierra en él, con su estrategia para que se complete y se mejore, una sola vez."""
+    e, pedidos = _con_enlaces({True: 100.0, False: 90.0}, True)
+    assert [p[1:] for p in pedidos[-2:]] == [(False, False), (True, True)] and pedidos[-1][0] == pedidos[-2][0] is not None
+    assert e.planes[-1]["plan"].endswith("sin cerrar enlaces, cerrando L9") and not e.planes[-1]["elegido"]
+    _e, pedidos = _con_enlaces({True: 90.0, False: 100.0}, True)
+    assert not pedidos[-1][2]
+
+
+def test_107_rf319_el_equipo_nuevo_no_repite_el_de_un_anio_posterior():
+    """107:RF-319 — la escalera completa un año y el plan ya trae para otro posterior un equipo con ese identificador."""
+    alta = lambda eid, **x: {'accion': 'alta', 'elemento': {'id': eid, 'tipo': 'linea'}, **x}   # noqa: E731
+    obras = [Obra('o', 2033, [alta('L-PIT'), alta('L-PIT2')])]
+    nuevos = por_anio._sin_repetir_id([alta('L-PIT'), alta('L-PIT/celda', obra='L-PIT'), alta('M-PIT')], obras)
+    assert [c['elemento']['id'] for c in nuevos] == ['L-PIT3', 'L-PIT3/celda', 'M-PIT'] and nuevos[1]['obra'] == 'L-PIT3'
+
+
+def test_107_rf318_la_escalera_no_cierra_si_se_le_prohibe(monkeypatch):
+    """107:RF-318 — con ``cierres=False`` el conjunto se arma sin probar el enlace."""
+    llamadas = []
+    monkeypatch.setattr(escalera, '_cierres', lambda red, viol, _m, _a: llamadas.append(1) or ([], red, viol))
+    monkeypatch.setattr(escalera, '_paso', lambda *_a: [])
+    for cierres in (True, False):
+        escalera.conjuntos(None, {2031: [{'elemento': 'x', 'magnitud': 'v'}]}, None, lambda r: {}, solo='terna', cierres=cierres)
+    assert llamadas == [1]

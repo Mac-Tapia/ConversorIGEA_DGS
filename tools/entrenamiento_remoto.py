@@ -102,8 +102,8 @@ def main(argv: list[str] | None = None) -> int:
 
             m = er.preparar_paquete(a.dataset, familia=a.familia, revision=revision, destino=drive / 'paquetes',
                                     repositorio=repositorio, variantes=a.variantes, factibilidad=factibilidad_de_carpeta,
-                                    anterior=er.leer_preparados(almacen.ruta('colab', er.REGISTRO_PREPARADOS))
-                                    .get(a.familia))                                     # 113:RF-97
+                                    anterior=er.anterior_entrenado(almacen.ruta('colab', er.REGISTRO_PREPARADOS),
+                                                                   a.familia, er.carpetas_de_candidatos(drive)))
         except er.PaqueteProhibido as e:
             print(str(e), file=sys.stderr)
             return 2

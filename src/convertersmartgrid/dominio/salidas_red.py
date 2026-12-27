@@ -62,6 +62,9 @@ SALIDAS: dict[str, Salida] = {
     'clima_publico': Salida('CSG_SALIDA_CLIMA_PUBLICO', 'el archivo histórico de Open-Meteo (archive-api.open-meteo.com)',
                             'traer la temperatura horaria del punto del perfil para el pronóstico de demanda (089:RF-126)',
                             ('tools/clima_publico.py',)),
+    'exogenas_inei': Salida('CSG_SALIDA_EXOGENAS_INEI', 'el portal del INEI (m.inei.gob.pe)',
+                            'bajar los libros públicos de PBI y población por departamento del F-104 (107:RF-336)',
+                            ('tools/exogenas_f104.py',)),
     # 116:RF-18: el corpus regulatorio público lo baja ``tools/corpus_regulatorio.py`` solo cuando el usuario lo corre,
     # recorriendo el sitio del regulador con ``catalogo_regulador``, que es quien abre la red; solo se envía la URL.
     'corpus_regulatorio': Salida('CSG_SALIDA_CORPUS_REGULATORIO',

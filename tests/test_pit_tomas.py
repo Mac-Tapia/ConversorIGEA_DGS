@@ -132,3 +132,61 @@ def test_107_rf301_si_mover_las_tomas_no_converge_se_sigue_desde_la_ultima_soluc
     assert arranques[0] == 'auto' and set(arranques[1:]) == {'results'} and len(arranques) > 3
     assert r.converge and 0.99 <= r.tensiones_pu['B10'] <= 1.01
     assert abs(r.tomas['T'] - limpio.tomas['T']) <= 1
+
+
+def test_107_rf320_una_toma_que_salta_a_la_tension_baja_se_deshace(monkeypatch):
+    """107:RF-320 — el flujo «converge» en la solución de tensión baja al mover la toma: se vuelve a la de antes y se sigue."""
+    import pandapower as pp
+    red, original, veces = _red(**BANDA), pp.runpp, []
+    limpio = calcular(red, CARGA)
+
+    def runpp(net, *a, **k):
+        veces.append(1)
+        original(net, *a, **k)
+        if len(veces) == 2:
+            net.res_bus['vm_pu'] = 0.5                   # la otra solución: converge y no es la de la red
+    monkeypatch.setattr(pp, 'runpp', runpp)
+    r = calcular(red, CARGA)
+    assert r.converge and 0.99 <= r.tensiones_pu['B10'] <= 1.01 and abs(r.tomas['T'] - limpio.tomas['T']) <= 1
+
+
+def test_107_rf320_la_demanda_sube_en_pasos_menores_antes_de_decir_que_no_converge(monkeypatch):
+    """107:RF-320 — un flujo que no admite de golpe más de un 15 % de carga llega a la demanda entera; el que no pasa del 90 %, no."""
+    import pandapower as pp
+    red, original = _red(**BANDA), pp.runpp
+
+    def con(tope, salto):
+        hecho = [0.5]
+
+        def runpp(net, *a, **k):
+            f = float(net.load.p_mw.sum()) / CARGA['B10'][0]
+            if f > hecho[0] + salto + 1e-9 or f > tope:
+                raise pp.LoadflowNotConverged('prueba')
+            hecho[0] = f
+            return original(net, *a, **k)
+        monkeypatch.setattr(pp, 'runpp', runpp)
+        return calcular(red, CARGA)
+    assert con(1.0, 0.15).converge
+    assert not con(0.9, 0.15).converge
+
+
+def test_107_rf326_si_a_media_carga_no_arranca_con_los_bancos_enteros_se_llevan_con_la_carga(monkeypatch):
+    """El 26-12, el tercer banco de una barra dejaba la red «sin converger»: a media carga y con toda la compensación
+    puesta el flujo no arrancaba, y la escalera descartaba el banco. Se imita ese arranque."""
+    import pandapower as pp
+    red = _red(**BANDA)
+    red.elementos['compensacion'] = [{'id': 'Q', 'tipo': 'compensacion', 'barra': 'B10', 'q_mvar': 3.0}]
+    directo, runpp, bancos = calcular(red, CARGA), pp.runpp, []
+
+    def arranque_dificil(net, **k):
+        bancos.append(float(net.shunt.q_mvar.sum()))
+        if k.get('init') == 'auto' and bancos[-1] <= -3.0:
+            raise pp.LoadflowNotConverged('sin arranque')
+        return runpp(net, **k)
+    monkeypatch.setattr(pp, 'runpp', arranque_dificil)
+    r = calcular(red, CARGA)
+    assert directo.converge and r.converge and bancos[-1] == -3.0          # acaba con la compensación entera
+    assert -1.5 in bancos and 0.99 <= r.tensiones_pu['B10'] <= 1.01
+    red.elementos['compensacion'] = []
+    monkeypatch.setattr(pp, 'runpp', lambda net, **k: (_ for _ in ()).throw(pp.LoadflowNotConverged('nunca')))
+    assert not calcular(red, CARGA).converge                                # sin bancos no hay otro camino

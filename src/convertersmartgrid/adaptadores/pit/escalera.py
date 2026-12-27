@@ -46,7 +46,7 @@ from .obra_set_nueva import OBRA as OBRA_SET, celdas_de, set_nueva
 from .planeamiento import cita
 from .red_pandapower import en_paralelo, referencias
 
-__all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas', 'CONJUNTOS',
+__all__ = ['GRUPOS_PIT', 'MINIMO_ALTERNATIVAS', 'EscaleraPit', 'aplazamientos', 'aviso_de_alternativas', 'candidatas', 'cierre_de', 'CONJUNTOS',
            'confirmacion_en_digsilent', 'conjuntos', 'escalera_pit', 'parametros_de_la_tasa', 'parametros_pit', 'remedios_de_tension',
            'red_con_vinculantes', 'violaciones_por_anio']
 
@@ -344,6 +344,12 @@ def _paso(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]], catalog
     return []
 
 
+def cierre_de(e: Mapping[str, Any]) -> dict[str, Any]:
+    """La maniobra que cierra una línea existente con un extremo abierto (``abierto_en``)."""
+    return {'accion': MANIOBRA, 'sin_inversion': True, 'elemento': {k: v for k, v in e.items() if k != 'abierto_en'},
+            'descripcion': f'cerrar {e.get("nombre") or e["id"]}, abierta en {e["abierto_en"]}'}
+
+
 def _cierres(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]],
              medir: Callable[[RedArea], Mapping[int, Sequence[Mapping[str, Any]]]], avisos: list[str],
              ) -> tuple[list[dict[str, Any]], RedArea, Mapping[int, Sequence[Mapping[str, Any]]]]:
@@ -358,8 +364,7 @@ def _cierres(red: RedArea, viol: Mapping[int, Sequence[Mapping[str, Any]]],
     for e in sorted(red.de_tipo('linea'), key=lambda x: str(x['id'])):
         if not e.get('abierto_en') or not any(x['magnitud'] != 'cargabilidad_pct' for lista in viol.values() for x in lista):
             continue
-        cambio = {'accion': MANIOBRA, 'sin_inversion': True, 'elemento': {k: v for k, v in e.items() if k != 'abierto_en'},
-                  'descripcion': f'cerrar {e.get("nombre") or e["id"]}, abierta en {e["abierto_en"]}'}
+        cambio = cierre_de(e)
         cerrada = aplicar(red, [cambio])
         nuevas = medir(cerrada)
         if problemas(nuevas) < problemas(viol):
@@ -389,14 +394,14 @@ def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]
               medir: Callable[[RedArea], Mapping[int, Sequence[Mapping[str, Any]]]],
               plantear_set: Callable[[RedArea], Any] | None = None,
               cumple: Callable[[RedArea], bool] | None = None,
-              solo: str | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+              solo: str | None = None, cierres: bool = True) -> tuple[list[dict[str, Any]], list[str]]:
     """107:RF-249: los conjuntos de obras de un área que ninguna obra suelta deja en norma. Paso a paso: las obras del
     primer problema, la red medida otra vez con ellas, y así hasta cumplir o no tener con qué seguir. El 23-12, en el
     área real, una SET al final de 190 km de línea, tres barras bajas y seis transformadores sobrecargados pedían obras
     a la vez, y cada escalón por separado (o su suma, calculada sobre la red sin obras) dejaba el flujo sin solución.
 
     ``solo`` (107:RF-296): una estrategia nada más; la de la SET nueva sigue con los demás pasos el año en que ninguna SET
-    pide otra."""
+    pide otra. ``cierres`` (107:RF-318): si puede cerrar enlaces abiertos."""
     out: list[dict[str, Any]] = []
     avisos: list[str] = []
     for tension, nombre in CONJUNTOS.items():
@@ -415,8 +420,9 @@ def conjuntos(red: RedArea, violaciones: Mapping[int, Sequence[Mapping[str, Any]
                 viol = medir(actual)
             elif solo is None:
                 continue
-        cierres, actual, viol = _cierres(actual, viol, medir, avisos)
-        obras += [('traslado', c) for c in cierres]
+        if cierres:
+            hechos, actual, viol = _cierres(actual, viol, medir, avisos)
+            obras += [('traslado', c) for c in hechos]
         for _n in range(_MAX_PASOS):
             if not any(viol.values()):
                 break
@@ -533,7 +539,8 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
                  flujo: Mapping[str, Any] | None = None, carga_ubicada: Mapping[str, Any] | None = None,
                  tipos_n1: Sequence[str] | None = None, n1: Any = None,
                  cumple: Callable[[RedArea], bool] | None = None,
-                 valoracion: Mapping[str, Any] | None = None, estrategia: str | None = None) -> EscaleraPit:
+                 valoracion: Mapping[str, Any] | None = None, estrategia: str | None = None,
+                 cierres: bool = True) -> EscaleraPit:
     """La escalera del PIT de un área en sus años (ver el docstring del módulo).
 
     ``diagnosticar_red(red)`` devuelve el ``Diagnostico`` del PIT de esa red con la demanda y los límites del área (quien
@@ -586,7 +593,7 @@ def escalera_pit(red: RedArea, *, diagnosticar_red: Callable[[RedArea], Any], de
             plantear = lambda r: set_nueva(r, viol, catalogo, carga_ubicada, demanda, fu, _lineas_que_alimentan)  # noqa: E731
         else:
             avisos.append('sin la carga ubicada del área (carga_ubicada.json) no se plantea una SET nueva')
-        nuevos, avisos_conj = conjuntos(red_v, viol, catalogo, medir, plantear, cumple, estrategia)
+        nuevos, avisos_conj = conjuntos(red_v, viol, catalogo, medir, plantear, cumple, estrategia, cierres)
         avisos += [a for a in avisos_conj if a not in avisos]
         nuevos = [c for c in nuevos if not any(str((x.get('elemento') or {}).get('id')) in nombres_vinc
                                                or (set_normal((x.get('elemento') or {}).get('set')), x.get('tipo_obra'))

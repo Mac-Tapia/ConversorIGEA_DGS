@@ -365,6 +365,46 @@ def libros_de_la_fuente(ruta: Path | str | None, carpeta: Path) -> tuple[list[Pa
     return cabecera, medidores
 
 
+def curva_publicada(ws: Any, filas: Sequence[int], fecha: int, columna: int, horas: float) -> dict[datetime, float]:
+    """107:RF-330: la curva de kW que la plantilla ya publica en una columna de «Registros», cuando su año es el del
+    libro nuevo: es el registro histórico de esa barra y el F-113 busca en él las coincidentes."""
+    salida: dict[datetime, float] = {}
+    for r in filas:
+        t, e = ws.cell(r, fecha).value, ws.cell(r, columna).value
+        if isinstance(t, datetime) and isinstance(e, (int, float)) and not isinstance(e, bool):
+            salida[t] = e / horas
+    return salida
+
+
+def codigos_de_barra(ws: Any, columnas: Sequence[ColumnaRegistros], ultima: int, clas: fp.Clasificacion
+                     ) -> dict[str, dict[str, str]]:
+    """107:RF-334: por columna, el código de su barra (el rótulo del pie de «Registros» con que las demás hojas suman) y
+    el sistema y la SET con que esas hojas la nombran. Un rótulo vale como código si otra hoja lo lleva en sus filas."""
+    filas: dict[str, tuple[str, ...]] = {}
+    for h in clas.hojas:
+        for e in h.etiquetas.values():
+            textos = tuple(str(x).strip() for x in e if isinstance(x, str))
+            if len(textos) == 3:
+                filas.setdefault(textos[2], textos)
+    salida: dict[str, dict[str, str]] = {}
+    for c in columnas:
+        for r in range(ultima + 1, ultima + 21):
+            v = ws.cell(r, c.columna).value
+            if isinstance(v, str) and v.strip() in filas:
+                sistema, st, codigo = filas[v.strip()]
+                salida[c.letra] = {'codigo': codigo, 'sistema': sistema, 'set': st}
+                break
+    return salida
+
+
+def maxima_declarada(ws: Any, columnas: Sequence[ColumnaRegistros], ultima: int, anio: int) -> datetime | None:
+    """El instante de la máxima del SEIN que el pie de «Registros» trae escrito, si es del año del libro: la única fecha
+    constante debajo de los datos, igual en todas las barras."""
+    fechas = {v for c in columnas for r in range(ultima + 1, ultima + 21)
+              if isinstance(v := ws.cell(r, c.columna).value, datetime)}
+    return next(iter(fechas)) if len(fechas) == 1 and next(iter(fechas)).year == anio else None
+
+
 def _fechas_del_bloque(ws: Any, h: fp.Hoja, fecha: int) -> list[int]:
     return [r for r in h.celdas.get(fecha, ()) if isinstance(ws.cell(r, fecha).value, (datetime, date))]
 
@@ -418,7 +458,8 @@ def registros(entorno: Mapping[str, Any] | None = None) -> fp.ProductorHoja:
                 falta = 'sin la estructura de la empresa no se sabe de qué SET es cada medidor'
             if falta is None and not ruta_medidores:
                 falta = 'falta el libro «medidor por alimentador» (de la calibración o dentro de la medición)'
-            if falta:
+            publica = bool(entorno.get('conservar')) and not delta
+            if falta and not (publica and estructura is not None and ruta_medidores):
                 for c in columnas:
                     motivos[c.letra] = falta
                 return celdas, motivos
@@ -430,37 +471,44 @@ def registros(entorno: Mapping[str, Any] | None = None) -> fp.ProductorHoja:
                             | {m for c in columnas for a in c.alimentadores for m in libro.alimentadores.get(a, ())}
                             | {m for fs in feeders_de.values() for a in fs for m in libro.alimentadores.get(a, ())})
             alimentador_de = {m: a for a, ms in libro.alimentadores.items() for m in ms}
-            curvas, errores = curvas_de_medidores(libros, usados, alimentador_de=alimentador_de,
-                                                  progreso=entorno.get('progreso') or (lambda _m: None))
+            curvas, errores = (curvas_de_medidores(libros, usados, alimentador_de=alimentador_de,
+                                                   progreso=entorno.get('progreso') or (lambda _m: None))
+                               if libros else ({}, {}))
         finally:
             shutil.rmtree(carpeta, ignore_errors=True)
         horas = paso / _HORA
         informe = []
         barras_kw: dict[str, dict[datetime, float]] = {}
+
+        def sin_medida(c: ColumnaRegistros, fila: dict[str, Any], motivo: str) -> None:
+            # Lo que la medición no trae y el libro ya publica para este año se conserva (``fp._conservar``); aquí se
+            # apunta su curva, que el F-113 necesita para las coincidentes de sus clientes (107:RF-330).
+            motivos[c.letra] = fila['motivo'] = motivo
+            publicada = curva_publicada(ws, filas, fecha, c.columna, horas) if publica else {}
+            if publicada:
+                fila['origen'] = 'publicado'
+                if c.magnitud == 'kw':
+                    barras_kw[c.letra] = publicada
+            informe.append(fila)
         for c in columnas:
             fila_inf = {**{k: v for k, v in asdict(c).items() if k != 'columna'}, 'barra': c.barra}
             if c.motivo:
-                motivos[c.letra] = c.motivo
-                informe.append(fila_inf)
+                sin_medida(c, fila_inf, c.motivo)
                 continue
             if c.alimentadores:
                 medidores = [m for a in c.alimentadores for m in libro.alimentadores.get(a, ())]
                 sin = [a for a in c.alimentadores if not libro.alimentadores.get(a)
                        or any(m not in curvas for m in libro.alimentadores[a])]
                 if sin:
-                    motivos[c.letra] = (f'sin medida de {", ".join(sin)} en la barra {c.set_codigo} {c.kv:g} kV: no se '
-                                        'escala la parte que sí hay')
-                    fila_inf['motivo'] = motivos[c.letra]
-                    informe.append(fila_inf)
+                    sin_medida(c, fila_inf, f'sin medida de {", ".join(sin)} en la barra {c.set_codigo} {c.kv:g} kV: '
+                                            'no se escala la parte que sí hay')
                     continue
             else:
                 medidores = c.medidores
                 sin = [m for m in medidores if m not in curvas]
                 if sin:
-                    motivos[c.letra] = '; '.join(f'sin medida de {m}' + (f' ({errores[m]})' if m in errores else '')
-                                                 for m in sin)
-                    fila_inf['motivo'] = motivos[c.letra]
-                    informe.append(fila_inf)
+                    sin_medida(c, fila_inf, '; '.join(
+                        f'sin medida de {m}' + (f' ({errores[m]})' if m in errores else '') for m in sin))
                     continue
             curva = suma(curvas, medidores)
             if c.magnitud == 'kw':
@@ -495,6 +543,8 @@ def registros(entorno: Mapping[str, Any] | None = None) -> fp.ProductorHoja:
         # Fuera de los informes (que se guardan en JSON): lo que necesita el F-113 para ubicar a cada usuario en su
         # barra (por su alimentador y la tensión de este) y sus coincidentes (107:RF-229).
         entorno['barras'] = {'curvas_kw': barras_kw, 'kv_alimentador': dict(libro.kv), 'paso': paso,
+                             'codigos': codigos_de_barra(ws, columnas, filas[-1], clas),
+                             'sein': maxima_declarada(ws, columnas, filas[-1], anio),
                              'columnas': [{'letra': c.letra, 'set_codigo': c.set_codigo, 'kv': c.kv,
                                            'magnitud': c.magnitud, 'cabecera': c.cabecera,
                                            'set_texto': c.set_texto, 'barra_texto': c.barra_texto,

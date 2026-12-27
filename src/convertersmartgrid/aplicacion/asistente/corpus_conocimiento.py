@@ -41,7 +41,7 @@ SCHEMA = 1
 FUENTES = ('normas', 'capex', 'sicodi', 'pit', 'pide', 'obras', 'modulos_pit')
 #: 113:RF-134: fuentes que entran si están y no bloquean si faltan: los factores de frenaje de la supervisión del PIT de
 #: todas las distribuidoras (116:RF-18), con su empresa bajo seudónimo y su corte.
-FUENTES_OPCIONALES = ('supervision_pit', 'expedientes_regulatorios')
+FUENTES_OPCIONALES = ('supervision_pit', 'expedientes_regulatorios', 'historia_planes')
 #: 116:RF-40: el nombre de cada entregable en la pregunta de un documento de los expedientes del corpus.
 _ENTREGABLE_DOCUMENTO = {'pit': 'PIT', 'vad': 'VAD', 'pide': 'PIDE', 'vnr': 'VNR'}
 #: 072:RF-93: las cuatro normas que la biblioteca tiene que dar.
@@ -742,6 +742,89 @@ def ejemplos_de_documentos(documentos: Mapping[str, Sequence[Mapping[str, Any]]]
     return out
 
 
+def _contar(que: Mapping[str, int], tope: int | None = None) -> str:
+    return '; '.join(f'{k} ({n})' for k, n in sorted(que.items(), key=lambda x: (-x[1], x[0]))[:tope])
+
+
+def _opcion(a: Mapping[str, Any]) -> str:
+    """Una alternativa en palabras: sus tipos de obra y las magnitudes que dice el documento."""
+    cifras = [f"{'/'.join(f'{v:g}' for v in a[k])} {u}" for k, u in (('kv', 'kV'), ('mva', 'MVA'), ('km', 'km')) if a.get(k)]
+    return ' + '.join(a['tipos']) + (f" ({', '.join(cifras)})" if cifras else '')
+
+
+def ejemplos_de_historia(observaciones: Mapping[str, Sequence[Mapping[str, Any]]],
+                         alternativas: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[dict]:
+    """116:RF-66: lo que el regulador observó en los planes anteriores y las alternativas que se compararon, como preguntas
+    con su respuesta: por tema y periodo, por empresa (su seudónimo) y periodo, y por cada comparación con su elegida.
+
+    Las filas son datos sin texto; sueltas no enseñan nada. Contadas dicen qué se observa una y otra vez y cuánto queda sin
+    subsanar. Una comparación cuyo documento no dice cuál ganó no es ejemplo de elección (116:RF-63).
+
+    Lo de un tema o un periodo entero se cuenta una vez, con todas las empresas de entrenamiento y validación: contado por
+    partición, la misma pregunta tenía dos respuestas, las dos parciales, y por parecerse acababan ambas en validación
+    (2026-12-27: de 18 ejemplos por tema del VAD no entrenaba ninguno). Un periodo que solo examina se queda en prueba."""
+    out: list[dict] = []
+
+    def poner(parte: str, forma: str, tarea: str, grupo: str, cita: str, entrada: str, salida: str) -> None:
+        out.append({'fuente': 'historia_planes', 'norma': _ENTREGABLE_DOCUMENTO.get(tarea), 'tipo': 'historia', 'forma': forma,
+                    'grupo': f'historia:{grupo}', 'documento': '', 'uso': 'propio', 'citas': [cita], 'particion': parte,
+                    'entrada': entrada, 'salida': salida})
+    vistas = [f for p in ('entrenamiento', 'validacion') for f in observaciones.get(p) or ()]
+    conocidos = {(f.get('tarea'), f.get('periodo')) for f in vistas}
+    examina = [f for f in observaciones.get('prueba') or () if (f.get('tarea'), f.get('periodo')) not in conocidos]
+    # (partición, filas, si son las cuentas de un plan entero o las de cada empresa)
+    vueltas = [('entrenamiento', vistas, True), ('prueba', examina, True), *((p, f, False) for p, f in observaciones.items())]
+    for parte, filas, enteras in vueltas:
+        por_tema: dict[tuple, list] = {}
+        por_periodo: dict[tuple, list] = {}
+        por_empresa: dict[tuple, list] = {}
+        for f in filas:
+            tarea, periodo = str(f.get('tarea') or ''), str(f.get('periodo') or 'sin periodo')
+            if not enteras:
+                por_empresa.setdefault((tarea, periodo, str(f['empresa'])), []).append(f)
+                continue
+            por_periodo.setdefault((tarea, periodo), []).append(f)
+            for t in f.get('temas') or ():
+                por_tema.setdefault((tarea, periodo, str(t)), []).append(f)
+
+        def cierre(fs: Sequence[Mapping[str, Any]]) -> str:
+            return _contar(Counter(str(x.get('conclusion') or 'sin conclusión') for x in fs))
+
+        def temas(fs: Sequence[Mapping[str, Any]], tope: int) -> str:
+            return _contar(Counter(str(t) for x in fs for t in x.get('temas') or ()), tope)
+        for (tarea, periodo, tema), fs in por_tema.items():
+            plan = f"{_ENTREGABLE_DOCUMENTO.get(tarea, tarea.upper())} {periodo}"
+            poner(parte, 'observaciones_tema', tarea, f'{tarea}:{periodo}:{tema}', f'observaciones al {plan}',
+                  f'¿Cuánto observó Osinergmin las propuestas del {plan} en «{tema}» y cómo quedaron esas observaciones?',
+                  f"En «{tema}» hubo {len(fs)} observaciones a {len({x['empresa'] for x in fs})} empresas en el {plan}. "
+                  f'Conclusión del regulador: {cierre(fs)}.')
+        for (tarea, periodo), fs in por_periodo.items():
+            plan = f"{_ENTREGABLE_DOCUMENTO.get(tarea, tarea.upper())} {periodo}"
+            poner(parte, 'observaciones_periodo', tarea, f'{tarea}:{periodo}', f'observaciones al {plan}',
+                  f'¿Qué temas observó más Osinergmin en las propuestas del {plan}?',
+                  f'De {len(fs)} observaciones, los temas más repetidos son: {temas(fs, 8)}. Conclusión del regulador: {cierre(fs)}.')
+        for (tarea, periodo, empresa), fs in por_empresa.items():
+            plan = f"{_ENTREGABLE_DOCUMENTO.get(tarea, tarea.upper())} {periodo}"
+            poner(parte, 'observaciones_empresa', tarea, f'{tarea}:{periodo}:{empresa}', f'observaciones al {plan}',
+                  f'¿En qué temas observó Osinergmin a la concesionaria {empresa} en el {plan}?',
+                  f'Recibió {len(fs)} observaciones, sobre todo en: {temas(fs, 5)}. Conclusión del regulador: {cierre(fs)}.')
+    for parte, filas in alternativas.items():
+        grupos: dict[tuple, list] = {}
+        for a in filas:
+            grupos.setdefault((str(a.get('tarea') or ''), str(a.get('periodo') or 'sin periodo'), str(a['grupo'])), []).append(a)
+        for (tarea, periodo, grupo), ops in grupos.items():
+            elegidas = [a for a in ops if a.get('elegida')]
+            otras = [a for a in ops if a.get('elegida') is not None and not a['elegida'] and a.get('tipos')]
+            if len(elegidas) != 1 or not elegidas[0].get('tipos') or not otras:
+                continue
+            plan = f"{_ENTREGABLE_DOCUMENTO.get(tarea, tarea.upper())} {periodo}"
+            todas = sorted(_opcion(a) for a in (*elegidas, *otras))
+            poner(parte, 'alternativa_elegida', tarea, f'{tarea}:{grupo}', f'alternativas del {plan}',
+                  f"En un estudio del {plan} se compararon estas alternativas: {'; '.join(todas)}. ¿Cuál se eligió?",
+                  f'Se eligió: {_opcion(elegidas[0])}. Se descartó: ' + '; '.join(sorted(_opcion(a) for a in otras)) + '.')
+    return out
+
+
 def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -> dict[str, list[int]]:
     """Los índices de cada partición, por grupos enteros y estratificados por fuente y norma (RF-96).
 
@@ -859,7 +942,8 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
                      huella_biblioteca: str = '', umbral: float | None = None,
                      informe: Callable[..., dict] | None = None,
                      supervision: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
-                     documentos: Mapping[str, Sequence[Mapping[str, Any]]] | None = None) -> dict[str, Any]:
+                     documentos: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+                     historia: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] | None = None) -> dict[str, Any]:
     """El corpus entero en ``destino``: ``colab/`` (lo que sale) y ``local/`` (prueba y examen). Devuelve el manifiesto.
 
     072:RF-93: sin una de las siete fuentes o una de las cuatro normas, :class:`CorpusConocimientoError` con ``faltan``
@@ -872,6 +956,8 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
 
     116:RF-40: ``documentos`` son las páginas y hojas de los expedientes del corpus regulatorio por partición
     (:func:`ejemplos_de_documentos`); también opcionales.
+
+    116:RF-66: ``historia`` son las observaciones y las alternativas de los planes anteriores (:func:`ejemplos_de_historia`).
     """
     from .calidad_dataset_rag import UMBRAL_CASI_DUPLICADO, informe_de_calidad
     umbral = UMBRAL_CASI_DUPLICADO if umbral is None else umbral
@@ -889,6 +975,10 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
         nombres = {str(c): sorted({str(n) for n in v if str(n).strip()}) for c, v in (catalogo or {}).items()}
         ejemplos += [{**e, 'nombres_reales': [], 'nombres_por_clase': {c: v for c, v in nombres.items() if v}}
                      for e in ejemplos_de_documentos(documentos)]
+    if historia:
+        # Sin texto libre: temas, tipos de obra y cifras; la empresa y el grupo ya son seudónimos del dataset.
+        ejemplos += [{**e, 'nombres_reales': [], 'nombres_por_clase': {}}
+                     for e in ejemplos_de_historia(historia.get('observaciones') or {}, historia.get('alternativas') or {})]
     faltan = faltan_fuentes(ejemplos)
     if faltan:
         raise CorpusConocimientoError('el corpus de conocimiento no sale: faltan ' + ', '.join(faltan), faltan=faltan)

@@ -227,10 +227,10 @@ def test_lo_que_falta_se_rotula_sin_dato_y_se_avisa(tmp_path):
     assert 'sin dato sin dato' in _textos(lay, U.CAPAS['linea'])
     assert 'Taps: sin dato' in _textos(lay, U.CAPAS['trafo'])
     avisos = ' | '.join(res.avisos)
-    for e in caso['red'].de_tipo('linea'):
-        assert f'la línea {e["id"]} no trae material, seccion_mm2' in avisos
-    for e in caso['red'].de_tipo('trafo2'):
-        assert f'el transformador {e["id"]} no trae sus taps' in avisos
+    # 107:RF-329: una vez por causa, con todos sus equipos, y no una por hoja y equipo.
+    for causa, tipo in (('líneas sin material, seccion_mm2', 'linea'), ('transformadores sin sus taps', 'trafo2')):
+        dichos = [a for a in res.avisos if causa in a]
+        assert len(dichos) == 1 and all(e['id'] in dichos[0] for e in caso['red'].de_tipo(tipo))
     assert 'no converge en la prueba' in avisos
     lay2 = doc.layouts.get(U.nombre_de_hoja('ALT-A', caso['inicio'] + 1))
     assert 'P y Q: sin dato' in _textos(lay2, U.CAPAS['linea'])

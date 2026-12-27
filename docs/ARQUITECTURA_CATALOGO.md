@@ -8,39 +8,39 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 661 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 668 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 172 |
+| Herramientas y guiones | `tools/` | 173 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 912 |
+| Pruebas | `tests/` | 920 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 24278 líneas y 773 funciones, pendiente de partir (002).
+`web/services.py` tiene 24280 líneas y 773 funciones, pendiente de partir (002).
 
 ### Specs
 
 | Estado | Specs |
 | --- | --- |
 | cumplida | 82 |
-| aprobada | 20 |
-| implementada | 15 |
+| aprobada | 21 |
+| implementada | 14 |
 | retirada | 1 |
 
-118 specs con 6074 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6119 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 302 |
+| adaptadores | Ada | 309 |
 | aplicacion | Apl | 182 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-648 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+655 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -380,6 +380,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/diagnostico_obras.py` | Dom | 118 | Diagnóstico por alimentador (no converge, reactivo, caída en la troncal, sobrecargas, transferencia, carga lejana) y las familias de obra que le… |
 | `dominio/sorteos_criterio.py` | Dom | 118 | Los sorteos del oráculo con el criterio de DIgSILENT: la demanda de cada sorteo por alimentador del plan, las etapas y la parada bayesiana de… |
 | `adaptadores/pit/red_pandapower.py` | Ada | 107, 109 | De RedArea a pandapower (dos y tres devanados, compensación, acoplamientos de barras y redes externas PQ o PV con su consigna) y flujo del motor… |
+| `adaptadores/pit/plan_vigente.py` | Ada | 107, 308, 312 | El plan de inversiones vigente, armado en la red del estudio desde sus F-301, F-302 y F-305, para compararlo con las alternativas. |
+| `adaptadores/pit/reserva_transformadores.py` | Ada | 107, 313, 317 | La reserva compartida de transformadores: potencia no servida por flujos en la red del plan, energía evitada y las reservas que convienen. |
 | `adaptadores/pit/red_partida.py` | Ada | 107, 266, 271 | La red de partida del PIT: las obras ya aprobadas que el modelo no trae, cada una con su documento, y la potencia instalada de cada SET contrastada… |
 | `adaptadores/pit/motores.py` | Ada | 107 | Matriz estudio × motor (abierto por defecto, DIgSILENT con licencia). |
 | `adaptadores/pit/procedimiento.py` | Ada | 107 | El procedimiento del PIT desde la Norma Tarifas de la biblioteca normativa: áreas del catálogo (y la deducida del F-100), periodos y años de la… |
@@ -676,6 +678,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/formatos_obras.py` | Ada | 107, 158, 130 | F-201 a F-204, F-206, F-207 y F-209 a F-211 (el Sistema Eléctrico a Remunerar) celda a celda en su plantilla oficial: secciones apiladas por grupo… |
 | `adaptadores/pit/usuarios_libres.py` | Ada | 107, 160 | F-113 a F-118: las demandas incorporadas del libro de cargas nuevas y los usuarios libres de `pit.usuarios_libres`, ubicados por su alimentador en la… |
 | `adaptadores/pit/planes.py` | Ada | 107, 296, 298 | Los planes completos del PIT: el estudio por años de cada estrategia (bancos, líneas, SET nueva), su valor presente con inversión, COyM y pérdidas, y… |
+| `adaptadores/pit/calendario_obras.py` | Ada | 107, 306 | Qué equipos compra el plan del PIT, de qué tamaño y en qué año, decidido de una vez y comprobado en la red. |
+| `adaptadores/pit/comparacion_planes.py` | Ada | 107, 323 | Los planes del estudio por años como alternativas del expediente: su comparación, el elegido y los cambios de su programa. |
 | `adaptadores/pit/mejora_plan.py` | Ada | 107, 300, 302, 304 | El plan de obras del PIT ya hecho, con los cambios que bajan su valor presente sin sacar ningún año de norma. |
 | `adaptadores/pit/unidad_unica.py` | Ada | 107, 300 | Los transformadores que un plan del PIT repite entre las mismas barras y los tamaños que lo evitan. |
 | `adaptadores/pit/por_anio.py` | Ada | 107 | El PIT año a año con la metodología de los estudios por año (030): años y horizonte del registro, demanda de diagnóstico y regulatoria de cada año,… |
@@ -688,6 +692,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/pit/f100_registros.py` | Ada | 107, 228, 231, 233 | «Registros» del F-100 nuevo desde los medidores de cabecera, por barra de SET: el medidor de su transformador o la suma de sus alimentadores, en kWh… |
 | `adaptadores/pit/f100_tasas.py` | Ada | 107, 237 | Tasas de crecimiento del F-100 nuevo por sistema, desde la proyección de la 031 en el espacio (energía de cada año sobre la del anterior). |
 | `adaptadores/pit/f100_usuarios.py` | Ada | 107, 229 | El F-113 del F-100 nuevo: los usuarios con medición propia desde los libros mensuales de clientes importantes del año base (máxima, coincidentes con… |
+| `adaptadores/pit/exogenas_area.py` | Ada | 107, 336, 338 | El PBI, la población y la tarifa real del F-104 desde los libros del INEI, ponderados con las ventas de cada departamento en cada año. |
+| `adaptadores/pit/f100_barras.py` | Ada | 107, 343, 345 | Las barras del F-100: reconoce la de un alimentador por los nombres de su SET y su sistema y añade una fila por cada barra nueva, corriendo las… |
 | `adaptadores/pit/f100_periodo.py` | Ada | 107, 222, 224, 227 | El F-100 del periodo nuevo en un espacio: fuentes de la empresa (las propias o las ya cargadas por otro módulo), año base, huella de entradas para no… |
 | `presentacion/web/rutas_pit_f100.py` | Pre | 107, 222, 227 | Rutas /api/pit/f100 del F-100 del periodo nuevo: estado de las fuentes (con su origen si vienen de otro módulo) y de las hojas, año base,… |
 | `dominio/pit/capacidad_set.py` | Dom | 042, 159 | Sin E/S, la capacidad de cada SET por tensión y año del F-202, la firme (N-1 o con la reserva del perfil), el contraste con la potencia instalada de… |
@@ -724,6 +730,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/vad/modelo_rural.py` | Ada | 108 | Modelo georreferenciado rural del Anexo 6: copia en solo lectura las trazas, longitudes y SED reales del VNR canónico o de la vía TXT/MDB… |
 | `adaptadores/vad/modelo_urbano.py` | Ada | 108 | Anexo 5 urbano, las incoherencias del TdR resueltas como decidió 28: TRI_AREA, R_BT y NTRI en forma cerrada desde las fórmulas del registro, con… |
 | `adaptadores/vad/observaciones.py` | Ada | 108 | Observaciones del regulador al estudio VAD en `<espacio>/vad/<id>/observaciones.json`: número, fecha, texto y lo que afectan (tablas del registro,… |
+| `adaptadores/vad/observaciones_historicas.py` | Ada | 116 | Lo que el regulador observó a cada estudio de costos del VAD y cómo quedó, leído de sus informes de absolución, numeren o no sus observaciones. |
 | `aplicacion/vad/pide_vad.py` | Apl | 108 | Contrato 072 → 108 (pide_vad_v1): lee el PIDE aprobado que entrega la 072 y calcula el VAD ajustado con el FRC de `util.frc`, la tasa de la LCE… |
 | `aplicacion/vad/procedimiento.py` | Apl | 108 | El procedimiento del TdR del VAD desde la biblioteca normativa y el espacio: los TdR con sus grupos y el periodo de cada grupo… |
 | `aplicacion/vad/resultados_vad.py` | Apl | 108 | Cargo fijo y VAD de cada nivel por sistema y ponderado a nivel empresa, con los conceptos, variantes, fórmulas y ponderación del TdR registrado. |
@@ -1167,6 +1174,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `proyeccion_mercado.py` | — | 072 | Compara métodos de proyección anual contra lo ocurrido con el Formato 01. |
 | `proyeccion_anual.py` | — | 031, 089, 127 | Pronostica todos los años de un estudio del PIDE con el mejor modelo por métricas: construye el Formato 01 si falta, compite los candidatos y escribe… |
 | `clima_publico.py` | — | 089, 126 | La temperatura horaria histórica de un punto, del archivo público de Open-Meteo (ERA5), en el CSV que lee el pronóstico. |
+| `exogenas_f104.py` | — | 107, 336, 338 | Baja los libros del INEI, calcula las explicativas del F-104 y deja el libro que se carga como fuente «Exógenas» del F-100. |
 | `costos_cruce.py` | — | 072 | Mide cuánto de una red convertida encuentra costo en el SICODI público, y nombra lo que no. |
 | `construir_dataset_pide.py` | — | 024 | Construye el corpus PIDE universal de una empresa con `pide_dataset`. |
 | `antecedentes.py` | — | 116, 072 | Registra, lista y verifica los antecedentes de PIDE, VAD y VNR desde la configuración local. |

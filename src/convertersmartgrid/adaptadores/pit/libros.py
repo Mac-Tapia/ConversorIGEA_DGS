@@ -180,8 +180,10 @@ def _sha(ruta: Path) -> str:
 
 def escribir_libros(carpeta: Path | str, registro: RegistroNormativo, llenado: Mapping[str, Any],
                     fuentes: Path | str | None, *, ejecutar: Any = None, mapeo: Mapping[str, Any] | None = None,
-                    vinculos: Iterable[Mapping[str, str]] = (), fecha: str | None = None) -> dict[str, Any]:
-    """Escribe cada libro de la entrega en la carpeta del expediente (``<libro>-<área>_<periodo>.xlsx`` y su PDF) y
+                    vinculos: Iterable[Mapping[str, str]] = (), fecha: str | None = None,
+                    publicado: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """``publicado`` (107:RF-328): un libro ya hecho (``nombre`` y ``hojas``); el oficial cuyos formatos trae todos no se
+    escribe vacío. Escribe cada libro de la entrega en la carpeta del expediente (``<libro>-<área>_<periodo>.xlsx`` y su PDF) y
     ``libros.json``. El de Información General lo escribe ``expediente.escribir_informacion_general`` (el «F-000»):
     aquí solo figura en el manifiesto. Devuelve el manifiesto y ``sustento`` (la descripción de cada fichero para la
     relación del num. 5.3)."""
@@ -206,6 +208,14 @@ def escribir_libros(carpeta: Path | str, registro: RegistroNormativo, llenado: M
             fila['motivo'] = 'formatos sin libro oficial transcrito'
         elif codigos <= ya_escritos:
             fila['motivo'] = 'lo escribe el libro de Información General (F-000)'
+        elif publicado is not None and codigos <= set(publicado['hojas']) and all(
+                f['estado'] != 'llenado' for f in l['formatos']):
+            fila['motivo'] = f'sus formatos van llenos en {publicado["nombre"]}, el libro de la demanda que usa el estudio'
+            fila['formatos'] = [{'codigo': c, 'estado': 'llenado', 'causa': f'de {publicado["nombre"]}', 'huecos': []}
+                                for c in (f['codigo'] for f in l['formatos'])]
+            # El de una vuelta anterior, vacío, no se queda: sin declarar, detenía la emisión del rearmado (26-12).
+            for sufijo in ('.xlsx', '.pdf'):
+                (carpeta / nombres[l['libro']]).with_suffix(sufijo).unlink(missing_ok=True)
         elif fuentes is None:
             fila['motivo'] = ('falta la carpeta de fuentes normativas (CSG_FUENTES_NORMATIVAS): sin la plantilla '
                               'oficial no se escribe el libro')

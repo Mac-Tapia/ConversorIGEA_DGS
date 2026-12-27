@@ -221,8 +221,10 @@ def _color(anio: int | None, ingresos_presentes: Sequence[int]) -> int:
     return COLORES_DE_INGRESO[list(ingresos_presentes).index(anio) % len(COLORES_DE_INGRESO)]
 
 
-def _dibujar(lay, hoja: Hoja, area: str, sistema: str, ingresos_presentes: list[int]) -> list[str]:
-    """Pinta la hoja y devuelve sus avisos."""
+def _dibujar(lay, hoja: Hoja, area: str, sistema: str, ingresos_presentes: list[int],
+             sin_dato: dict[str, dict[str, None]]) -> list[str]:
+    """Pinta la hoja y devuelve sus avisos; lo que la red no trae de un equipo va a ``sin_dato`` (causa → equipos), que es lo
+    mismo en todas las hojas (107:RF-329)."""
     avisos: list[str] = []
     red, flujo = hoja.red, hoja.flujo
     etiqueta = f'{hoja.alternativa}, año {hoja.anio}'
@@ -290,7 +292,7 @@ def _dibujar(lay, hoja: Hoja, area: str, sistema: str, ingresos_presentes: list[
             lay.add_line((xa, ya), (xb, yb), dxfattribs={'layer': CAPAS['linea'], 'color': c})
             faltan = [k for k in ('material', 'seccion_mm2') if e.get(k) in (None, '')]
             if faltan:
-                avisos.append(f'{etiqueta}: la línea {eid} no trae {", ".join(faltan)}; se rotula «sin dato»')
+                sin_dato.setdefault(f'líneas sin {", ".join(faltan)}', {})[eid] = None
             sec = f'{_num(e.get("seccion_mm2"), ".0f")} mm2' if e.get('seccion_mm2') not in (None, '') else 'sin dato'
             textos = [eid, f'{_num(e["longitud_km"], ".2f")} km', f'{e.get("material") or "sin dato"} {sec}',
                       flujo_txt, *rotulo_ingreso(eid)]
@@ -312,7 +314,7 @@ def _dibujar(lay, hoja: Hoja, area: str, sistema: str, ingresos_presentes: list[
                 vcc = _num(e['vk_percent'], '.2f')
             taps = _taps(e)
             if taps == 'sin dato':
-                avisos.append(f'{etiqueta}: el transformador {eid} no trae sus taps de regulación; se rotula «sin dato»')
+                sin_dato.setdefault('transformadores sin sus taps de regulación', {})[eid] = None
             textos = [eid, f'{mva} MVA', f'{rel} kV', f'Vcc = {vcc} %', f'Taps: {taps}', flujo_txt,
                       *rotulo_ingreso(eid)]
             capa = CAPAS['trafo']
@@ -399,12 +401,15 @@ def generar(carpeta: Path | str, hojas: Sequence[Hoja], *, area: str, sistema: s
     _capas(doc)
     res = ResultadoUnifilar()
     ingresos_presentes = sorted({a for h in hojas for a in h.ingresos.values()})
+    sin_dato: dict[str, dict[str, None]] = {}
     for h in hojas:
         clave = nombre_de_hoja(h.alternativa, h.anio)
         lay = doc.layouts.new(clave)
         lay.page_setup(size=A3_MM, margins=(0, 0, 0, 0), units='mm')
-        res.avisos += _dibujar(lay, h, area, sistema, ingresos_presentes)
+        res.avisos += _dibujar(lay, h, area, sistema, ingresos_presentes, sin_dato)
         res.hojas.append({'hoja': clave, 'alternativa': h.alternativa, 'anio': int(h.anio)})
+    res.avisos += [f'{len(ids)} {causa} en la red del área (se rotulan «sin dato»): {"; ".join(ids)}'
+                   for causa, ids in sin_dato.items()]
     if 'Layout1' in doc.layouts and len(doc.layouts) > 2:
         doc.layouts.delete('Layout1')  # la hoja vacía que crea ezdxf
     dxf = destino / f'{nombre}.dxf'

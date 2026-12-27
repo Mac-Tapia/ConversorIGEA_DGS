@@ -400,3 +400,5 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
   `pytest tests/test_criterios_reentreno.py -k rf184` pasa, en rojo sin el cambio.
 - [x] T65 EPISODIOS-QUE-ENSENAN (22-12). RF-185. El aviso de reentreno de las dos PINN cuenta los episodios que enseñan a
   cada una, no los ficheros. Hecho cuando: `pytest tests/test_criterios_reentreno.py -k rf185` pasa, en rojo sin el cambio.
+- [x] T66 COMPARAR-CON-LO-ENTRENADO (27-12). RF-186. Un paquete preparado que nunca se entrenó no impide preparar otro.
+  Hecho cuando: `pytest tests/test_criterios_reentreno.py -k rf186` pasa, en rojo sin el cambio.

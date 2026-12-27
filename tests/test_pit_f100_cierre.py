@@ -153,7 +153,8 @@ def test_107_rf234_la_modificacion_2025_hoja_a_hoja(tmp_path, monkeypatch, perfi
     f100.guardar_ajustes(raiz, anio_base=2025, registros={'AV': ['TMB1T2'], 'AO': ['B-PN1T1']})
     contexto = {'estructura': estructura, 'medidores': medidores,
                 'huella': f100.huella_de_contexto(medidores, estructura)}
-    estado = f100.construir_en_espacio(raiz, contexto=contexto)
+    # Sin conservar lo publicado: esta prueba mide lo que el conversor produce por sí solo contra lo entregado.
+    estado = f100.construir_en_espacio(raiz, contexto=contexto, conservar=False)
     assert estado['libro'], estado.get('motivo')
     comp = cierre.comparar_con_referencia(raiz / f100.CARPETA / estado['libro'], plantilla, estado=estado)
     informe = cierre.texto(comp, titulo='F-100 de la modificación 2025 reconstruido con las fuentes del espacio')

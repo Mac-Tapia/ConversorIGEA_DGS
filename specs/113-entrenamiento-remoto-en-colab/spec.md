@@ -734,6 +734,10 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
   episodios que enseñan a ese modelo, desde su modelo en uso; cada episodio se lee una vez, con un tope de tiempo por
   vista, y MIENTRAS queden episodios por revisar el aviso dirá que la cuenta es parcial. Cambia RF-105 y RF-150 en lo que
   cuentan estas dos familias.
+- RF-186: (27-12: siete paquetes del 19 al 21-12 sin ningún candidato impedían preparar los nuevos; el de obras exigía 98
+  episodios más que los de un paquete que nunca se entrenó) EL SISTEMA comparará el dataset nuevo con el del último
+  paquete de la familia que dejó un candidato o que Colab empezó, no con el último preparado; sin ninguno, el paquete
+  sale. Cambia, en RF-97 y RF-155, el paquete con que se compara.
 
 ## Casos límite
 

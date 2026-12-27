@@ -271,7 +271,11 @@
       'utf-8' codec can't encode character '\ude2f' … surrogates not allowed`, el mismo de la corrida real.
 - [x] T30. Las alternativas y las observaciones de los planes anteriores entran en el dataset. (RF-62 a RF-65)
       Hecho cuando: `pytest -q tests/test_historia_regulatoria_116.py` en verde y la base real suma sus filas sin bajas.
-- [ ] T31. Las alternativas y las observaciones del VAD de todos sus periodos, con su propio lector. (RF-62)
+- [ ] T32. El asistente de conocimiento aprende de las observaciones y las alternativas de los planes anteriores. (RF-66)
+      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k historia` en verde y el corpus real las lleva en su paquete.
+- [x] T31. Las alternativas y las observaciones del VAD de todos sus periodos, con su propio lector. (RF-62, RF-67)
       Hecho cuando: `alternativas_vad.jsonl` y `observaciones_vad.jsonl` salen de los informes publicados y entran en la base.
       Medido (2026-12-24): el lector del PIT, sobre nueve informes de absolución del VAD, toma índices y títulos por
       observaciones y no reconoce ninguna conclusión.
+      Hecho (2026-12-27): `tools/historia_pit.py --tarea vad` saca 1 534 observaciones de los catorce informes de absolución
+      publicados (2022-2026 y 2026-2030), 1 493 con su conclusión. Esos informes no comparan alternativas: su fichero sale vacío.

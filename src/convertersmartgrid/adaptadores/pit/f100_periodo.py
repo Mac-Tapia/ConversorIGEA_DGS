@@ -24,12 +24,15 @@ from typing import Any
 from ...aplicacion import fuentes_empresa as fe
 from ...dominio.pit import PitError
 from ...dominio.util import sha256_file, write_json_atomic
+from . import f100_barras
 from . import formatos_plantilla as fp
 
 CARPETA = Path('derivados') / 'pit_f100'
 ESTADO = 'estado.json'
 AJUSTES = 'ajustes.json'
 CONFIG = Path(__file__).resolve().parents[4] / 'config' / 'pit_f100_fuentes.json'
+#: La versión del método: al cambiar lo que se escribe con las mismas fuentes, sube, y el libro se rehace solo.
+METODO = '107:RF-330..347'
 #: El nombre del libro que se construye: el de la plantilla con el sufijo del periodo nuevo.
 SUFIJO = '_periodo_{anio}'
 
@@ -61,7 +64,8 @@ _LETRA = re.compile(r'^[A-Z]{1,3}$')
 
 
 def guardar_ajustes(raiz: Path | str, *, anio_base: Any = _SIN_CAMBIO, registros: Any = _SIN_CAMBIO,
-                    f107_muestra: Any = _SIN_CAMBIO, sein_maxima: Any = _SIN_CAMBIO) -> dict[str, Any]:
+                    f107_muestra: Any = _SIN_CAMBIO, sein_maxima: Any = _SIN_CAMBIO,
+                    barras: Any = _SIN_CAMBIO) -> dict[str, Any]:
     """Los ajustes del operador: el año base del periodo nuevo (sin él, el de la medición), en «Registros» qué
     medidores van a cada columna cuando el formato no lo dice (107:RF-232: dos barras de la misma tensión en una SET),
     la muestra de los modelos del F-107 (107:RF-236, ``{'desde': año, 'hasta': año}``; sin ella, toda la historia) y el
@@ -79,6 +83,10 @@ def guardar_ajustes(raiz: Path | str, *, anio_base: Any = _SIN_CAMBIO, registros
             if not fp.ANIO_MIN <= instante.year <= fp.ANIO_MAX:
                 raise PitError(f'máxima del SEIN: el año {instante.year} está fuera de {fp.ANIO_MIN}–{fp.ANIO_MAX}')
             datos['sein_maxima'] = instante.isoformat(sep=' ', timespec='minutes')
+    if barras is not _SIN_CAMBIO:
+        # 107:RF-341: alimentador → código de barra del F-100, para las SET que la estructura no permite ubicar.
+        datos['barras'] = {str(a).strip().upper(): str(b).strip() for a, b in dict(barras or {}).items()
+                           if str(a).strip() and str(b or '').strip()}
     if f107_muestra is not _SIN_CAMBIO:
         muestra = {}
         for k, v in dict(f107_muestra or {}).items():
@@ -145,10 +153,13 @@ def huella_de_entradas(raiz: Path | str, config: Mapping[str, Any] | None = None
         partes.append('registros=' + json.dumps(ajustes['registros'], sort_keys=True))
     if ajustes.get('f107_muestra'):
         partes.append('f107_muestra=' + json.dumps(ajustes['f107_muestra'], sort_keys=True))
+    if ajustes.get('barras'):
+        partes.append('barras=' + json.dumps(ajustes['barras'], sort_keys=True))
     if ajustes.get('sein_maxima'):
         partes.append(f'sein_maxima={ajustes["sein_maxima"]}')
     if contexto and contexto.get('huella'):
         partes.append(f'contexto={contexto["huella"]}')
+    partes.append(f'metodo={METODO}')
     partes.append(json.dumps({'reglas': config['reglas'], 'calcular': config.get('calcular'),
                              'productores': config.get('productores')}, sort_keys=True))
     return hashlib.sha256('\n'.join(partes).encode('utf-8')).hexdigest()
@@ -195,7 +206,8 @@ def hojas_de_entrada(raiz: Path | str, config: Mapping[str, Any] | None = None,
             'anio_base_plantilla': estado.get('anio_base_plantilla'), 'al_dia': al_dia(raiz, config, contexto),
             'cierre': estado.get('cierre'), 'motivo': estado.get('motivo', ''),
             'registros': estado.get('registros') or [], 'declaradas': ajustes.get('registros') or {},
-            'f107_muestra': ajustes.get('f107_muestra') or {}, 'sein_maxima': ajustes.get('sein_maxima')}
+            'f107_muestra': ajustes.get('f107_muestra') or {}, 'sein_maxima': ajustes.get('sein_maxima'),
+            'barras': ajustes.get('barras') or {}}
 
 
 def _anio_de_la_medicion(clasificacion: fp.Clasificacion, tablas: Any) -> int | None:
@@ -213,8 +225,11 @@ def _anio_de_la_medicion(clasificacion: fp.Clasificacion, tablas: Any) -> int | 
 def construir_en_espacio(raiz: Path | str, *, progreso: Callable[[str], None] | None = None,
                          config: Mapping[str, Any] | None = None, forzar: bool = False,
                          productores: Mapping[str, Callable[..., Any]] | None = None,
-                         contexto: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                         contexto: Mapping[str, Any] | None = None, conservar: bool = True) -> dict[str, Any]:
     """Construye el F-100 del periodo nuevo en ``derivados/pit_f100`` y deja su estado.
+
+    ``conservar`` (107:RF-330): lo que ninguna fuente trae mantiene lo que la plantilla publica para ese mismo año (la
+    historia de ventas, PBI y clientes; y todo el libro si el año base es el suyo). Sin él, queda como hueco.
 
     ``contexto`` es lo de la empresa que no es una fuente del módulo: la estructura (SET de cada alimentador y
     medidor), el libro «medidor por alimentador» de la calibración y su ``huella`` (``huella_de_contexto``).
@@ -277,19 +292,25 @@ def construir_en_espacio(raiz: Path | str, *, progreso: Callable[[str], None] | 
 
     def recalcular(wb: Any, _clas: fp.Clasificacion) -> dict[str, Any]:
         from .recalculo import calcular as calc
+        # 107:RF-345: las barras que el F-113 halló nuevas entran al final, con todas las hojas ya escritas en su sitio.
+        base, nuevas = entorno.get('barras_nuevas') or (None, [])
+        corridas = f100_barras.insertar(wb, base, nuevas) if base and nuevas else {}
         avisar(f'Calculando {", ".join(calcular)}')
-        return calc(wb, calcular, nombre=nombre) if calcular else {}
+        calculadas = calc(wb, calcular, nombre=nombre) if calcular else {}
+        if base and (f113 := entorno['informes'].get('f113')):
+            f113['avisos'] += f100_barras.cargas_que_no_llegan(base, calculadas.get('hojas') or {}, f113['incorporadas'], nuevas)
+        return {**calculadas, 'formulas_corridas': corridas}
     # Los productores de hoja (Registros, F-106) leen del entorno lo que no está en las tablas de las fuentes; dejan en
     # ``informes`` lo que comprobaron (la barra y su medidor, el balance contra sus alimentadores), que queda al lado
     # del libro para que el operador vea de dónde sale cada columna.
     entorno: dict[str, Any] = {'fuentes': {c: (fe.ruta(raiz, f['id']) if f['cargada'] and not f['plantilla'] else None)
                                            for c, f in filas.items()},
                                'contexto': dict(contexto or {}), 'ajustes': leer_ajustes(raiz),
-                               'motivos': motivos, 'progreso': avisar, 'informes': {}}
+                               'motivos': motivos, 'progreso': avisar, 'informes': {}, 'conservar': conservar}
     resultado = fp.construir_libro(plantilla, _carpeta(raiz) / nombre, anio_base=int(anio), fuentes=fuentes,
                                    reglas=config['reglas'], motivos=motivos, clasificacion=clas, progreso=avisar,
                                    tras_escribir=recalcular,
-                                   productores_hoja=prod.productores_de_hoja(config, entorno))
+                                   productores_hoja=prod.productores_de_hoja(config, entorno), conservar=conservar)
     calculado = resultado.pop('calculado') or {}
     write_json_atomic(_carpeta(raiz) / 'calculado.json', calculado)
     for clave, informe in entorno['informes'].items():
@@ -305,6 +326,7 @@ def construir_en_espacio(raiz: Path | str, *, progreso: Callable[[str], None] | 
     huecos = [{'hoja': h['hoja'], **x} for h in resultado['hojas'] for x in h['huecos']]
     errores = {k: v for k, v in (calculado.get('errores') or {}).items() if v}
     cierre = {'huecos': len(huecos), 'celdas_sin_fuente': sum(x['celdas'] for x in huecos),
+              'celdas_publicadas': sum(h['conservadas'] for h in resultado['hojas']),
               'calculadas': sorted((calculado.get('hojas') or {})), 'errores_de_calculo': errores,
               'completo': not huecos and not errores and bool(calculado.get('hojas'))}
     estado = {**resultado, 'huella': huella, 'fecha': ahora, 'cierre': cierre, 'motivo': '',

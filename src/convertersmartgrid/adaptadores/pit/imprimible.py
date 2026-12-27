@@ -28,7 +28,7 @@ from typing import Any
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.pit import PitError
 
-__all__ = ['CARPETA_IMPRESA', 'ELECTRONICOS', 'imprimir_expediente', 'pdf_de_texto']
+__all__ = ['CARPETA_IMPRESA', 'ELECTRONICOS', 'imprimir_expediente', 'organizacion_propuesta', 'pdf_de_texto']
 
 #: Al lado del expediente, no dentro: la relación de sustento no se lista a sí misma impresa.
 CARPETA_IMPRESA = '{nombre}_impreso'
@@ -119,6 +119,34 @@ def _paginas_de(ruta: Path) -> tuple[list[Any] | None, str]:
     return [lineas[i:i + _LINEAS] for i in range(0, max(len(lineas), 1), _LINEAS)], ''
 
 
+def organizacion_propuesta(carpeta: Path | str) -> dict[str, Any]:
+    """107:RF-324: los volúmenes del expediente cuando nadie los declara. Se imprimen los textos en Word y los PDF (los
+    formatos y los unifilares), y se folian (num. 5.5); los libros, los JSON, el KMZ y el DXF van en medio electrónico
+    (num. 5.6). Un libro oficial sin su PDF se queda en su volumen, para que la impresión lo nombre como hueco."""
+    carpeta = Path(carpeta)
+    nombres = sorted(r.relative_to(carpeta).as_posix() for r in carpeta.rglob('*') if r.is_file())
+    libros = json.loads((carpeta / 'libros.json').read_text(encoding='utf-8')) if 'libros.json' in nombres else {}
+    oficiales = {str(l['fichero']) for l in libros.get('libros') or () if l.get('fichero')}
+    oficiales |= {n for n in nombres if '/' not in n and n.startswith('F-000-') and n.endswith('.xlsx')}
+    grupos: dict[str, list[str]] = {'Memoria y resumen ejecutivo': [], 'Formatos de la Norma Tarifas': [],
+                                    'Unifilares y otros sustentos': []}
+    memoria, formatos, otros = grupos.values()
+    for n in nombres:
+        base, _punto, sufijo = n.rpartition('.')
+        if sufijo.lower() == 'docx':
+            memoria.append(n)
+        elif sufijo.lower() == 'pdf':
+            (formatos if f'{base}.xlsx' in oficiales else otros).append(n)
+        elif n in oficiales and f'{base}.pdf' not in nombres:
+            formatos.append(n)
+    volumenes, documentos = [], {}
+    for titulo, suyos in grupos.items():
+        if suyos:
+            volumenes.append({'volumen': ('I', 'II', 'III')[len(volumenes)], 'titulo': titulo})
+            documentos |= {n: volumenes[-1]['volumen'] for n in suyos}
+    return {'volumenes': volumenes, 'documentos': documentos, 'electronicos': [n for n in nombres if n not in documentos]}
+
+
 def imprimir_expediente(carpeta: Path | str, organizacion: Mapping[str, Any], registro: RegistroNormativo,
                         *, rotulo: str = '') -> dict[str, Any]:
     """Imprime el expediente por volúmenes (num. 5.5, 107:RF-112).
@@ -179,6 +207,8 @@ def imprimir_expediente(carpeta: Path | str, organizacion: Mapping[str, Any], re
         salida_vol.append({'volumen': nombre_vol, 'titulo': titulo, 'pdf': str(ruta), 'folio_desde': desde,
                            'folio_hasta': folio - 1})
     volumenes = {'volumenes': [{'volumen': str(v['volumen']), 'titulo': str(v.get('titulo') or '')} for v in lista],
-                 'documentos': {f: {'volumen': d['volumen'], 'folios': d['folios']} for f, d in folios.items()}}
+                 'documentos': {f: {'volumen': d['volumen'], 'folios': d['folios']} for f, d in folios.items()},
+                 'electronicos': list(organizacion.get('electronicos') or ()),
+                 'sin_imprimir': {h['fichero']: h['causa'] for h in huecos}}
     return {'carpeta': str(destino), 'volumenes_impresos': salida_vol, 'folios': folios, 'volumenes': volumenes,
             'huecos': huecos}

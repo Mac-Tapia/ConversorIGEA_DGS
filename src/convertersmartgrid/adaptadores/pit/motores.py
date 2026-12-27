@@ -19,7 +19,7 @@ import os
 import threading
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 from ...dominio.pit import PitError
 from ...aplicacion.pit.red_area import RedArea
@@ -264,13 +264,17 @@ class RepartoN1:
 
     def __call__(self, red: RedArea, cargas: Mapping[str, tuple[float, float]], motor: str,
                  ids: Sequence[str]) -> list[Any]:
+        return self.repartir(_contingencia, [(red, cargas, motor, e) for e in ids])
+
+    def repartir(self, funcion: Callable[..., Any], casos: Sequence[tuple]) -> list[Any]:
+        """``funcion`` de cada caso, en su orden: cálculos que no dependen unos de otros. ``funcion`` es de módulo."""
         self.comprobar()
-        if self.procesos > 1 and len(ids) > 1:
+        if self.procesos > 1 and len(casos) > 1:
             try:
                 with _un_hilo_por_proceso():
                     if self._pool is None:
                         self._pool = ProcessPoolExecutor(max_workers=self.procesos)
-                    futuros = [self._pool.submit(_contingencia, red, cargas, motor, e) for e in ids]
+                    futuros = [self._pool.submit(funcion, *c) for c in casos]
                 salida = []
                 for f in futuros:
                     if self.cancel is not None and self.cancel.is_set():
@@ -285,7 +289,7 @@ class RepartoN1:
                 self.__exit__()
                 self.procesos = 1
         salida = []
-        for e in ids:
+        for c in casos:
             self.comprobar()
-            salida.append(_contingencia(red, cargas, motor, e))
+            salida.append(funcion(*c))
         return salida

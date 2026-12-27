@@ -10,7 +10,7 @@ import pytest
 
 from convertersmartgrid.adaptadores.pit import escalera, obra_set_nueva
 from convertersmartgrid.adaptadores.pit.alternativas import _inversion, aplicar
-from convertersmartgrid.adaptadores.pit.red_pandapower import _con_traslados
+from convertersmartgrid.adaptadores.pit.red_pandapower import con_traslados
 from convertersmartgrid.aplicacion.modulos_estandar import AUXILIARES, CatalogoObras, ModuloDeObra
 from convertersmartgrid.aplicacion.pit.red_area import RedArea
 from convertersmartgrid.aplicacion.pit.sitio_set import cargas_por_sed, leer_carga_ubicada, segundo_sitio
@@ -126,9 +126,9 @@ def test_107_rf288_el_traslado_mueve_la_demanda_sin_cambiar_el_total():
     cambios = _plantear(red)[1]
     nueva = aplicar(red, cambios)
     cargas = {'V23': (10.0, 4.0)}
-    con = _con_traslados(nueva, cargas)
+    con = con_traslados(nueva, cargas)
     assert con['V23'] == pytest.approx((4.0, 1.6)) and con['SET nueva Vieja/barra media'] == pytest.approx((6.0, 2.4))
-    assert cargas == {'V23': (10.0, 4.0)} and _con_traslados(red, cargas) == cargas
+    assert cargas == {'V23': (10.0, 4.0)} and con_traslados(red, cargas) == cargas
     antes, despues = calcular(red, cargas), calcular(nueva, cargas)
     assert antes.converge and despues.converge
     assert despues.cargabilidad_pct['t'] < 0.5 * antes.cargabilidad_pct['t']

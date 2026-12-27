@@ -24061,7 +24061,9 @@ def colab_preparar(familia: str, dataset: str) -> dict:
         m = er.preparar_paquete(dataset, familia=familia, revision=previa['revision'],
                                 destino=Path(previa['destino']), repositorio=repositorio,
                                 factibilidad=factibilidad_de_carpeta,
-                                anterior=er.leer_preparados(registro_colab()).get(familia))         # 113:RF-97
+                                anterior=er.anterior_entrenado(                                     # 113:RF-186
+                                    registro_colab(), familia,
+                                    er.carpetas_de_candidatos(Path(previa['destino']).parent)))
     except (er.PaqueteProhibido, ValueError, OSError) as exc:
         raise UserError(f'No se preparó el paquete: {exc}') from exc
     er.registrar_preparado(registro_colab(), familia=familia, origen=dataset, ejemplos=er.ejemplos_de(dataset),

@@ -106,6 +106,14 @@ test('107:RF-226 el libro con su fecha y su huella, y cada hoja con su estado', 
   assert.ok(html.includes('value="2026"'), 'el año base del periodo nuevo a la vista');
 });
 
+test('107:RF-330 lo que se conserva de lo ya publicado se dice, y no cuenta como hoja sin fuente', async () => {
+  const { pintar } = await cargar();
+  const hojas = [{ hoja: 'F-104', tipo: 'entrada', estado: 'publicada', conservadas: 120 }];
+  const html = pintar({ ...ESTADO, hojas, cierre: { ...ESTADO.cierre, celdas_publicadas: 120 } });
+  assert.ok(html.includes('Publicada') && html.includes('120 ya publicadas') && html.includes('Hojas de entrada (1/1)'), html);
+  assert.ok(!pintar(ESTADO).includes('ya publicadas'));
+});
+
 test('107:RF-225 mientras se reconstruye no se sube ni se pulsa; sin texto de sobra', async () => {
   const { pintar, pasoDeTrabajo } = await cargar();
   const html = pintar(ESTADO, true);

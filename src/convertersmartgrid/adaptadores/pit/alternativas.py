@@ -464,6 +464,23 @@ def _huella(datos: Any) -> str:
     return hashlib.sha256(json.dumps(datos, sort_keys=True, default=str).encode('utf-8')).hexdigest()
 
 
+def reglas_de_la_comparacion(registro: RegistroNormativo, fecha: str | None
+                             ) -> tuple[dict[str, dict[str, Any]], dict[str, str], dict[str, Any], list[str]]:
+    """(reglas vigentes, las ambiguas con su texto, las citadas, avisos) con que se comparan las alternativas o los planes."""
+    # 107:RF-20: la comparación dentro del horizonte de la norma (3.14), y sus reglas citadas (5.9.3, 11.3, 17.2, 24.2).
+    citadas, avisos = norma_pit.reglas_citadas(registro, fecha)
+    reglas, ambiguas = {}, {}
+    for c in _REGLAS + (norma_pit.FACTOR_PERDIDAS, norma_pit.NIVELES) + tuple(citadas) + (norma_pit.N1,):
+        try:
+            r = _regla(registro, c, fecha)
+        except ReglaAmbigua as exc:
+            ambiguas[c] = str(exc)  # justificado: se nombra en los motivos de cada alternativa (RN-AMB)
+            continue
+        if r is not None:
+            reglas[c] = r
+    return reglas, ambiguas, citadas, avisos
+
+
 def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Mapping[int, Mapping[str, tuple]],
             anios: Iterable[int], registro: RegistroNormativo, tablas: Mapping[str, Any], *,
             fecha: str | None = None, motor: str = 'abierto', cancel: threading.Event | None = None,
@@ -495,18 +512,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
     tipos_n1 = tuple(tipos_n1 or _tipos_n1(limites))
     n1 = n1 if n1 is not None else RepartoN1()
     norma = norma_pit
-    # 107:RF-20: la comparación dentro del horizonte de la norma (3.14), y sus reglas citadas (5.9.3, 11.3, 17.2, 24.2).
     anios, avisos_norma = norma.anios_de_alternativas(registro, anios, fecha)
-    citadas, avisos_citadas = norma.reglas_citadas(registro, fecha)
-    reglas, ambiguas = {}, {}
-    for c in _REGLAS + (norma.FACTOR_PERDIDAS, norma.NIVELES) + tuple(citadas) + (norma.N1,):
-        try:
-            r = _regla(registro, c, fecha)
-        except ReglaAmbigua as exc:
-            ambiguas[c] = str(exc)  # justificado: se nombra en los motivos de cada alternativa, abajo (RN-AMB)
-            continue
-        if r is not None:
-            reglas[c] = r
+    reglas, ambiguas, citadas, avisos_citadas = reglas_de_la_comparacion(registro, fecha)
     # 107:RF-67: el flujo de todos los años del horizonte (3.14), no solo los del diagnóstico (5.9.4: 1-5, 8 y 10); los
     # pedidos sin demanda siguen dejando la alternativa incompleta, los demás se interpolan (RF-68) o faltan (RF-69).
     horizonte = norma.anios_del_horizonte(registro, anios, fecha)
@@ -693,6 +700,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
 # 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
 kv_del_elemento = _kv_del_elemento
 pct_del_elemento = _pct_del_elemento
+huella_de_demanda = _huella                 # 107:RF-323: la comparación de los planes
+inversion_por_nivel = _inversion_por_nivel
 coym_de_cambios = _coym                       # 107:RF-297: las piezas del valor presente, para los planes
 factores_de_carga = _factores_de_carga
 inversion_de_cambios = _inversion

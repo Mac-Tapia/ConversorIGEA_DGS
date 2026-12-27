@@ -7,6 +7,7 @@ import { FileDrop } from '../../shared/ui';
 /** 107:RF-226: el estado de cada hoja de entrada como lo lee el operador. */
 const ESTADO_HOJA: Record<string, string> = {
   actualizada: 'Actualizada', sin_fuente: 'Sin fuente', sin_cambios: 'Sin cambios',
+  publicada: 'Publicada',
 };
 export const LIBROS_F100 = '.xlsx,.xlsm,.xls,.xlsb';
 
@@ -191,6 +192,7 @@ export function VistaF100({ estado, enCurso, anio, setAnio, subir, fijarAnio, re
           <a href={libroUrl} download>{estado.libro}</a>
           {' · '}{fecha(estado.construido)} · {estado.huella?.slice(0, 8)}
           {cierre && (cierre.completo ? ' · completo' : ` · ${cierre.celdas_sin_fuente} celdas sin fuente`)}
+          {cierre?.celdas_publicadas ? ` · ${cierre.celdas_publicadas} ya publicadas` : ''}
         </p>
       )}
       {hojas.length > 0 && (

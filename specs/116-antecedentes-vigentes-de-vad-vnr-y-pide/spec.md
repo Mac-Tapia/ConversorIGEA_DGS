@@ -261,6 +261,10 @@ ingresar a los MADRL».
 - RF-64: CUANDO se actualice la base solo con la historia, EL SISTEMA no dará de baja las filas de las demás tablas.
 - RF-65: SI un documento no nombra empresa y sí su área de demanda, ENTONCES EL SISTEMA guardará sus filas a nombre del
   área. (2026-12-24: 162 de 406 alternativas venían de informes del regulador sobre un área entera y se perdían.)
+- RF-66: CUANDO se arme el corpus del asistente de conocimiento, EL SISTEMA llevará las observaciones por tema, por periodo y por
+  empresa, y cada comparación de alternativas cuya elegida conste, con la partición de su dataset.
+- RF-67: CUANDO se lea un informe de absolución del VAD, EL SISTEMA dará cada observación con lo que pide, su análisis y su
+  conclusión, aunque el informe no numere sus observaciones, y con el periodo que nombra el propio informe.
 
 ## Requisitos no funcionales
 

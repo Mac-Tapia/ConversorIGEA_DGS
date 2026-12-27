@@ -381,7 +381,11 @@ def test_real_cada_libro_de_clientes_tiene_su_mes_sin_perfil():
     2026: «MMAAclientesImportantes»)."""
     catalogo = dm.catalogar_libros_clientes(_sub_real('4.'), None)
     assert catalogo and lpa.anios_de(lpa.arbol_de_libros(_sub_real('4.')))
-    sin_mes = [x.nombre for x in catalogo if x.anio is not None and not x.activo]
+    # 013:RF-1 — si la distribuidora vuelve a entregar un mes en otro libro, vale el más reciente y el anterior queda sin
+    # usar, con su aviso; el mes sigue cubierto. Cualquier otro libro inactivo es un fallo.
+    activos = {x.mes for x in catalogo if x.activo}
+    sin_mes = [x.nombre for x in catalogo if x.anio is not None and not x.activo
+               and not (x.mes in activos and any('duplicados' in a for a in x.avisos))]
     assert not sin_mes, sin_mes
     assert all(x.mes and x.mes[:4] == f'{x.anio:04d}' for x in catalogo if x.anio)
 

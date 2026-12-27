@@ -163,16 +163,27 @@ def hojas_factibilidad(aceptadas: Sequence[Mapping[str, Any]], titular_del_area:
 
 
 # --------------------------------------------------------------------------------------- F-200 y F-205 (RF-192, RF-194)
-def sets_del_ser(red: Any, cambios: Iterable[Mapping[str, Any]]) -> list[str]:
-    """Las SET del Sistema Eléctrico a Remunerar: las de los elementos de la alternativa elegida, por su ``set`` o por
-    la SET de sus barras en la red del área."""
-    set_de_barra = {str(b.get('id')): b.get('set') for b in ((getattr(red, 'elementos', {}) or {}).get('barra') or ())}
+def set_de_cada_barra(red: Any, filas: Iterable[Mapping[str, Any]] = ()) -> dict[str, str]:
+    """Barra de la red → su SET, con el nombre que le da la demanda. La red de un ``.pfd`` nombra «SET + barra» la de cada
+    barra de carga, y le añade su carga si la barra tiene varias; con el F-120 (``filas``) se vuelve a la SET (107:RF-328)."""
+    nombres = {f'{f.get("set")} {f.get("barra")} '.upper(): str(f.get('set')) for f in filas}
+
+    def de_la_demanda(nombre: str) -> str:
+        return next((s for n, s in nombres.items() if f'{nombre} '.upper().startswith(n)), nombre)
+    return {str(b.get('id')): de_la_demanda(str(b['set'])) for b in ((getattr(red, 'elementos', {}) or {}).get('barra') or ()) if b.get('set')}
+
+
+def sets_del_ser(red: Any, cambios: Iterable[Mapping[str, Any]], set_de_barra: Mapping[str, str] | None = None) -> list[str]:
+    """Las SET del Sistema Eléctrico a Remunerar: las de los elementos de la alternativa elegida, por la SET de sus barras
+    en la red del área o por su ``set``."""
+    set_de_barra = set_de_cada_barra(red) if set_de_barra is None else set_de_barra
     sets: set[str] = set()
     for c in cambios:
         e = c.get('elemento') or {}
-        candidatos = [e.get('set'), *(set_de_barra.get(str(e.get(k))) for k in ('hv', 'lv', 'mv', 'desde', 'hasta',
-                                                                              'barra', 'bus'))]
-        sets |= {str(s) for s in candidatos if s}
+        if not isinstance(e, Mapping):                         # una baja nombra el elemento por su id
+            continue
+        de_barra = {set_de_barra.get(str(e.get(k))) for k in ('hv', 'lv', 'mv', 'desde', 'hasta', 'barra', 'bus')} - {None}
+        sets |= de_barra or ({str(e['set'])} if e.get('set') else set())
     return sorted(sets)
 
 
@@ -205,7 +216,7 @@ def hojas_alternativas(comparacion: Mapping[str, Any], precios: Mapping[str, Any
 # ---------------------------------------------------------------------------------------------- F-300 (RF-195 a RF-198)
 def _inversion_por_anio(alternativa: Mapping[str, Any], cambios: Iterable[Mapping[str, Any]]
                         ) -> dict[int | None, float]:
-    anio_de = {str((c.get('elemento') or {}).get('id')): c.get('anio') for c in cambios}
+    anio_de = {str(c['elemento'].get('id')): c.get('anio') for c in cambios if isinstance(c.get('elemento'), Mapping)}
     detalle = alternativa.get('inversion_detalle') or {}
     out: dict[int | None, float] = {}
     for x in [*((detalle.get('oficial') or {}).get('valorados') or ()), *(detalle.get('empresa') or ())]:
@@ -308,7 +319,8 @@ def hojas_de_la_fuente(ruta: Path | str, *, ya: Iterable[str] = ()) -> list[Hoja
 
 # --------------------------------------------------------------------------------------------------- reserva (RF-199)
 def hoja_transformadores(red: Any, f120_set: Hoja | None, *, area: str, fc_por_set: Mapping[str, float] | None = None,
-                         titular: str | None = None, anios: int = 10) -> Hoja | None:
+                         titular: str | None = None, anios: int = 10, set_de_barra: Mapping[str, str] | None = None
+                         ) -> Hoja | None:
     """107:RF-199: «TRANSFORMADORES», la Plantilla de Carga de Datos de la reserva compartida: un transformador de
     potencia por fila con su área, empresa, SET, año de operación, tipo de sistema, código de Módulo Estándar y factor
     de carga, y la demanda de su SET en los años 1 a ``anios`` (del F-120 por SET, año 0 fuera). Lo que la red no
@@ -326,19 +338,24 @@ def hoja_transformadores(red: Any, f120_set: Hoja | None, *, area: str, fc_por_s
     filas: list[list[Any]] = [['Área de Demanda', 'Subgrupo', 'Empresa de Distribución', 'Nombre Subestación',
                                'Año Operación', 'Tipo sistema', 'Código de Módulo Estándar', 'Factor de Carga Promedio',
                                *(f'Año{i}' for i in range(1, anios + 1))]]
-    huecos = []
-    for t in sorted(trafos, key=lambda t: (str(t.get('set')), str(t.get('id')))):
-        s = str(t.get('set') or '')
+    # 107:RF-329: una causa, un aviso, con los transformadores que alcanza.
+    faltan: dict[str, list[str]] = {}
+    de_barra = set_de_barra or {}
+    set_de = lambda t: str(t.get('set') or next((de_barra[b] for k in ('lv', 'mv', 'hv') if (b := str(t.get(k))) in de_barra), ''))
+    for t in sorted(trafos, key=lambda t: (set_de(t), str(t.get('id')))):
+        s = set_de(t)
         serie = demanda.get(s)
         if serie is None:
-            huecos.append(f'{t.get("id")}: su SET {s or "(sin SET)"} no está en el F-120 por SET: sin demanda por año')
+            faltan.setdefault('sin demanda por año, porque su SET no está en el F-120 por SET', []).append(
+                f'{t.get("id")} ({s or "sin SET"})')
         for campo, rotulo in (('modulo', 'código de Módulo Estándar'), ('tipo_sistema', 'tipo de sistema')):
             if not t.get(campo):
-                huecos.append(f'{t.get("id")}: la red no declara su {rotulo}')
+                faltan.setdefault(f'la red no declara su {rotulo}', []).append(str(t.get('id')))
         filas.append([area, t.get('subgrupo'), t.get('titular') or titular, s, t.get('anio_operacion'),
                       t.get('tipo_sistema'), t.get('modulo'), (fc_por_set or {}).get(s),
                       *((serie or [])[1:anios + 1] + [None] * max(0, anios - len((serie or [])[1:])))])
-    return Hoja('TRANSFORMADORES', 'Plantilla de Carga de Datos', filas, 'red del área y F-120 por SET', huecos)
+    return Hoja('TRANSFORMADORES', 'Plantilla de Carga de Datos', filas, 'red del área y F-120 por SET',
+                [f'{causa} ({len(ids)}): {"; ".join(ids)}' for causa, ids in faltan.items()])
 
 
 # ------------------------------------------------------------------------------------------------- emisión (RF-200, 201)
@@ -386,13 +403,17 @@ def hojas_del_expediente(carpeta: Path | str, *, area: str, anio_0: int, red: An
                          alternativas: Sequence[Mapping[str, Any]] = (), elegida: Mapping[str, Any] | None = None,
                          precios: Mapping[str, Any] | None = None, coym: Mapping[str, Any] | None = None,
                          tabla_modulos: Any = None, fuente_modulos: Path | None = None,
-                         titular: str | None = None) -> dict[str, Any]:
+                         publicado: Mapping[str, Any] | None = None, titular: str | None = None) -> dict[str, Any]:
     """107:RF-201: todas las hojas de trabajo del expediente vigente que el armado puede sacar de lo calculado, escritas
-    en sus libros, con el sustento de cada libro y los pendientes (la hoja que no sale y por qué)."""
+    en sus libros, con el sustento de cada libro y los pendientes (la hoja que no sale y por qué). ``publicado``
+    (107:RF-328): el libro de demanda que ya las trae; la que está en él no se repite ni se da por falta."""
     hojas: list[Hoja] = []
     pendientes: list[str] = []
+    en_el_libro = {h.upper() for h in (publicado or {}).get('hojas') or ()}
 
     def poner(h: Hoja | None, pieza: str, causa: str) -> None:
+        if pieza.upper() in en_el_libro:
+            return
         if h is None:
             pendientes.append(f'{pieza}: {causa}')
             return
@@ -408,18 +429,19 @@ def hojas_del_expediente(carpeta: Path | str, *, area: str, anio_0: int, red: An
     poner(hoja_por_set('F-116 (SET)', 'F-100', usuarios.get('F-116') or (), anio_0, con_usuario=True),
           'F-116 (SET)', 'sin usuarios libres ni cargas incorporadas (F-116)')
     f120 = ((resumen or {}).get('filas') or {}).get('F-120') or ()
+    set_de_barra = set_de_cada_barra(red, f120)
     f120_set = hoja_por_set('F-120 (SET)', 'F-100', f120, anio_0)
     poner(f120_set, 'F-120 (SET)', 'sin el resumen de la demanda (F-120)')
     poner(hoja_por_set('F-120(SET)', 'F-200', f120, anio_0), 'F-120(SET)', 'sin el resumen de la demanda (F-120)')
     if elegida is not None:
-        sets = sets_del_ser(red, elegida.get('cambios') or ())
+        sets = sets_del_ser(red, elegida.get('cambios') or (), set_de_barra)
         poner(hoja_por_set('F-120 (SET)SER', 'F-200', f120, anio_0, sets=sets) if sets else None, 'F-120 (SET)SER',
               'sin F-120 en las SET del Sistema Eléctrico a Remunerar' if sets else 'la elegida no toca ninguna SET')
     else:
         pendientes.append('F-120 (SET)SER: sin alternativa elegida no hay Sistema Eléctrico a Remunerar')
     factib = hojas_factibilidad((demandas_nuevas or {}).get('aceptadas') or (), titular)
     hojas += factib
-    if not factib:
+    if not factib and not any(h.startswith('FACTIB') for h in en_el_libro):
         pendientes.append('Factib.: ninguna demanda nueva entró con su factibilidad de suministro (8.1.2.c)')
     if comparacion is not None:
         alts = hojas_alternativas(comparacion, precios)
@@ -448,7 +470,8 @@ def hojas_del_expediente(carpeta: Path | str, *, area: str, anio_0: int, red: An
         pendientes.append('INDIRECTOS SE, Parametros OC y hojas de módulo: sin la fuente de costos de transmisión')
     fc = {f.get('nombre'): f.get('fc') for f in ((fuentes.get('demanda_3b') or {}).get('salida') or {}).get(
         'f101', {}).get('filas') or () if f.get('nivel') == 'set'}
-    poner(hoja_transformadores(red, f120_set, area=area, fc_por_set=fc, titular=titular), 'TRANSFORMADORES',
+    poner(hoja_transformadores(red, f120_set, area=area, fc_por_set=fc, titular=titular, set_de_barra=set_de_barra),
+          'TRANSFORMADORES',
           'la red del área no tiene transformadores')
     libros = escribir_hojas(carpeta, hojas) if hojas else {}
     # Un rearmado sin alternativas no deja el F-300 de la vuelta anterior: el expediente no lleva un libro que ya no

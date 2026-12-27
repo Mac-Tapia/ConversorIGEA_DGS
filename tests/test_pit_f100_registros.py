@@ -206,7 +206,7 @@ def test_107_rf231_cabeceras_y_correspondencia():
     assert reg._set_de_cabecera(e, 'ALFAMAR') is None
 
 
-def test_107_rf233_rutas_de_la_web_con_el_contexto_y_la_declaracion():
+def test_107_rf233_rutas_de_la_web_con_el_contexto_y_la_declaracion(monkeypatch):
     """107:RF-232/233 — la web guarda la declaración de «Registros» con el año base y pasa a la construcción la
     estructura y el libro de medidores del espacio; sin estructura, el contexto queda vacío y no falla."""
     import types
@@ -216,7 +216,12 @@ def test_107_rf233_rutas_de_la_web_con_el_contexto_y_la_declaracion():
     assert rutas.AjustesF100(registros={'AV': ['X']}).registros == {'AV': ['X']}
     ctx = rutas.contexto_del_espacio(types.SimpleNamespace(root='.', demanda={}))
     assert set(ctx) == {'estructura', 'medidores', 'libro_red', 'suministros', 'usuarios_perfil', 'tensiones_pfd',
-                        'huella'}
+                        'huella', 'source_crs'}
+    # El CRS del espacio llega a la construcción y a su huella: sin él, el lector rechaza el bloque de cargas (107:RF-332).
+    from convertersmartgrid.presentacion.web import services
+    monkeypatch.setattr(services, 'crs_origen', lambda _ws: 'EPSG:32719')
+    con = rutas.contexto_del_espacio(types.SimpleNamespace(root='.', demanda={}, options={}))
+    assert ctx['source_crs'] == '' and con['source_crs'] == 'EPSG:32719' and con['huella'] != ctx['huella']
     assert ctx['tensiones_pfd'] is None                     # sin .pfd de referencia analizado (107:RF-235)
     assert ctx['medidores'] is None and ctx['suministros'] is None
     texto = Path(rutas.__file__).read_text(encoding='utf-8')

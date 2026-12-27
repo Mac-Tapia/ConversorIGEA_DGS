@@ -8,7 +8,7 @@ import pytest
 from convertersmartgrid.adaptadores.pit.alternativas import aplicar
 from convertersmartgrid.adaptadores.pit.escalera import remedios_de_tension
 from convertersmartgrid.adaptadores.pit.mejora_plan import cambiar_de_anio, compras, mejorar, movimientos
-from convertersmartgrid.adaptadores.pit.por_anio import Obra, _con_las_del_plan
+from convertersmartgrid.adaptadores.pit.por_anio import Obra, con_las_del_plan
 from convertersmartgrid.aplicacion.modulos_estandar import CatalogoObras, ModuloDeObra
 from convertersmartgrid.aplicacion.pit.red_area import RedArea
 
@@ -176,6 +176,6 @@ def test_107_rf302_digsilent_confirma_las_obras_del_plan_mejorado():
     """107:RF-302 con 114:RF-80 — la elegida de cada año lleva las obras que quedaron en él; el año sin obras, ninguna."""
     esc = [{'anio': a, 'resultado': {'eleccion': {'elegida': 'x'}, 'candidatas': [{'nombre': 'x', 'cambios': [_alta('T')]}]}}
            for a in (2030, 2032)]
-    uno, otro = _con_las_del_plan(esc, [Obra('a', 2030, [_alta('L')])])
+    uno, otro = con_las_del_plan(esc, [Obra('a', 2030, [_alta('L')])])
     assert [c['elemento']['id'] for c in uno['resultado']['candidatas'][0]['cambios']] == ['L']
     assert otro['resultado']['eleccion']['elegida'] is None and esc[1]['resultado']['eleccion']['elegida'] == 'x'

@@ -198,8 +198,9 @@ def tensiones(entorno: Mapping[str, Any] | None = None) -> fp.ProductorHoja:
                 kv = next((barras[k] for k in claves if k in barras), None)
                 if kv is None:
                     kv = next((del_pfd[k] for k in claves if k in del_pfd), None)
-                celdas[(r, c)] = kv
-                if kv is None:
+                if kv is not None:
+                    celdas[(r, c)] = kv
+                else:
                     motivo = next((sin_pfd[k] for k in claves if k in sin_pfd), None)
                     nombre = etiquetas[-1] if etiquetas else f'fila {r}'
                     sin.append(f'{nombre}: {motivo}' if motivo else nombre)
@@ -233,8 +234,45 @@ FABRICAS: dict[str, Callable[..., fp.ProductorHoja]] = {'tendencias': tendencias
                                                      'tensiones': tensiones, 'econometrico': _econometrico,
                                                      'tasas': _tasas, 'usuarios': _usuarios}
 
-#: Productores de clase (arman las tablas de una fuente). Ninguno aún: las fuentes se leen como tablas.
-PRODUCTORES: dict[str, Callable[..., Any]] = {}
+def _variables_por_columna(textos: Mapping[int, str]) -> dict[str, int]:
+    """La primera columna que nombra cada explicativa (PBI, población, tarifa…), sin las de su tasa de crecimiento."""
+    from .f100_econometrico import VARIABLES
+    salida: dict[str, int] = {}
+    for c, texto in sorted(textos.items()):
+        if 'tasa' in texto or 'crecim' in texto:
+            continue
+        for var, palabras in VARIABLES.items():
+            if var not in salida and any(p in texto for p in palabras):
+                salida[var] = c
+    return salida
+
+
+def exogenas(*, ruta: Any, clasificacion: fp.Clasificacion, **_: Any) -> list[fp.TablaFuente]:
+    """107:RF-338: las tablas del libro de exógenas. Una columna que nombra una explicativa lleva además el rótulo que esa
+    variable tiene en la plantilla: «PBI (Millones S/)» es el «PBI (Millones. S/. de 2007)» del formato aunque no se
+    escriban igual. Solo en tablas con una columna de años; las demás quedan como están."""
+    tablas = fp.tablas_de_fuente(ruta)
+    rotulos: dict[str, list[str]] = {}
+    for h in clasificacion.hojas:
+        textos: dict[int, str] = {}
+        for (_r, c), t in sorted(h.textos_cabecera.items()):
+            textos[c] = f'{textos.get(c, "")} {fp.normal(t)}'.strip()
+        suyas = _variables_por_columna(textos) if h.anios else {}
+        if 'PBI' not in suyas or len(suyas) < 2:
+            continue
+        cabeceras = {x.letra: x.cabecera for x in h.columnas_entrada}
+        for var, c in suyas.items():
+            rotulos.setdefault(var, []).append(cabeceras.get(fp.letra(c), ''))
+    for t in tablas:
+        if not t.filas or not any(all(fp.es_anio(f[c]) for f in t.filas) for c in range(len(t.columnas))):
+            continue
+        for var, c in _variables_por_columna({c: fp.normal(n) for c, n in enumerate(t.columnas)}).items():
+            t.columnas[c] = ' | '.join(dict.fromkeys([t.columnas[c], *rotulos.get(var, ())]))
+    return tablas
+
+
+#: Productores de clase (arman las tablas de una fuente); las demás fuentes se leen tal cual.
+PRODUCTORES: dict[str, Callable[..., Any]] = {'exogenas': exogenas}
 
 
 def productores_de_hoja(config: Mapping[str, Any], entorno: Mapping[str, Any] | None = None

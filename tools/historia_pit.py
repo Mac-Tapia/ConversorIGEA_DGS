@@ -3,7 +3,7 @@
 
     python tools/historia_pit.py --carpeta CARPETA [--carpeta OTRA] --salida CARPETA [--siglas SIGLAS.json]
                                  [--catalogo CATALOGO.json] [--paginas CACHE] [--solo observaciones,clientes,alternativas]
-                                 [--principal SIGLA] [--area N]
+                                 [--principal SIGLA] [--area N] [--tarea pit|vad]
                                  [--workers 4]
 
 Recorre las carpetas de documentos ya bajados (``tools/corpus_regulatorio.py``) y deja en ``--salida``:
@@ -12,6 +12,9 @@ Recorre las carpetas de documentos ya bajados (``tools/corpus_regulatorio.py``) 
 - ``clientes_f100.xlsx``: los clientes libres e importantes de todos los F-100, uno por fila y un año por columna, con la
   potencia que entra cada año;
 - ``alternativas_pit.xlsx`` y ``.jsonl``: las alternativas que se compararon, su costo y la elegida.
+
+Con ``--tarea vad`` lee los informes de absolución de los estudios de costos del VAD, con su propio lector (116:RF-67), y deja
+``observaciones_vad`` y ``alternativas_vad``.
 
 El periodo, el área y la empresa salen de la ruta (``…/AREA_08/2021-2025/…``, ``…/<SIGLA>/PIT_2021_2025_MODIFICACION/…``).
 Entre los F-100 de un mismo plan y etapa manda el de ``--principal`` y, después, el guardado más
@@ -107,6 +110,7 @@ def _paginas(ruta: Path, cache: Path | None) -> tuple[list[dict[str, Any]], str]
 def leer(tarea: tuple[Path, dict[str, Any], tuple[str, ...], Path | None]) -> dict[str, Any]:
     """Lo que da un documento; un documento que revienta no para a los demás y queda con su causa."""
     ruta, fuente, clases, cache = tarea
+    vad = fuente.get('tarea') == 'vad'
     from convertersmartgrid.adaptadores.pit import alternativas_historicas as alt
     from convertersmartgrid.adaptadores.pit import clientes_f100 as cli
     from convertersmartgrid.adaptadores.pit import observaciones_historicas as obs
@@ -126,9 +130,15 @@ def leer(tarea: tuple[Path, dict[str, Any], tuple[str, ...], Path | None]) -> di
             out['error'] = causa or 'sin texto'
             return out
         if 'observaciones' in clases:
-            clase = 'informe' if len(paginas) > 25 else 'oficio'
+            if vad:
+                from convertersmartgrid.adaptadores.vad import observaciones_historicas as obs_vad
+                # El proceso del VAD nombra dos periodos en la ruta, uno por grupo de empresas: manda el que dice el informe.
+                fuente['plan'] = fuente.get('plan_dado') or obs_vad.periodo_de(paginas) or fuente['plan']
+                clase, extraer = 'informe', obs_vad.extraer
+            else:
+                clase, extraer = 'informe' if len(paginas) > 25 else 'oficio', obs.extraer
             out['clase'] = clase
-            out['observaciones'] = [{**o, 'clase': clase} for o in obs.extraer(
+            out['observaciones'] = [{**o, 'clase': clase} for o in extraer(
                 paginas, {**fuente, 'periodo': fuente['plan'], 'clase': clase})]
             out['conclusiones'] = obs.conclusiones_en(paginas) if clase == 'informe' else None
         if 'alternativas' in clases:
@@ -159,7 +169,7 @@ def _tareas(a: argparse.Namespace, catalogo: list[dict[str, Any]], clases: tuple
             continue
         vistos.add(h)
         dado = por_ruta.get(str(f).lower()) or por_nombre.get(f.name.lower()) or {}
-        propia = {**fuente_de(f), 'pide_area': f'{a.area:02d}' if a.area else ''}
+        propia = {**fuente_de(f), 'tarea': a.tarea, 'plan_dado': dado.get('plan', ''), 'pide_area': f'{a.area:02d}' if a.area else ''}
         if f.suffix.lower() in ('.xlsx', '.xlsm', '.xlsb'):
             # Dentro de un plan y su etapa manda el libro guardado más tarde: el nombre no lo dice («F-100_AD08.xlsx» siete veces).
             propia['fecha'] = fecha_interna(f)
@@ -200,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--catalogo', type=Path, help='corrige periodo, área o empresa por fichero')
     ap.add_argument('--paginas', type=Path, help='carpeta donde guardar el texto de los PDF ya leídos')
     ap.add_argument('--solo', default=','.join(_CLASES), help='observaciones, clientes o alternativas, con comas')
+    ap.add_argument('--tarea', choices=('pit', 'vad'), default='pit', help='de qué proceso son los documentos')
     ap.add_argument('--workers', type=int, default=4, help='documentos a la vez')
     a = ap.parse_args(argv)
     clases = tuple(x.strip() for x in a.solo.split(',') if x.strip())
@@ -209,7 +220,10 @@ def main(argv: list[str] | None = None) -> int:
     from convertersmartgrid.adaptadores.pit import alternativas_historicas as alt
     from convertersmartgrid.adaptadores.pit import clientes_f100 as cli
     from convertersmartgrid.adaptadores.pit import observaciones_historicas as obs
+    from convertersmartgrid.adaptadores.vad.observaciones_historicas import TEMAS as TEMAS_VAD
 
+    if a.tarea == 'vad':
+        clases = tuple(c for c in clases if c != 'clientes')      # el F-100 es del PIT
     catalogo = json.loads(a.catalogo.read_text(encoding='utf-8'))['documentos'] if a.catalogo else []
     siglas = [s for f in a.siglas for s in json.loads(f.read_text(encoding='utf-8'))['siglas']]
     tareas = _tareas(a, catalogo, clases)
@@ -227,8 +241,8 @@ def main(argv: list[str] | None = None) -> int:
                     'extraidas': sum(bool(o['texto_conclusion']) for o in d['observaciones']),
                     'resultado': d['error'] or ('' if d['observaciones'] else 'no trae observaciones a una propuesta')}
                    for d in pdf]
-        r = obs.escribir_libro(a.salida / 'observaciones_pit.xlsx', [o for d in leidos for o in d['observaciones']],
-                               fuentes + no_hallados)
+        r = obs.escribir_libro(a.salida / f'observaciones_{a.tarea}.xlsx', [o for d in leidos for o in d['observaciones']],
+                               fuentes + no_hallados, TEMAS_VAD if a.tarea == 'vad' else obs.TEMAS)
         print(f"observaciones: {r['observaciones']} de {len(r['periodos'])} periodos: {r['libro']}")
     if 'clientes' in clases:
         libros = [d for d in leidos if d not in pdf]
@@ -238,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
              'resultado': d['error'] or d.get('descartado') or ('' if d['clientes'] else 'sin hoja F-116 ni de solicitudes con años')} for d in libros])
         print(f"clientes: {r['clientes']} de {len(libros)} libros: {r['libro']}")
     if 'alternativas' in clases:
-        r = alt.escribir_alternativas(a.salida / 'alternativas_pit.xlsx', [g for d in pdf for g in d['alternativas']], [
+        r = alt.escribir_alternativas(a.salida / f'alternativas_{a.tarea}.xlsx', [g for d in pdf for g in d['alternativas']], [
             {**d['fuente'], 'grupos': len(d['alternativas']),
              'resultado': d['error'] or ('' if d['alternativas'] else 'no trae grupos de alternativas')} for d in pdf])
         print(f"alternativas: {r['alternativas']} en {r['grupos']} grupos ({r['con_obra']} con obra), {r['con_elegida']} con elegida: {r['libro']}")

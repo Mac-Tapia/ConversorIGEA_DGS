@@ -30,7 +30,8 @@ from ...aplicacion.demanda_medida import abrir_libro, filas_de_hoja
 from ...dominio.pit import PitError
 
 __all__ = ['ESCALON_DEL_ELEMENTO', 'analisis_de_minimo_costo', 'episodios_de_la_reproduccion', 'expediente_del_f100',
-           'leer_alternativa', 'leer_f205', 'leer_obras_del_plan', 'plan_del_expediente', 'reproducir_pit_aprobado',
+           'leer_alternativa', 'leer_f205', 'leer_lineas_del_plan', 'leer_obras_del_plan', 'plan_del_expediente',
+           'reproducir_pit_aprobado',
            'tabla_de_modulos_del_plan', 'vinculantes_del_plan']
 
 #: El escalón de la escalera del PIT de cada tipo de elemento del F-305 (lo demás, celdas o equipos, no es escalón).
@@ -109,6 +110,37 @@ def leer_obras_del_plan(ruta: Path | str, *, alternativa: str | None = None, pre
         o['escalon'] = next((v for p, v in ESCALON_DEL_ELEMENTO.items() if _n(o['elemento']).startswith(p)), None)
         obras.append(o)
     return {'libro': ruta.name, 'hoja': hoja, 'sha256': hashlib.sha256(ruta.read_bytes()).hexdigest(), 'obras': obras}
+
+
+def leer_lineas_del_plan(ruta: Path | str, *, alternativa: str | None = None) -> list[dict[str, Any]]:
+    """107:RF-308: los tramos del F-301, que dice lo que el F-305 calla: las SET de sus extremos, sus ternas y el factor de
+    costo del segundo circuito de una torre de doble terna (num. 16.5 de la Norma Tarifas)."""
+    ruta = Path(ruta)
+    libro = abrir_libro(ruta)
+    hoja = _hoja(libro, 'F-301', alternativa, ruta.name)
+    filas = filas_de_hoja(libro, hoja)
+    pie = next((i for i, f in enumerate(filas) if any('LLEGADA' in _n(c) for c in f)), None)
+    if pie is None:
+        raise PitError(f'{ruta.name}, {hoja}: sin la cabecera de los extremos del tramo (S.E. Llegada)')
+    # La cabecera ocupa tres filas y cada columna reparte su rótulo entre ellas.
+    ancho = max(len(f) for f in filas[max(pie - 2, 0):pie + 1])
+    rotulos = [' '.join(t for f in filas[max(pie - 2, 0):pie + 1] if i < len(f) and (t := _n(f[i]))) for i in range(ancho)]
+    busca = {'anio': lambda r: r.startswith('ANO'), 'desde': lambda r: 'INICIO' in r, 'hasta': lambda r: 'LLEGADA' in r,
+             'kv': lambda r: r.startswith('TENSION'), 'ternas': lambda r: 'TERNAS' in r,
+             'longitud_km': lambda r: r.startswith('LONGITUD'), 'modulo': lambda r: r == 'MODULO',
+             'factor': lambda r: r.startswith('FACTOR')}
+    col = {k: next((i for i, r in enumerate(rotulos) if es(r)), None) for k, es in busca.items()}
+    if faltan := [k for k, i in col.items() if i is None]:
+        raise PitError(f'{ruta.name}, {hoja}: la cabecera no trae {", ".join(faltan)}')
+    out = []
+    for k, f in enumerate(filas[pie + 1:], pie + 2):
+        d = {c: (f[i] if i < len(f) else None) for c, i in col.items()}
+        if _num(d['anio']) is None or not d['modulo']:
+            continue
+        out.append({'anio': int(d['anio']), 'desde': str(d['desde'] or '').strip(), 'hasta': str(d['hasta'] or '').strip(),
+                    'modulo': str(d['modulo']).strip(), 'kv': _num(d['kv']), 'longitud_km': _num(d['longitud_km']),
+                    'ternas': int(_num(d['ternas']) or 1), 'factor': _num(d['factor']) or 1.0, 'fila': k, 'hoja': hoja})
+    return out
 
 
 def _modulos_del_libro(ruta: Path, prefijo: str = 'RESUMEN MODULOS') -> tuple[str, list[tuple[str, str, float]]]:

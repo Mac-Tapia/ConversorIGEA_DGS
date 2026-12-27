@@ -19,7 +19,8 @@ from ...dominio.pit.ambito import PitError
 from ...dominio.pit.capacidad_set import MT_MAX_KV, CapacidadSet, nombre_de_set
 from .alternativas import aplicar
 
-__all__ = ['ORIGEN', 'contrastar', 'leer_red_partida', 'pendientes_de', 'preparar', 'resolver']
+__all__ = ['ORIGEN', 'cambio_declarado', 'contrastar', 'leer_red_partida', 'palabras_de_set', 'pendientes_de', 'preparar',
+           'resolver']
 
 ORIGEN = 'red_partida'
 #: Diferencia de potencia instalada que todavía es la misma máquina: el F-202 dice 8,75 y el modelo 8,4 (sin ventilar).
@@ -86,7 +87,7 @@ def _como(plantilla: Mapping[str, Any], dado: Mapping[str, Any]) -> dict[str, An
     return e
 
 
-def _cambio(red: RedArea, c: Mapping[str, Any], nuevas: dict[str, str], obra: str) -> dict[str, Any]:
+def cambio_declarado(red: RedArea, c: Mapping[str, Any], nuevas: dict[str, str], obra: str) -> dict[str, Any]:
     if c.get('accion') == 'baja':
         return {'accion': 'baja', 'elemento': _hallar(red, c['elemento'])['id']}
     if c.get('accion') != 'alta' or not isinstance(c.get('elemento'), Mapping) or not c['elemento'].get('nombre'):
@@ -120,7 +121,7 @@ def resolver(red: RedArea, partida: Mapping[str, Any]) -> tuple[list[dict[str, A
                 equipos = [str(_hallar(red, n)['nombre']) for n in o['elementos']]
             else:
                 nuevas: dict[str, str] = {}
-                cambios = [_cambio(red, c, nuevas, str(o['nombre'])) for c in o['cambios']]
+                cambios = [cambio_declarado(red, c, nuevas, str(o['nombre'])) for c in o['cambios']]
                 equipos = [str(c['elemento']['nombre']) if c['accion'] == 'alta' else f'sale {c["elemento"]}'
                            for c in cambios]
                 estado = 'añadida'
@@ -140,20 +141,20 @@ def _set_de(barras: Sequence[Mapping[str, Any]], sets: Mapping[str, set[str]]) -
     """La SET del F-202 de un transformador, por la SET de sus barras de carga (la que más palabras comparte: «STA.
     MARGARITA» es «SANTA MARGARITA») o, sin ninguna, por el nombre de sus barras, que ha de traerlas todas."""
     for b in barras:
-        suyas = _palabras(str(b.get('set') or '').replace(str(b.get('barra_f121') or ' '), ' '))
+        suyas = palabras_de_set(str(b.get('set') or '').replace(str(b.get('barra_f121') or ' '), ' '))
         parecido, clave = max(((len(suyas & w) / len(suyas | w), s) for s, w in sets.items() if suyas | w),
                               default=(0, None))
         if parecido > 0:
             return clave
     for b in barras:
-        suyas = _palabras(b.get('nombre'))
+        suyas = palabras_de_set(b.get('nombre'))
         clave = max((s for s, w in sets.items() if w and w <= suyas), key=lambda s: len(sets[s]), default=None)
         if clave:
             return clave
     return None
 
 
-def _palabras(texto: Any) -> set[str]:
+def palabras_de_set(texto: Any) -> set[str]:
     return {p for p in re.findall(r'[A-Z]{2,}', nombre_de_set(texto)) if p not in ('DE', 'DEL', 'EL', 'LA', 'LAS', 'LOS')}
 
 
@@ -162,7 +163,7 @@ def contrastar(red: RedArea, sets: Iterable[CapacidadSet], anio: int) -> list[di
     en media porque de los transformadores de dos devanados el F-202 solo da ese lado. Una SET que la red no tiene queda
     «sin comparar», no «igual»."""
     por_clave = {s.clave: s for s in sets}
-    palabras = {c: _palabras(c) for c in por_clave}
+    palabras = {c: palabras_de_set(c) for c in por_clave}
     barras = {b['id']: b for b in red.de_tipo('barra')}
     en_red: dict[str, dict[float, float]] = {}
     for tipo, lados in _TRAFO.items():

@@ -55,7 +55,7 @@ from ...dominio.pit.reserva import evaluar_reserva
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
 from ...dominio.util import publicar_duradero
 from ...dominio.pit import PitError
-from .alternativas import evaluar
+from .alternativas import evaluar, factores_de_carga, inversion_de_cambios
 from .capacidad_set import leer_f202
 from .demanda_expediente import fuentes_de_demanda
 from .demanda_norma import obras_fuera_de_concesion
@@ -63,11 +63,12 @@ from .formatos_obras import fuente_ser
 from ...dominio.pit.f208 import CODIGO as F208
 from ...dominio.pit.norma import factor_potencia, q_con_factor
 from ...dominio.pit.ambito import areas_del_perfil, reunir
+from .comparacion_planes import cambios_del_programa, comparacion_de_planes
 from .cuadros import celdas_de_cuadros, definiciones, formatos_aplicables
 from .diagnostico import agregar_demanda, diagnosticar, limites_de_tension, limites_del_estudio
-from .expediente import F000, abrir, emitir, escribir_informacion_general, filas_del_programa
+from .expediente import F000, SIN_ALTERNATIVAS, abrir, emitir, escribir_informacion_general, filas_del_programa
 from .estudio_tarifas import estudiar_tarifas
-from .imprimible import imprimir_expediente
+from .imprimible import imprimir_expediente, organizacion_propuesta
 from .libros import aplicar_decimales, escribir_libros
 from .llenado import llenar_formatos, llenar_formatos_de_tarifas
 from .motores import RepartoN1, procesos_del_n1
@@ -76,6 +77,7 @@ from .vinculos_formatos import vinculos_del_expediente
 from .plantillas import cargar_mapeo
 from .precios_barra import precios_del_estudio
 from ...aplicacion.pit.sitio_set import leer_carga_ubicada
+from .reserva_transformadores import calcular_reserva, tablas_calculadas
 from .red_partida import pendientes_de as pendientes_de_partida, preparar as preparar_partida
 from ...dominio.pit.programa import programar
 from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
@@ -281,6 +283,24 @@ def _json_del_area(raiz: Path, perfil: Mapping[str, Any], area: str, clave: str)
         raise PitError(f'pit.areas[{area}].{clave}: {ruta.name} no es un JSON ({exc})') from None
 
 
+def _programa_de(registro: RegistroNormativo, perfil: Mapping[str, Any], raiz: Path, area: Any, elegida: Mapping[str, Any],
+                 comparacion: Any, tablas: Mapping[str, Any], fecha: str) -> tuple[Any, list[dict[str, Any]], list[str]]:
+    """(programa, celdas de los cuadros, pendientes) de la alternativa elegida, del operador o del estudio por años."""
+    cambios = cambios_del_programa(elegida['cambios'])
+    # 107:RF-89 (num. 6.2.7): una obra fuera del área de concesión necesita el documento de la entidad que la promueve; sin
+    # él se nombra como no admisible.
+    cruda = next((a for a in (perfil.get('pit') or {}).get('areas') or () if str(a.get('codigo')) == str(area.codigo)), {})
+    conc = obras_fuera_de_concesion(registro, cambios, cruda.get('concesion'), raiz, fecha)
+    pendientes = [f'concesión: {conc["hueco"]}'] if conc['hueco'] else []
+    pendientes += [f'concesión: {o["id"]} {o["motivo"]}' for o in conc['no_admisibles']]
+    if conc['sin_coordenadas']:
+        pendientes.append(f'concesión: sin coordenadas, no se ubican {conc["sin_coordenadas"]}')
+    programa = programar(area, [_para_programa(c) for c in cambios])
+    pendientes += _modulo_minimo(registro, cambios, tablas, fecha)
+    return (programa, celdas_de_cuadros(definiciones(registro), filas_del_programa(programa, comparacion, str(elegida['nombre']))),
+            pendientes)
+
+
 def _modulo_minimo(registro: RegistroNormativo, cambios: Sequence[Mapping[str, Any]], tablas: Mapping[str, Any],
                    fecha: str) -> list[str]:
     """107:RF-152 (num. 11.6): las altas de la elegida que no son al menos un Módulo Estándar de la tabla vigente,
@@ -382,7 +402,9 @@ def _tablas_de_la_reserva(destino: Path, registro: RegistroNormativo, fecha: str
     for c in evaluacion['candidatos']:
         hoja.append([c.get(k) for k in columnas])
     hoja.append([])
-    hoja.append(['elegida', (evaluacion.get('elegida') or {}).get('subestacion') or 'ninguna'])
+    elegidas = evaluacion.get('elegidas') or ([evaluacion['elegida']] if evaluacion.get('elegida') else [])
+    for e in elegidas or [{}]:
+        hoja.append(['elegida', e.get('subestacion') or 'ninguna', '; '.join(e.get('atiende') or ())])
     for celda in hoja[1]:
         celda.font = Font(bold=True)
     temporal = destino.with_name(destino.name + '.tmp')
@@ -391,33 +413,64 @@ def _tablas_de_la_reserva(destino: Path, registro: RegistroNormativo, fecha: str
     return destino, pendientes
 
 
+def _reserva_sobre_el_plan(area: Any, registro: RegistroNormativo, estudio: Mapping[str, Any], proyeccion: Sequence[Mapping[str, Any]],
+                           energia_mwh: Any, perfil: Mapping[str, Any], raiz: Path, fecha: str, cancel: threading.Event | None,
+                           ) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
+    """107:RF-313: el cálculo de la reserva con la red de cada año del plan elegido y el factor de carga del área."""
+    def calcular(declarado: Mapping[str, Any]) -> dict[str, Any]:
+        redes, demanda = estudio['plan']
+        tablas = tablas_de_costos(perfil, raiz, fecha)[0]
+        if not redes:
+            raise PitError('reserva: el estudio por años no trae la red de ningún año')
+        fc, aviso, falta = factores_de_carga(list(range(min(redes), max(redes) + 1)), demanda, area.factor_carga, energia_mwh)
+        if falta:
+            raise PitError(f'reserva: {falta}')
+        with RepartoN1(procesos_del_n1(next(iter(redes.values()))), cancel) as reparto:
+            r = calcular_reserva(declarado, area=area.codigo, redes=redes, demanda=demanda, factor_carga=fc,
+                                 catalogo=catalogo_desde_perfil(perfil, tablas, 'pit'), tablas=tablas, registro=registro,
+                                 fecha=fecha, repartir=reparto.repartir)
+        r['avisos'] += [*([aviso] if aviso else []), *reparto.avisos]
+        return r
+    return calcular
+
+
 def _reserva_del_expediente(carpeta: Path, raiz: Path, perfil: Mapping[str, Any], registro: RegistroNormativo,
-                            area: str, red: Any, huella_red: str, anios: Sequence[int], fecha: str) -> dict[str, Any]:
+                            area: str, red: Any, huella_red: str, anios: Sequence[int], fecha: str,
+                            calcular: Callable[[Mapping[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
     """107:RF-16 (T24): la reserva compartida de transformadores del área (``reserva.evaluar_reserva``) dentro del
     expediente, con ``reserva.json`` y las Tablas 1 a 3 en su libro, los dos en la relación de sustento.
 
     La ENS evitada de cada ubicación posible es del modelo de confiabilidad y entra por el JSON que el área declara en
     ``pit.areas[].reserva`` (``fuente``, ``costo_racionamiento_usd_mwh``, ``tasa``, ``candidatos`` y ``tablas``); el
     área, los años y la huella de la red los pone el armado, para que la evaluación compruebe que la ENS evitada es de
-    esta misma red. Un área sin transformadores no tiene reserva que evaluar; sin el JSON, se nombra lo que falta."""
+    esta misma red. Con ``parametros`` y sin ``candidatos``, la calcula el conversor sobre la red del plan (``calcular``,
+    107:RF-313 a RF-317). Un área sin transformadores no tiene reserva que evaluar; sin el JSON, se nombra lo que falta."""
     elementos = getattr(red, 'elementos', {}) or {}
     if not (elementos.get('trafo2') or elementos.get('trafo3')):
         return {'sustento': {}, 'pendientes': [], 'salidas': {}}
     try:
         leido = _json_del_area(raiz, perfil, area, 'reserva')
-    except PitError as exc:
+        if leido is None and (raiz / RESERVA_DECLARADA).is_file():
+            leido = json.loads((raiz / RESERVA_DECLARADA).read_text(encoding='utf-8')), raiz / RESERVA_DECLARADA
+    except (PitError, OSError, ValueError) as exc:
         return {'sustento': {}, 'pendientes': [f'reserva: {exc}'], 'salidas': {}}
     if leido is None:
         return {'sustento': {}, 'salidas': {}, 'pendientes': [
             f'pit.areas[{area}].reserva: el área no declara la ENS evitada de las ubicaciones posibles de la reserva '
-            '(modelo de confiabilidad): no se evalúa la reserva compartida']}
+            '(modelo de confiabilidad) ni los parámetros para calcularla: no se evalúa la reserva compartida']}
     datos, ruta = leido
     if not isinstance(datos, Mapping):
         return {'sustento': {}, 'salidas': {}, 'pendientes': [
             f'pit.areas[{area}].reserva: {ruta.name} tiene que traer fuente, candidatos y costo de racionamiento']}
     entrada = {**datos, 'nombre': area, 'red': {'area': area, 'anios': [int(a) for a in anios], 'huella': huella_red}}
     try:
-        evaluacion = evaluar_reserva(registro, entrada, fecha)
+        if datos.get('parametros') and not datos.get('candidatos'):
+            if calcular is None:
+                raise PitError('reserva: el expediente no trae el estudio por años; sin la red del plan no se calcula la PNS')
+            evaluacion = calcular(datos)
+            datos = {**datos, 'tablas': {**tablas_calculadas(evaluacion), **(datos.get('tablas') or {})}}
+        else:
+            evaluacion = evaluar_reserva(registro, entrada, fecha)
     except PitError as exc:
         return {'sustento': {}, 'pendientes': [str(exc)], 'salidas': {}}
     destino = carpeta / RESERVA
@@ -435,12 +488,16 @@ def _reserva_del_expediente(carpeta: Path, raiz: Path, perfil: Mapping[str, Any]
 
 def unifilar_del_expediente(carpeta: Path, red: Any, alternativas: Sequence[Mapping[str, Any]], comparacion: Any,
                             demanda: Mapping[int, Mapping[str, tuple]], *, programa_de: str | None, anio_1: int,
-                            area: str, perfil: Mapping[str, Any], motor: str) -> dict[str, Any]:
+                            area: str, perfil: Mapping[str, Any], motor: str,
+                            partida: Sequence[Mapping[str, Any]] = (),
+                            largo_plazo: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     """El F-212 del expediente (107:RF-75): una hoja por alternativa completa en el año 10 y, de la elegida, los años 1,
     5, 10, 15, 20, 25 y 30, cada una con su flujo y las obras que ya entraron; un año sin demanda proyectada no se
-    dibuja y se nombra. Devuelve el sustento de los ficheros y los pendientes."""
+    dibuja y se nombra. ``partida``: las obras ya aprobadas que entran después del año base, como en el estudio por años
+    (107:RF-325). ``largo_plazo``: las obras indicativas de la elegida después del plan (107:RF-327). Devuelve el sustento de los ficheros y los pendientes."""
     from .alternativas import aplicar
     from .motores import ejecutar
+    from .escalera import red_con_vinculantes
     from .unifilar import Hoja, anios_f212, generar, ingresos_de
 
     completas = {a.nombre for a in comparacion.alternativas if a.completa}
@@ -449,15 +506,16 @@ def unifilar_del_expediente(carpeta: Path, red: Any, alternativas: Sequence[Mapp
         nombre = str(alt['nombre'])
         if nombre not in completas:
             continue
-        ingresos, avisos = ingresos_de(alt['cambios'])
+        todos = [*alt['cambios'], *(largo_plazo if nombre == programa_de else ())]
+        ingresos, avisos = ingresos_de(todos)
         pendientes += [f'F-212 {nombre}: {a}' for a in avisos]
         for anio in anios_f212(anio_1, seleccionada=nombre == programa_de):
             cargas = demanda.get(anio)
             if not cargas:
                 pendientes.append(f'F-212 {nombre}, año {anio}: sin demanda proyectada no hay flujo que dibujar')
                 continue
-            cambios = [c for c in alt['cambios'] if c.get('anio') is None or int(c['anio']) <= anio]
-            red_anio = aplicar(red, cambios)
+            cambios = [c for c in todos if c.get('anio') is None or int(c['anio']) <= anio]
+            red_anio = aplicar(red_con_vinculantes(red, partida, anio), cambios)
             flujo = ejecutar('flujo', red_anio, cargas, motor=motor)['resultado']
             hojas.append(Hoja(nombre, anio, red_anio, flujo, cargas,
                               {e: a for e, a in ingresos.items() if a <= anio}))
@@ -474,6 +532,10 @@ ESTUDIO_POR_ANIOS = 'estudio_por_anios.json'
 RED_PARTIDA = 'red_partida.json'
 #: 107:RF-286: las SED y las SET del área con su punto, que deja ``tools/pit_carga_ubicada.py`` en el espacio.
 CARGA_UBICADA = Path('entradas_pit') / 'carga_ubicada.json'
+#: 107:RF-314: la de la reserva, si el área no nombra otra en ``pit.areas[].reserva``.
+RESERVA_DECLARADA = Path('entradas_pit') / 'reserva.json'
+#: 107:RF-308: la declaración del plan vigente, si el área no nombra otra en ``pit.areas[].plan_vigente``.
+PLAN_VIGENTE = Path('entradas_pit') / 'plan_vigente.json'
 OBRAS_POR_ANIO = 'obras_por_anio.xlsx'
 _COLUMNAS_OBRAS = ('obra', 'anio_entrada', 'caso', 'escenario', 'carpeta', 'retirada', 'definitiva')
 
@@ -516,48 +578,78 @@ def estudio_por_anios_del_expediente(carpeta: Path, area: Any, red: Any, proyecc
                                      partida: Sequence[Mapping[str, Any]] = (),
                                      carga_ubicada: Mapping[str, Any] | None = None,
                                      on_progress: Callable[[str, int, int, int], None] | None = None,
-                                     valoracion: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                                     valoracion: Mapping[str, Any] | None = None,
+                                     plan_vigente: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """107:RF-44 a RF-50 (107 T64): el PIT año a año dentro del expediente, con su resultado en
     ``estudio_por_anios.json`` y la tabla de obras en su libro, los dos en la relación de sustento. ``catalogo``,
     ``plan_aprobado`` y ``bajas`` van a ``por_anio.estudiar_por_anios`` (la escalera, las vinculantes y las bajas)."""
     from .planes import estudiar_planes, valorar_plan
-    from .por_anio import estudiar_por_anios
+    from .por_anio import estado_del_plan, estudiar_por_anios, obras_del_largo_plazo
+    from .unifilar import anios_f212
 
     hechos: dict[str, Any] = {}
     demanda = agregar_demanda(area, red, proyeccion, factor_potencia=factor_potencia(registro))
 
-    def valorar(e: Any) -> dict[str, Any]:
-        return valorar_plan(e, red, demanda, registro, tablas, fecha=fecha, ubicacion=ubicacion, valoracion=valoracion)
+    def valorar(e: Any, detalle: bool = False) -> dict[str, Any]:
+        return valorar_plan(e, red, demanda, registro, tablas, fecha=fecha, ubicacion=ubicacion, valoracion=valoracion,
+                            detalle=detalle)
 
     with RepartoN1(procesos_del_n1(red), cancel) as n1:
-        def estudiar(estrategia: str | None, avance: Any) -> Any:
+        def estudiar(estrategia: str | None, avance: Any, **otros: Any) -> Any:
             return estudiar_por_anios(area, red, proyeccion, anios, limites, registro, alternativas, tablas,
                                       cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha, motor=motor,
                                       ubicacion=ubicacion, cancel=cancel, catalogo=catalogo,
                                       plan_aprobado=plan_aprobado, bajas=bajas, partida=partida, n1=n1,
                                       carga_ubicada=carga_ubicada, on_progress=avance, valoracion=valoracion,
-                                      estrategia=estrategia, hechos=hechos, valorar=valorar)
+                                      estrategia=estrategia, hechos=hechos, valorar=valorar, **otros)
 
         if alternativas or catalogo is None or not catalogo.modulos:
             estudio = estudiar(None, on_progress and (lambda i, n, a: on_progress('', i, n, a)))
         else:
             # 107:RF-296: sin alternativas del operador se comparan planes enteros, no la obra de cada año.
-            estudio = estudiar_planes(estudiar, valorar, on_progress)
+            vigente = None
+            if plan_vigente is not None:
+                from .plan_vigente import armar
+
+                vigente = armar(red, plan_vigente, catalogo, partida)
+                costo, _detalle, falta = inversion_de_cambios(vigente['aparte'], tablas)
+                vigente['avisos'] += [f'plan vigente: sus transformadores de reserva van aparte ({v:,.0f} {m})'
+                                      for m, v in costo.items()] + [f'plan vigente, reserva: {x}' for x in falta]
+            abiertas = [e for e in red.de_tipo('linea') if e.get('abierto_en')]
+            estudio = estudiar_planes(estudiar, lambda e: valorar(e, True), on_progress, vigente, abiertas)
+    # 107:RF-327: los años del F-212 posteriores al plan, con las obras indicativas que su demanda pide.
+    con_demanda = {int(f['anio_calendario']) for f in proyeccion}
+    largo = obras_del_largo_plazo(
+        lambda pedidos, **otros: estudiar_por_anios(
+            area, red, proyeccion, pedidos, limites, registro, (), tablas, cargas_nuevas=cargas_nuevas, tension=tension,
+            fecha=fecha, motor=motor, ubicacion=ubicacion, cancel=cancel, catalogo=catalogo, plan_aprobado=plan_aprobado,
+            bajas=bajas, partida=partida, carga_ubicada=carga_ubicada, valoracion=valoracion,
+            on_progress=on_progress and (lambda i, n, a: on_progress('largo plazo', i, n, a)), **otros),
+        estudio, [a for a in anios_f212(min(anios), seleccionada=True)
+                  if a in con_demanda and estudio.anios and a > estudio.anios[-1]['anio']], int(min(anios)), cancel)
     estudio.avisos += n1.avisos
-    datos = estudio.como_dict()
+    comparacion, comparadas, elegida = comparacion_de_planes(estudio.planes, demanda, red, registro, motor=motor, fecha=fecha)
+    datos = {**estudio.como_dict(), 'largo_plazo': largo}
     ruta = carpeta / ESTUDIO_POR_ANIOS
     publicar_duradero(ruta, json.dumps(datos, ensure_ascii=False, indent=1, sort_keys=True, default=str) + '\n')
     libro = _libro_de_obras(carpeta / OBRAS_POR_ANIO, datos['tabla_de_obras'], datos['anios'])
     pendientes = [f'estudio por años: el «Con proyecto» de {a} no cumple' for a in estudio.no_cumplen]
-    if estudio.cancelado:
+    pendientes += dict.fromkeys(x for p in estudio.planes if p.get('referencia') for x in p['pendientes'])
+    if estudio.cancelado or largo.get('cancelado'):
         pendientes.append('estudio por años: cancelado a medias')
+    pendientes += [f'F-212, año {a}: las obras indicativas del largo plazo no bastan para cumplir'
+                   for a in largo.get('no_cumplen', ())]
     sustento = {
         ESTUDIO_POR_ANIOS: {'descripcion': 'Estudio del PIT año a año: los casos «Sin proyecto», «Cargas nuevas» y «Con '
                                            'proyecto» de cada año, con las obras heredadas y su año de entrada',
                             'uso': 'programa de obras por año de puesta en servicio (art. 5.9.4)'},
         OBRAS_POR_ANIO: {'descripcion': 'Tabla obra → año de entrada → caso y escenario del «Con proyecto»',
                          'uso': 'programa de obras por año de puesta en servicio (art. 5.9.4)'}}
-    return {'estudio': datos, 'pendientes': pendientes, 'sustento': sustento,
+    plan = estado_del_plan(area, red, estudio.obras, [a['anio'] for a in estudio.anios], proyeccion, cargas_nuevas, partida,
+                           factor_potencia(registro))
+    return {'estudio': datos, 'pendientes': pendientes, 'sustento': sustento, 'plan': plan,
+            # 107:RF-323: con un estudio cancelado no hay planes que comparar ni programa.
+            'comparacion': None if estudio.cancelado else comparacion, 'alternativas': comparadas, 'elegida': elegida,
             'salidas': {'estudio_por_anios': ruta, 'obras_por_anio': libro}}
 
 
@@ -588,7 +680,7 @@ def _hojas_de_trabajo(carpeta: Path, raiz: Path, perfil: Mapping[str, Any], regi
         registros=demanda.get('registros'), resumen=demanda.get('resumen'),
         demandas_nuevas=demanda.get('demandas_nuevas'), comparacion=comp, alternativas=elegidas,
         elegida=next((a for a in elegidas if a['nombre'] == elegida), None), precios=precios, coym=coym,
-        tabla_modulos=tabla, fuente_modulos=ruta_modulos, titular=(area.titulares or (None,))[0])
+        publicado=demanda.get('publicada'), tabla_modulos=tabla, fuente_modulos=ruta_modulos, titular=(area.titulares or (None,))[0])
     return {**hecho, 'pendientes': [*pendientes, *hecho['pendientes']]}
 
 
@@ -660,6 +752,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     diag.avisos += n1.avisos
     pendientes: list[str] = []
     comparacion = programa = None
+    largo_plazo: Sequence[Mapping[str, Any]] = ()
     celdas: list[dict[str, Any]] = []
     carpeta = abrir(raiz, datos_area.codigo, periodo, registro, fecha_apertura=fecha_apertura)
     # 107:RF-82: la demanda del área (F-101 a F-124) entra en el expediente con los cálculos de la demanda; lo que el
@@ -687,7 +780,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                            f'{barra["lectura"]["resolucion"]}, con su página y la huella de la resolución',
             'uso': 'valorización de las pérdidas (art. 11.3) y demandas nuevas (num. 8.1.2.c)'}
     demanda = fuentes_de_demanda(raiz, perfil, registro, datos_area, red, carpeta, anio_0=anio_0,
-                                 reconocidas=barra['demandas'])
+                                 reconocidas=barra['demandas'], proyeccion=proyeccion)
     pendientes += demanda['pendientes']
     sustento.update(demanda['sustento'])
     fp = factor_potencia(registro)
@@ -695,8 +788,11 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     demanda_sein = {a: {b: (p, q_con_factor(p, fp) if fp is not None else 0.0) for b, p in por.items()}
                     for a, por in demanda['demanda_sein'].items()} if fp is not None else {}
     avance(3, pasos, 'alternativas')
+    demanda_alt: Mapping[int, Mapping[str, tuple]] = {}
+    tablas: Mapping[str, Any] = {}
     if elegidas is None:
-        pendientes.append('sin alternativas: no hay comparación ni programa')
+        if not por_anios:
+            pendientes.append(SIN_ALTERNATIVAS)
     else:
         tablas, faltan = tablas_de_costos(perfil, raiz, fecha_apertura)
         pendientes += faltan
@@ -716,20 +812,9 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                                   f'horizonte (art. 5.9.3): {sorted({v["anio"] for v in evaluada.violaciones})}')
             elif evaluada.completa:
                 elegida = next(a for a in elegidas if a['nombre'] == alternativa_elegida)
-                # 107:RF-89 (num. 6.2.7): una obra fuera del área de concesión necesita el documento de la entidad
-                # que la promueve; sin él se nombra como no admisible.
-                cruda = next((a for a in (perfil.get('pit') or {}).get('areas') or ()
-                              if str(a.get('codigo')) == str(datos_area.codigo)), {})
-                conc = obras_fuera_de_concesion(registro, elegida['cambios'], cruda.get('concesion'), raiz,
-                                                fecha_apertura)
-                pendientes += [f'concesión: {conc["hueco"]}'] if conc['hueco'] else []
-                pendientes += [f'concesión: {o["id"]} {o["motivo"]}' for o in conc['no_admisibles']]
-                if conc['sin_coordenadas']:
-                    pendientes.append(f'concesión: sin coordenadas, no se ubican {conc["sin_coordenadas"]}')
-                programa = programar(datos_area, [_para_programa(c) for c in elegida['cambios']])
-                pendientes += _modulo_minimo(registro, elegida['cambios'], tablas, fecha_apertura)
-                celdas = celdas_de_cuadros(definiciones(registro), filas_del_programa(programa, comparacion,
-                                                                                      str(alternativa_elegida)))
+                programa, celdas, faltan = _programa_de(registro, perfil, raiz, datos_area, elegida, comparacion, tablas,
+                                                        fecha_apertura)
+                pendientes += faltan
             else:
                 # Sin la elegida completa no hay programa: el expediente sigue de diagnóstico y dice por qué.
                 pendientes.append(f'la alternativa elegida {alternativa_elegida!r} está incompleta: '
@@ -752,12 +837,24 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
             leidas = None
             pendientes.append(f'bajas: {exc}')
         bajas = list((leidas[0] or {}).get('bajas') or ()) if leidas and isinstance(leidas[0], Mapping) else []
+        # 107:RF-308: el plan aprobado del periodo que se estudia, para compararlo; no es vinculante.
+        vigente = None
+        try:
+            dicho = _json_del_area(raiz, perfil, datos_area.codigo, 'plan_vigente')
+            if dicho is None and (raiz / PLAN_VIGENTE).is_file():
+                dicho = (json.loads((raiz / PLAN_VIGENTE).read_text(encoding='utf-8')), raiz / PLAN_VIGENTE)
+            if dicho is not None:
+                from .plan_vigente import leer_plan_vigente
+
+                vigente = leer_plan_vigente(dicho[0], raiz)
+        except (PitError, OSError, ValueError) as exc:
+            pendientes.append(f'plan vigente: {exc}; el estudio va sin esa referencia')
         estudio_anios = estudio_por_anios_del_expediente(
             carpeta, datos_area, red, proyeccion, anios, limites, registro,
             list((alternativas or {}).get('alternativas') or ()) if elegidas is not None else [],
             tablas_anios, cargas_nuevas=cargas_nuevas, tension=tension, fecha=fecha_apertura, motor=motor,
             ubicacion=datos_area.ubicacion, cancel=cancel, catalogo=catalogo, plan_aprobado=plan_aprobado,
-            bajas=bajas, partida=partida_futura,
+            bajas=bajas, partida=partida_futura, plan_vigente=vigente,
             carga_ubicada=leer_carga_ubicada(ubicada) if (ubicada := raiz / CARGA_UBICADA).is_file() else None,
             on_progress=lambda plan, i, n, anio: avance(
                 3, pasos, f'estudio por años{f", {plan}" if plan else ""}: {anio} ({i} de {n})'),
@@ -766,6 +863,23 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                         'energia_mwh': _energia_proyectada(datos_area, proyeccion) or _energia_del_f119(raiz)})
         sustento.update(estudio_anios['sustento'])
         pendientes += estudio_anios['pendientes']
+        if elegidas is None and estudio_anios['comparacion'] is None:
+            pendientes.append(SIN_ALTERNATIVAS)
+        elif elegidas is None:
+            # 107:RF-323: los planes del estudio son las alternativas del expediente; el elegido da el programa.
+            comparacion, elegidas, tablas = estudio_anios['comparacion'], estudio_anios['alternativas'], tablas_anios
+            demanda_alt = agregar_demanda(datos_area, red, proyeccion, factor_potencia=fp)
+            nombre = estudio_anios['elegida']
+            evaluada = next(a for a in comparacion.alternativas if a.nombre == nombre)
+            if evaluada.completa and evaluada.cumple:
+                alternativa_elegida, elegida = nombre, next(a for a in elegidas if a['nombre'] == nombre)
+                largo_plazo = estudio_anios['estudio']['largo_plazo'].get('cambios', ())
+                programa, celdas, faltan = _programa_de(registro, perfil, raiz, datos_area, elegida, comparacion, tablas,
+                                                        fecha_apertura)
+                pendientes += faltan
+            else:
+                pendientes.append(f'el plan {nombre!r} no se programa: ' + ('; '.join(evaluada.motivos) or 'no cumple las normas en '
+                                  + ', '.join(str(v['anio']) for v in evaluada.violaciones)))
     avance(4, pasos, 'formatos de información general')
     huella = hashlib.sha256(libro_red.read_bytes()).hexdigest()
     frecuencia = (perfil.get('pit') or {}).get('frecuencia_hz')
@@ -773,7 +887,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                                                 'frecuencia_hz': frecuencia}}
     if comparacion is not None:
         # 107:RF-72: el F-205 sale de la comparación, con la huella del JSON de alternativas que la produjo.
-        huella_alt = hashlib.sha256(json.dumps(alternativas, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+        huella_alt = hashlib.sha256(json.dumps(alternativas or elegidas, sort_keys=True, default=str).encode('utf-8')).hexdigest()
         fuentes_formatos['comparacion'] = {'fuente': {'nombre': 'alternativas', 'huella': huella_alt},
                                            'comparacion': comparacion.como_dict(), 'area': datos_area.codigo,
                                            'alternativas': elegidas}
@@ -800,7 +914,10 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                 [elegida, declarados], sort_keys=True, default=str).encode('utf-8')).hexdigest()})
     # 107:RF-16: la reserva compartida de transformadores, con la ENS evitada que el área declara sobre esta red.
     reserva = _reserva_del_expediente(carpeta, raiz, perfil, registro, datos_area.codigo, red, huella,
-                                      [a.anio for a in diag.anios] or anios, fecha_apertura)
+                                      [a.anio for a in diag.anios] or anios, fecha_apertura,
+                                      _reserva_sobre_el_plan(datos_area, registro, estudio_anios, proyeccion, _energia_proyectada(
+                                          datos_area, proyeccion) or _energia_del_f119(raiz), perfil, raiz, fecha_apertura, cancel)
+                                      if estudio_anios is not None else None)
     sustento.update(reserva['sustento'])
     pendientes += reserva['pendientes']
     # 107:RF-201: las hojas de trabajo que el expediente vigente trae junto a sus formatos (registros, tasas, variantes
@@ -826,7 +943,8 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
         # 107:RF-75: el F-212, del flujo de cada alternativa en su año 10 y de la elegida en los años 1, 5…30.
         unif = unifilar_del_expediente(carpeta, red, elegidas or (), comparacion, demanda_alt,
                                        programa_de=str(alternativa_elegida) if programa is not None else None,
-                                       anio_1=int(min(anios)), area=datos_area.codigo, perfil=perfil, motor=motor)
+                                       anio_1=int(min(anios)), area=datos_area.codigo, perfil=perfil, motor=motor,
+                                       partida=partida_futura, largo_plazo=largo_plazo)
         sustento.update(unif['sustento'])
         pendientes += unif['pendientes']
     # Art. 29.2: los decimales de cada concepto, antes de escribir ningún libro ni cuadro (107:RF-118).
@@ -856,7 +974,8 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     pendientes += [f'{s["celda"]}: sin vínculo con {s["origen"]["formato"]} ({s["causa"]})'
                    for s in derivados['sin_vinculo']]
     libros = escribir_libros(carpeta, registro, entrega, fuentes, ejecutar=ejecutar, mapeo=mapeo,
-                             vinculos=[*derivados['vinculos'], *vinculos], fecha=fecha_apertura)
+                             vinculos=[*derivados['vinculos'], *vinculos], fecha=fecha_apertura,
+                             publicado=demanda['publicada'])
     avance(6, pasos, 'emisión')
 
     def _emitir(volumenes: Mapping[str, Any] | None) -> dict[str, Path]:
@@ -868,7 +987,10 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
 
     salidas = _emitir(None)
     impreso = None
-    if organizacion is not None:
+    if organizacion is None:
+        # 107:RF-324: sin una organización dada, la propone el conversor con lo que el expediente tiene.
+        organizacion = organizacion_propuesta(carpeta)
+    if organizacion['volumenes']:
         # Num. 5.5: los folios salen de imprimir; la relación se vuelve a emitir con ellos y, como la relación
         # también se imprime, se repite hasta que los folios no cambian (dos o tres vueltas).
         for _ in range(4):

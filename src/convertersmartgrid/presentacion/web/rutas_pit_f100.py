@@ -48,6 +48,8 @@ class HojaF100(BaseModel):
     estado: str
     escritas: int = 0
     vaciadas: int = 0
+    conservadas: int = 0
+    sustituidas: int = 0
     huecos: list[HuecoF100] = Field(default_factory=list)
     motivo: str = ''
 
@@ -55,6 +57,7 @@ class HojaF100(BaseModel):
 class CierreF100(BaseModel):
     huecos: int = 0
     celdas_sin_fuente: int = 0
+    celdas_publicadas: int = 0
     calculadas: list[str] = Field(default_factory=list)
     errores_de_calculo: dict[str, int] = Field(default_factory=dict)
     completo: bool = False
@@ -75,6 +78,7 @@ class EstadoF100(BaseModel):
     declaradas: dict[str, list[str]] = Field(default_factory=dict)
     f107_muestra: dict[str, int | None] = Field(default_factory=dict)
     sein_maxima: str | None = None
+    barras: dict[str, str] = Field(default_factory=dict)
 
 
 class AjustesF100(BaseModel):
@@ -85,6 +89,8 @@ class AjustesF100(BaseModel):
     f107_muestra: dict[str, int | None] | None = None
     # El instante de la máxima demanda del SEIN del año base, «AAAA-MM-DD HH:MM» (107:RF-229, F-113).
     sein_maxima: str | None = None
+    # Alimentador → código de barra del F-100, cuando la estructura no lo ubica (107:RF-341).
+    barras: dict[str, str] | None = None
 
 
 class ConstruirF100(BaseModel):
@@ -128,10 +134,15 @@ def contexto_del_espacio(ws: Any) -> dict[str, Any]:
     # del F-102 y del F-120 cuando el libro de la red del área no trae la barra (107:RF-235).
     from ...adaptadores.pit import pfd_pit
     tensiones_pfd = pfd_pit.tensiones_del_analisis(Path(ws.root)) if getattr(ws, 'root', None) else None
+    # Las coordenadas del bloque de cargas nuevas están en el CRS del espacio: sin él, el lector rechazaba todas sus
+    # filas y ninguna carga nueva llegaba al F-113 (107:RF-332).
+    crs = (services.crs_origen(ws) or '') if hasattr(ws, 'options') else ''
     declarado = {**libro_red, '_usuarios': usuarios_perfil} if usuarios_perfil else dict(libro_red)
     if tensiones_pfd:
         declarado['_tensiones_pfd'] = tensiones_pfd['huella']
-    return {'estructura': estructura, 'medidores': medidores, 'libro_red': libro_red, 'suministros': suministros,
+    if crs:
+        declarado['_crs'] = crs
+    return {'estructura': estructura, 'medidores': medidores, 'source_crs': crs, 'libro_red': libro_red, 'suministros': suministros,
             'usuarios_perfil': usuarios_perfil, 'tensiones_pfd': tensiones_pfd,
             'huella': f100.huella_de_contexto(medidores, estructura, declarado, suministros)}
 

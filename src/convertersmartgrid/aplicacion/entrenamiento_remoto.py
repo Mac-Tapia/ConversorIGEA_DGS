@@ -811,8 +811,8 @@ def preparar_paquete(origen: Path | str, *, familia: str, revision: str, destino
     se puede llegar a norma. El 2026-12-01 salió la red real de un sistema que ninguna acción dejaba en norma y se
     gastaron tres semillas en una A100.
 
-    113:RF-97: ``anterior`` es lo último preparado de la familia (``leer_preparados``); con el mismo dataset y la misma
-    revisión no sale nada (``DatasetRepetido``).
+    113:RF-97, RF-186: ``anterior`` es el último paquete entrenado de la familia (``anterior_entrenado``); con el mismo
+    dataset no sale nada (``DatasetRepetido``).
 
     113:RF-135: ``opcionales`` dice qué datos opcionales lleva el paquete o por qué no (el dataset regulatorio); va al
     manifiesto tal cual y no cambia la huella, que es la de los ficheros.
@@ -1279,6 +1279,44 @@ def leer_preparados(registro: Path | str) -> dict[str, Any]:
     except (OSError, ValueError):
         return {}
     return {k: v for k, v in datos.items() if isinstance(v, dict)} if isinstance(datos, dict) else {}
+
+
+def carpetas_de_candidatos(drive: Path | str | None) -> list[Path]:
+    """113:RF-186: dónde queda la prueba de que un paquete se entrenó: Drive, los candidatos traídos y el registro."""
+    from .asistente import almacen
+    return [*([Path(drive) / 'candidatos'] if drive else []), almacen.ruta('colab', 'traidos'),
+            almacen.ruta('model_registry')]
+
+
+def paquetes_entrenados(familia: str, carpetas: Sequence[Path | str]) -> set[str]:
+    """113:RF-186: los ocho primeros caracteres de la huella (los del nombre del paquete) de cada paquete de la familia
+    que dejó un candidato, o que Colab empezó: su carpeta en Drive existe desde que arranca, sin ``candidato.json``."""
+    vistos = set()
+    for carpeta in map(Path, carpetas):
+        for c in carpeta.glob(f'{familia}_*'):
+            if c.is_dir() and (m := re.match(r'[0-9a-f]{8}_([0-9a-f]{8})(?:_|$)', c.name[len(familia) + 1:])):
+                vistos.add(m.group(1))
+        for ruta in (*carpeta.glob(f'{familia}/*/candidato.json'),
+                     *carpeta.glob(f'{familia}/candidates/*/dataset_manifest.json')):
+            try:
+                huella = json.loads(ruta.read_text(encoding='utf-8')).get('paquete')
+            except (OSError, ValueError, AttributeError):
+                continue
+            if huella:
+                vistos.add(str(huella)[:8])
+    return vistos
+
+
+def anterior_entrenado(registro: Path | str, familia: str, carpetas: Sequence[Path | str]) -> dict[str, Any]:
+    """113:RF-186: el último paquete de la familia con que se entrenó de verdad; vacío si ninguno.
+
+    El 27-12 los siete paquetes del 19 al 21-12 seguían en Drive sin un solo candidato, y MASAC no podía salir con la
+    base regulatoria que le faltaba: pedía 98 episodios más que los de un paquete que nadie llegó a entrenar."""
+    ultimo = leer_preparados(registro).get(familia) or {}
+    filas = [f for f in (ultimo.get('historial') or {}).values() if isinstance(f, dict)] or [ultimo]
+    entrenados = paquetes_entrenados(familia, carpetas)
+    hechas = [f for f in filas if str(f.get('huella') or '')[:8] in entrenados]
+    return dict(max(hechas, key=lambda f: str(f.get('preparado') or ''))) if hechas else {}
 
 
 def avisos_de_reentreno(registro: Path | str) -> list[dict[str, Any]]:

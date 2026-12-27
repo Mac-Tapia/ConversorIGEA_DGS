@@ -16,7 +16,7 @@ from typing import Any
 from ...aplicacion.modulos_estandar import CatalogoObras
 from .unidad_unica import con_una_unidad, repetidas, tamanos
 
-__all__ = ['cambiar_de_anio', 'compras', 'mejorar', 'movimientos']
+__all__ = ['cambiar_de_anio', 'compras', 'es_fija', 'mejorar', 'movimientos', 'sin_comprar']
 
 _EQUIPOS = ('trafo2', 'trafo3', 'linea', 'compensacion')
 
@@ -30,10 +30,15 @@ def _nombre(c: Mapping[str, Any]) -> str:
     return str(c['elemento'].get('nombre') or _id(c))
 
 
+def es_fija(o: Any) -> bool:
+    """107:RF-322: la obra de un plan aprobado: ni se mueve ni recibe equipos de lo que lo completa."""
+    return bool(getattr(o, 'fija', False))
+
+
 def compras(obras: Sequence[Any]) -> list[tuple[int, dict[str, Any]]]:
     """``(año, alta)`` de cada equipo que el plan compra por separado: sin celdas, ni lo de una SET nueva, que va entera, ni
-    lo retirado por su definitiva."""
-    return [(o.anio_entrada, c) for o in obras if o.retirada is None and not o.sustituye for c in o.cambios
+    lo retirado por su definitiva, ni las obras fijas (107:RF-322)."""
+    return [(o.anio_entrada, c) for o in obras if o.retirada is None and not o.sustituye and not es_fija(o) for c in o.cambios
             if c.get('accion') == 'alta' and not c.get('obra') and isinstance(c['elemento'], Mapping)
             and c['elemento'].get('tipo') in _EQUIPOS]
 
@@ -53,14 +58,14 @@ def cambiar_de_anio(obras: Sequence[Any], destino: Mapping[str, int | None], nue
                 mueven.setdefault(destino[clave], []).append(c)
         out.append(n)
     for anio, cambios in mueven.items():
-        n = next((o for o in out if o.anio_entrada == anio and o.retirada is None), None)
+        n = next((o for o in out if o.anio_entrada == anio and o.retirada is None and not es_fija(o)), None)
         if n is None:
             out.append(n := nueva(anio))
         n.cambios = [*n.cambios, *cambios]
     return sorted((o for o in out if o.cambios), key=lambda o: o.anio_entrada)
 
 
-def _sin_comprar(obras: Sequence[Any], sobrantes: Sequence[Mapping[str, Any]]) -> list[list[dict[str, Any]]]:
+def sin_comprar(obras: Sequence[Any], sobrantes: Sequence[Mapping[str, Any]]) -> list[list[dict[str, Any]]]:
     """107:RF-304: cada equipo que la escalera estudió y retiró, con sus celdas, si el plan no lo tiene ya."""
     hay = {_id(c) for o in obras for c in o.cambios}
     out: dict[str, list[dict[str, Any]]] = {}
@@ -90,7 +95,7 @@ def movimientos(obras: Sequence[Any], anios: Sequence[int], catalogo: CatalogoOb
     lista = compras(obras)
     barras = {_id(c): o.anio_entrada for o in obras for c in o.cambios
               if isinstance(c['elemento'], Mapping) and c['elemento'].get('tipo') == 'barra'}
-    otras = _sin_comprar(obras, sobrantes)
+    otras = sin_comprar(obras, sobrantes)
     for a, c in lista:
         for equipo in otras:
             con = cambiar_de_anio(obras, {_id(c): None}, nueva)
@@ -134,7 +139,7 @@ def _con_remedios(obras: list[Any], falla: Callable[[Sequence[Any]], int | None]
 def _con(obras: Sequence[Any], anio: int, cambio: dict[str, Any], nueva: Callable[[int], Any]) -> list[Any]:
     """Las obras con ``cambio`` al final de las de ``anio``."""
     out = [copy.copy(o) for o in obras]
-    o = next((o for o in out if o.anio_entrada == anio and o.retirada is None), None)
+    o = next((o for o in out if o.anio_entrada == anio and o.retirada is None and not es_fija(o)), None)
     if o is None:
         out.append(o := nueva(anio))
     o.cambios = [*o.cambios, cambio]

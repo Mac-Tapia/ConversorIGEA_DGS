@@ -608,6 +608,20 @@
             ],
             "title": "Anio Base"
           },
+          "barras": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barras"
+          },
           "f107_muestra": {
             "anyOf": [
               {
@@ -3075,6 +3089,11 @@
             },
             "title": "Calculadas",
             "type": "array"
+          },
+          "celdas_publicadas": {
+            "default": 0,
+            "title": "Celdas Publicadas",
+            "type": "integer"
           },
           "celdas_sin_fuente": {
             "default": 0,
@@ -7058,6 +7077,13 @@
             ],
             "title": "Anio Base Plantilla"
           },
+          "barras": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Barras",
+            "type": "object"
+          },
           "cierre": {
             "anyOf": [
               {
@@ -8859,6 +8885,11 @@
             "title": "Clases",
             "type": "array"
           },
+          "conservadas": {
+            "default": 0,
+            "title": "Conservadas",
+            "type": "integer"
+          },
           "escritas": {
             "default": 0,
             "title": "Escritas",
@@ -8883,6 +8914,11 @@
             "default": "",
             "title": "Motivo",
             "type": "string"
+          },
+          "sustituidas": {
+            "default": 0,
+            "title": "Sustituidas",
+            "type": "integer"
           },
           "tipo": {
             "title": "Tipo",

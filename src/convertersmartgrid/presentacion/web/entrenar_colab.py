@@ -1201,7 +1201,8 @@ def preparar(ws: Any, ctx: Any, familia: str, proyecto: str | None = None,
                                 opcionales={k: detalle[k] for k in ('regulatorio', 'coordinador', 'pide')
                                             if k in detalle} or None,
                                 repositorio=repositorio, factibilidad=_factibilidad(),
-                                anterior=er.leer_preparados(services.registro_colab()).get(familia))   # 113:RF-97
+                                anterior=er.anterior_entrenado(services.registro_colab(), familia,     # 113:RF-186
+                                                               er.carpetas_de_candidatos(drive)))
     except er.DatasetRepetido as exc:
         # 113:RF-184 (21-12): el mismo dataset ya entrenado no es un fallo; la web lo pintaba en rojo como «Falló» y el
         # operador lo leía como algo roto. El trabajo termina bien, dice que no hay datos nuevos y no sube nada.
