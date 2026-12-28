@@ -477,10 +477,42 @@ def _meses_del_periodo(anios: Sequence[int]) -> list[tuple[int, int, int]]:
     return salida
 
 
+def _resumen_del_plan(c: _Ctx, campo: str) -> list[dict[str, Any]]:
+    """107:RF-351: el F-306 y el F-401 del estudio del plan, por titular y el total del SER: lo que entra cada año del plan,
+    por parte, y su acumulado, como los presenta un plan aprobado. El estudio de tarifas los lleva mes a mes de su vigencia."""
+    renglones: list[dict[str, Any]] = []
+    sin_dato = {i: (c.est['coym'].get(i) or {}).get('causa') or 'sin COyM' for i in c.est['costos']
+                if campo == 'coym' and c.coym(i) is None}
+    valor = (lambda i: c.est['costos'][i]['costo_total']) if campo == 'inversion' else (lambda i: c.coym(i) or 0.0)
+    for t in [*c.titulares, None]:
+        cab = c.texto(6 if t is not None else 51, _letras('A:K'))
+        cab['A'] = f'Titular {t}' if t is not None else cab.get('A')
+        renglones += [cab, c.texto(7, _letras('A:K'))]
+        acumulado = {p: 0.0 for p in T.PARTES}
+        for anio in c.est['anios_plan']:
+            fila: dict[str, Any] = {'A': anio, '_clave': {'titular': t if t is not None else 'AREA', 'anio': anio}}
+            for x, y, p in zip('BCDE', 'GHIJ', T.PARTES):
+                v = sum(valor(i) for i in c.est['costos'] if c.el[i].get('parte') == p and int(c.el[i]['anio']) == anio
+                        and (t is None or str(c.el[i].get('titular')) == t))
+                acumulado[p] += v
+                fila[x], fila[y] = _r(v), _r(acumulado[p])
+            fila['F'], fila['K'] = _r(sum(fila[x] for x in 'BCDE')), _r(sum(fila[x] for x in 'GHIJ'))
+            fila['_calculo_fila'] = ('inversión de lo que entra en el año' if campo == 'inversion'
+                                     else 'COyM anual de lo que entra en el año')
+            renglones.append(fila)
+        renglones.append({})
+    huecos = [{'bloque': 'titulares', 'causa': f'{i}: {c.el[i].get("_causa_parte") or "sin parte del sistema"}; no suma en el resumen'}
+              for i in c.est['costos'] if c.el[i].get('parte') is None]
+    huecos += [{'bloque': 'titulares', 'causa': f'{i}: {causa}; no suma en el resumen'} for i, causa in sin_dato.items()]
+    return [_hoja(_area(c), {'titulares': renglones}, huecos=huecos)]
+
+
 def _f306_f401(campo: str) -> Callable[[_Ctx], list[dict[str, Any]]]:
     """Por titular y el total del SER, mes a mes en los 4 años de vigencia: la inversión que entra cada mes (F-306) o
     el COyM del mes de lo que está en servicio (F-401, el anual entre 12), por parte, y su acumulado."""
     def construir(c: _Ctx) -> list[dict[str, Any]]:
+        if c.est.get('anios_plan'):
+            return _resumen_del_plan(c, campo)
         if not c.anios:
             return [_hoja(_area(c), {'titulares': None}, {'titulares': _SIN_ANIOS})]
         meses = _meses_del_periodo(c.anios)

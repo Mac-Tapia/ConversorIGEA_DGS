@@ -8,12 +8,12 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 668 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 669 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
 | Herramientas y guiones | `tools/` | 173 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 920 |
+| Pruebas | `tests/` | 921 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 14 |
 | retirada | 1 |
 
-118 specs con 6119 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6125 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 309 |
+| adaptadores | Ada | 310 |
 | aplicacion | Apl | 182 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-655 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+656 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -671,6 +671,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/pit/norma.py` | Dom | 107 | Lo que la Norma Tarifas fija para el PIT, leído del registro: años de la programación, horizonte, factor de potencia de MT, N-1 y reglas de la… |
 | `dominio/pit/tarifas.py` | Dom | 107, 106 | Cálculos del Estudio de Tarifas y Compensaciones de la Norma Tarifas, sin E/S: tipo de sistema, SER, asignación de pago, costos a nuevo con prorrateo… |
 | `adaptadores/pit/estudio_tarifas.py` | Ada | 107, 109 | El Estudio de Tarifas y Compensaciones de un Área en el orden del Gráfico 2, con las reglas del registro, los huecos nombrados y el contenido de… |
+| `adaptadores/pit/formatos_inversion.py` | Ada | 107, 348, 352 | La entrada de F-301 a F-306 y F-401 del estudio del plan desde la alternativa elegida: cada elemento con su año, SET, nivel, módulo, componentes del… |
 | `adaptadores/pit/formatos_tarifas.py` | Ada | 107, 108, 130 | F-301 a F-306, F-401 y F-501 a F-523 celda a celda en su plantilla oficial desde el Estudio de Tarifas: zonas del mapeo con sus rótulos comprobados,… |
 | `adaptadores/pit/precios_barra.py` | Ada | 107 | La resolución de Precios en Barra vigente que carga el operador (`precios_barra_v1`, con el PDF y su sha256): precios de la Barra de Referencia del… |
 | `adaptadores/pit/demanda_norma.py` | Ada | 107 | Lo que faltaba de la demanda en la Norma Tarifas con su regla citada: demandas nuevas (8.1.2.c) e incorporadas (6.2.8), el factor literal (1 + %p)… |

@@ -46,6 +46,7 @@ import json
 import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -68,9 +69,11 @@ from .cuadros import celdas_de_cuadros, definiciones, formatos_aplicables
 from .diagnostico import agregar_demanda, diagnosticar, limites_de_tension, limites_del_estudio
 from .expediente import F000, SIN_ALTERNATIVAS, abrir, emitir, escribir_informacion_general, filas_del_programa
 from .estudio_tarifas import estudiar_tarifas
+from .formatos_inversion import fuente_inversion
+from .formatos_tarifas import FUENTE as FUENTE_TARIFAS
 from .imprimible import imprimir_expediente, organizacion_propuesta
 from .libros import aplicar_decimales, escribir_libros
-from .llenado import llenar_formatos, llenar_formatos_de_tarifas
+from .llenado import formatos_en_blanco, llenar_formatos, llenar_formatos_de_tarifas
 from .motores import RepartoN1, procesos_del_n1
 from .planeamiento import capacidad_optima_set, seccion_optima, validar_modulo_minimo
 from .vinculos_formatos import vinculos_del_expediente
@@ -84,6 +87,8 @@ from ...aplicacion.pit.red_area import desde_ambito, leer_libro_red
 
 __all__ = ['LECTORES_DE_COSTOS', 'VARIABLE_FUENTES_NORMATIVAS', 'armar_expediente', 'carpeta_de_fuentes',
            'fallas_del_area', 'leer_alternativas', 'tablas_de_costos', 'tablas_declaradas', 'unifilar_del_expediente']
+#: El formato que se entrega como dibujo (DXF y PDF), no por su plantilla.
+FORMATO_UNIFILAR = 'F-212'
 
 #: Lectores de una fuente de costos de ``pit.costos``.
 LECTORES_DE_COSTOS = ('modulos_transmision', 'sicodi')
@@ -938,6 +943,16 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     else:
         pendientes.append(f'pit.areas[{datos_area.codigo}].fallas: el área no declara su estadística de fallas: el '
                           'F-208 sale como plantilla')
+    if programa is not None and tarifas is None:
+        # 107:RF-348: F-301 a F-306 y F-401 salen de la alternativa elegida; con el Estudio de Tarifas, de su entrada.
+        try:
+            fuentes_formatos[FUENTE_TARIFAS] = fuente_inversion(
+                elegida, asdict(next(a for a in comparacion.alternativas if a.nombre == elegida['nombre'])), red,
+                tablas.get('transmision'), registro,
+                area=datos_area.codigo, fecha=fecha_apertura, anios=anios, ubicacion=datos_area.ubicacion or '',
+                demanda_por_set=((demanda.get('resumen') or {}).get('filas') or {}).get('F-120') or ())
+        except PitError as exc:
+            pendientes.append(f'F-301 a F-306 y F-401: {exc}')
     llenado = llenar_formatos(registro, fuentes_formatos)
     if comparacion is not None:
         # 107:RF-75: el F-212, del flujo de cada alternativa en su año 10 y de la elegida en los años 1, 5…30.
@@ -976,6 +991,8 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
     libros = escribir_libros(carpeta, registro, entrega, fuentes, ejecutar=ejecutar, mapeo=mapeo,
                              vinculos=[*derivados['vinculos'], *vinculos], fecha=fecha_apertura,
                              publicado=demanda['publicada'])
+    # El F-212 es un plano: se entrega como dibujo y no por su plantilla.
+    en_blanco = formatos_en_blanco(entrega['formatos'], libros['manifiesto']['libros'], entrega['resultados'], salvo=(FORMATO_UNIFILAR,))
     avance(6, pasos, 'emisión')
 
     def _emitir(volumenes: Mapping[str, Any] | None) -> dict[str, Path]:
@@ -983,7 +1000,7 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                       comparacion=comparacion, programa=programa,
                       alternativa_elegida=alternativa_elegida if programa is not None else None,
                       formatos=formatos_aplicables(registro), sustento={**sustento, **libros['sustento']} or None,
-                      presentacion=presentacion, volumenes=volumenes)
+                      presentacion=presentacion, volumenes=volumenes, en_blanco=en_blanco)
 
     salidas = _emitir(None)
     impreso = None

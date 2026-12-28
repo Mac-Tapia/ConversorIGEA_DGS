@@ -256,6 +256,8 @@ def test_107_rf98_sistema_equivalente_exclusiones_y_ponderacion(registro, estudi
     ag = _r(registro, T.AGRUPACION)
     assert T.parte_de_transformador(['MAT', 'MT'], ag) == 'AT/MT'
     assert T.parte_de_transformador(['AT', 'MAT'], ag) == 'MAT/AT'
+    # 107:RF-350: dos devanados en media son la misma relación que uno.
+    assert T.parte_de_transformador(['AT', 'MT', 'MT'], ag) == 'AT/MT' and T.parte_de_transformador(['MT', 'MT'], ag) is None
     ex = _r(registro, T.EXCLUSION_FPMD)
     assert not T.incluido_en_fpmd({'tipo_sistema': 'SSTG'}, ex)[0]
     assert not T.incluido_en_fpmd({'tipo_sistema': 'SCTPI', 'asignado': 'generacion'}, ex)[0]

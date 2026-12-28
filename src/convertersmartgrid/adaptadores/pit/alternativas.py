@@ -356,16 +356,39 @@ def _nivel_regulatorio(kv: float | None, niveles: Mapping[str, Iterable[float]])
     return next((n for n, kvs in niveles.items() if any(math.isclose(kv, float(v), rel_tol=1e-3) for v in kvs)), None)
 
 
+def con_tension_nominal(e: Mapping[str, Any], red: RedArea, *, padre: Mapping[str, Any] | None = None, lado: str = '',
+                        barras: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """107:RF-350: el elemento con la tensión nominal de las barras a las que se conecta, no la de su placa: un transformador
+    de 210/62,3/10,3 kV está en 220/60/10, y con la de placa no caía en ningún nivel de la norma y su inversión se quedaba
+    fuera del reparto. Una celda toma la del lado (``lado``) de su transformador o su línea (``padre``)."""
+    if barras is None:
+        barras = {str(b['id']): b for b in red.de_tipo('barra')}
+
+    def kv(quien: Mapping[str, Any], clave: str) -> Any:
+        return (barras.get(str(quien.get(clave))) or {}).get('kv')
+    out = dict(e)
+    if e.get('tipo') in _TRAFOS:
+        for clave, devanado in (('hv', 'vn_hv_kv'), ('mv', 'vn_mv_kv'), ('lv', 'vn_lv_kv')):
+            if e.get(devanado) not in (None, '') and kv(e, clave) not in (None, ''):
+                out[devanado] = float(kv(e, clave))
+        kvs = [float(out[k]) for k in ('vn_hv_kv', 'vn_mv_kv', 'vn_lv_kv') if out.get(k) not in (None, '')]
+        if kvs:
+            out['kv'] = max(kvs)
+    elif lado and padre is not None and kv(padre, lado) not in (None, ''):
+        out['kv'] = float(kv(padre, lado))
+    return out
+
+
 def _nivel_f205(e: Mapping[str, Any], red: RedArea, niveles: Mapping[str, Iterable[float]]) -> tuple[str | None, str]:
     """El nivel del F-205 de un elemento nuevo y, si no lo tiene, por qué. La transformación va por la pareja de
     niveles de sus devanados (MAT/MT cuenta en AT/MT, art. 19.6); las celdas de MT, en AT/MT (nota (3) del F-205)."""
     if e.get('tipo') in _TRAFOS:
         kvs = [float(e[k]) for k in ('vn_hv_kv', 'vn_mv_kv', 'vn_lv_kv') if e.get(k) not in (None, '')]
-        alto, bajo = (_nivel_regulatorio(max(kvs), niveles), _nivel_regulatorio(min(kvs), niveles)) if kvs else (None,
-                                                                                                             None)
-        if alto == 'MAT' and bajo in ('MAT', 'AT'):
+        nivs = [_nivel_regulatorio(k, niveles) for k in sorted(kvs, reverse=True)]
+        # Con un devanado de AT, el de MAT es MAT/AT aunque lleve un terciario en media (19.6), como en el F-302 y el F-306.
+        if nivs and nivs[0] == 'MAT' and ('AT' in nivs or nivs[-1] == 'MAT'):
             return 'MAT/AT', ''
-        if alto in ('MAT', 'AT') and bajo == 'MT':
+        if nivs and nivs[0] in ('MAT', 'AT') and nivs[-1] == 'MT':
             return 'AT/MT', ''
         return None, f'devanados de {kvs} kV sin pareja MAT/AT ni AT/MT en los niveles del art. 12.1.1'
     kv = _kv_del_elemento(e, red)[0]
@@ -385,7 +408,9 @@ def _inversion_por_nivel(res: ResultadoAlternativa, cambios: Iterable[Mapping[st
     for x in [*oficiales, *(res.inversion_detalle.get('empresa') or ())]:
         eid, moneda = str(x['elemento']), x['moneda']
         por = res.inversion_por_nivel.setdefault(moneda, {n: 0.0 for n in NIVELES_F205})
-        nivel, causa = _nivel_f205(elementos.get(eid, {'id': eid}), red, niveles)
+        base, _, lado = eid.rpartition('/celda ')
+        nominal = con_tension_nominal(elementos.get(eid, {'id': eid}), red, padre=elementos.get(base), lado=lado)
+        nivel, causa = _nivel_f205(nominal, red, niveles)
         if nivel is None:
             res.huecos.append({'regla': norma_pit.NIVELES, 'anio': None, 'elemento': eid, 'causa': causa})
             continue

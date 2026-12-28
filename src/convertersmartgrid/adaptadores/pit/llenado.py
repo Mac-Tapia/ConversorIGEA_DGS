@@ -10,7 +10,7 @@ T19 no se cierra (condición del auditor ca, 2026-11-14).
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ...dominio.registro_normativo import RegistroError, RegistroNormativo
@@ -251,6 +251,24 @@ def llenar_formatos(registro: RegistroNormativo, fuentes: Mapping[str, Mapping[s
             resultados[codigo] = resultado
         salida.append(fila)
     return {'formatos': salida, 'celdas': celdas, 'pendientes_de_mapeo': pendientes, 'resultados': resultados}
+
+
+def formatos_en_blanco(exigidos: Iterable[Mapping[str, Any]], libros: Iterable[Mapping[str, Any]],
+                       resultados: Mapping[str, Any], *, salvo: Iterable[str] = ()) -> list[dict[str, str]]:
+    """107:RF-352: los formatos que la norma exige y se entregan sin una sola celda llena, con su causa. Manda el libro de la entrega:
+    el que va lleno en un libro publicado no está en blanco, y el que se da por llenado sin ninguna celda, sí."""
+    estados = {f['codigo']: f for l in libros for f in l['formatos']}
+    salida = []
+    for f in exigidos:
+        codigo = f['codigo']
+        final = estados.get(codigo, f)
+        vacio = codigo in resultados and not resultados[codigo]['celdas']
+        if codigo in salvo or (final['estado'] == 'llenado' and not vacio):
+            continue
+        causas = [final.get('causa')] if final['estado'] != 'llenado' else [h.get('causa') for h in resultados[codigo].get('huecos', ())]
+        salida.append({'campo': codigo, 'causa': 'el formato sale en blanco: ' + ('; '.join(c for c in causas if c) or 'sin datos')})
+    return salida
+
 
 def llenar_formatos_de_tarifas(registro: RegistroNormativo, fuente: Mapping[str, Any], fecha: str | None = None
                                ) -> dict[str, Any]:

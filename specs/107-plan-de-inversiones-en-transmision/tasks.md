@@ -974,6 +974,15 @@ operativos y se supone que ellos también calculan»). Registros en
       Hecho cuando: dos transformadores en paralelo acaban en la misma toma cuando se mueve de una en una, y la escalera
       propone uno por grupo y paso.
       Hecho (2026-12-23): dos pruebas en `tests/test_pit_por_anio.py`; en la red real, una SET pasó de tomas −5 y 0 a −3 y −3.
+- [x] T154. Los formatos de inversión y COyM del plan salen llenos, y las líneas con su costo entero. (RF-348 a RF-353)
+      Hecho cuando: `pytest tests/test_pit_formatos_inversion.py tests/test_pit_tarifas.py tests/test_pit_armado.py` en verde y, en la
+      red real, el F-306 acumula la inversión del plan elegido y el F-401 la suma de su COyM.
+      Hecho (2026-12-27): en la red real el F-306 acumula la inversión del plan al céntimo y el F-401 la suma de su COyM; las líneas
+      suben un 19 % y el plan elegido no cambia al revalorar los mismos planes. F-303 y F-304 salen como pendientes, sin datos.
+- [ ] T155. El F-202 y el F-203 desde la red, la demanda por barra y las obras del plan elegido, y el F-204 con los alimentadores
+      declarados. (RF-352)
+      Hecho cuando: en el área real los tres salen con cifras y el factor de uso de cada devanado coincide con su demanda entre su
+      potencia, también en los años en que entra una obra.
 - [x] T152. Las explicativas del F-104 desde los libros del INEI, y los años escritos como fórmula. (RF-336 a RF-340)
       Hecho cuando: `pytest tests/test_pit_exogenas_area.py` en verde y, con los libros reales, los años ya cerrados salen iguales a los
       del F-100 publicado.

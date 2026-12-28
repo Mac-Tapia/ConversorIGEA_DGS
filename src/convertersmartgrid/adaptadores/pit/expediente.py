@@ -646,7 +646,8 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
            alternativa_elegida: str | None = None, modificacion: Mapping[str, Any] | None = None,
            sustento: Mapping[str, Mapping[str, str]] | None = None,
            formatos: Mapping[str, Any] | None = None, volumenes: Mapping[str, Any] | None = None,
-           presentacion: Mapping[str, Any] | None = None) -> dict[str, Path]:
+           presentacion: Mapping[str, Any] | None = None,
+           en_blanco: Iterable[Mapping[str, str]] = ()) -> dict[str, Path]:
     """Escribe el expediente. Una celda sin traza completa no se emite: es un error que la nombra.
 
     Además de los cuadros, las reglas y el resumen, cada sección lleva su memoria (``memoria.json``) y el expediente su
@@ -746,6 +747,7 @@ def emitir(carpeta: Path | str, registro: RegistroNormativo, *, celdas: Sequence
     # Lo que falta de la modificación (5.8.3) y de la propuesta, las obras y el KMZ (5.6, 5.7): pendientes propios.
     pendientes += [{'numero': None, 'fichero': 'modificacion.json', **h} for h in (cambio_plan or {}).get('huecos', ())]
     pendientes += [{'numero': None, 'fichero': None, **h} for h in presentados]
+    pendientes += [{'numero': None, 'fichero': None, **h} for h in en_blanco]            # 107:RF-352
     # Sin alternativas no hay comparación ni programa: el expediente es de diagnóstico y nunca sale completo, aunque
     # no le falte nada más (aclaración de RF-5, condición de 28 en 107-P10c).
     tipo = TIPO_ESTUDIO if comparacion is not None and alternativa_elegida is not None else TIPO_DIAGNOSTICO

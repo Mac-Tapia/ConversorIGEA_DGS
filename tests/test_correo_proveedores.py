@@ -88,7 +88,9 @@ def test_mime_con_cabeceras_message_id_de_la_clave_y_adjuntos(tmp_path):
     assert msg['From'] == 'operador@empresa-a.test' and msg['Subject'] == 'Informe de factibilidad'
     assert msg['Message-ID'] == e.message_id(clave) == f'<{clave}@csg.invalid>'
     (adjunto,) = list(msg.iter_attachments())
-    assert adjunto.get_filename() == 'informe.docx' and adjunto.get_content() == _docx()
+    # Con el fichero adjuntado, no con otro _docx(): el ZIP guarda su hora y dos generados en segundos distintos difieren (28-12).
+    assert adjunto.get_filename() == 'informe.docx'
+    assert adjunto.get_content() == (tmp_path / 'informe.docx').read_bytes()
 
 
 def test_el_enlace_va_en_el_cuerpo(tmp_path):

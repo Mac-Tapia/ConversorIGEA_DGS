@@ -407,6 +407,7 @@
     "dominio/pit/norma.py",
     "dominio/pit/tarifas.py",
     "adaptadores/pit/estudio_tarifas.py",
+    "adaptadores/pit/formatos_inversion.py",
     "adaptadores/pit/formatos_tarifas.py",
     "adaptadores/pit/precios_barra.py",
     "adaptadores/pit/demanda_norma.py",

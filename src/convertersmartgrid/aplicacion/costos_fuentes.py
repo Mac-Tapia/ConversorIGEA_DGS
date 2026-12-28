@@ -26,6 +26,8 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from itertools import chain, islice, pairwise
 from pathlib import Path
+from typing import Any
+
 from ..dominio.util import sha256_file
 
 #: Componentes del costo total de una instalación, con el nombre de su columna en el SICODI.
@@ -83,6 +85,8 @@ class Costo:
     subfamilia: str = ''
     hoja: str = ''
     fila: int = 0
+    #: 107:RF-349: el total en moneda nacional, extranjera, aluminio y cobre (16.2 de la Norma Tarifas), si el libro lo da.
+    procedencia: Mapping[str, float] | None = None
 
     @property
     def total(self) -> float:
@@ -676,6 +680,33 @@ def leer_modulos_transmision(ruta: Path | str, *, columnas: Mapping[str, str], r
     return TablaCostos(fuente, tabla, con_zona)
 
 
+def _columnas_de_procedencia(cab: Sequence[str]) -> dict[str, int]:
+    """107:RF-349: las columnas del libro oficial de módulos con la procedencia del costo, por su rótulo. Solo valen las cuatro
+    juntas y sin repetir: con tres, lo que falta no se sabe."""
+    rotulos = {'MN': 'total moneda nacional', 'ME': 'total moneda extranjera', 'Al': 'componente aluminio', 'Cu': 'componente cobre'}
+    limpias = [' '.join(c.lower().split()) for c in cab]
+    donde = {k: [n for n, c in enumerate(limpias) if c.startswith(r)] for k, r in rotulos.items()}
+    return {k: v[0] for k, v in donde.items()} if all(len(v) == 1 for v in donde.values()) else {}
+
+
+def _columna_del_costo(cab: Sequence[str], declarada: int) -> int:
+    """107:RF-353: la columna con el costo de los módulos de una hoja. En las de líneas, el total declarado («TOTAL GENERAL») es un
+    subtotal: les siguen la supervisión, los gastos financieros, la servidumbre y la administración, y el costo es el de la línea
+    por kilómetro sin IGV, que es lo que suman sus componentes y con lo que valora un plan aprobado (2026-12-27: con el subtotal,
+    todas las líneas salían un 16 % por debajo de su costo)."""
+    limpias = [' '.join(c.lower().split()) for c in cab]
+    de_linea = [n for n, c in enumerate(limpias) if c.startswith('costo de la linea por') and 'sin igv' in c]
+    return de_linea[0] if len(de_linea) == 1 else declarada
+
+
+def _procedencia(fila: Sequence[Any], columnas: Mapping[str, int], total: float) -> dict[str, float] | None:
+    """Los cuatro componentes de un módulo, solo si son números y suman su total: si no cuadran, no son su desagregación."""
+    valores = {k: fila[j] if j < len(fila) else None for k, j in columnas.items()}
+    if not valores or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in valores.values()):
+        return None
+    return {k: float(v) for k, v in valores.items()} if abs(sum(valores.values()) - total) <= 1e-4 * abs(total) else None
+
+
 def _modulos_de_hoja(nombre: str, titulo: str, filas: list, columnas: Mapping[str, str], fija: str | None,
                      fuente: FuenteCostos, tabla: dict, *,
                      unidades_por_codigo: Mapping[str, str] | None = None) -> bool:
@@ -696,6 +727,8 @@ def _modulos_de_hoja(nombre: str, titulo: str, filas: list, columnas: Mapping[st
     cab = [str(c).strip() if c is not None else '' for c in filas[n_cab]]
     i = {k: cab.index(v) for k, v in usadas.items() if v in cab}
     con_zona = 'zona' in i
+    i['total'] = _columna_del_costo(cab, i['total'])
+    procedencia = _columnas_de_procedencia(cab)
 
     def celda(f, k):
         v = f[i[k]] if k in i and i[k] < len(f) else None
@@ -734,7 +767,7 @@ def _modulos_de_hoja(nombre: str, titulo: str, filas: list, columnas: Mapping[st
             raise CostosError(f'{nombre}, fila {n}: módulo {codigo} repetido'
                               + (f' en la zona «{clave[3]}»' if con_zona else ''))
         tabla[clave] = Costo(codigo, '', '', clave[3], celda(f, 'nombre'), {'total': total}, fuente,
-                             celda(f, 'familia'), conocidas[0])
+                             celda(f, 'familia'), conocidas[0], procedencia=_procedencia(f, procedencia, total))
     return con_zona
 
 

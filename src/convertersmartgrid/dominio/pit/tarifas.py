@@ -379,12 +379,15 @@ def nivel_de_tension(kv: float | None, rangos: Mapping[str, Mapping[str, Any]]) 
 
 
 def parte_de_transformador(niveles: Sequence[str], agrupacion: Mapping[str, Sequence[Sequence[str]]]) -> str | None:
-    """La parte (MAT/AT o AT/MT) de un transformador por los niveles de sus devanados, de mayor a menor (19.6)."""
+    """La parte (MAT/AT o AT/MT) de un transformador por los niveles de sus devanados, de mayor a menor (19.6). Dos devanados en el
+    mismo nivel (60/22,9/10 kV) son la misma relación que uno: sin esto, la inversión de esos transformadores no sumaba en ninguna
+    parte (107:RF-350)."""
     orden = {'MAT': 0, 'AT': 1, 'MT': 2}
     clave = sorted(niveles, key=lambda n: orden.get(n, 9))
-    for parte, relaciones in agrupacion.items():
-        if any(list(r) == clave for r in relaciones):
-            return parte
+    for buscada in (clave, list(dict.fromkeys(clave))):
+        for parte, relaciones in agrupacion.items():
+            if any(list(r) == buscada for r in relaciones):
+                return parte
     return None
 
 

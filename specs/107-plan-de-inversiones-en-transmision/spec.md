@@ -1314,6 +1314,18 @@ PIT; nunca se supone.
   carga nueva llega al total de su barra; SI no llega, lo dirá con su nombre. (27-12: tres cargas quedaban en cero sin aviso.)
 - RF-347: SI a la barra de una carga nueva, aunque esté en el formato, le falta un factor, ENTONCES EL SISTEMA usará el medio de
   las barras medidas de su SET, de su sistema o del área, y lo dirá.
+- RF-348: CUANDO el estudio del plan tenga una alternativa elegida, EL SISTEMA llenará F-301 a F-306 y F-401 con sus elementos,
+  su año, su módulo, su costo y su COyM. (27-12: los exige el 5.7.6 y el expediente los entregaba como plantilla vacía.)
+- RF-349: EL SISTEMA dará los componentes del costo en moneda nacional, extranjera, aluminio y cobre del libro oficial de módulos,
+  solo si suman el costo del módulo.
+- RF-350: EL SISTEMA dará a cada elemento el nivel y la parte del sistema de la tensión nominal de sus barras, no la de su placa, y
+  contará dos devanados del mismo nivel como uno.
+- RF-351: DONDE los formatos sean del estudio del plan, EL SISTEMA presentará F-306 y F-401 por año del plan, y su acumulado será la
+  suma de los elementos.
+- RF-352: SI un formato exigido sale en blanco, ENTONCES EL SISTEMA lo dirá como pendiente y dejará el expediente «incompleto».
+- RF-353: DONDE una hoja del libro de módulos traiga el costo de la línea por kilómetro sin IGV, EL SISTEMA valorará con él y no con su
+  «TOTAL GENERAL», que es un subtotal. (27-12: las líneas salían un 16 % por debajo de lo que suman sus propios componentes, con
+  los que valora un plan aprobado.)
 - RF-318: DONDE la red tenga líneas con un extremo abierto, EL SISTEMA comparará por valor presente el plan elegido con esos
   enlaces cerrados y sin cerrar, cada uno como plan completo. (26-12: en un área real el plan cerraba un enlace porque quitaba una
   baja tensión, y nadie había medido qué costaba dejarlo abierto.)
