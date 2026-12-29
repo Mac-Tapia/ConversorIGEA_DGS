@@ -391,12 +391,12 @@ def test_lifecycle_retoma_despues_de_la_muerte_real_del_hijo_y_se_detiene(tmp_pa
             assert intentos == [] and hijo.is_running()
             hijo.kill()
             hijo.wait(10)
-            _hasta(lambda: bool(intentos), segundos=6)
+            _hasta(lambda: bool(intentos), segundos=60)     # plazo de máquina cargada: con 6 s cayó en la CI (2026-12-29)
             if rechazar:
                 assert ejecuciones == []
                 assert not app.state.jobs.get(servidor['id']).relanzado
                 # 096:RF-6: la recuperación se anota en el hilo del vigilante; leerla antes era una carrera.
-                _hasta(lambda: servidor['id'] in app.state.recuperaciones_interrumpidas, segundos=6)
+                _hasta(lambda: servidor['id'] in app.state.recuperaciones_interrumpidas, segundos=60)
                 assert 'ruta' in app.state.recuperaciones_interrumpidas[servidor['id']]['motivo']
             else:
                 _hasta(lambda: bool(ejecuciones))
