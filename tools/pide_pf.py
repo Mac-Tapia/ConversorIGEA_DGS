@@ -38,7 +38,7 @@ import math
 import re
 from pathlib import Path
 
-from cargas_pf import Alimentadores, activar_proyecto, clave_pf, flujo_de_carga, escribir_carga, escribir_entradas, error_relectura, crear_variacion, foto_carga, reguladores_al_dia, u_minima_de_fases
+from cargas_pf import Alimentadores, activar_proyecto, clave_pf, flujo_de_carga, escala_de_carga, escribir_carga, escribir_entradas, error_relectura, crear_variacion, foto_carga, reguladores_al_dia, u_minima_de_fases
 from casos_pf import (
     _escenario_de,
     _marcar,
@@ -1214,7 +1214,7 @@ def igualar_anios(app, plan: dict) -> tuple[dict, int]:
     """118:RF-112 y RF-116: los tres casos de cada año como los de hoy, sin elegir ninguna obra nueva ni tocar su demanda.
 
     Cada caso recibe la tensión de las fuentes, las maniobras y las variaciones del caso de hoy del mismo papel. «Cargas
-    nuevas» de un año con obras parte del «Con proyecto» de hoy (118:RF-90) y solo pierde las que este ya no usa. Se mide
+    nuevas» de un año posterior al 00 parte del «Con proyecto» de hoy (118:RF-90, RF-117) y solo pierde las que este ya no usa. Se mide
     antes y después: el caso que deja de converger vuelve a como estaba, y «Con proyecto» también si con las obras de hoy
     un alimentador sale de la norma. Que salga por la tensión o las maniobras de hoy no se deshace: es lo que hay.
 
@@ -1246,8 +1246,11 @@ def igualar_anios(app, plan: dict) -> tuple[dict, int]:
                 casos[rol].Activate()
                 foto = fotos[rol]
                 if rol == 'cargas':
+                    # 118:RF-117: desde el año 01, siempre: es el «Con proyecto» del año anterior, tenga ya obras o no.
+                    # Ica (2026-12-29): cuatro años seguían sin ninguna y el 04 dejaba de converger al recibir sus cargas.
                     obras = rutas['con'] - rutas['cargas']
-                    if any(clave_pf(v) in obras for v in app.GetActiveNetworkVariations() or []):
+                    if (not _es_el_anio_cero(carpeta)
+                            or any(clave_pf(v) in obras for v in app.GetActiveNetworkVariations() or [])):
                         foto = fotos['con']
                 filas[rol] = _igualar_el_caso(app, proyecto, casos[rol], rol, foto, plan)
                 escenario = app.GetActiveScenario()
@@ -1259,6 +1262,12 @@ def igualar_anios(app, plan: dict) -> tuple[dict, int]:
         if inicial is not None:
             inicial.Activate()
     return informe, 0
+
+
+def _es_el_anio_cero(carpeta: str) -> bool:
+    """Si la carpeta de casos («PIDE/Año 00») es la del año de partida, que no tiene un año anterior del que heredar."""
+    numero = re.search(r'(\d+)\s*$', carpeta)
+    return numero is None or int(numero.group(1)) == 0
 
 
 def _igualar_el_caso(app, proyecto, caso, rol: str, foto: dict, plan: dict) -> dict:
@@ -1383,7 +1392,7 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
         except PideError as exc:            # 118:RF-25: un caso del operador en la carpeta del año: se dice y se para
             return {**informe, 'error': str(exc)}, 2
     cargas = {a: list(elms[a].GetObjs('ElmLod')) for a in por_alim if a in elms}
-    base_scale = {clave_pf(c): float(getattr(c, 'scale0', 1.0) or 1.0) for cs in cargas.values() for c in cs}
+    base_scale = {clave_pf(c): escala_de_carga(c) for cs in cargas.values() for c in cs}
     try:
         for anio in plan.get('anios') or [0]:
             factor = (1 + float(tasa)) ** int(anio)
@@ -1397,7 +1406,7 @@ def ejecutar(app, plan: dict, *, cancelado=None) -> tuple[dict, int]:
                     if a in cargas or a not in (plan.get('feeders') or []):
                         continue
                     for c in elm.GetObjs('ElmLod'):
-                        base_scale.setdefault(clave_pf(c), float(getattr(c, 'scale0', 1.0) or 1.0))
+                        base_scale.setdefault(clave_pf(c), escala_de_carga(c))
                         c.scale0 = base_scale[clave_pf(c)] * factor
                 ldf.scLoadFac = float(original)
             else:

@@ -438,3 +438,7 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_rejuicio_oraculo.py tests/test_concordancia_oraculo.py` en verde.
 - [x] T57. Las aprobaciones guardadas sin la carga del regulador, medidas otra vez. (RF-148)
       Hecho cuando: `pytest -q tests/test_rejuicio_oraculo.py -k rf148` en verde.
+- [x] T58. La red del oráculo, leída siempre con el flujo de su caso. (RF-149)
+      Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py -k rf149` en verde.
+- [x] T59. La carga a escala 0, sin demanda en el oráculo ni en los guiones. (RF-150)
+      Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py -k rf150` en verde.

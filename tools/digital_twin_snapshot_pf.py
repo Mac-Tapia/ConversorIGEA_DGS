@@ -23,7 +23,7 @@ import math
 import traceback
 from pathlib import Path
 
-from cargas_pf import (_cerrado, activar_proyecto, clave_pf, flujo_de_carga, trazado_de,
+from cargas_pf import (_cerrado, activar_proyecto, clave_pf, escala_de_carga, flujo_de_carga, trazado_de,
                        variaciones_del_conversor_apagadas)
 from estudios_pf import _num, medida
 
@@ -509,7 +509,7 @@ def grafo(app, proyecto, raiz: str, feeders: list[str], factor: float = 1.0) -> 
             continue
         n = _barra(getattr(c, 'bus1', None), raiz)
         if n in nodos:
-            escala = (_num(c, 'scale0') or 1.0) * factor
+            escala = escala_de_carga(c) * factor                                          # 082:RF-150
             p, q = (_num(c, 'plini') or 0.0) * escala, (_num(c, 'qlini') or 0.0) * escala
             nodos[n]['carga_p_mw'] += p
             nodos[n]['carga_q_mvar'] += q

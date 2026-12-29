@@ -331,3 +331,5 @@
       Cerrada (29-12) en dos proyectos existentes, años 00 a 04 y sus tres casos: releídos, 29 de los 30 no difieren en nada y
       los de hoy no cambian. El «Cargas nuevas» del año 04 de uno volvió a como estaba, y se dice: sin obras y con una carga
       nueva más, deja de converger (en el año 03 esa zona ya está a 0,61 p.u.).
+- [x] T96. «Cargas nuevas» de los años 01 en adelante con las obras de «Con proyecto», aunque no tuviera ninguna. (RF-117)
+      Hecho cuando: `pytest -q tests/test_obras_al_dia_118.py` en verde.

@@ -72,6 +72,7 @@ from typing import Any, Callable, Iterable
 
 from ajuste_cabecera_pf import _clave_objeto_nativo, cargas_sed, diagnostico, fichas_del_plan
 from cargas_pf import (
+    escala_de_carga,
     _en_sed, carpeta_de_alimentadores,
     Alimentadores, activar_proyecto, adaptar_banco, cabecera_de, cifras_de_banco, clave_pf, crear_variacion,
     error_inesperado, es_cable, completar_diagrama, etapas_al_dia, distancia_m, fases_de_barra, flujo_con_mensajes, flujo_de_carga,
@@ -1387,7 +1388,7 @@ def _kw_sin_alimentar(ctx, fuera: set[str]) -> float:
             baja = getattr(getattr(getattr(trafo, 'buslv', None), 'cterm', None), 'loc_name', None)
             if baja:
                 barras.add(baja)
-    return sum(float(getattr(c, 'plini', 0.0) or 0.0) * float(getattr(c, 'scale0', 1.0) or 1.0) * 1000.0
+    return sum(float(getattr(c, 'plini', 0.0) or 0.0) * escala_de_carga(c) * 1000.0
                for c in ctx.elm.GetObjs('ElmLod')
                if getattr(getattr(getattr(c, 'bus1', None), 'cterm', None), 'loc_name', None) in barras)
 
@@ -5447,9 +5448,9 @@ def huella_de_la_red(app, alims, feeders) -> str | None:
         for f in sorted(feeders):
             elm = alims.elm.get(f)
             cargas = list(elm.GetObjs('ElmLod')) if elm is not None else []
-            partes.append([f, round(sum(float(getattr(c, 'plini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1)
+            partes.append([f, round(sum(float(getattr(c, 'plini', 0) or 0) * escala_de_carga(c)
                                         for c in cargas if not int(getattr(c, 'outserv', 0) or 0)), 3),
-                           round(sum(float(getattr(c, 'qlini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1)
+                           round(sum(float(getattr(c, 'qlini', 0) or 0) * escala_de_carga(c)
                                      for c in cargas if not int(getattr(c, 'outserv', 0) or 0)), 3), len(cargas)])
     except (AttributeError, TypeError, ValueError, RuntimeError):
         return None
@@ -5876,9 +5877,10 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
             if v.loc_name in pedidas and v.loc_name not in activas:
                 v.Activate()
                 activadas.append(v)
-        if activadas or ajenas:
-            # 098:RF-30: ``u_medida`` es la del último flujo; con la red cambiada, la de esta red y no la de antes.
-            flujo_de_carga(app)
+        # 098:RF-30, 082:RF-149: ``u_medida`` y las tomas son las del último flujo, y activar un caso borra sus resultados.
+        # Nasca e Ica (2026-12-29): leído el caso de un año con otro abierto, ninguna barra llevaba su tensión y el oráculo
+        # daba 1,042 p.u. donde DIgSILENT medía 1,060.
+        flujo_de_carga(app)
         raiz = snap.clave_pf(proyecto)
         grafo = snap.grafo(app, proyecto, raiz, list(plan.get('feeders') or []))
         informe['barras_media_sistema'] = barras_media_de_todos(app)                       # 118:RF-52
@@ -5896,7 +5898,7 @@ def datos_oraculo(app, plan: dict) -> tuple[dict, int]:
             for c in app.GetCalcRelevantObjects('*.ElmLod'):
                 if int(getattr(c, 'outserv', 0) or 0):
                     continue
-                escala = float(getattr(c, 'scale0', 1.0) or 1.0)
+                escala = escala_de_carga(c)
                 out[c.GetFullName()] = (c, float(getattr(c, 'plini', 0.0) or 0.0) * escala,
                                         float(getattr(c, 'qlini', 0.0) or 0.0) * escala)
             return out

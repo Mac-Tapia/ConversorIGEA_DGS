@@ -221,6 +221,17 @@ def test_cargas_nuevas_de_un_anio_con_obras_parte_de_con_proyecto(pide, monkeypa
     assert 'Obra_nueva_F1' not in _variaciones_de(app, _anio(app, 0)['Cargas nuevas'])
 
 
+def test_cargas_nuevas_de_un_anio_sin_obras_las_recibe_de_con_proyecto(pide, monkeypatch):
+    """118:RF-117 — sin ninguna obra propia, el año 04 recibe las de «Con proyecto»; el 00, no."""
+    app, _hoy, _fuente, _llave, _v = _con_operacion_de_otro_dia(pide, monkeypatch)
+    _norma(monkeypatch, dict)
+    assert 'Obra_nueva_F1' not in _variaciones_de(app, _anio(app, 4)['Cargas nuevas'])
+    informe, rc = pide.ejecutar(app, PLAN)
+    assert rc == 0, informe
+    assert 'Obra_nueva_F1' in _variaciones_de(app, _anio(app, 4)['Cargas nuevas'])
+    assert 'Obra_nueva_F1' not in _variaciones_de(app, _anio(app, 0)['Cargas nuevas'])
+
+
 def test_el_caso_que_deja_de_converger_como_hoy_vuelve_a_como_estaba(pide, monkeypatch):
     """118:RF-116 — la tensión, la llave y las variaciones del año se recuperan, y se dice."""
     app, _hoy, fuente, llave, _v = _con_operacion_de_otro_dia(pide, monkeypatch)

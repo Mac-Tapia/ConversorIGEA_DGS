@@ -2960,7 +2960,7 @@ def leer_tras_flujo(app: Any) -> dict[str, Any]:
     for c in _loads(app):
         terminal = _terminal_of_cubicle(_one_terminal_cubicle(c))
         try:
-            programada = float(_attr(c, 'plini') or 0) * float(_attr(c, 'scale0') or 1)
+            programada = float(_attr(c, 'plini') or 0) * float(1 if (e := _attr(c, 'scale0')) is None else e)
         except (TypeError, ValueError):
             programada = 0.0
         cargas.append({'nombre': _name(c), 'barra': _name(terminal) if terminal is not None else None,

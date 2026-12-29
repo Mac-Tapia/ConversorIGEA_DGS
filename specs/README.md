@@ -88,7 +88,7 @@ retirada.
 | [079](079-afinado-del-interprete-de-ordenes/spec.md) | Afinado real del intérprete de órdenes: las últimas capas del codificador junto con sus cabezas | cumplida | 64 | 64 | — |
 | [080](080-acceso-directo-a-paquetes-vnrgis/spec.md) | Acceso directo a los paquetes VNR-GIS de cada distribuidora | cumplida | 64 | 64 | — |
 | [081](081-regresiones-permanentes/spec.md) | Los fallos reales no se repiten: comprobaciones permanentes, solución con los oráculos y mejora continua | cumplida | 104 | 104 | — |
-| [082](082-oraculo-completo-y-por-fases/spec.md) | El oráculo calcula todo lo del modelo, y por fases | aprobada | 142 | 131 | T13 (DIgSILENT), T18, T25 (DIgSILENT), T26 (DIgSILENT), T24, T30 (DIgSILENT), T35 |
+| [082](082-oraculo-completo-y-por-fases/spec.md) | El oráculo calcula todo lo del modelo, y por fases | aprobada | 144 | 133 | T13 (DIgSILENT), T18, T25 (DIgSILENT), T26 (DIgSILENT), T24, T30 (DIgSILENT), T35 |
 | [083](083-oraculo-antes-de-calibrar/spec.md) | El oráculo antes de calibrar y recalibrar | cumplida | 38 | 38 | — |
 | [084](084-seis-reglas-con-requisito/spec.md) | Seis reglas del operador pasan de notas a requisitos con prueba | cumplida | 30 | 30 | — |
 | [085](085-ordenes-del-maestro-con-grupos-apartados/spec.md) | Órdenes del maestro con grupos apartados, y la puerta de órdenes sin humanas suficientes | cumplida | 33 | 33 | — |
@@ -124,4 +124,4 @@ retirada.
 | [115](115-elementos-y-tipos-de-digsilent-segun-su-manual/spec.md) | Elementos y tipos de DIgSILENT según su manual: un catálogo para el conversor, el motor abierto y la web | implementada | 9 | 9 | T7 (DIgSILENT) |
 | [116](116-antecedentes-vigentes-de-vad-vnr-y-pide/spec.md) | Antecedentes vigentes: el VAD, el VNR y el PIDE nuevos parten del aprobado | aprobada | 67 | 57 | T7b, T15, T32 |
 | [117](117-motor-abierto-en-paralelo-a-digsilent/spec.md) | Motor abierto en paralelo a DIgSILENT: cada estudio con los dos, y sin DIgSILENT con el abierto | implementada | 31 | 31 | T12 (DIgSILENT), T16 (DIgSILENT) |
-| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 116 | 115 | T21 (DIgSILENT), T13 (DIgSILENT), T30 (DIgSILENT), T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T82, T84 (DIgSILENT), T85 |
+| [118](118-conversor-unificado-diagnostico-busqueda-global-y-aprendizaje/spec.md) | Conversor unificado: diagnóstico que decide, búsqueda global de obras, aprendizaje de lo medido y tiempo por etapa | aprobada | 117 | 116 | T21 (DIgSILENT), T13 (DIgSILENT), T30 (DIgSILENT), T40 (DIgSILENT), T49 (DIgSILENT), T76 (DIgSILENT), T82, T84 (DIgSILENT), T85 |

@@ -699,6 +699,14 @@ def resolver_demandas(alims: Alimentadores, demandas: list[dict]):
     return asignadas, omitidas, ambiguas
 
 
+def escala_de_carga(carga) -> float:
+    """082:RF-150: el factor de escala (``scale0``) de la carga; 1 solo si no lo tiene. Una escala de 0 es una carga sin
+    demanda, no una sin dato: con ``or 1.0`` entraba entera (Ica, 2026-12-29: 22 cargas, 4 MW, y un tramo al 236 % en el
+    oráculo que DIgSILENT medía al 117 %)."""
+    escala = getattr(carga, 'scale0', None)
+    return 1.0 if escala is None else float(escala)
+
+
 def foto_carga(obj) -> dict:
     nombres = ('mode_inp', 'i_sym', 'plini', 'qlini', 'slini', 'coslini', 'pf_recap',
                'plinir', 'plinis', 'plinit', 'qlinir', 'qlinis', 'qlinit')
@@ -2175,8 +2183,8 @@ def linea_a_su_demanda(variacion, limite_pct: float = 100.0) -> dict | None:
     kv = float(getattr(tipo, 'uline', 0) or 0) if tipo is not None else 0.0
     if nominal_a <= 0 or kv <= 0:
         return None
-    kw = sum(float(getattr(c, 'plini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1) for c in cargas) * 1000.0
-    kvar = sum(float(getattr(c, 'qlini', 0) or 0) * float(getattr(c, 'scale0', 1) or 1) for c in cargas) * 1000.0
+    kw = sum(float(getattr(c, 'plini', 0) or 0) * escala_de_carga(c) for c in cargas) * 1000.0
+    kvar = sum(float(getattr(c, 'qlini', 0) or 0) * escala_de_carga(c) for c in cargas) * 1000.0
     corriente = math.hypot(kw, kvar) / (math.sqrt(3) * kv)
     antes = max(int(getattr(ln, 'nlnum', 1) or 1), 1)
     n = circuitos_por_demanda(corriente, nominal_a, antes, limite_pct)
@@ -3309,7 +3317,7 @@ def _carga_kva_de_la_sed(trafo) -> float:
     for c in (padre.GetContents('*.ElmLod', 1) if padre is not None else []) or []:
         if int(getattr(c, 'outserv', 0) or 0):
             continue
-        escala = float(getattr(c, 'scale0', 1.0) or 1.0)
+        escala = escala_de_carga(c)
         total_p += float(getattr(c, 'plini', 0.0) or 0.0) * escala
         total_q += float(getattr(c, 'qlini', 0.0) or 0.0) * escala
     return 1000.0 * math.hypot(total_p, total_q)

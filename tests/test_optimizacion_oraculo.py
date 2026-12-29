@@ -280,6 +280,56 @@ def test_087_rf74_el_oraculo_se_lee_sin_la_obra_que_se_compara(monkeypatch):
     assert _activas(app, CON) == antes                         # la obra vieja, otra vez activa
 
 
+def test_082_rf149_la_red_se_lee_con_el_flujo_de_su_caso(monkeypatch):
+    """082:RF-149 — con otro caso abierto y sin nada que activar ni apartar, el grafo se lee después de un flujo de «Con proyecto»."""
+    import random
+    from pathlib import Path
+
+    from apoyo import cargar_herramienta
+    from test_obras_pf_guion import CON, SIN, _activas, _calibrada_con_escenario, _plan
+
+    guion = cargar_herramienta('obras_pf.py', 'obras_082_rf149', tools_en_path=True)
+    monkeypatch.syspath_prepend(str(Path(guion.__file__).resolve().parent))
+    import digital_twin_snapshot_pf as snap_mod
+
+    app, alims = _calibrada_con_escenario(random.Random(23))
+    _activas(app, SIN)
+    pasos = []
+    abierto = lambda: app.GetActiveStudyCase().loc_name  # noqa: E731
+    flujo, grafo, leer = guion.flujo_de_carga, snap_mod.grafo, guion.datos_escalera
+    monkeypatch.setattr(guion, 'flujo_de_carga', lambda a, *x, **k: (pasos.append(('flujo', abierto())), flujo(a, *x, **k))[1])
+    monkeypatch.setattr(snap_mod, 'grafo', lambda *x, **k: (pasos.append(('grafo', abierto())), grafo(*x, **k))[1])
+    monkeypatch.setattr(guion, 'datos_escalera', lambda *x: (leer(*x), pasos.append(('escalera', abierto())))[0])
+    informe, codigo = guion.datos_oraculo(app, {**_plan(alims, barras={alims[0]: []}), 'nuevas': []})
+    assert codigo == 0, informe
+    desde = max(i for i, (que, _c) in enumerate(pasos) if que == 'escalera')
+    assert [que for que, _c in pasos[desde:]] == ['escalera', 'flujo', 'grafo']
+    assert pasos[-1][1] == pasos[-2][1] == CON
+
+
+def test_082_rf150_la_carga_a_escala_cero_no_tiene_demanda(monkeypatch):
+    """082:RF-150 — una carga a escala 0 no pone potencia en su barra; la que no trae el dato cuenta entera."""
+    import random
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from apoyo import cargar_herramienta
+    from test_obras_pf_guion import CON, _activas, _calibrada_con_escenario, _plan
+
+    guion = cargar_herramienta('obras_pf.py', 'obras_082_rf150', tools_en_path=True)
+    monkeypatch.syspath_prepend(str(Path(guion.__file__).resolve().parent))
+    assert [guion.escala_de_carga(SimpleNamespace(**x)) for x in ({}, {'scale0': 0.0}, {'scale0': 0.4})] == [1.0, 0.0, 0.4]
+    app, alims = _calibrada_con_escenario(random.Random(23))
+    _activas(app, CON)
+    plan = {**_plan(alims, barras={alims[0]: []}), 'nuevas': []}
+    demanda = lambda: sum(n['carga_p_mw'] for n in guion.datos_oraculo(app, plan)[0]['grafo']['nodos'].values())  # noqa: E731
+    antes = demanda()
+    carga = next(c for c in app.GetCalcRelevantObjects('*.ElmLod') if c.plini and not int(getattr(c, 'outserv', 0) or 0))
+    suya = carga.plini * guion.escala_de_carga(carga)
+    carga.scale0 = 0.0
+    assert demanda() == pytest.approx(antes - suya) and suya > 0
+
+
 def _dos_cargas():
     g = _grafo(r=2.5, x=1.875, nueva_mw=1.1)
     nuevas = [{'variacion': 'Carga_G', 'nodo': _id('B', 'ElmTerm'), 'p_mw': 1.0, 'q_mvar': 0.2,

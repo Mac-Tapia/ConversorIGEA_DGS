@@ -424,6 +424,8 @@ entrena por separado y una red nueva empieza sin nada aprendido de las anteriore
   de un año con obras parte del «Con proyecto» de hoy (RF-90) y solo pierde las que este ya no usa. Un alimentador que sale
   de la norma por la tensión o las maniobras de hoy no devuelve el año a como estaba.
 - Aclaración de RF-89: el caso reutilizado toma siempre la tensión de las fuentes de su origen, le falten o no variaciones.
+- RF-117: CUANDO iguale «Cargas nuevas» de un año posterior al 00, EL SISTEMA le dará todas las obras del «Con proyecto» de
+  hoy, tenga ya alguna o ninguna (RF-90); la del año 00 sigue a la «Cargas nuevas» de hoy.
 - RF-104: (Ica, 2026-12-18) CUANDO se preparen los casos de una orden cuyos alimentadores no tienen cargas nuevas y el
   sistema sí las tenga, EL SISTEMA renovará «Cargas nuevas» desde «Sin proyecto» con las cargas de los demás.
 - RF-105: (amplía RF-70; Pisco, 2026-12-18) SI no quedan fechas libres entre la última etapa anterior a la hora de un caso y

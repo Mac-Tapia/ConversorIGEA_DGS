@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from cargas_pf import (
+    escala_de_carga,
     clave_pf, KV_MINIMO_MT,
     Alimentadores, _num, activar_proyecto, crear_variacion, error_inesperado, flujo_de_carga,
     leer_cabecera, potencia, u_minima_de_fases,
@@ -178,7 +179,7 @@ def potencia_escalada(carga) -> tuple[float, float]:
     cambia (013:RF-22): sin él, la carga transferida sería la escrita, no la del instante.
     """
     p, q = potencia(carga)
-    k = float(getattr(carga, 'scale0', 1.0) or 1.0)
+    k = escala_de_carga(carga)
     return p * k, q * k
 
 
@@ -239,7 +240,7 @@ def ajustar_instante(app, alims, objetivos: dict, *, tolerancia: float = TOLERAN
         for f, (kw, _kvar) in objetivos.items():
             factor = kw / kw_pf[f]
             for c in alims.elm[f].GetObjs('ElmLod'):
-                c.scale0 = float(getattr(c, 'scale0', 1.0) or 1.0) * factor
+                c.scale0 = escala_de_carga(c) * factor
     peor = max(objetivos, key=lambda f: abs(kw_pf[f] - objetivos[f][0]) / (abs(objetivos[f][0]) or 1.0))
     return {'verificado': False, 'medido': medido, 'iteraciones': iteraciones,
             'motivo': (f'{peor} no cuadra con su cabecera del instante tras {iteraciones} flujos '
@@ -407,7 +408,7 @@ def _por_flujos(app, elm_recibe, transferido: tuple, limites, transferida_kw: fl
                 paso) -> tuple[float, bool]:
     """Capacidad del enlace subiendo ``scale0`` de las cargas transferidas (RF-125), en kW."""
     cargas = transferido[2]
-    originales = [(c, getattr(c, 'scale0', 1.0) or 1.0) for c in cargas]
+    originales = [(c, escala_de_carga(c)) for c in cargas]
 
     def es_viable(k: float) -> bool:
         for c, s0 in originales:
