@@ -67,6 +67,15 @@ def _servidor_con_hijo(tmp_path, *, cancelar=False, motor=False, antes_anotar=Fa
                            reanudar={{'tipo': 'recalibrar', 'datos': {{'project': 'propio', 'periodo': '2026'}}}},
                            relanzado_de='origen_propio')
             while not (raiz / 'hijo.json').exists(): time.sleep(0.01)
+            # Listo es con el recibo del hijo en disco: el hijo puede escribir antes de que el servidor guarde su PID, y
+            # matarlo ahí deja «lanzando», que a propósito no se relanza nunca (CI, 2026-12-29, 60 s sin llegar).
+            def recibo():
+                try:
+                    datos = json.loads((raiz / '_trabajos' / (job.id + '.json')).read_text(encoding='utf-8'))
+                except (OSError, ValueError):
+                    return False
+                return bool((datos.get('proceso') or {{}}).get('pid'))
+            while not {antes_anotar!r} and not recibo(): time.sleep(0.01)
             if {cancelar!r}: j.cancel(job.id)
             (raiz / 'servidor.json').write_text(json.dumps({{'id': job.id, 'pid': os.getpid()}}))
             time.sleep(60)
@@ -391,7 +400,7 @@ def test_lifecycle_retoma_despues_de_la_muerte_real_del_hijo_y_se_detiene(tmp_pa
             assert intentos == [] and hijo.is_running()
             hijo.kill()
             hijo.wait(10)
-            _hasta(lambda: bool(intentos), segundos=60)     # plazo de máquina cargada: con 6 s cayó en la CI (2026-12-29)
+            _hasta(lambda: bool(intentos), segundos=60)
             if rechazar:
                 assert ejecuciones == []
                 assert not app.state.jobs.get(servidor['id']).relanzado
