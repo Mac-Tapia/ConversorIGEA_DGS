@@ -3176,6 +3176,197 @@ def _cerrado(app, objeto) -> bool:
     return all(int(getattr(sw, 'on_off', 1)) for c in _cubiculos(app, objeto) for sw in (c.GetContents('*.StaSwitch') or []))
 
 
+def _obra_que_graba(app, en_sin: set[str], clase: str, clave: str):
+    """La variación de obra activa cuya etapa cambia ese objeto; la última en aplicarse si son varias."""
+    candidatas = []
+    for v in app.GetActiveNetworkVariations() or []:
+        if clave_pf(v) in en_sin:
+            continue
+        for etapa in v.GetContents('*.IntSstage') or []:
+            for o in etapa.GetContents(f'*.{clase}', 1) or []:
+                raiz = getattr(o, 'root_id', None)
+                if clave_pf(raiz if raiz is not None else o) == clave:
+                    candidatas.append((int(getattr(etapa, 'tAcTime', 0) or 0), len(candidatas), v))
+    return max(candidatas)[2] if candidatas else None
+
+
+def _alimenta(barra) -> bool:
+    """Si de la barra cuelga una fuente: la red externa o la baja de un transformador de potencia."""
+    for cub in barra.GetContents('*.StaCubic') or []:
+        o = getattr(cub, 'obj_id', None)
+        clase = o.GetClassName() if o is not None else ''
+        if clase in ('ElmXnet', 'ElmTr3'):
+            return True
+        baja = getattr(getattr(o, 'buslv', None), 'cterm', None) if clase == 'ElmTr2' else None
+        if baja is not None and clave_pf(baja) == clave_pf(barra):
+            return True
+    return False
+
+
+def _partes_del_tramo(app, linea, largo: float, sin: dict, con: dict) -> list:
+    """Los trozos en que se partió después ``linea``: los tramos seguidos, sin tocar por la obra, que suman ``largo``."""
+    def vecinos(ln):
+        for t in _terminales(app, ln):
+            for cub in t.GetContents('*.StaCubic') or []:
+                o = getattr(cub, 'obj_id', None)
+                if o is not None and o.GetClassName() == 'ElmLne' and clave_pf(o) != clave_pf(ln):
+                    yield o
+
+    k0 = clave_pf(linea)
+    pendientes = [(sin[k0][0], [linea])]
+    while pendientes:
+        suma, trozos = pendientes.pop()
+        if len(trozos) > 1 and math.isclose(suma, largo, rel_tol=1e-3):
+            return trozos[1:]
+        ya = {clave_pf(x) for x in trozos}
+        for o in vecinos(trozos[-1]):
+            k = clave_pf(o)
+            if k not in ya and k in sin and sin[k][1:] == sin[k0][1:] and con.get(k) == sin[k] \
+                    and suma + sin[k][0] <= largo * 1.001:
+                pendientes.append((suma + sin[k][0], [*trozos, o]))
+    return []
+
+
+def obras_al_dia(app, casos: dict) -> dict:
+    """118:RF-109, RF-110: las obras de «Con proyecto» que ya existen, extendidas a lo que se añadió después en su zona.
+
+    Ica (2026-12-28): con la obra que pasa un alimentador de 10 a 22,9 kV ya hecha, el operador partió un tramo de esa zona
+    con un interruptor. La etapa de la obra guarda el tramo entero, así que en «Con proyecto» la primera mitad seguía con la
+    longitud total y el conductor nuevo, y la barra, el interruptor y la otra mitad quedaban a 10 kV entre barras de 22,9:
+    DIgSILENT no ejecutaba el flujo de ningún «Con proyecto», tampoco el de los años. Se escribe en la etapa de la obra,
+    que es la misma en todos los casos, y nunca en la variación del operador ni en la red de partida: ahí lo suyo está bien.
+
+    Una parte sin migrar que llega hasta una fuente (el operador cerró un enlace con otro alimentador) no se cambia: se
+    dice. Deja activos el caso, la hora y la etapa que grababa.
+    """
+    from ajuste_cabecera_pf import variacion_grabando
+
+    out: dict[str, list] = {'corregidas': [], 'avisos': []}
+    if casos.get('sin') is None or casos.get('con') is None:
+        return out
+    inicial = app.GetActiveStudyCase()
+
+    def de_lineas():
+        return {clave_pf(ln): (float(getattr(ln, 'dline', 0) or 0), clave_pf(ln.typ_id), int(getattr(ln, 'nlnum', 1) or 1))
+                for ln in app.GetCalcRelevantObjects('*.ElmLne') or [] if getattr(ln, 'typ_id', None) is not None}
+
+    def tension(o) -> float:
+        return float(getattr(o, 'uknom', 0) or 0)
+
+    try:
+        casos['sin'].Activate()
+        en_sin = {clave_pf(v) for v in app.GetActiveNetworkVariations() or []}
+        kv_sin = {clave_pf(b): tension(b) for b in app.GetCalcRelevantObjects('*.ElmTerm') or []}
+        lineas_sin = de_lineas()
+        casos['con'].Activate()
+        barras = {clave_pf(b): b for b in app.GetCalcRelevantObjects('*.ElmTerm') or []}
+        lineas = {clave_pf(ln): ln for ln in app.GetCalcRelevantObjects('*.ElmLne') or []}
+        lineas_con = de_lineas()
+        cambios: list[tuple] = []                                 # (variación, objeto, atributo, valor, qué se dice)
+
+        # 118:RF-110: el tramo que la etapa guarda entero y después se partió: su largo de ahora y la obra en sus trozos.
+        for k, ln in lineas.items():
+            if k not in lineas_sin or lineas_con.get(k, (0,))[0] <= lineas_sin[k][0] * 1.001:
+                continue
+            trozos = _partes_del_tramo(app, ln, lineas_con[k][0], lineas_sin, lineas_con)
+            obra = _obra_que_graba(app, en_sin, 'ElmLne', k) if trozos else None
+            if obra is None:
+                continue
+            cambios.append((obra, ln, 'dline', lineas_sin[k][0],
+                            f'{ln.loc_name}: {lineas_con[k][0]:.4g} → {lineas_sin[k][0]:.4g} km'))
+            for t in trozos:
+                if lineas_con[k][1] != lineas_sin[k][1]:
+                    cambios.append((obra, t, 'typ_id', ln.typ_id, f'{t.loc_name}: conductor {ln.typ_id.loc_name}'))
+                if lineas_con[k][2] != lineas_sin[k][2]:
+                    cambios.append((obra, t, 'nlnum', lineas_con[k][2], f'{t.loc_name}: {lineas_con[k][2]} ternas'))
+        con_tipo = {clave_pf(o) for _v, o, a, _x, _d in cambios if a == 'typ_id'}
+
+        # 118:RF-109: lo que cuelga, por lo cerrado, de una barra migrada y sigue a la tensión de origen.
+        migradas = {k: (kv_sin[k], tension(b)) for k, b in barras.items()
+                    if kv_sin.get(k, 0) >= 1 and tension(b) >= 1 and not _misma_tension(kv_sin[k], tension(b))}
+        vistas: set[str] = set()
+
+        def unidas(k):
+            for cub in barras[k].GetContents('*.StaCubic') or []:
+                rama = getattr(cub, 'obj_id', None)
+                if rama is None or rama.GetClassName() not in ('ElmLne', 'ElmCoup') or not _cerrado(app, rama):
+                    continue
+                for t in _terminales(app, rama):
+                    if clave_pf(t) != k and clave_pf(t) in barras:
+                        yield clave_pf(t)
+
+        zonas = []
+        for k in sorted(migradas):
+            origen, destino = migradas[k]
+            for semilla in unidas(k):
+                if semilla in vistas or semilla in migradas or not _misma_tension(tension(barras[semilla]), origen):
+                    continue
+                zona, pendientes = {semilla}, [semilla]
+                while pendientes:
+                    for otra in unidas(pendientes.pop()):
+                        if otra not in zona and otra not in migradas and _misma_tension(tension(barras[otra]), origen):
+                            zona.add(otra)
+                            pendientes.append(otra)
+                vistas |= zona
+                nombres = ', '.join(sorted(barras[z].loc_name for z in zona)[:5])
+                obra = _obra_que_graba(app, en_sin, 'ElmTerm', k)
+                if any(_alimenta(barras[z]) for z in zona) or obra is None:
+                    out['avisos'].append(f'{barras[k].loc_name} ({destino:g} kV) queda unida a {nombres} ({origen:g} kV) '
+                                         + ('y a su fuente: abra ese enlace; ' if obra is not None else
+                                            'sin una obra que la haya migrado: ') + 'no se cambia nada.')
+                    continue
+                zonas.append((obra, zona, origen, destino))
+                cambios += [(obra, barras[z], 'uknom', destino, f'barra {barras[z].loc_name}: {origen:g} → {destino:g} kV')
+                            for z in sorted(zona)]
+
+        previa, hora = app.GetRecordingStage(), int(getattr(casos['con'], 'iStudyTime', 0) or 0)
+        for obra in {clave_pf(c[0]): c[0] for c in cambios}.values():
+            variacion_grabando(app, obra.loc_name, 'obra')
+            for v, o, atributo, valor, dice in cambios:
+                if v is obra or clave_pf(v) == clave_pf(obra):
+                    setattr(o, atributo, valor)
+                    out['corregidas'].append(dice)
+            for _v, zona, origen, destino in (z for z in zonas if clave_pf(z[0]) == clave_pf(obra)):
+                dentro = zona | {k for k, par in migradas.items() if _misma_tension(par[1], destino)}
+                out['corregidas'] += _tipos_a_la_tension(app, lineas.values(), zona, dentro, con_tipo, origen, destino)
+        if cambios:
+            if previa is not None and clave_pf(previa) != clave_pf(app.GetRecordingStage() or previa):
+                variacion_grabando(app, previa.GetParent().loc_name, 'obra')
+            if hora and int(getattr(casos['con'], 'iStudyTime', 0) or 0) != hora and hasattr(casos['con'], 'SetStudyTime'):
+                casos['con'].SetStudyTime(hora)
+    finally:
+        if inicial is not None:
+            inicial.Activate()
+    return out
+
+
+def _tipos_a_la_tension(app, lineas, zona: set[str], dentro: set[str], hechas: set[str], origen: float,
+                        destino: float) -> list[str]:
+    """Los tipos de línea y de la alta de las SED y los bancos que tocan ``zona``, a la tensión de destino (118:RF-109)."""
+    dice = []
+    for ln in lineas:
+        extremos = {clave_pf(t) for t in _terminales(app, ln)}
+        tipo = getattr(ln, 'typ_id', None)
+        if (extremos & zona and extremos <= dentro and clave_pf(ln) not in hechas and tipo is not None
+                and _misma_tension(getattr(tipo, 'uline', None), origen)):
+            ln.typ_id = copiar_tipo(app, tipo, nombre_copia(tipo.loc_name, kv=destino, kv_origen=origen),
+                                    {**datos_tipo(tipo), 'uline': destino})[0]
+            dice.append(f'{ln.loc_name}: conductor a {destino:g} kV')
+    for trafo in app.GetCalcRelevantObjects('*.ElmTr2') or []:
+        alta, tipo = getattr(getattr(trafo, 'bushv', None), 'cterm', None), getattr(trafo, 'typ_id', None)
+        if (alta is not None and clave_pf(alta) in zona and tipo is not None
+                and _misma_tension(getattr(tipo, 'utrn_h', None), origen)):
+            trafo.typ_id = copiar_tipo(app, tipo, nombre_copia(tipo.loc_name, kv=destino, kv_origen=origen),
+                                       {**datos_tipo(tipo), 'utrn_h': destino})[0]
+            dice.append(f'{trafo.loc_name}: alta a {destino:g} kV')
+    for banco in app.GetCalcRelevantObjects('*.ElmShnt') or []:
+        donde = getattr(getattr(banco, 'bus1', None), 'cterm', None)
+        if donde is not None and clave_pf(donde) in zona and _misma_tension(getattr(banco, 'ushnm', None), origen):
+            banco.ushnm = destino
+            dice.append(f'banco {banco.loc_name}: a {destino:g} kV')
+    return dice
+
+
 def corregir_tensiones_de_la_migracion(app, fila: dict, plan: dict | None = None) -> list[str]:
     """Lo que quedó a la tensión de origen dentro de la parte que pasa, a la de destino (016:RF-92).
 
@@ -4843,7 +5034,8 @@ def _activar_variaciones_en_con(app, con, nombres: set[str], informe: dict) -> N
 
 def verificar_manuales(app, plan: dict) -> tuple[dict, int]:
     """118:RF-74: los alimentadores del plan con cambios hechos a mano en «Con proyecto» y, con un flujo, si cumplen la
-    norma. No propone, no costea y no retira nada; solo pone al día las etapas fechadas después de la hora del caso.
+    norma. No propone, no costea y no retira nada; solo pone al día las etapas fechadas después de la hora del caso y las
+    obras que ya existen, con lo añadido después en su zona (:func:`obras_al_dia`).
 
     Usuario (Chincha, 2026-12-17): «cuando hay cambios manuales en físico en DIgSILENT, el conversor solo debe correr los
     flujos; no le interesa si las obras puestas cuestan más o menos, solo ver si están dentro de normativa». La escalera
@@ -4858,6 +5050,12 @@ def verificar_manuales(app, plan: dict) -> tuple[dict, int]:
     casos = casos_del_plan(app, plan)
     if casos.get('con') is None or casos.get('sin') is None:
         return informe, 0                                     # sin «Con proyecto» no hay nada puesto a mano en él
+    al_dia = obras_al_dia(app, casos)                                              # 118:RF-109, RF-110
+    if al_dia['corregidas']:
+        informe['obras_al_dia'] = al_dia['corregidas']
+        informe['avisos'].append('Las obras de «Con proyecto» se extienden a lo añadido después en su zona: '
+                                 + '; '.join(al_dia['corregidas'][:12]) + '.')
+    informe['avisos'] += al_dia['avisos']
     inicial = app.GetActiveStudyCase()
     try:
         alims = Alimentadores(app, proyecto, plan.get('feeders') or [])

@@ -2785,7 +2785,8 @@ def create_app(
         return submit(ws, 'pide_encadenado', f'PIDE en cadena · {body.project.strip()}',
                       lambda ctx: services.pide_encadenado(ws, ctx, body.project, body.anios, body.alimentadores or None,
                                                            capex=body.capex, tipo_cambio=body.tipo_cambio,
-                                                           desde_anio=body.desde_anio))
+                                                           desde_anio=body.desde_anio,
+                                                           solo_igualar=body.solo_igualar))
 
     def _proyeccion_tras_la_medicion(ws, ctx, resultado, project: str | None = None, feeders=(),
                                      proyectar: bool = True):

@@ -13376,6 +13376,11 @@
             "title": "Project",
             "type": "string"
           },
+          "solo_igualar": {
+            "default": false,
+            "title": "Solo Igualar",
+            "type": "boolean"
+          },
           "space": {
             "title": "Space",
             "type": "string"

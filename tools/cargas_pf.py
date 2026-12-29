@@ -4129,6 +4129,11 @@ def _verificar_bloque(app, casos, alimentadores, informe, alims=None) -> None:
         a_mano: dict = {}
         if alims is not None and casos.get('sin') is not None:
             from casos_pf import cambios_a_mano
+            from obras_pf import obras_al_dia
+
+            al_dia = obras_al_dia(app, casos)                                               # 118:RF-109, RF-110
+            informe['avisos'] += [*(f'Obra extendida a lo añadido después: {c}.' for c in al_dia['corregidas']),
+                                  *al_dia['avisos']]
 
             inicial = app.GetActiveStudyCase()
             try:

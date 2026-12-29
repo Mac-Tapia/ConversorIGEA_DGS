@@ -1778,6 +1778,8 @@ class PideEncadenarPeticion(BaseModel):
     tipo_cambio: float | None = Field(default=None, gt=0)
     #: El año ya encadenado del que parte el primero pedido; sin él, del «Con proyecto» del proyecto.
     desde_anio: int | None = Field(default=None, ge=1, le=40)
+    #: 118:RF-112: solo poner en esos años las obras de «Con proyecto», sin elegir obras nuevas (admite el año 0).
+    solo_igualar: bool = False
 
 
 class RecalibrarAniosPeticion(BaseModel):

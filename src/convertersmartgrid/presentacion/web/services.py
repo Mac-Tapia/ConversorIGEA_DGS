@@ -9953,6 +9953,7 @@ def recalibrar_por_anios(ws: Workspace, ctx: JobContext, seleccion: Mapping[str,
              'factores_carga': {k: v for k, v in por_carga.items() if v}}
     plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
             'anios': ks, 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
+            'obras_sin_anio': obras_sin_anio(ws, project),                                        # 118:RF-111
             'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
                         'cargabilidad_max_pct': limites.cargabilidad_max_pct,
                         'transformador_max_pct': limites.transformador_max_pct},
@@ -17472,9 +17473,17 @@ def _pide_por_anios_tras_con_proyecto(ws: Workspace, ctx: JobContext, project: s
         return {'error': str(exc)}
 
 
+def obras_sin_anio(ws: Workspace, project: str) -> list[str]:
+    """118:RF-111: las obras del conversor elegidas para «Con proyecto» del proyecto y no para el caso de un año."""
+    return sorted({str(a['variacion']) for a in getattr(ws, 'obras_aplicadas', None) or []
+                   if a.get('project') == project.strip() and a.get('variacion')
+                   and not (a.get('eleccion') or {}).get('casos_de_anio')})
+
+
 def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequence[int],
                     feeders: Sequence[str] | None = None, *, capex: str | None = None,
-                    tipo_cambio: float | None = None, desde_anio: int | None = None) -> dict:
+                    tipo_cambio: float | None = None, desde_anio: int | None = None,
+                    solo_igualar: bool = False) -> dict:
     """118:RF-90, RF-91: los años del PIDE en cadena, en orden: «Cargas nuevas» parte del «Con proyecto» del año anterior
     y «Con proyecto» del año parte de ella, con una obra más solo en el alimentador que no cumple.
 
@@ -17483,7 +17492,7 @@ def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequenc
     del año y con la norma; lo existente nunca se retira ni se vuelve a proponer.
     """
     project = project.strip()
-    pedidos = sorted({int(a) for a in anios if int(a) > 0})
+    pedidos = sorted({int(a) for a in anios if int(a) > 0 or (solo_igualar and int(a) == 0)})
     if not project or not pedidos:
         raise UserError('Indique el proyecto y al menos un año del PIDE posterior al 00.')
     contexto = native_action_context(ws, project, list(feeders or []), 'pide')
@@ -17501,6 +17510,14 @@ def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequenc
         ctx.log('Fuera de servicio, sin medición de cabecera válida (sin escalera): '
                 + '; '.join(f'{f} ({fuera[f.upper()]})' for f in apartados) + '.')
     anio_casos = _anio_de_los_casos(ajuste_aplicado_en_disco(ws, project))
+    sin_anio = obras_sin_anio(ws, project)                                                      # 118:RF-111
+    if solo_igualar:                                                                            # 118:RF-112
+        rc, informe, _rep = _guion_pf(ws, ctx, 'pide_pf.py', {
+            'modo': 'igualar', 'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(contexto['feeders']),
+            'anio_casos': anio_casos, 'carpetas': [f'PIDE/Año {a:02d}' for a in pedidos], 'obras_sin_anio': sin_anio,
+            'native_action_context': contexto}, nombre='pide_igualar', cancelable=False)
+        exigir_guion(rc, informe, 'los años con las obras de «Con proyecto»')
+        return informe
     activas = [str(c['variacion']) for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')]
     opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
     comunes: dict = {}
@@ -17515,7 +17532,8 @@ def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequenc
             progreso(n, len(pedidos), carpeta)
         # El plan lleva la lista firmada del contexto (con sus grupos); la escalera, los alimentadores sueltos.
         plan = {'modo': 'encadenar', 'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(contexto['feeders']),
-                'anio_casos': anio_casos, 'anterior': anterior, 'casos_de_anio': carpeta, 'native_action_context': contexto}
+                'anio_casos': anio_casos, 'anterior': anterior, 'casos_de_anio': carpeta, 'obras_sin_anio': sin_anio,
+                'native_action_context': contexto}
         rc, informe, _rep = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide_encadenar', cancelable=False)
         exigir_guion(rc, informe, carpeta)
         marca = CASOS_DE_ANIO.set(carpeta)
@@ -17609,6 +17627,7 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     _motor_por_anio_para_el_vad(ws, project, feeders, corto, alternativas, anio_casos, avisos)      # 108:RF-148
     plan = {'project': project, 'folder': carpeta_de(ws, project), 'feeders': feeders, 'case': 'sin_proyecto',
             'anios': corto['anios'], 'casos_por_anio': True, 'cargas_nuevas': ingreso, 'corto_plazo': corto,
+            'obras_sin_anio': obras_sin_anio(ws, project),                                        # 118:RF-111
             **({'anio_casos': int(anio_casos)} if anio_casos else {}),
             'limites': {'tension_min_pu': limites.tension_min_pu, 'tension_max_pu': limites.tension_max_pu,
                         'cargabilidad_max_pct': limites.cargabilidad_max_pct,

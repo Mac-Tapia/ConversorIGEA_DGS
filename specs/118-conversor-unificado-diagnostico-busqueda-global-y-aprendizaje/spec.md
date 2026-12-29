@@ -401,6 +401,16 @@ entrena por separado y una red nueva empieza sin nada aprendido de las anteriore
   la versión entera.
 - RF-108: (Colab, 2026-12-19) CUANDO el operador prepare desde el panel cualquier familia que el panel ofrece, EL SISTEMA
   dejará su paquete en Drive.
+- RF-109: CUANDO se verifique «Con proyecto» y una obra haya cambiado la tensión de una zona, EL SISTEMA llevará a esa
+  tensión, en la etapa de la obra, las barras, los tramos, las SED y los bancos añadidos después en la zona, sin tocar los
+  demás casos; SI lo añadido llega a otra fuente, ENTONCES lo dirá sin cambiar nada.
+- RF-110: CUANDO un tramo cambiado por una obra se haya partido después, EL SISTEMA dará a cada trozo, en la etapa de la
+  obra, su longitud de ahora, el conductor y las ternas de la obra.
+- RF-111: CUANDO ponga al día el caso de un año, EL SISTEMA retirará de él las obras elegidas para «Con proyecto» que este
+  ya no usa, y conservará las elegidas para ese año; las demás que el año
+  tenga de más se quedan y se dicen.
+- RF-112: DONDE se pida solo igualar los años, EL SISTEMA pondrá en el «Con proyecto» de cada uno las obras del de hoy sin
+  elegir obras nuevas, y devolverá a como estaba el año que deje de converger o de cumplir la norma, diciéndolo.
 - RF-104: (Ica, 2026-12-18) CUANDO se preparen los casos de una orden cuyos alimentadores no tienen cargas nuevas y el
   sistema sí las tenga, EL SISTEMA renovará «Cargas nuevas» desde «Sin proyecto» con las cargas de los demás.
 - RF-105: (amplía RF-70; Pisco, 2026-12-18) SI no quedan fechas libres entre la última etapa anterior a la hora de un caso y

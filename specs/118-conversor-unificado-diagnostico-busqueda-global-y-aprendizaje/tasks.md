@@ -305,3 +305,13 @@
       Hecho cuando: un alimentador converge en DIgSILENT con las demandas propuestas y las cuatro magnitudes se comparan.
 - [ ] T85. El examen con otra empresa apartada. (RF-103)
       Hecho cuando: hay calibraciones de otra empresa y `tools/multitarea.py examinar --por empresa` deja su resultado.
+- [x] T89. Las obras ya hechas, extendidas a lo que se añade después en su zona. (RF-109, RF-110)
+      Hecho cuando: `pytest -q tests/test_obras_al_dia_118.py -k "zona or fuente or operador"` en verde.
+- [x] T90. Los años sin las obras que «Con proyecto» ya no usa, y la orden de solo igualarlos. (RF-111, RF-112)
+      Hecho cuando: `pytest -q tests/test_obras_al_dia_118.py -k "anio or igualar"` en verde.
+- [x] T91. [DIgSILENT] Las dos correcciones en proyectos existentes. (RF-109 a RF-112)
+      Hecho cuando: un «Con proyecto» que no se calculaba por lo añadido en una zona migrada converge en todos sus casos, y
+      los años de otro proyecto quedan con las obras de hoy o dicen por qué no.
+      Cerrada (29-12), en dos proyectos existentes: en uno, los seis «Con proyecto» que DIgSILENT no ejecutaba convergen, con
+      tres tramos partidos corregidos y las mismas variaciones activas; en el otro, los años 00 a 04 quedan con las obras de
+      hoy, sin el regulador al 109 % del año 00 y sin ningún alimentador nuevo fuera de norma.
