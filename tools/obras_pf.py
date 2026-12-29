@@ -4479,10 +4479,19 @@ def releer_obras(app, filas: list[dict], casos: dict) -> dict[str, dict]:
     """
     carpeta = app.GetProjectFolder('scheme')
     por_nombre = {v.loc_name: v for v in (carpeta.GetContents('*.IntScheme', 1) if carpeta else []) or []}
-    activas, sin_vigor = {}, {}
+    activas, sin_vigor, perdidos = {}, {}, {}
     for rol in NOMBRES:
         if rol in casos:
             casos[rol].Activate()
+            for fila in filas:
+                # 098:RF-75: la consigna es dato del escenario y su variación queda vacía: se relee su valor.
+                for e in (fila.get('valores') or []) if fila.get('clase') == 'consigna' else []:
+                    if e.get('caso_ruta') == _ruta_de(casos[rol]):
+                        obj = next(iter(_con_nombre(app, e['clase'], e['nombre'], e.get('ruta') or None)), None)
+                        hay = getattr(obj, e['atributo'], None)
+                        if hay is None or abs(float(hay) - float(e['nuevo'])) > 1e-6:
+                            perdidos.setdefault(fila.get('variacion'), []).append(
+                                f"{e['nombre']}: {e['atributo']} es {hay} y se puso {e['nuevo']}")
             hora = int(getattr(casos[rol], 'iStudyTime', 0) or 0)
             vivas = list(app.GetActiveNetworkVariations() or [])
             activas[NOMBRES[rol]] = {v.loc_name for v in vivas}
@@ -4497,7 +4506,8 @@ def releer_obras(app, filas: list[dict], casos: dict) -> dict[str, dict]:
         v = por_nombre.get(nombre)
         out[nombre] = {'existe': v is not None, 'objetos': len(_grabados(v)) if v is not None else 0,
                        'activa_en': [c for c, nombres in activas.items() if nombre in nombres],
-                       'sin_vigor_en': [c for c, nombres in sin_vigor.items() if nombre in nombres]}
+                       'sin_vigor_en': [c for c, nombres in sin_vigor.items() if nombre in nombres],
+                       **({'valores_perdidos': perdidos.get(nombre, [])} if fila.get('clase') == 'consigna' else {})}
     return out
 
 

@@ -231,3 +231,6 @@
 - [x] T55 CONSIGNA-ANOTADA (29-12). `obras_pf.construir_consigna` anota la consigna antes de cambiarla. (RF-74)
       Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k rf74` pasa. Hecho el 2026-12-29: en verde, y en rojo sin
       el arreglo.
+- [x] T56 CONSIGNA-RELEÍDA (29-12). `obras_pf.releer_obras` relee la consigna en su caso y `veredicto_persistencia`
+      juzga con ese valor. (RF-75)
+      Hecho cuando: `pytest -q tests/test_obras_persistencia.py -k rf75` pasa. Hecho el 2026-12-29.

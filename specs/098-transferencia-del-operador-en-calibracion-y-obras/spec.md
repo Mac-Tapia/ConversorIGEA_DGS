@@ -463,6 +463,8 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   RF-44 y RF-21); lo dirá en el Registro.
 - RF-74: CUANDO mida una variante con la consigna de cabecera, EL SISTEMA devolverá la fuente a su consigna anterior al
   retirarla. (2026-12-29: es dato del escenario y no de la variación; borrar la variación no la devolvía.)
+- RF-75: CUANDO aplique una consigna de cabecera, EL SISTEMA la dará por guardada solo si, al reabrir el proyecto, la
+  fuente tiene el valor puesto. (2026-12-29: su variación queda vacía a propósito y toda consigna salía «no persiste».)
 
 
 

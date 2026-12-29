@@ -11,7 +11,7 @@ import random
 
 import pytest
 from test_obras_pf_guion import (
-    BASE, CON, SIN, SEMILLAS, _activas, _banco, _calibrada, _obra_terna, _plan, _terna, _tipo,
+    BASE, CON, SIN, SEMILLAS, _activas, _banco, _calibrada, _calibrada_con_escenario, _elm, _obra_terna, _plan, _terna, _tipo,
     _toca_a_otro, _variaciones, guion,
 )
 
@@ -242,3 +242,30 @@ def test_la_relectura_ve_la_etapa_posterior_a_la_hora_del_caso(monkeypatch):
     informe, _codigo = guion.aplicar(app, _plan(alims, obras=[_obra_terna(alims[0], [CON])]))
     (o,) = informe['persistencia']['obras']
     assert o['ok'] is False and 'en vigor' in o['motivo'] and informe['persistencia']['ok'] is False
+
+
+@pytest.mark.parametrize('se_pierde', (False, True))
+def test_098_rf75_la_consigna_persiste_por_su_valor_en_el_escenario(monkeypatch, se_pierde):
+    """098:RF-75 — la variación de una consigna queda vacía a propósito: se da por guardada si, al reabrir, la fuente
+    tiene el valor puesto, y solo entonces."""
+    app, alims = _calibrada_con_escenario(random.Random(31))
+    f = alims[0]
+    cabecera = guion.cabecera_de(_elm(app, f))
+    fuente = cabecera.GetParent().CreateObject('ElmXnet', f'Red externa {f}')
+    cub = cabecera.CreateObject('StaCubic', f'Cub_red_{f}')
+    cub.obj_id, cub.obj_bus, fuente.usetp = fuente, 0, 1.0419
+    original = guion.releer_obras
+
+    def releer(a, filas, casos):
+        if se_pierde:
+            casos['con'].Activate()
+            fuente.usetp = 1.0419
+        return original(a, filas, casos)
+
+    monkeypatch.setattr(guion, 'releer_obras', releer)
+    obra = {'clase': 'consigna', 'alimentador': f, 'casos': [CON], 'consigna_pu': 1.02}
+    informe, _codigo = guion.aplicar(app, _plan(alims, obras=[obra]))
+    (o,) = informe['persistencia']['obras']
+    assert o['ok'] is not se_pierde, informe['persistencia']
+    if se_pierde:
+        assert 'no quedó en el escenario' in o['motivo'] and '1.02' in o['motivo']

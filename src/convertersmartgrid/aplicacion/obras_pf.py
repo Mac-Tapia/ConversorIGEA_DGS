@@ -1552,7 +1552,10 @@ def veredicto_persistencia(filas: Iterable[Mapping[str, Any]], relectura: Mappin
         motivo = None
         if not leida.get('existe'):
             motivo = 'la variación no está en el proyecto al reabrirlo'
-        elif not int(leida.get('objetos') or 0) and fila.get('clase') != 'maniobra':
+        elif fila.get('clase') == 'consigna' and leida.get('valores_perdidos', ['no se releyó']):
+            # 098:RF-75: la consigna no está en la variación sino en el escenario: persiste si al releerlo sigue su valor.
+            motivo = 'la consigna no quedó en el escenario: ' + '; '.join(leida.get('valores_perdidos') or ['no se releyó'])
+        elif not int(leida.get('objetos') or 0) and fila.get('clase') not in ('maniobra', 'consigna'):
             # 098:RF-21: la transferencia por un enlace existente solo abre y cierra: es dato de operación, que guarda
             # el escenario de «Con proyecto» (042:RF-19), y su variación queda vacía a propósito.
             motivo = 'la variación no graba ningún objeto'
