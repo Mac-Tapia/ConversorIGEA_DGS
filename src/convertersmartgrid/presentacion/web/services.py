@@ -12276,6 +12276,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
     """
     import re
 
+    from ...adaptadores.optimizacion_oraculo import VERSION_ORACULO
     from ...aplicacion.demanda_medida import clave_codigo
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion.escaneo import vinculantes as escaneo_vinculantes
@@ -12646,6 +12647,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
             **_fichero_base(memo, comun),                                                 # 087:RF-28
             'estado_con_proyecto': datos.get('variaciones_activas'), 'valle': valle,      # 073:RF-25
             'huella_red': datos.get('huella_red'),                                        # 098:RF-32
+            'version_oraculo': VERSION_ORACULO,                                           # 082:RF-147
             **({'basta_una': True} if basta_una else {})}
         fila['huella_eleccion'] = _huella_de_la_eleccion({**plan_ev, 'factor_perdidas': perdidas.get(f)}, costos)
         vieja = (conservar or {}).get(f)
@@ -13795,6 +13797,18 @@ def concordancia_del_oraculo(log=lambda _m: None) -> dict | None:
     return medida
 
 
+def rejuzgar_lo_medido(ws: Workspace, ctx: JobContext) -> dict:
+    """082:RF-147: todo lo que DIgSILENT ya midió en los espacios de este equipo, de cualquier sistema, con el oráculo
+    vigente; el fichero se rehace entero y lo lee la concordancia."""
+    from ...adaptadores import rejuicio_oraculo as rj
+    from ...dominio import concordancia_oraculo as co
+
+    r = rj.rejuzgar(Path(ws.root).parent, log=ctx.log, parar=ctx.check_cancel)
+    publicar_duradero(_ruta_de_medicion(co.FICHERO_REJUZGADAS),
+                      ''.join(json.dumps(f, ensure_ascii=False) + '\n' for f in r['filas']))
+    return r
+
+
 def filas_de_la_version(version: str) -> int:
     """082:RF-137: las variantes medidas en DIgSILENT que juzgó ``version`` del oráculo, sin duplicados ni dudosas, como
     las cuenta la concordancia (082:RF-118)."""
@@ -13833,6 +13847,9 @@ def medir_concordancia(ws: Workspace, ctx: JobContext, project: str, feeders: li
 
     if objetivo < 1:
         raise UserError('El número de variantes que medir debe ser 1 o más.')
+    # 082:RF-147 (usuario, 2026-12-29: «las obras que han sido aprobadas, esas se deben hacer en las pruebas de 200»):
+    # primero, lo ya medido de todos los sistemas, juzgado con el oráculo de hoy; en DIgSILENT, solo lo que falte.
+    rejuzgar_lo_medido(ws, ctx)
     antes = filas_de_la_version(VERSION_ORACULO)
     if antes >= objetivo:
         ctx.log(f'El oráculo {VERSION_ORACULO} ya tiene {antes} variantes medidas de las {objetivo}: no se mide nada.')

@@ -1401,6 +1401,30 @@ def test_se_miden_las_barras_y_tramos_del_caso_no_los_de_sin_proyecto(monkeypatc
     m = guion.medida_para_criterio(None, alims, ['F1'])
     assert m['u'] == {'B1': 0.99, 'NODE_T_CH_9': 0.96} and m['carga'] == {'L_nuevo': 40.0}
 
+
+def test_082_rf145_la_carga_del_regulador_cuenta_en_la_medida_de_digsilent(monkeypatch):
+    """082:RF-145 — el regulador en servicio de cualquier alimentador entra en la medida con el nombre que le da el oráculo
+    y, si pasa del límite, la obra no cumple; el fuera de servicio y el que no tiene resultado no cuentan."""
+    from types import SimpleNamespace
+
+    from convertersmartgrid.aplicacion.escalera_optima import Parametros, cumple
+
+    def regulador(tramo, carga, fuera=0):
+        return SimpleNamespace(loc_name=f'Regulador_{tramo}', outserv=fuera, GetAttribute=lambda a: carga)
+
+    regs = {'F1': [regulador('L1', 105.0), regulador('L2', 300.0, fuera=1)], 'F2': [regulador('L3', None)]}
+    elms = {f: SimpleNamespace(GetObjs=lambda clase, f=f: regs[f] if clase == 'ElmVoltreg' else []) for f in regs}
+    alims = SimpleNamespace(elm=elms, objetos=lambda f, clase: [])
+    monkeypatch.setattr(guion, 'flujo_de_carga', lambda app: {'converged': True})
+    monkeypatch.setattr(guion, 'leer_cabecera', lambda e: None)
+    m = guion.medida_para_criterio(None, alims, ['F1', 'F2'])
+    assert m['carga'] == {'regulador en L1': 105.0}
+    p = Parametros(cumplimiento=0.95, sorteos=2, semilla=7, tolerancia_pu=0.001, tolerancia_carga_pct=1.0,
+                   max_variantes=10, tasa=0.12, vida=20, tension_min_pu=0.95, tension_max_pu=1.05,
+                   cargabilidad_max_pct=100.0)
+    assert cumple({'converge': True}, m, [], p) == (False, ['regulador en L1 pasa al 105 %'])
+
+
 def test_sorteos_de_la_mas_barata_a_la_mas_cara_hasta_la_primera_que_cumple(monkeypatch):
     """025:RF-71, 025:RF-72 — se sortean solo las que cumplen con la máxima y tienen costo, de la
     más barata a la más cara; la que no llega deja de sortearse en cuanto ya no puede, y tras la

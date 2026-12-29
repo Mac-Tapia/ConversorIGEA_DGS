@@ -47,7 +47,7 @@ def test_087_rf92_el_regulador_va_donde_el_oraculo_mide_la_mejor_tension():
     for t in _troncal()[1:]:
         v = eo.regulador_en_tramo('F1', 10.0, t, p)
         e = ora.evaluar(v.obras, 0, p, (), 'F1')
-        a_mano.append((not oo._cumple_en(e, p), -float(e['v_min']), t['nombre']))
+        a_mano.append((not oo.cumple_en(e, p), -float(e['v_min']), t['nombre']))
     esperados = [n for *_x, n in sorted(a_mano)[:2]]
     assert [m['tramo'] for m in r['mejores']] == esperados
     assert [v.obras[0]['tramo'] for v in r['variantes']] == esperados

@@ -62,7 +62,10 @@ KV_MEDIA_MIN = 1.0
 #: 2026-12-17.1: en valle solo se juzgan las variantes con bancos, como en DIgSILENT (RF-138, 042:RF-120).
 #: 2026-12-19.1: los sorteos con el factor de cada alimentador se juzgan como la máxima: la barra de baja de una carga
 #: nueva con la de media de su SED, el ``objetivo_absoluto`` y la fracción en el peor caso (RF-142).
-VERSION_ORACULO = '2026-12-19.1'
+#: 2026-12-29.1: la variante que no cabe en la subred del alimentador la juzga el sistema entero, con una sola red en el
+#: «sin» y el «con», y los sorteos no cuentan los tramos de los demás alimentadores (RF-144); lo que no puede aplicar es
+#: «dudosa» y la decide DIgSILENT, también el enlace y la migración sin su geometría (RF-146).
+VERSION_ORACULO = '2026-12-29.1'
 #: 118:RF-55: el id de una línea nueva de la obra en el grafo del oráculo.
 PREFIJO_LINEA_NUEVA = 'ElmLne:linea_nueva\\'
 
@@ -419,6 +422,11 @@ class Oraculo:
                         ramas[i]['cerrada'] = False
                     continue
                 clase = 'linea_nueva'
+            elif clase in ('enlace', 'migracion'):
+                # 082:RF-146: sin la geometría que pone la web no se puede poner en el grafo, y hay que decirlo: se medía la
+                # red sin la obra y se daba por el resultado de la obra (0,745 p.u. donde DIgSILENT, con ella, medía 0,988).
+                faltan.append(f'sin la geometría de la obra de {clase}: el oráculo no la aplica')
+                continue
             if clase == 'linea_nueva':
                 # 087:RF-110 (usuario, Chincha 2026-12-13: «el oráculo debe evaluar todas las obras de la escalera»): el
                 # enlace del traslado, el alimentador nuevo desde la barra de la SET y la línea de la SET nueva son un tramo
@@ -511,7 +519,8 @@ class Oraculo:
                              float(o.get('largo_km') or 0.0), tuple(map(str, o.get('abrir') or ())),
                              int(o.get('circuitos') or 0))
                             for o in obras if o.get('clase') in ('terna', 'seccion', 'maniobra', 'transformador',
-                                                                 'linea_nueva', 'linea_nueva_abre')))
+                                                                 'linea_nueva', 'linea_nueva_abre',
+                                                                 'enlace', 'migracion')))                # 082:RF-146
 
     def _sistema(self, obras: Sequence[Mapping[str, Any]], avisos: list[str]):
         """La red factorizada de las obras que cambian impedancia, una vez por combinación."""
@@ -1085,6 +1094,8 @@ class Oraculo:
         faltan = self.no_modelado(obras)
         if faltan:
             ok, motivos = False, [f'el oráculo no puede modelar la variante: {faltan[0]}', *motivos][:5]
+        # 082:RF-146: y la decide DIgSILENT: un «no cumple» del oráculo sin la obra puesta no dice nada de la obra.
+        dudosa = dudosa or bool(faltan)
         fraccion, medidos, fallidos = None, None, []
         if ok and factores and all(isinstance(f, Mapping) for f in factores):
             # 118:RF-2: los sorteos con el factor de cada alimentador del plan, como ``obras_pf._Sorteo.escalar``; los
@@ -1287,6 +1298,34 @@ class OraculoDeAlimentador(Oraculo):
     def no_modelado(self, obras: Sequence[Mapping[str, Any]]) -> list[str]:
         """082:RF-111: lo que no cabe en la subred se mide con el sistema entero, y es él quien dice qué no aplicó."""
         return super().no_modelado(obras) if self.cabe(obras) else self._padre.no_modelado(obras)
+
+    # ------------------------------------------------------------------ el juicio, con una sola red
+    def evaluar(self, obras: Sequence[Mapping[str, Any]], k: int, p: Parametros,
+                factores: Sequence[float] = (), alimentador: str | None = None,
+                valle: Mapping[str, Any] | None = None, *, absoluto: bool = False,
+                bayesiana: bool = False) -> dict[str, Any]:
+        """082:RF-144: lo que no cabe en la subred lo juzga entero el oráculo del sistema: su «sin» y su «con» son la misma
+        red. El 2026-12-29, con el «sin» de la subred y el «con» del sistema, los tramos de otro alimentador, que ya
+        estaban al 114 %, contaban como «pasa al 114 %» de la obra, y 15 de 15 variantes que DIgSILENT dio por buenas
+        salían rechazadas."""
+        juez = super() if self.cabe(obras) else self._padre
+        return juez.evaluar(obras, k, p, factores, alimentador, valle, absoluto=absoluto, bayesiana=bayesiana)
+
+    def evaluar_lote(self, variantes: Sequence[Sequence[Mapping[str, Any]]], k: int, p: Parametros,
+                     factores: Sequence[float] = (), alimentador: str | None = None,
+                     valle: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+        """082:RF-144: cada variante con su red, como :meth:`evaluar`, y en el orden en que llegan."""
+        variantes = [list(v) for v in variantes]
+        dentro = [self.cabe(v) for v in variantes]
+        suyas = iter(super().evaluar_lote([v for v, c in zip(variantes, dentro, strict=True) if c], k, p, factores,
+                                          alimentador, valle))
+        del_sistema = iter(self._padre.evaluar_lote([v for v, c in zip(variantes, dentro, strict=True) if not c], k, p,
+                                                    factores, alimentador, valle))
+        return [next(suyas if c else del_sistema) for c in dentro]
+
+    def en_valle(self, obras: Sequence[Mapping[str, Any]], *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """082:RF-144: el valle, con la misma red que la máxima."""
+        return (super() if self.cabe(obras) else self._padre).en_valle(obras, *args, **kwargs)
 
     # ------------------------------------------------------------------ el flujo de la subred
     def medir(self, obras: Sequence[Mapping[str, Any]], k: int, factor: float | Mapping[str, float] = 1.0,
@@ -1750,7 +1789,7 @@ def cumple_con_margen(sin: Mapping[str, Any], con: Mapping[str, Any], barras: Se
     return all(cumple(sin, x, barras, p, absoluto=absoluto)[0] for x in peores_casos(con, p))
 
 
-def _cumple_en(e: Mapping[str, Any], p: Parametros) -> bool:
+def cumple_en(e: Mapping[str, Any], p: Parametros) -> bool:
     """Cumple con la máxima, si se sorteó en la fracción del perfil (025:RF-52b) y, si se midió,
     en valle: la fracción no lo compensa (073:RF-18)."""
     return (bool(e.get('maxima')) and (e.get('fraccion') is None or e['fraccion'] >= p.cumplimiento)
@@ -1851,7 +1890,7 @@ def reguladores_optimos(oraculo: Oraculo, alimentador: str, kv: float, tramos: S
             continue
         e = rapido.evaluar(v.obras, k, p, (), alimentador, valle)
         u = e.get('v_min')
-        medidas.append((not _cumple_en(e, p), -(float(u) if u is not None else -1.0), i, v, u))
+        medidas.append((not cumple_en(e, p), -(float(u) if u is not None else -1.0), i, v, u))
     medidas.sort(key=lambda m: m[:3])
     mejores = medidas[:max(int(cuantos), 0)]
     return {'variantes': [m[3] for m in mejores], 'probados': len(medidas),
@@ -1920,12 +1959,12 @@ def buscar_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], p: Parametr
         for a in alimentadores:
             if not oraculo.activas(k, a.nombre):
                 continue
-            if _cumple_en(oraculo.evaluar([], k, p, factores, a.nombre, valle, **criterio), p):
+            if cumple_en(oraculo.evaluar([], k, p, factores, a.nombre, valle, **criterio), p):
                 continue                               # ya cumple sin obra (025:RF-74)
             # 063:RF-22: primero el escalón más bajo (bancos, sección, terna), luego el costo.
             baratas = sorted(a.variantes, key=lambda v: (rango_escalon(v.escalones), a.costo(v, None) is None,
                                                          a.costo(v, None) or 0.0, v.nombre))
-            if not any(_cumple_en(oraculo.evaluar(v.obras, k, p, factores, a.nombre, valle, **criterio), p)
+            if not any(cumple_en(oraculo.evaluar(v.obras, k, p, factores, a.nombre, valle, **criterio), p)
                        for v in baratas):
                 return False
         return True
@@ -2063,7 +2102,7 @@ def _seleccion_de_un_alimentador(oraculo: Oraculo, a: Alimentador, i: int, n: in
         progreso(f'{a.nombre}: selección de obras con el oráculo ({i} de {n} alimentadores con cargas '
                  f'nuevas): {len(a.variantes)} variantes' + ('' if a.espacio is None else
                                                              f' y hasta {evaluaciones_bayes} combinaciones'))
-    ya = _cumple_en(oraculo.evaluar([], k, p, factores, a.nombre, valle, absoluto=absoluto, bayesiana=bayesiana), p)
+    ya = cumple_en(oraculo.evaluar([], k, p, factores, a.nombre, valle, absoluto=absoluto, bayesiana=bayesiana), p)
     t = etapa('ya_cumple', t0)
     # 087:RF-106: el que ya cumple con lo que tiene puesto no se sortea: sus variantes, solo con la máxima, para que
     # DIgSILENT tenga a mano un orden si no lo confirma. PE104 de Chincha (2026-12-13), con su banco de 450 kvar repuesto:
@@ -2472,7 +2511,7 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
             if progreso is not None and n % BLOQUE_PROGRESO == 0:
                 progreso(f'{a.nombre}: {n} de {len(a.variantes)} variantes evaluadas con el oráculo.')
             e = oraculo.evaluar(v.obras, k, p, factores, a.nombre, valle, **criterio)
-            tabla.append({'variante': v, 'cumple': _cumple_en(e, p),
+            tabla.append({'variante': v, 'cumple': cumple_en(e, p),
                           'costo_anual': a.costo(v, e.get('perdidas_kw')), **{x: e.get(x) for x in campos}})
         bayes = None
         if a.espacio is not None and evaluaciones_bayes > 0:
@@ -2485,11 +2524,11 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
                 if progreso is not None and vistas[0] % BLOQUE_PROGRESO == 0:
                     progreso(f'{a.nombre}: {vistas[0]} de {evaluaciones_bayes} combinaciones de la búsqueda bayesiana.')
                 e = rapido.evaluar(v.obras, k, p, (), a.nombre, valle, absoluto=absoluto)   # 073:RF-21
-                return a.costo(v, e.get('perdidas_kw')), _cumple_en(e, p), e
+                return a.costo(v, e.get('perdidas_kw')), cumple_en(e, p), e
             bayes = buscar_combinacion(a.espacio, valorar, evaluaciones=evaluaciones_bayes, semilla=semilla)
             if bayes['variante'] is not None:
                 e = oraculo.evaluar(bayes['variante'].obras, k, p, factores, a.nombre, valle, **criterio)
-                tabla.append({'variante': bayes['variante'], 'cumple': _cumple_en(e, p),
+                tabla.append({'variante': bayes['variante'], 'cumple': cumple_en(e, p),
                               'costo_anual': a.costo(bayes['variante'], e.get('perdidas_kw')),
                               'bayesiana': True, **{x: e.get(x) for x in campos}})
         frente = None
@@ -2501,7 +2540,7 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
                 if progreso is not None and medidas[0] % (4 * BLOQUE_PROGRESO) == 0:
                     progreso(f'{a.nombre}: {medidas[0]} combinaciones del frente de costo, pérdidas y tensión.')
                 e = rapido.evaluar(v.obras, k, p, (), a.nombre, valle, absoluto=absoluto)   # 073:RF-21
-                return a.costo(v, e.get('perdidas_kw')), e.get('perdidas_kw'), e.get('v_min'), _cumple_en(e, p)
+                return a.costo(v, e.get('perdidas_kw')), e.get('perdidas_kw'), e.get('v_min'), cumple_en(e, p)
             frente = frente_pareto(a.espacio, medir, semilla=semilla)
             # 087:RF-113: el frente se mide solo con la máxima; sus combinaciones, de la más barata a la más cara, se
             # juzgan como las de la escalera (con los sorteos) hasta la primera que cumple, y entran en la tabla. CA101
@@ -2514,7 +2553,7 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
                     continue
                 vistas_tabla.add(v.nombre)
                 e = oraculo.evaluar(v.obras, k, p, factores, a.nombre, valle, **criterio)
-                hallada = _cumple_en(e, p)
+                hallada = cumple_en(e, p)
                 tabla.append({'variante': v, 'cumple': hallada, 'costo_anual': a.costo(v, e.get('perdidas_kw')),
                               'pareto': True, **{x: e.get(x) for x in campos}})
         buenas = sorted((t for t in tabla if t['cumple'] and t['costo_anual'] is not None),
@@ -2529,11 +2568,11 @@ def elegir_para_k(oraculo: Oraculo, alimentadores: Sequence[Alimentador], k: int
             def costo_grupo(grupo: frozenset[str], a=a):
                 sub = _con_solo(rapido, grupo)
                 n = len(sub.nuevas)
-                if _cumple_en(sub.evaluar([], n, p, (), a.nombre, valle, absoluto=absoluto), p):
+                if cumple_en(sub.evaluar([], n, p, (), a.nombre, valle, absoluto=absoluto), p):
                     return 0.0
                 for v in candidatas:
                     e = sub.evaluar(v.obras, n, p, (), a.nombre, valle, absoluto=absoluto)   # 073:RF-21
-                    if _cumple_en(e, p):
+                    if cumple_en(e, p):
                         return a.costo(v, e.get('perdidas_kw'))
                 return None
             shapley = reparto_shapley([str(c.get('variacion')) for c in suyas], costo_grupo, semilla, permutaciones)
@@ -2625,11 +2664,11 @@ def transferencias_con_oraculo(oraculo: Oraculo, a: Alimentador, candidatas: Seq
             resumen['descartadas'].append({'nombre': v.nombre, 'motivo': 'el flujo del oráculo no converge'})
             continue
         if (not del_operador and sin.get('v_min') is not None and e['v_min'] < sin['v_min'] - p.tolerancia_pu
-                and not _cumple_en(e, p)):
+                and not cumple_en(e, p)):
             resumen['descartadas'].append({'nombre': v.nombre, 'motivo': f"la tensión mínima baja de {sin['v_min']:.3f} "
                                            f"a {e['v_min']:.3f} p.u."})
             continue
-        juzgadas.append((not del_operador, not _cumple_en(e, p), -float(e['v_min']), v.nombre, v, e))
+        juzgadas.append((not del_operador, not cumple_en(e, p), -float(e['v_min']), v.nombre, v, e))
     juzgadas.sort(key=lambda t: t[:4])
     juzgadas = [t[1:] for t in juzgadas]
     pasan = [t[3] for t in juzgadas[:max(1, int(confirmar))]]
@@ -2649,7 +2688,7 @@ def transferencias_con_oraculo(oraculo: Oraculo, a: Alimentador, candidatas: Seq
 
             def valorar(v: Variante):
                 e = rapido.evaluar(v.obras, k, p, (), a.nombre, valle, absoluto=absoluto)
-                return a.costo(v, e.get('perdidas_kw')), _cumple_en(e, p), e
+                return a.costo(v, e.get('perdidas_kw')), cumple_en(e, p), e
             hallada = buscar_combinacion(espacio, valorar, evaluaciones=evaluaciones_bayes, semilla=semilla)
             if hallada['variante'] is not None and hallada['variante'].obras != t.obras:
                 out.append(hallada['variante'])
@@ -2885,8 +2924,10 @@ def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]],
 
     base = getattr(oraculo, '_padre', oraculo)
     de = alimentador_de_cada_nodo(base)
-    barras = oraculo.barras_de(k, alimentador)
-    juzgadas = oraculo._fuera_de_lo_medido(obras, k, alimentador)                                  # 082:RF-116
+    # 082:RF-144: los sorteos se miden con el sistema entero; los juzga él, que conoce los extremos de todos los tramos. La
+    # subred no conoce los de los demás alimentadores y no los apartaba.
+    barras = base.barras_de(k, alimentador)
+    juzgadas = base._fuera_de_lo_medido(obras, k, alimentador)                                     # 082:RF-116
     sin_de = {} if sin_de is None else sin_de
     con_de: dict[int, Medida] = {}
     guardado = _sin_obras_guardado(base)
@@ -2911,8 +2952,8 @@ def sorteos_como_digsilent(oraculo: Oraculo, obras: Sequence[Mapping[str, Any]],
     def cumple_en(i: int) -> bool:
         if i not in con_de:
             medir_desde(i)
-        s = oraculo._solo(oraculo._sin_lo_creado(oraculo._con_barras_de_carga(sin_de[i].para_criterio(), barras)), juzgadas)
-        c = oraculo._solo(oraculo._con_barras_de_carga(con_de.pop(i).para_criterio(), barras), juzgadas)
+        s = base._solo(base._sin_lo_creado(base._con_barras_de_carga(sin_de[i].para_criterio(), barras)), juzgadas)
+        c = base._solo(base._con_barras_de_carga(con_de.pop(i).para_criterio(), barras), juzgadas)
         bien, por_que = cumple(s, c, barras, p, absoluto=absoluto)
         if not bien:
             motivos[i] = list(por_que)

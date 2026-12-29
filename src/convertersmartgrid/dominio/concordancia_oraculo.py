@@ -32,6 +32,9 @@ SIN_VERSION = 'sin versión'
 #: 082:RF-124, 087:RF-63: las variantes que DIgSILENT rechazó sin juzgar la obra («no aplicada», «carga nueva sin
 #: tensión»). Aparte de ``variantes_medidas.jsonl``: el modelo de obras y los agentes las aprenderían como «no cumple».
 FICHERO_SIN_JUICIO = 'variantes_sin_juicio.jsonl'
+#: 082:RF-147: lo ya medido en DIgSILENT y juzgado otra vez con el oráculo vigente. Aparte, y se rehace entero cada vez: son
+#: medidas que ya enseñaron al modelo de obras y no deben enseñarle dos veces.
+FICHERO_REJUZGADAS = 'variantes_rejuzgadas.jsonl'
 #: 082:RF-118: las filas que necesita la versión vigente del oráculo para que su concordancia decida. Con 200 aciertos de
 #: 200 la cota de Wilson es 0,981, y con 5 desacuerdos todavía 0,943: menos filas no distinguen un oráculo bueno de uno
 #: con suerte.
@@ -97,12 +100,14 @@ def leer_medidas(ruta: Path | str) -> list[dict[str, Any]]:
     a los dos veredictos: contada sobre ellas salía siempre vacía, y el registro no decía nunca cómo iba la versión
     vigente (2026-12-19)."""
     ruta = Path(ruta)
-    ficheros = [ruta] if ruta.is_file() else sorted(ruta.rglob('variantes_medidas.jsonl'))
+    # 082:RF-147: el fichero pedido puede no estar todavía y sí lo rejuzgado a su lado.
+    ficheros = [ruta] if ruta.is_file() or ruta.suffix == '.jsonl' else sorted(ruta.rglob('variantes_medidas.jsonl'))
     # 082:RF-124: junto a lo medido, lo que DIgSILENT rechazó sin juzgar la obra; solo lo lee la concordancia.
-    juntos = [f.with_name(FICHERO_SIN_JUICIO) for f in ficheros if f.name == 'variantes_medidas.jsonl']
-    if not ruta.is_file():
-        juntos += sorted(ruta.rglob(FICHERO_SIN_JUICIO))
-    ficheros += [f for f in dict.fromkeys(juntos) if f.is_file()]
+    juntos = [f.with_name(n) for f in ficheros if f.name == 'variantes_medidas.jsonl'
+              for n in (FICHERO_SIN_JUICIO, FICHERO_REJUZGADAS)]
+    if ruta.is_dir():
+        juntos += [*sorted(ruta.rglob(FICHERO_SIN_JUICIO)), *sorted(ruta.rglob(FICHERO_REJUZGADAS))]
+    ficheros = [f for f in dict.fromkeys([*ficheros, *juntos]) if f.is_file()]
     unicas: dict[str, dict[str, Any]] = {}
     for f in ficheros:
         for linea in f.read_text(encoding='utf-8').splitlines():

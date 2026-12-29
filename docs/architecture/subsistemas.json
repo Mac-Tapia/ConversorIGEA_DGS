@@ -220,6 +220,7 @@
     "aplicacion/crecimiento_existente.py",
     "aplicacion/modulos_estandar.py",
     "adaptadores/optimizacion_oraculo.py",
+    "adaptadores/rejuicio_oraculo.py",
     "adaptadores/revision_fisica.py",
     "aplicacion/perfil_tension.py",
     "aplicacion/catalogo_reguladores.py",

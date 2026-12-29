@@ -408,9 +408,23 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   su error (RF-133).
 - RF-143: (21-12: el paquete de la PINN por fases cayó con `MemoryError` al cargar el búfer entero) EL SISTEMA leerá los
   episodios del búfer de uno en uno al sacar sus muestras.
+- RF-144: (29-12, medición de la concordancia en un sistema real) CUANDO una variante no cabe en la subred del
+  alimentador, EL SISTEMA la juzgará con el sistema entero en el «sin» y en el «con», en la máxima, en los sorteos y en
+  valle, sin contar los tramos de los demás alimentadores. Con el «sin» de la subred y el «con» del sistema, los tramos de
+  otro alimentador que ya estaban sobrecargados contaban como culpa de la obra.
+- RF-145: (29-12) CUANDO DIgSILENT mida una variante, EL SISTEMA leerá también la carga de los reguladores en servicio de
+  cada alimentador medido y la juzgará con el límite de los demás elementos, como el oráculo (RF-136). Sin ella, una obra
+  con el regulador en un tramo de dos ternas se daba por buena con el regulador por encima de su nominal.
+- RF-146: (29-12) SI el oráculo no puede aplicar una obra de la variante, también un enlace o una migración sin su
+  geometría, ENTONCES EL SISTEMA lo dirá, no la dará por buena (RF-111) y la marcará «dudosa», para que la decida
+  DIgSILENT (RF-134). Se medía la red sin la obra y se guardaba como el resultado de la obra.
 
 ## Fuera de alcance
 
+- RF-147: CUANDO se pida la concordancia del oráculo, EL SISTEMA juzgará primero con la versión vigente las obras que
+  DIgSILENT ya midió en todos los espacios del equipo, de cualquier sistema, con los límites de su plan y la red de su misma
+  huella, contará cada obra una vez, dirá cuántas quedan fuera y por qué motivo sin mirar el veredicto del oráculo, y medirá
+  en DIgSILENT solo las que falten para el objetivo (2026-12-29: corregir el oráculo obligaba a medir otra vez las 200).
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
 - Cambiar el DGS: el escritor no cambia. Su demanda solo cambia cuando la corrección de RF-11 da otro factor.
 - La calibración de «Sin proyecto», que sigue en DIgSILENT (specs 006, 015, 035).

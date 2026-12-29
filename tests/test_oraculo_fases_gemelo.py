@@ -503,6 +503,58 @@ def test_082_rf24_la_seleccion_usa_la_subred_y_da_el_mismo_veredicto():
     assert [v.nombre for v in elegir[True]['orden']] == [v.nombre for v in elegir[False]['orden']]
 
 
+def test_082_rf144_lo_que_no_cabe_en_la_subred_lo_juzga_el_sistema_con_una_sola_red():
+    """082:RF-144 — un tramo de B ya sobrecargado no rechaza la obra de A que se mide con el sistema entero, ni en la
+    máxima ni en los sorteos, y por lotes da lo mismo; el 2026-12-29 rechazó 15 de 15 variantes buenas."""
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+    from convertersmartgrid.aplicacion.escalera_optima import Parametros
+
+    grafo, nuevas = _sistema_de_dos(carga_a=0.1)
+    for r in grafo['ramas']:
+        if r['id'] == 'LB1':
+            r['inom_ka'] = 0.01
+    mapa = {x: [f'{x}{i}' for i in range(4)] for x in 'AB'}
+    sistema = oo.Oraculo(grafo, nuevas, barras_alimentador=mapa)
+    suyo = oo.oraculo_de_alimentador(sistema, 'A')
+    p = Parametros(cumplimiento=0.95, sorteos=2, semilla=7, tolerancia_pu=0.001, tolerancia_carga_pct=1.0,
+                   max_variantes=10, tasa=0.12, vida=20, tension_min_pu=0.90, tension_max_pu=1.10,
+                   cargabilidad_max_pct=100.0)
+    assert sistema.medir([], 0).carga['LB1'] > 100.0, 'el tramo de B tiene que estar ya sobrecargado'
+    fuera = [{'clase': 'condensador', 'barra': 'B0', 'q_kvar': 1.0}]
+    dentro = [{'clase': 'condensador', 'barra': 'A3', 'q_kvar': 1.0}]
+    assert isinstance(suyo, oo.OraculoDeAlimentador) and not suyo.cabe(fuera) and suyo.cabe(dentro)
+    sorteos = [{'A': 1.0, 'B': 1.2}, {'A': 0.9, 'B': 1.0}]
+    for obras in (fuera, dentro):
+        for factores in ((), sorteos):
+            e = suyo.evaluar(obras, 2, p, factores, 'A')
+            assert e['maxima'], e['motivos']
+            assert e['fraccion'] == (1.0 if factores else None), e['sorteos_fallidos']
+    lote = suyo.evaluar_lote([fuera, dentro, fuera], 2, p, (), 'A')
+    assert [x['maxima'] for x in lote] == [True, True, True], [x['motivos'] for x in lote]
+    assert lote[0]['v_min'] == pytest.approx(sistema.evaluar(fuera, 2, p, (), 'A')['v_min'])
+
+
+def test_082_rf146_la_obra_sin_geometria_es_dudosa_y_no_se_confunde_con_la_red_sin_obra():
+    """082:RF-146 — un enlace o una migración sin la geometría que pone la web no se aplica: se dice, no cumple y la decide
+    DIgSILENT; antes daba el resultado de la red sin la obra como si fuera el de la obra."""
+    from convertersmartgrid.adaptadores import optimizacion_oraculo as oo
+    from convertersmartgrid.aplicacion.escalera_optima import Parametros
+
+    grafo, nuevas = _sistema_de_dos()
+    p = Parametros(cumplimiento=0.95, sorteos=2, semilla=7, tolerancia_pu=0.001, tolerancia_carga_pct=1.0,
+                   max_variantes=10, tasa=0.12, vida=20, tension_min_pu=0.80, tension_max_pu=1.10,
+                   cargabilidad_max_pct=1000.0)
+    sistema = oo.Oraculo(grafo, nuevas)
+    assert sistema.evaluar([], 2, p, (), 'A')['maxima'] and sistema.no_modelado([]) == []
+    for ora in (sistema, oo.oraculo_de_alimentador(sistema, 'A')):
+        for clase in ('enlace', 'migracion'):
+            obra = [{'clase': clase, 'alimentador': 'A', 'nodo': 'A2', 'destino': 'A2'}]
+            e = ora.evaluar(obra, 2, p, (0.9,), 'A')
+            assert ora.no_modelado(obra) and not e['maxima'] and e['dudosa'] is True
+            assert 'no puede modelar' in e['motivos'][0]
+    assert sistema.no_modelado([]) == [], 'la red sin obra no hereda lo que faltó en la obra'
+
+
 def test_082_rf25_las_variantes_de_un_alimentador_real_en_menos_de_60_s():
     """082:RF-25 — en el sistema real de ``CSG_RED_SISTEMA``, el alimentador con más barras se mide en su subred con una
     carga nueva en su barra más lejana y 30 bancos en sus barras de media, con tres sorteos, en menos de 60 s; y su

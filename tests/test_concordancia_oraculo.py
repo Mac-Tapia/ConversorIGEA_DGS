@@ -134,7 +134,10 @@ def test_082_rf137_mide_sin_aplicar_hasta_el_objetivo(tmp_path, monkeypatch):
     monkeypatch.setattr(services, '_variantes_medidas', medidas)
     log = []
     ctx = N(log=log.append, check_cancel=lambda: None)
+    rejuicios = []
+    monkeypatch.setattr(services, 'rejuzgar_lo_medido', lambda *_a: rejuicios.append(len(llamadas)))   # 082:RF-147
     r = services.medir_concordancia(None, ctx, 'P', ['F1', 'F2'], objetivo=5)
+    assert rejuicios == [0], 'lo ya medido se rejuzga antes de pedir nada a DIgSILENT'
     assert all(not aplicar for _f, aplicar, _n in llamadas), 'nunca aplica obras'
     assert [n for _f, _a, n in llamadas] == [['v0', 'v1'], ['v3', 'v5'], ['v6']]         # las buenas primero, por tandas
     assert r['ahora'] == 5 and r['medidas'] == 5 and ruta.is_file()

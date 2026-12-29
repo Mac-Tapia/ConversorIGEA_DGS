@@ -126,6 +126,7 @@ def test_la_medicion_de_la_concordancia_no_prueba_obras_donde_el_operador_puso_l
     monkeypatch.setattr(services, '_cargas_nuevas_aplicadas',
                         lambda _ws, _p: [{'variacion': 'C1', 'alimentador': 'F1', 'kw': 500.0}])
     monkeypatch.setattr(services, '_memo_de_medidas', lambda _ws: {})
+    monkeypatch.setattr(services, 'rejuzgar_lo_medido', lambda *_a: None)                               # 082:RF-147
     monkeypatch.setattr(services, 'verificar_lo_puesto_a_mano', lambda *_a, **_k: {'F1': {'cumple': True}})
     for nombre in ('_seleccion_por_oraculo', 'obras_escalera'):
         monkeypatch.setattr(services, nombre, lambda *_a, **_k: pytest.fail('no se prueba nada en lo del operador'))

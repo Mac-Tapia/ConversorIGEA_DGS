@@ -425,3 +425,11 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_sorteos_criterio_118.py -k rf142` en verde (19-12).
 - [x] T52. Las muestras del oráculo, leídas episodio a episodio. (RF-143)
       Hecho cuando: `pytest -q tests/test_pinn_fases_csg3f.py -k rf143` en verde, en rojo sin el cambio.
+- [x] T53. Lo que no cabe en la subred, juzgado por el sistema con una sola red. (RF-144)
+      Hecho cuando: `pytest -q tests/test_oraculo_fases_gemelo.py -k rf144` en verde, en rojo sin el cambio.
+- [x] T54. La carga del regulador, en la medida de DIgSILENT. (RF-145)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k rf145` en verde.
+- [x] T55. Lo que el oráculo no puede aplicar, dicho y decidido por DIgSILENT. (RF-146)
+      Hecho cuando: `pytest -q tests/test_oraculo_fases_gemelo.py -k rf146` en verde.
+- [x] T56. Lo ya medido, rejuzgado con el oráculo vigente antes de medir más. (RF-147)
+      Hecho cuando: `pytest -q tests/test_rejuicio_oraculo.py tests/test_concordancia_oraculo.py` en verde.

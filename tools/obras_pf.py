@@ -5829,6 +5829,15 @@ def medida_para_criterio(app, alims, feeders: list[str], *, ligera: bool = False
                 out['carga'][ln.loc_name] = float(ln.GetAttribute('c:loading'))
             except Exception:  # noqa: BLE001, S110
                 pass
+        # 082:RF-145: el regulador, con el mismo límite y el nombre que le da el oráculo (RF-136). Sin él, DIgSILENT daba por
+        # buena una obra con el regulador en un tramo de dos ternas, que lleva la corriente de las dos y pasaba de su
+        # nominal con la demanda alta (2026-12-29, un sistema real).
+        for reg in objetos(f, 'ElmVoltreg'):
+            if int(getattr(reg, 'outserv', 0) or 0):
+                continue
+            carga_reg = _resultado(reg, 'c:loading')
+            if carga_reg is not None:
+                out['carga'][f"regulador en {str(reg.loc_name).removeprefix('Regulador_')}"] = carga_reg
         # 042:RF-28: los transformadores de la SET que alimenta al alimentador, con el mismo límite.
         elm = alims.elm.get(f)
         cab = cabecera_de(elm) if elm is not None else None
@@ -6130,7 +6139,8 @@ def evaluar(app, plan: dict, *, cancelado=lambda: False) -> tuple[dict, int]:
     from convertersmartgrid.aplicacion.escalera_optima import puntos_criticos as _puntos_criticos
 
     informe: dict[str, Any] = {'project': plan.get('project'), 'modo': 'evaluar', 'variantes': [],
-                               'avisos': [], 'cancelado': False}
+                               'avisos': [], 'cancelado': False,
+                               'mide_reguladores': True}                       # 082:RF-145, RF-147
     plan = {**plan, '_lecturas': {}}                 # 042:RF-166: la red y los tipos, una vez por orden
     try:
         p = parametros(plan.get('parametros') or {}, plan.get('tipo_cambio'))       # 025:RF-67

@@ -8,16 +8,16 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 670 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 671 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
 | Herramientas y guiones | `tools/` | 173 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 922 |
+| Pruebas | `tests/` | 923 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 24280 líneas y 773 funciones, pendiente de partir (002).
+`web/services.py` tiene 24297 líneas y 774 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 14 |
 | retirada | 1 |
 
-118 specs con 6140 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6144 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 311 |
+| adaptadores | Ada | 312 |
 | aplicacion | Apl | 182 |
 | dominio | Dom | 101 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-657 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+658 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -488,6 +488,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `aplicacion/crecimiento_existente.py` | Apl | 118 | Crecimiento de cada alimentador de un proyecto existente: tasa manual, proyección, cabecera neta de lo que entró en bloque o vegetativa, con su banda… |
 | `aplicacion/modulos_estandar.py` | Apl | 114 | Catálogo de módulos estándar por clase de obra desde el perfil y las tablas de costos oficiales: rechaza lo que no está en su tabla, costea con… |
 | `adaptadores/optimizacion_oraculo.py` | Ada | 052, 073, 098 | «Con proyecto» optimizado con el flujo del gemelo: obras sobre el grafo, búsqueda bayesiana (Optuna), frente de Pareto (NSGA-II), sorteos de Markov y… |
+| `adaptadores/rejuicio_oraculo.py` | Ada | 082, 147 | Lo ya medido en DIgSILENT, de cualquier sistema, juzgado otra vez con el oráculo vigente para su concordancia, sin volver a medir. |
 | `adaptadores/revision_fisica.py` | Ada | 087 | Revisión física del grafo que lee el oráculo de «Con proyecto», elemento por elemento: tramos con largo sin impedancia o sin capacidad,… |
 | `aplicacion/perfil_tension.py` | Apl | 094 | Perfil de tensión de un alimentador (tensión de cada barra de media frente a su distancia eléctrica) y bancos ubicados según el perfil hasta la… |
 | `aplicacion/catalogo_reguladores.py` | Apl | 025 | Reguladores de tensión de catálogo (Eaton VR-32, 50 Hz): unidad por tensión del sistema y por corriente, y los datos de su `TypVoltreg`. |
