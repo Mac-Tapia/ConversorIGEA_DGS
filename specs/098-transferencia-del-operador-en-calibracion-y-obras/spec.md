@@ -461,6 +461,8 @@ aguanta ni un año) porque era la única con costo de referencia. Los reguladore
   DONDE el proyecto tenga un traslado definitivo registrado (RF-71), EL SISTEMA no lo deshará en «Con proyecto» ni
   propondrá en la escalera del alimentador que lo recibió una transferencia por un enlace con el que lo cedió (acota
   RF-44 y RF-21); lo dirá en el Registro.
+- RF-74: CUANDO mida una variante con la consigna de cabecera, EL SISTEMA devolverá la fuente a su consigna anterior al
+  retirarla. (2026-12-29: es dato del escenario y no de la variación; borrar la variación no la devolvía.)
 
 
 

@@ -1083,6 +1083,28 @@ def test_consigna_de_cabecera_en_su_variacion_de_con_proyecto():
     assert fuentes and all(x.usetp == pytest.approx(1.05) for x in fuentes)
 
 
+def test_098_rf74_la_consigna_de_una_variante_evaluada_vuelve_a_la_suya(tmp_path, monkeypatch):
+    """098:RF-74 — medir una variante con la consigna de cabecera no deja la fuente cambiada."""
+    app, alims = _calibrada_con_escenario(random.Random(31))
+    f = alims[0]
+    cabecera = guion.cabecera_de(_elm(app, f))
+    fuente = cabecera.GetParent().CreateObject('ElmXnet', f'Red externa {f}')
+    cub = cabecera.CreateObject('StaCubic', f'Cub_red_{f}')
+    cub.obj_id, cub.obj_bus, fuente.usetp = fuente, 0, 1.0419
+    vistas = []
+    original = guion.medida_para_criterio
+    monkeypatch.setattr(guion, 'medida_para_criterio', lambda *a, **k: (vistas.append(fuente.usetp), original(*a, **k))[1])
+    obra = {'clase': 'consigna', 'alimentador': f, 'casos': [CON], 'consigna_pu': 1.02}
+    informe, _codigo = guion.evaluar(app, _plan(alims, parametros=PERFIL_ESCALERA, sorteos=[], solo_medir=True,
+                                                 variantes=[{'nombre': 'consigna', 'obras': [obra], 'costo_base': 0.0}],
+                                                 aplicando_elegida=True))
+    assert not informe.get('error'), informe
+    assert 1.02 in vistas, 'se midió con la consigna pedida'
+    assert fuente.usetp == pytest.approx(1.0419)
+    _activas(app, CON)
+    assert fuente.usetp == pytest.approx(1.0419)
+
+
 # =========================================================================== 025, T19: evaluar
 PERFIL_ESCALERA = {
     'escalera': {'cumplimiento': 0.95, 'sorteos': 5, 'tolerancia_pu': 0.005, 'tolerancia_carga_pct': 1.0},

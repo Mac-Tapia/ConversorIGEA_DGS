@@ -228,3 +228,6 @@
       tramos sobrecargados (0.75 km)», 3 843 USD al año, y el diagnóstico lo da «en norma»; ninguna alternativa es la
       transferencia a AL105 por SEC_1091_957973. El registro del trabajo no se conserva al terminar bien (081:RF-103
       solo guarda el de los fallidos), así que la frase no se pudo citar; la obra elegida es la evidencia.
+- [x] T55 CONSIGNA-ANOTADA (29-12). `obras_pf.construir_consigna` anota la consigna antes de cambiarla. (RF-74)
+      Hecho cuando: `pytest -q tests/test_obras_pf_guion.py -k rf74` pasa. Hecho el 2026-12-29: en verde, y en rojo sin
+      el arreglo.

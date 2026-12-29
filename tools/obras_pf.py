@@ -1787,8 +1787,8 @@ def construir_consigna(ctx) -> None:
     fuentes = _fuentes_en(cabecera) if cabecera is not None else []
     if not fuentes:
         raise RuntimeError(f'no hay red externa en la cabecera de {ctx.obra.alimentador}')
-    for fuente in fuentes:
-        fuente.usetp = float(ctx.obra.consigna_pu)
+    # 098:RF-74: va al escenario, no a la variación: borrar la variante evaluada no la devuelve si no se anotó.
+    anotar_valores(ctx, [('ElmXnet', fuente, 'usetp', float(ctx.obra.consigna_pu), None) for fuente in fuentes])
 
 
 #: Atributos de la red externa de cabecera que se copian a la de la SET nueva (042:RF-5).
