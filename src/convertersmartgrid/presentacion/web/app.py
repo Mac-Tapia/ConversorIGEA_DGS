@@ -2782,6 +2782,10 @@ def create_app(
     @app.post('/api/pide/encadenar', status_code=202, response_model=JobRespuesta, response_model_exclude_unset=True)
     def pide_encadenar(body: PideEncadenarPeticion) -> dict:
         ws = ws_or_404(body.space)
+        if body.solo_demanda:
+            return submit(ws, 'pide_demanda', f'Demanda de los años · {body.project.strip()}',
+                          lambda ctx: services.demanda_de_los_anios(ws, ctx, body.project, body.anios,
+                                                                    body.alimentadores or None))
         return submit(ws, 'pide_encadenado', f'PIDE en cadena · {body.project.strip()}',
                       lambda ctx: services.pide_encadenado(ws, ctx, body.project, body.anios, body.alimentadores or None,
                                                            capex=body.capex, tipo_cambio=body.tipo_cambio,

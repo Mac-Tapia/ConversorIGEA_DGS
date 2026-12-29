@@ -411,6 +411,19 @@ entrena por separado y una red nueva empieza sin nada aprendido de las anteriore
   tenga de más se quedan y se dicen.
 - RF-112: DONDE se pida solo igualar los años, EL SISTEMA pondrá en el «Con proyecto» de cada uno las obras del de hoy sin
   elegir obras nuevas, y devolverá a como estaba el año que deje de converger o de cumplir la norma, diciéndolo.
+- RF-113: CUANDO se dé su demanda al caso de un año, exista ya o no, EL SISTEMA partirá de la P, la Q y la escala que tiene
+  hoy el caso del proyecto del mismo papel y les aplicará el factor de ese año, sin cambiar la demanda de los casos del
+  proyecto. La carga que en el año no cuelgue de ningún alimentador crecerá con el que tiene en «Sin proyecto».
+- RF-114: EL SISTEMA tratará como carga nueva solo la que «Sin proyecto» no tiene, la reconocerá aunque DIgSILENT le haya
+  cambiado el número del nombre, y no contará como nuevas las SED anteriores que guarde la etapa de su variación.
+- RF-115: DONDE se pida solo la demanda de los años, EL SISTEMA la pondrá al día en los casos que ya existen sin tocar
+  variaciones, obras, maniobras ni tensiones de fuente, dejará el año 00 como el caso de hoy, y dirá qué alimentadores
+  salen de la norma en cada caso y qué más lo separa del de hoy.
+- RF-116: CUANDO iguale los años (RF-112), EL SISTEMA dará a los tres casos de cada uno la tensión de las fuentes, las
+  maniobras y las variaciones que les falten del caso de hoy del mismo papel, y después su demanda (RF-115). «Cargas nuevas»
+  de un año con obras parte del «Con proyecto» de hoy (RF-90) y solo pierde las que este ya no usa. Un alimentador que sale
+  de la norma por la tensión o las maniobras de hoy no devuelve el año a como estaba.
+- Aclaración de RF-89: el caso reutilizado toma siempre la tensión de las fuentes de su origen, le falten o no variaciones.
 - RF-104: (Ica, 2026-12-18) CUANDO se preparen los casos de una orden cuyos alimentadores no tienen cargas nuevas y el
   sistema sí las tenga, EL SISTEMA renovará «Cargas nuevas» desde «Sin proyecto» con las cargas de los demás.
 - RF-105: (amplía RF-70; Pisco, 2026-12-18) SI no quedan fechas libres entre la última etapa anterior a la hora de un caso y

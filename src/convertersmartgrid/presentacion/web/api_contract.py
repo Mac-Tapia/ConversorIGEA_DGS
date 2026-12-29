@@ -1780,6 +1780,8 @@ class PideEncadenarPeticion(BaseModel):
     desde_anio: int | None = Field(default=None, ge=1, le=40)
     #: 118:RF-112: solo poner en esos años las obras de «Con proyecto», sin elegir obras nuevas (admite el año 0).
     solo_igualar: bool = False
+    #: 118:RF-115: solo poner al día la demanda de esos años con la de la última calibración (admite el año 0).
+    solo_demanda: bool = False
 
 
 class RecalibrarAniosPeticion(BaseModel):

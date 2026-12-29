@@ -13376,6 +13376,11 @@
             "title": "Project",
             "type": "string"
           },
+          "solo_demanda": {
+            "default": false,
+            "title": "Solo Demanda",
+            "type": "boolean"
+          },
           "solo_igualar": {
             "default": false,
             "title": "Solo Igualar",

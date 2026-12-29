@@ -315,3 +315,19 @@
       Cerrada (29-12), en dos proyectos existentes: en uno, los seis «Con proyecto» que DIgSILENT no ejecutaba convergen, con
       tres tramos partidos corregidos y las mismas variaciones activas; en el otro, los años 00 a 04 quedan con las obras de
       hoy, sin el regulador al 109 % del año 00 y sin ningún alimentador nuevo fuera de norma.
+- [x] T92. La demanda de los años desde la última calibración, por las dos vías, y las cargas nuevas bien reconocidas.
+      (RF-113, RF-114, RF-115) Hecho cuando: `pytest -q tests/test_demanda_de_los_anios_118.py tests/test_pide_corto_plazo.py`
+      en verde.
+- [x] T93. [DIgSILENT] La demanda de los años puesta al día en proyectos existentes. (RF-113 a RF-115)
+      Hecho cuando: releídos los casos, la P y la Q de cada carga de los años son las del caso de hoy por el factor del año y
+      los casos de hoy no cambian.
+      Cerrada (29-12) en dos proyectos existentes, años 00 a 04 y sus tres casos: releídas todas las cargas, ninguna difiere;
+      las nuevas entran con su año y no crecen; los treinta casos convergen y los de hoy, su red y sus obras quedan iguales.
+- [x] T94. Los tres casos de cada año con la tensión, las maniobras y las variaciones de los de hoy. (RF-116)
+      Hecho cuando: `pytest -q tests/test_obras_al_dia_118.py` en verde.
+- [x] T95. [DIgSILENT] Los años igualados en proyectos existentes. (RF-116)
+      Hecho cuando: releídos los casos, ninguna fuente, interruptor ni variación de los años difiere sin decirse, su demanda
+      es la de RF-113 y los casos de hoy no cambian.
+      Cerrada (29-12) en dos proyectos existentes, años 00 a 04 y sus tres casos: releídos, 29 de los 30 no difieren en nada y
+      los de hoy no cambian. El «Cargas nuevas» del año 04 de uno volvió a como estaba, y se dice: sin obras y con una carga
+      nueva más, deja de converger (en el año 03 esa zona ya está a 0,61 p.u.).

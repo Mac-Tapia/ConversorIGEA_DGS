@@ -122,13 +122,15 @@ def casos_del_proyecto(app, anio: int | None = None) -> dict[str, object]:
     return out
 
 
-def casos_de_la_carpeta(app, carpeta: str) -> dict[str, object]:
-    """118:RF-90: «Cargas nuevas» y «Con proyecto» de un año («PIDE/Año 04»), con los papeles ``cargas`` y ``con``."""
+def casos_de_la_carpeta(app, carpeta: str, *, con_sin: bool = False) -> dict[str, object]:
+    """118:RF-90: «Cargas nuevas» y «Con proyecto» de un año («PIDE/Año 04»), con los papeles ``cargas`` y ``con``;
+    ``con_sin``, también su «Sin proyecto» (118:RF-115)."""
     nodo = app.GetProjectFolder('study')
     for parte in carpeta.split('/'):
         nodo = next((x for x in (nodo.GetContents('*.IntFolder') if nodo is not None else []) if x.loc_name == parte), None)
     por_nombre = {c.loc_name: c for c in (nodo.GetContents('*.IntCase') if nodo is not None else [])}
-    return {rol: por_nombre[n] for rol, n in (('cargas', 'Cargas nuevas'), ('con', 'Con proyecto')) if n in por_nombre}
+    papeles = (*((('sin', 'Sin proyecto'),) if con_sin else ()), ('cargas', 'Cargas nuevas'), ('con', 'Con proyecto'))
+    return {rol: por_nombre[n] for rol, n in papeles if n in por_nombre}
 
 
 def casos_de_su_anio(app, plan: dict, casos: dict[str, object]) -> dict[str, object]:

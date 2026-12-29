@@ -30,7 +30,7 @@ $$\mathcal{M} = \langle I, S, \{A_i\}_{i\in I}, T, R, \{C_k\}, \{\Omega_i\}_{i\i
 | `estudios` | estudios, estudio, protecciones_ajustes, protecciones_capacidades, protecciones_fallas, datos_confiabilidad, entradas_estudios, estudio_abierto, calibracion_abierta | obras | digsilent, corrector, oraculo, motor_abierto | digsilent |
 | `informes` | informe_estudio, informe_documentos, informe_trafo_cargas, informe_trafo | estudios | digsilent, corrector | digsilent |
 | `corto_plazo` | informe_factibilidad | — | digsilent, corrector, oraculo, motor_abierto | digsilent |
-| `pide` | pide, pide_encadenado | largo_plazo, obras, proyeccion | digsilent, corrector, oraculo, motor_abierto | digsilent |
+| `pide` | pide, pide_encadenado, pide_demanda | largo_plazo, obras, proyeccion | digsilent, corrector, oraculo, motor_abierto | digsilent |
 | `largo_plazo` | (lo lanza otro módulo) | pide | digsilent, corrector | digsilent |
 | `pit` | pit_diagnostico, pit_expediente, pit_pfd, pit_f100 | — | digsilent, corrector, oraculo, motor_abierto | digsilent |
 | `vad` | vad_empresa_modelo, vad_informe_definitivo | pide, vnr | — | — |

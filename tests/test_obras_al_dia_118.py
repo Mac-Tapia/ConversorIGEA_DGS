@@ -1,4 +1,4 @@
-"""Spec 118, RF-109 a RF-112: las obras ya hechas siguen a la red que el operador cambia después, en cualquier sistema.
+"""Spec 118, RF-109 a RF-112 y RF-116: las obras ya hechas siguen a la red que el operador cambia después, en cualquier sistema.
 
 Dos fallos del 2026-12-29: un interruptor puesto en una zona ya migrada dejaba «Con proyecto» sin flujo, y los casos de los
 años arrastraban obras que «Con proyecto» ya no usaba. Con el doble de DIgSILENT (``tests/fake_pf.py``).
@@ -8,10 +8,11 @@ from __future__ import annotations
 import random
 from types import SimpleNamespace as NS
 
+import fake_pf
 import pytest
 from apoyo import cargar_herramienta
 from test_carpetas_estudio_118 import _plan_pide, _proyecto_pide
-from test_casos_convergen_118 import _anio, _variaciones_de
+from test_casos_convergen_118 import _anio, _con_cargas_nuevas, _variaciones_de
 from test_obras_pf_guion import CON, SIN, _activas, _barra, _calibrada, _linea, _plan
 from test_obras_pf_guion_016 import _migracion
 
@@ -146,6 +147,91 @@ def test_el_anio_que_empeora_vuelve_a_como_estaba(pide, monkeypatch):
     assert {a: _variaciones_de(app, _anio(app, a)['Con proyecto']) for a in (0, 4)} == antes
 
 
+def _con_operacion_de_otro_dia(pide, monkeypatch):
+    """Los años hechos con la fuente a 1,03 y una llave abierta; hoy, la fuente a 1,02 y la llave cerrada en los tres casos,
+    con una carga nueva más y con «Obra_nueva_F1» en «Con proyecto»."""
+    monkeypatch.setattr(fake_pf, '_DATOS_DE_SERVICIO', frozenset({'outserv', 'on_off', 'usetp'}))
+    app, casos_pf = _proyecto_pide(monkeypatch)
+    _con_cargas_nuevas(app, casos_pf)
+    app.servicio_en_escenario = True
+    red = app.proyecto.GetContents('*.ElmFeeder', 1)[0].GetParent()
+    fuente, llave = red.CreateObject('ElmXnet', 'Fuente'), red.CreateObject('StaSwitch', 'Llave')
+    fuente.usetp, llave.on_off = 1.03, 0
+    hoy = pide.origenes_del_pide(app, {})
+    assert set(hoy) == {'sin', 'cargas', 'con'}
+    for rol, caso in hoy.items():
+        caso.Activate()
+        app.carpetas['scen'].CreateObject('IntScenario', f'E_{rol}').Activate()
+        fuente.usetp, llave.on_off = 1.03, 0
+    assert pide.ejecutar(app, _plan_pide())[1] == 0
+    v = {}
+    for n in ('Carga_despues_F1', 'Obra_vieja_F1', 'Obra_nueva_F1'):
+        v[n] = app.carpetas['scheme'].CreateObject('IntScheme', n)
+        v[n].NewStage('Etapa', 1, 1)
+        v[n].Deactivate()
+    for rol, caso in hoy.items():
+        caso.Activate()
+        fuente.usetp, llave.on_off = 1.02, 1
+        if rol != 'sin':
+            v['Carga_despues_F1'].Activate()
+        if rol == 'con':
+            v['Obra_nueva_F1'].Activate()
+    monkeypatch.setattr(pide, 'activar_proyecto', lambda a, *_x: a.proyecto)
+    return app, hoy, fuente, llave, v
+
+
+def _lee(caso, fuente, llave):
+    caso.Activate()
+    return round(fuente.usetp, 4), llave.on_off
+
+
+def test_los_tres_casos_del_anio_quedan_con_la_operacion_de_hoy(pide, monkeypatch):
+    """118:RF-116 — tensión de fuente, llave y carga nueva como hoy en los tres casos, aunque un alimentador salga de la norma por
+    ello; los de hoy no cambian y repetirlo no hace nada."""
+    app, hoy, fuente, llave, _v = _con_operacion_de_otro_dia(pide, monkeypatch)
+    assert _lee(_anio(app, 4)['Sin proyecto'], fuente, llave) == (1.03, 0), 'el año guardaba lo de otro día'
+    _norma(monkeypatch, lambda: {'F1': 'tensión 0,94'} if round(fuente.usetp, 4) == 1.02 else {})
+    informe, rc = pide.ejecutar(app, PLAN)
+    assert rc == 0, informe
+    for a in (0, 4):
+        fila = informe['anios'][f'PIDE/Año {a:02d}']
+        assert not any(f.get('devuelto') or f['operacion_distinta_de_hoy'] for f in (fila, *fila['otros_casos'].values()))
+        assert fila['operacion_cambiada'] == ['Fuente', 'Llave'] and set(fila['otros_casos']) == {'sin', 'cargas'}
+        for nombre in ('Sin proyecto', 'Cargas nuevas', 'Con proyecto'):
+            assert _lee(_anio(app, a)[nombre], fuente, llave) == (1.02, 1), (a, nombre)
+            assert ('Carga_despues_F1' in _variaciones_de(app, _anio(app, a)[nombre])) == (nombre != 'Sin proyecto')
+    assert {_lee(c, fuente, llave) for c in hoy.values()} == {(1.02, 1)}
+    otra, _rc = pide.ejecutar(app, PLAN)
+    assert not any(f['operacion_cambiada'] or f['variaciones_sumadas'] for fila in otra['anios'].values()
+                   for f in (fila, *fila['otros_casos'].values()))
+
+
+def test_cargas_nuevas_de_un_anio_con_obras_parte_de_con_proyecto(pide, monkeypatch):
+    """118:RF-116 — el año 04 parte del «Con proyecto» del anterior: conserva la obra vigente y pierde la que ya no se usa; el 00,
+    sin obras, sigue al «Cargas nuevas» de hoy."""
+    app, _hoy, _fuente, _llave, v = _con_operacion_de_otro_dia(pide, monkeypatch)
+    _norma(monkeypatch, dict)
+    _anio(app, 4)['Cargas nuevas'].Activate()
+    v['Obra_vieja_F1'].Activate()
+    v['Obra_nueva_F1'].Activate()
+    informe, rc = pide.ejecutar(app, PLAN)
+    assert rc == 0 and informe['anios']['PIDE/Año 04']['otros_casos']['cargas']['obras_retiradas'] == ['Obra_vieja_F1'], informe
+    con_obras = _variaciones_de(app, _anio(app, 4)['Cargas nuevas'])
+    assert {'Obra_nueva_F1', 'Carga_despues_F1'} <= con_obras and 'Obra_vieja_F1' not in con_obras
+    assert 'Obra_nueva_F1' not in _variaciones_de(app, _anio(app, 0)['Cargas nuevas'])
+
+
+def test_el_caso_que_deja_de_converger_como_hoy_vuelve_a_como_estaba(pide, monkeypatch):
+    """118:RF-116 — la tensión, la llave y las variaciones del año se recuperan, y se dice."""
+    app, _hoy, fuente, llave, _v = _con_operacion_de_otro_dia(pide, monkeypatch)
+    monkeypatch.setattr(pide, 'medir_la_norma', lambda *_a: {'converge': round(fuente.usetp, 4) != 1.02, 'fuera_de_norma': {}})
+    informe, rc = pide.ejecutar(app, PLAN)
+    assert rc == 0 and informe['anios']['PIDE/Año 04']['otros_casos']['sin']['devuelto'], informe
+    for nombre in ('Sin proyecto', 'Cargas nuevas', 'Con proyecto'):
+        assert _lee(_anio(app, 4)[nombre], fuente, llave) == (1.03, 0)
+        assert 'Carga_despues_F1' not in _variaciones_de(app, _anio(app, 4)[nombre])
+
+
 def test_solo_las_obras_sin_anio_son_retirables():
     """118:RF-111 — la elegida para el caso de un año no se retira, ni las de otro proyecto."""
     from convertersmartgrid.presentacion.web import services as sv
@@ -165,5 +251,7 @@ def test_solo_igualar_no_abre_la_escalera(monkeypatch):
     monkeypatch.setattr(sv, 'carpeta_de', lambda *_a: None)
     monkeypatch.setattr(sv, '_guion_pf', lambda _w, _c, guion_, plan, **_k: planes.append(plan) or (0, {'anios': {}}, None))
     monkeypatch.setattr(sv, '_escalera_sin_cargas', lambda *_a: pytest.fail('no se eligen obras'))
-    assert sv.pide_encadenado(NS(), NS(check_cancel=lambda: None, log=print), 'P', [0, 4], solo_igualar=True) == {'anios': {}}
+    monkeypatch.setattr(sv, 'demanda_de_los_anios', lambda _w, _c, p, anios, _f: {'proyecto': p, 'pedidos': list(anios)})
+    assert sv.pide_encadenado(NS(), NS(check_cancel=lambda: None, log=print), 'P', [0, 4], solo_igualar=True) == {
+        'anios': {}, 'demanda': {'proyecto': 'P', 'pedidos': [0, 4]}}, '118:RF-116: después, la demanda de cada año'
     assert [p['carpetas'] for p in planes] == [['PIDE/Año 00', 'PIDE/Año 04']]

@@ -1,5 +1,5 @@
 {
-  "huella": "2c2ac0ef491c0e53c05bb70dd281b6b9d100add1a2c68843d43a255475288a6f",
+  "huella": "6c43a024e454868105d7bda389f48e8519590b247c6f662830d8193e6d5ccd30",
   "vistas": {
     "context": {
       "png": "c4_vista_context.png",
@@ -64,7 +64,7 @@
   },
   "pdf": {
     "archivo": "plano_flujo_arquitectura_converter_smart_grid.pdf",
-    "sha256": "7841eec110e503a63afac2bf1d8a1bc3aa288360c1213aca746ed94190f3ba1e",
+    "sha256": "30cded2c151eeca0a65eb0fabf4e77b8ec85dc8c1b837e3d57e6a7b4ac062764",
     "paginas": 31
   }
 }

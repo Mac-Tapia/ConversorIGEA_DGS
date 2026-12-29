@@ -17516,8 +17516,9 @@ def pide_encadenado(ws: Workspace, ctx: JobContext, project: str, anios: Sequenc
             'modo': 'igualar', 'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(contexto['feeders']),
             'anio_casos': anio_casos, 'carpetas': [f'PIDE/Año {a:02d}' for a in pedidos], 'obras_sin_anio': sin_anio,
             'native_action_context': contexto}, nombre='pide_igualar', cancelable=False)
-        exigir_guion(rc, informe, 'los años con las obras de «Con proyecto»')
-        return informe
+        exigir_guion(rc, informe, 'los años como los casos de hoy')
+        # 118:RF-116: la carga nueva que el año acaba de recibir trae la potencia de su variación, no la de ese año.
+        return {**informe, 'demanda': demanda_de_los_anios(ws, ctx, project, pedidos, contexto['feeders'])}
     activas = [str(c['variacion']) for c in _cargas_nuevas_aplicadas(ws, project) if c.get('variacion')]
     opciones = {'anio_casos': anio_casos, 'tipo_cambio': tipo_cambio, 'capex': capex}
     comunes: dict = {}
@@ -17569,6 +17570,64 @@ def _motor_por_anio_para_el_vad(ws: Workspace, project: str, feeders: list[str],
         avisos.append(f'Las obras por año no quedaron para el VAD: {exc}')
 
 
+def _factores_por_anio(ws: Workspace, ctx: JobContext, project: str, feeders: Sequence[str], periodo: int,
+                       perfil: Mapping[str, Any], avisos: list[str]) -> dict[str, dict]:
+    """030:RF-17, RF-28: el factor de la demanda de cada alimentador en cada año 0 a ``periodo``, con su origen."""
+    from ...adaptadores.proyeccion_anual import alcance_anual, factores_anuales_de_la_proyeccion, proyeccion_aceptada
+    from ...aplicacion import pide_corto_plazo as pcp
+
+    # 030:RF-17: la misma tasa de reserva que la escalera (``Parametros.tasa_largo_plazo``).
+    tasa_perfil = _tasa_del_perfil(perfil)                                              # 086:RF-176, RF-177
+    proyeccion = proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
+    propias = {f: (factores_anuales_de_la_proyeccion(proyeccion, f, periodo) if proyeccion else None) for f in feeders}
+    # 030:RF-28: el factor de cada año es el mismo que usa la escalera (042:RF-133): la tasa manual del operador, la
+    # proyección del modelo elegido validada en el corto plazo o, sin ella, la tasa. Pisco (2026-12-07): la escalera iba
+    # con la proyección (3,5 %/año, factor 1,146 en el año 04) y el PIDE, sin la «aceptada», con la tasa medida en la
+    # cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con proyecto» no convergían del año 02 al 04 y las obras
+    # elegidas para una demanda no se medían con otra.
+    alcances = {f: alcance_anual(_carpeta_de_proyeccion(ws, project), project, f, periodo, tasa_perfil or 0.0)
+                for f in feeders if not propias[f]}
+    de_la_escalera = {f: a for f, a in alcances.items() if a.get('origen') != 'perfil' and a.get('factores')}
+    medidas: dict = {}
+    faltan = [f for f in feeders if not propias[f] and f not in de_la_escalera]
+    if faltan:
+        try:
+            medidas = _crecimiento_de_la_cabecera(ws, ctx, project, faltan, avisos, todos=True) or {}
+        except (UserError, KeyError, TypeError, ValueError, OSError) as exc:
+            avisos.append(f'Tasa de la cabecera sin leer: {exc}; los años siguen con la del perfil.')
+        medidas = _tasas_del_existente(medidas, faltan, tasa_perfil, avisos)                      # 118:RF-18
+    return {f: (pcp.factores_de_la_escalera(f, periodo, de_la_escalera[f]) if f in de_la_escalera else
+                pcp.factores_del_alimentador(f, periodo, proyeccion=propias[f],
+                                             tasa_alimentador=_tasa_de_su_cabecera(medidas.get(f)),
+                                             tasa_perfil=tasa_perfil)) for f in feeders}
+
+
+def demanda_de_los_anios(ws: Workspace, ctx: JobContext, project: str, anios: Sequence[int],
+                         feeders: Sequence[str] | None = None) -> dict:
+    """118:RF-115: los casos «PIDE/Año NN» que ya existen, con la demanda de la última calibración y el crecimiento de cada
+    año, sin rehacer los años ni elegir obras. Dice qué alimentadores salen de la norma en cada caso."""
+    from ...dominio.perfil_empresa import datos_perfil
+
+    project = project.strip()
+    pedidos = sorted({int(a) for a in anios if int(a) >= 0})
+    if not project or not pedidos:
+        raise UserError('Indique el proyecto y al menos un año.')
+    contexto = native_action_context(ws, project, list(feeders or []), 'pide')
+    avisos: list[str] = []
+    factores = _factores_por_anio(ws, ctx, project, contexto['feeders'], max(1, *pedidos), datos_perfil(), avisos)
+    plan = {'modo': 'demanda', 'project': project, 'folder': carpeta_de(ws, project), 'feeders': list(contexto['feeders']),
+            'anio_casos': _anio_de_los_casos(ajuste_aplicado_en_disco(ws, project)), 'anios': pedidos,
+            'factores': {str(k): {f: x['factores'][k] for f, x in factores.items()} for k in pedidos},
+            'cargas_nuevas': _ingreso_de_las_cargas(ws, project), 'native_action_context': contexto}
+    rc, informe, _rep = _guion_pf(ws, ctx, 'pide_pf.py', plan, nombre='pide_demanda', cancelable=True,
+                                  limite_s=LIMITE_ESTUDIO_S)
+    exigir_guion(rc, informe, 'la demanda de los años')
+    informe['avisos'] = avisos + list(informe.get('avisos') or [])
+    for aviso in informe['avisos']:
+        ctx.log(f'Demanda de los años: {aviso}')
+    return informe
+
+
 def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, feeders: list[str], *,
                                anio_casos: int | None = None) -> dict:
     """030:RF-16 a RF-20: «PIDE/Año 00» … «Año <periodo>» con «Sin proyecto», «Cargas nuevas» y «Con proyecto» y un
@@ -17579,7 +17638,6 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     ``aplicacion.pide_corto_plazo``; ``tools/pide_pf.py`` lo aplica con las mismas carpetas del PIDE de largo plazo, que
     se renuevan y no se duplican.
     """
-    from ...adaptadores.proyeccion_anual import alcance_anual, factores_anuales_de_la_proyeccion, proyeccion_aceptada
     from ...aplicacion import escalera_optima as eo
     from ...aplicacion import pide_corto_plazo as pcp
     from ...dominio.perfil_empresa import datos_perfil
@@ -17595,31 +17653,8 @@ def pide_corto_plazo_por_anios(ws: Workspace, ctx: JobContext, project: str, fee
     limites = _limites_de_la_red(ws, perfil, feeders)
     if limites is None:
         raise UserError('Faltan en el perfil los límites de la norma de estos alimentadores.')
-    # 030:RF-17: la misma tasa de reserva que la escalera (``Parametros.tasa_largo_plazo``).
-    tasa_perfil = _tasa_del_perfil(perfil)                                              # 086:RF-176, RF-177
-    proyeccion = proyeccion_aceptada(_carpeta_de_proyeccion(ws, project), project)
-    propias = {f: (factores_anuales_de_la_proyeccion(proyeccion, f, periodo) if proyeccion else None) for f in feeders}
-    # 030:RF-28: el factor de cada año es el mismo que usa la escalera (042:RF-133): la tasa manual del operador, la
-    # proyección del modelo elegido validada en el corto plazo o, sin ella, la tasa. Pisco (2026-12-07): la escalera iba
-    # con la proyección (3,5 %/año, factor 1,146 en el año 04) y el PIDE, sin la «aceptada», con la tasa medida en la
-    # cabecera (14,71 %/año, factor 1,73): «Cargas nuevas» y «Con proyecto» no convergían del año 02 al 04 y las obras
-    # elegidas para una demanda no se medían con otra.
-    alcances = {f: alcance_anual(_carpeta_de_proyeccion(ws, project), project, f, periodo, tasa_perfil or 0.0)
-                for f in feeders if not propias[f]}
-    de_la_escalera = {f: a for f, a in alcances.items() if a.get('origen') != 'perfil' and a.get('factores')}
     avisos: list[str] = []
-    medidas: dict = {}
-    faltan = [f for f in feeders if not propias[f] and f not in de_la_escalera]
-    if faltan:
-        try:
-            medidas = _crecimiento_de_la_cabecera(ws, ctx, project, faltan, avisos, todos=True) or {}
-        except (UserError, KeyError, TypeError, ValueError, OSError) as exc:
-            avisos.append(f'Tasa de la cabecera sin leer: {exc}; los años siguen con la del perfil.')
-        medidas = _tasas_del_existente(medidas, faltan, tasa_perfil, avisos)                      # 118:RF-18
-    factores = {f: (pcp.factores_de_la_escalera(f, periodo, de_la_escalera[f]) if f in de_la_escalera else
-                    pcp.factores_del_alimentador(f, periodo, proyeccion=propias[f],
-                                                 tasa_alimentador=_tasa_de_su_cabecera(medidas.get(f)),
-                                                 tasa_perfil=tasa_perfil)) for f in feeders}
+    factores = _factores_por_anio(ws, ctx, project, feeders, periodo, perfil, avisos)
     ingreso = _ingreso_de_las_cargas(ws, project)
     alternativas = alternativas_de_la_escalera(ws, project, feeders)
     corto = pcp.plan_por_anios(feeders, periodo, factores, ingreso, alternativas)

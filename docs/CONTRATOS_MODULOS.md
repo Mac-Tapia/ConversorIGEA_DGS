@@ -22,7 +22,7 @@ en `/` es una carpeta. Entregable: lo que se da a la empresa o al regulador.
 | [`estudios`](#estudios) | 9 | abierto, obras | digsilent | 2 | 12 | 0 |
 | [`informes`](#informes) | 4 | obras | digsilent | 2 | 5 | 3 |
 | [`corto_plazo`](#corto-plazo) | 1 | obras | digsilent | 4 | 2 | 2 |
-| [`pide`](#pide) | 2 | planeamiento | digsilent | 8 | 4 | 1 |
+| [`pide`](#pide) | 3 | planeamiento | digsilent | 8 | 4 | 1 |
 | [`largo_plazo`](#largo-plazo) | 0 | — | digsilent | 5 | 1 | 1 |
 | [`pit`](#pit) | 4 | planeamiento | digsilent | 16 | 3 | 1 |
 | [`vad`](#vad) | 2 | planeamiento | — | 9 | 1 | 1 |
@@ -394,7 +394,7 @@ Recursos: digsilent.
 
 **PIDE (plan de inversiones en distribución).**
 
-Tipos de trabajo: `pide` (planeamiento, DIgSILENT), `pide_encadenado` (planeamiento, DIgSILENT).
+Tipos de trabajo: `pide` (planeamiento, DIgSILENT), `pide_encadenado` (planeamiento, DIgSILENT), `pide_demanda` (planeamiento, DIgSILENT).
 
 Recursos: digsilent.
 

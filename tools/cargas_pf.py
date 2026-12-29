@@ -745,8 +745,6 @@ def escribir_carga(obj, p_mw: float, q_mvar: float) -> None:
     De P, Q, S y cos φ solo dos son datos y el resto se deriva: asignar los cuatro hacía
     que DIgSILENT recalculara P desde la S anterior y el cambio se perdía (RF-9).
     """
-    s = math.hypot(p_mw, q_mvar)
-    cos = abs(p_mw) / s if s else 1.0
     fases = ('r', 's', 't')
     p_old = [float(getattr(obj, f'plini{f}', 0.0) or 0.0) for f in fases]
     q_old = [float(getattr(obj, f'qlini{f}', 0.0) or 0.0) for f in fases]
@@ -777,6 +775,14 @@ def escribir_carga(obj, p_mw: float, q_mvar: float) -> None:
         # caso real): además de las fases se escriben las de su modo. Sin esto, las SED
         # monofásicas de un alimentador real (2026-11-01) se quedaban con la plini de la importación, y con
         # solo ``qlini`` (que en PC no es dato) las de 0205 quedaban con FP 1.
+    escribir_entradas(obj, p_mw, q_mvar)
+
+
+def escribir_entradas(obj, p_mw: float, q_mvar: float) -> None:
+    """P y Q en las entradas del modo de la carga, que guarda el escenario; sin tocar sus fases, que son dato de la red y
+    comunes a todos los casos (054:RF-12)."""
+    s = math.hypot(p_mw, q_mvar)
+    cos = abs(p_mw) / s if s else 1.0
     modo = str(getattr(obj, 'mode_inp', '') or 'PC').upper()
     if modo == 'PQ':
         obj.plini, obj.qlini = p_mw, q_mvar

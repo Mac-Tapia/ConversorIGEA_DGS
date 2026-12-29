@@ -286,7 +286,7 @@ MODULOS: tuple[Modulo, ...] = (
         ('digsilent',)),
     Modulo(
         'pide', 'PIDE (plan de inversiones en distribución)',
-        ('pide', 'pide_encadenado'),
+        ('pide', 'pide_encadenado', 'pide_demanda'),
         (_f('demanda', 'análisis del mercado'), _f('proyeccion', 'proyección de la demanda (F01)'),
          _f('interrupciones', 'F06'), _f('catalogo', 'costos de las obras'),
          _f('pide', 'PIDE vigente de la empresa', obligatoria=False),

@@ -134,6 +134,10 @@ def _proyecto_con_casos(monkeypatch, feeders):
     nueva = elms[feeders[0]].GetObjs('ElmLod')[-1]
     v = fake_pf.variacion_del_operador(app, f'Carga_N1_{feeders[0]}', [])
     v.GetContents('*.IntSstage')[0]._creados.append(nueva)
+    # Como en DIgSILENT: «Sin proyecto» no tiene la variación y no ve la carga (118:RF-114).
+    todos = app.GetCalcRelevantObjects
+    monkeypatch.setattr(app, 'GetCalcRelevantObjects', lambda patron: [
+        o for o in todos(patron) if o is not nueva or app.GetActiveStudyCase().loc_name != 'Sin proyecto'])
     for nombre in (f'Obra_condensador_{feeders[0]}', f'Obra_terna_{feeders[0]}'):
         fake_pf.variacion_del_operador(app, nombre, [])
     casos_pf.caso(app, 'sin').Activate()
