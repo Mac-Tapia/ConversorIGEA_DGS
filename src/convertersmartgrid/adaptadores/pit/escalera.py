@@ -201,6 +201,8 @@ def _por_tension(red: RedArea, lista: Sequence[Mapping[str, Any]], v: Mapping[st
     área real una SET cargada al 63 % de su placa salía al 133 % porque su barra de 60 kV caía a 0,49 p.u."""
     if v.get('magnitud') != 'cargabilidad_pct' or (h := _elemento(red, str(v.get('elemento')))) is None:
         return False
+    if v.get('demanda') == 'no_coincidente':
+        return False                                       # 107:RF-363: es potencia entre potencia, sin tensión de por medio
     tipo, e = h
     extremos = {str(e[k]) for k in (('desde', 'hasta') if tipo == 'linea' else ('hv',)) if e.get(k)}
     bajas = [float(x['valor']) for x in lista if x.get('magnitud') == 'tension_pu' and str(x.get('elemento')) in extremos

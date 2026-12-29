@@ -254,7 +254,15 @@ try {{
   # La versión impresa del libro (art. 29.3 de la Norma Tarifas, 107:RF-110): solo si el plan la pide.
   if ($p.pdf) {{ $w.ExportAsFixedFormat(0, $p.pdf) | Out-Null }}
   $w.Close($false)
-}} finally {{ $x.Quit() }}
+}} finally {{
+  # 107:RF-364: con una hoja o una celda todavía referida, ``Quit`` deja el proceso vivo y sin ventana. El 28-12 quedaron dos
+  # tras armar un expediente. Se sueltan todas, y Excel termina con esta orden.
+  try {{ $x.Quit() }} finally {{
+    Remove-Variable w, l, s, c, u, f, n, despues -ErrorAction SilentlyContinue
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($x); Remove-Variable x
+    foreach ($vez in 1, 2) {{ [GC]::Collect(); [GC]::WaitForPendingFinalizers() }}
+  }}
+}}
 """
 
 

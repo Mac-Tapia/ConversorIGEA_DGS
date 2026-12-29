@@ -58,6 +58,7 @@ from ...dominio.util import publicar_duradero
 from ...dominio.pit import PitError
 from .alternativas import evaluar, factores_de_carga, inversion_de_cambios
 from .capacidad_set import leer_f202
+from .carga_sets import alimentadores_declarados, carga_de_las_sets, criterio_no_coincidente, transformadores_excedidos
 from .demanda_expediente import fuentes_de_demanda
 from .demanda_norma import obras_fuera_de_concesion
 from .formatos_obras import fuente_ser
@@ -66,7 +67,7 @@ from ...dominio.pit.norma import factor_potencia, q_con_factor
 from ...dominio.pit.ambito import areas_del_perfil, reunir
 from .comparacion_planes import cambios_del_programa, comparacion_de_planes
 from .cuadros import celdas_de_cuadros, definiciones, formatos_aplicables
-from .diagnostico import agregar_demanda, diagnosticar, limites_de_tension, limites_del_estudio
+from .diagnostico import agregar_demanda, anotar_no_coincidente, diagnosticar, limites_de_tension, limites_del_estudio
 from .expediente import F000, SIN_ALTERNATIVAS, abrir, emitir, escribir_informacion_general, filas_del_programa
 from .estudio_tarifas import estudiar_tarifas
 from .formatos_inversion import fuente_inversion
@@ -359,6 +360,38 @@ def _dimensionamiento(registro: RegistroNormativo, declarados: Mapping[str, Any]
                 salida['F-207'] = {'proyecto': linea.get('proyecto'), 'seccion': sec}
             except (PitError, KeyError, TypeError, ValueError) as exc:
                 pendientes.append(f'F-207: la sección óptima no se calcula ({exc})')
+    return salida, pendientes
+
+
+def _carga_de_las_sets(registro: RegistroNormativo, red: Any, declarados: Mapping[str, Any] | None,
+                       demanda: Sequence[Mapping[str, Any]], *, anio_0: int, aprobadas: Sequence[Mapping[str, Any]],
+                       plan: Sequence[Mapping[str, Any]], hasta: int, fecha: str) -> tuple[dict[str, Any] | None, list[str]]:
+    """107:RF-354 a RF-363: el F-202 (la red con lo ya aprobado), el F-203 (además, las obras del plan elegido) y el F-204
+    (con los alimentadores que el área declara), cuando el área no trae ya su resultado."""
+    salida, pendientes = dict(declarados or {}), []
+    if not demanda:
+        return declarados, ['F-202, F-203 y F-204: sin la demanda no coincidente por barra (F-120) no se calcula la carga de '
+                            'cada SET']
+    for codigo, cambios in (('F-202', aprobadas), ('F-203', [*aprobadas, *plan])):
+        if salida.get(codigo) is None:
+            try:
+                salida[codigo] = carga_de_las_sets(registro, red, demanda, anio_0=anio_0, cambios=cambios, fecha=fecha)
+            except PitError as exc:
+                pendientes.append(f'{codigo}: {exc}')
+    # 107:RF-361: el flujo del estudio lleva la demanda coincidente; los transformadores se juzgan con la no coincidente.
+    pendientes += [f'{x["set"]}: {x["trafo"]} llega a {x["factor"]:.2f} de su potencia con la demanda no coincidente en '
+                   f'{", ".join(map(str, x["anios"]))}: el plan elegido no lo resuelve (num. 11.5 y 12.1.6)'
+                   for x in transformadores_excedidos(registro, (salida.get('F-203') or {}).get('cargabilidad') or (), anio_0,
+                                                      hasta, fecha)]
+    if salida.get('F-204') is None:
+        if not salida.get('alimentadores'):
+            pendientes.append('F-204: el área no declara los alimentadores de media tensión de cada SET ni su capacidad '
+                              '(«alimentadores» de su JSON «ser»: set, kv, capacidad_mw y existentes)')
+        else:
+            try:
+                salida['F-204'] = alimentadores_declarados(registro, demanda, salida['alimentadores'], fecha)
+            except PitError as exc:
+                pendientes.append(f'F-204: {exc}')
     return salida, pendientes
 
 
@@ -788,6 +821,14 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
                                  reconocidas=barra['demandas'], proyeccion=proyeccion)
     pendientes += demanda['pendientes']
     sustento.update(demanda['sustento'])
+    # 107:RF-363: desde aquí todo el estudio juzga los transformadores también con la demanda no coincidente de su SET.
+    f120 = ((demanda.get('resumen') or {}).get('filas') or {}).get('F-120') or ()
+    if f120:
+        limites['no_coincidente'] = criterio_no_coincidente(registro, f120, anio_0, fecha_apertura)
+        anotar_no_coincidente(diag, limites, red, registro)
+    else:
+        diag.avisos.append('sin la demanda no coincidente por barra (F-120), los transformadores se juzgan solo con la del flujo; '
+                           'el num. 11.5 pide la no coincidente')
     fp = factor_potencia(registro)
     # 107:RF-74: la demanda coincidente con la máxima del SEIN (F-122) por barra, con la Q del factor de la norma.
     demanda_sein = {a: {b: (p, q_con_factor(p, fp) if fp is not None else 0.0) for b, p in por.items()}
@@ -913,6 +954,11 @@ def armar_expediente(raiz: Path | str, perfil: Mapping[str, Any], registro: Regi
         # en vez de esperar su resultado ya hecho; lo que falta se nombra.
         declarados, faltan_dim = _dimensionamiento(registro, declarados, fecha_apertura)
         pendientes += faltan_dim
+        declarados, faltan_sets = _carga_de_las_sets(
+            registro, red, declarados, ((demanda.get('resumen') or {}).get('filas') or {}).get('F-120') or (), anio_0=anio_0,
+            aprobadas=[{**c, 'anio': v['anio']} for v in partida_futura for c in v['cambios']],
+            plan=[*elegida['cambios'], *largo_plazo], hasta=int(max(anios)) - anio_0, fecha=fecha_apertura)
+        pendientes += faltan_sets
         fuentes_formatos['ser'] = fuente_ser(
             red, elegida['cambios'], anio_1=int(min(anios)), area=datos_area.codigo, declarados=declarados,
             fuente={'nombre': nombre_ser, 'huella': hashlib.sha256(json.dumps(

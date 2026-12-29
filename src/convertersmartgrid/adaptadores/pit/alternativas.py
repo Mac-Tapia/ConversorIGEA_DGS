@@ -533,7 +533,7 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
 
     ``tipos_n1``: lo que saca de servicio el N-1 si el estudio lo declara (107:RF-275; con ``limites``, sale de ellos), y
     ``n1``, quien calcula las contingencias (107:RF-272)."""
-    from .diagnostico import caso as _caso, limites_n1, tipos_n1 as _tipos_n1
+    from .diagnostico import caso as _caso, con_no_coincidente, limites_n1, tipos_n1 as _tipos_n1
     tipos_n1 = tuple(tipos_n1 or _tipos_n1(limites))
     n1 = n1 if n1 is not None else RepartoN1()
     norma = norma_pit
@@ -646,7 +646,8 @@ def evaluar(red: RedArea, alternativas: Iterable[Mapping[str, Any]], demanda: Ma
                 # 107:RF-73, art. 5.9.3: «cumplir durante todo el horizonte de 10 años con las normas vigentes».
                 incompletos = set(red_alt.incompletos)
                 res.violaciones += [{**v, 'anio': anio, 'caso': 'base'}
-                                    for v in _caso('base', base, limites, incompletos, tension).violaciones]
+                                    for v in con_no_coincidente(_caso('base', base, limites, incompletos, tension), limites,
+                                                                red_alt, registro, anio).violaciones]
             candidatos = [e['id'] for t in tipos_n1 for e in red_alt.de_tipo(t)]
             exigen, aviso_n1 = norma.elementos_con_n1(registro, base.flujos, candidatos, fecha, enlaces(red_alt),
                                                             base.extremos)

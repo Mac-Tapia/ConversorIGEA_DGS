@@ -51,6 +51,11 @@ def nombre_de_set(v: Any) -> str:
     return re.sub(r'[^A-Z0-9]+', ' ', t).strip()
 
 
+def palabras_de_set(texto: Any) -> set[str]:
+    """Las palabras que distinguen a una SET, sin artículos: «S.E. El Ángel» → {ANGEL}."""
+    return {p for p in re.findall(r'[A-Z]{2,}', nombre_de_set(texto)) if p not in ('DE', 'DEL', 'EL', 'LA', 'LAS', 'LOS')}
+
+
 def _numero(v: Any) -> float | None:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         return None

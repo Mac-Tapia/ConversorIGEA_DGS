@@ -183,7 +183,7 @@ def _secciones_set(h: _Hoja, sets: Sequence[Mapping[str, Any]], anios: dict[int,
         f = real
         for s in propios:
             def fila(campo: str, desc: str, serie: Mapping[int, Any], *, nd: int = 2, lado=None, kv=None,
-                     anio=None, calc=''):
+                     anio=None, calc='', motivo=None):
                 nonlocal f
                 fp = min(inicio + (f - real), fin)
                 h.poner(fp, 'A', 'sistema', s.get('sistema'), 'dato del estudio', bloque=bloque, fila_real=f,
@@ -198,16 +198,16 @@ def _secciones_set(h: _Hoja, sets: Sequence[Mapping[str, Any]], anios: dict[int,
                             motivo='la red no trae el año de fabricación')
                 for a, letra in anios.items():
                     h.poner(fp, letra, campo, _r(serie.get(a), nd), calc, bloque=bloque, fila_real=f,
-                            motivo=f'sin valor del año {a}')
+                            motivo=motivo or f'sin valor del año {a}')
                 if comentarios and campo == 'factor_uso':
                     h.poner(fp, 'AL', 'comentario', s.get('comentario'), 'medidas de la redistribución',
                             bloque=bloque, fila_real=f, motivo='sin redistribución en esta SET')
                 f += 1
-            fila('max_dem', 'MAX. DEM.', s['demanda'], nd=0,
+            fila('max_dem', 'MAX. DEM.', s['demanda'], nd=0, motivo=None if s['demanda'] else s.get('motivo'),
                  calc='máxima demanda no coincidente de la SET (MVA, F-120), sin decimales (nota 1)')
             for t in s['trafos']:
                 fila('trafo', t['id'], t.get('demanda') or {}, nd=0, lado=t.get('lado'), kv=t.get('kv'),
-                     anio=t.get('anio_fabricacion'), calc='máxima demanda del devanado (MVA), sin decimales (nota 1)')
+                     anio=t.get('anio_fabricacion'), motivo=t.get('motivo'), calc='máxima demanda del devanado (MVA), sin decimales (nota 1)')
             fila('p_inst', 'P. INST.', s['instalada'], calc='potencia ONAF instalada (MVA), dos decimales (nota 2)')
             factores = list(s.get('factores') or ())
             if not factores:
@@ -246,7 +246,9 @@ def _sets_desde_filas(filas: Sequence[Mapping[str, Any]], niveles: Mapping[str, 
                                             'instalada': {}, 'factores': []})
         s['trafos'].append({'id': f'{f["trafo"]}:{f["devanado"]}', 'lado': f['devanado'], 'kv': f.get('kv'),
                             'anio_fabricacion': f.get('anio_fabricacion'), 'demanda': f['demanda_mva'],
-                            'capacidad': float(f['capacidad_mva'])})
+                            'capacidad': float(f['capacidad_mva']), 'motivo': f.get('motivo')})
+        if f.get('motivo'):
+            s.setdefault('motivo', f['motivo'])
         por_trafo.setdefault((str(f['set']), str(f['trafo'])), []).append(f)
     tres = {k for k, devs in por_trafo.items() if len(devs) > 1}
     for (s_id, _t), devs in por_trafo.items():
@@ -254,7 +256,10 @@ def _sets_desde_filas(filas: Sequence[Mapping[str, Any]], niveles: Mapping[str, 
         mayor = max(devs, key=lambda d: float(d['capacidad_mva']))
         for a, v in mayor['demanda_mva'].items():
             s['demanda'][a] = s['demanda'].get(a, 0.0) + v
-            s['instalada'][a] = s['instalada'].get(a, 0.0) + float(mayor['capacidad_mva'])
+        # 107:RF-356: con obras, la potencia de un transformador solo cuenta los años en que está en servicio.
+        for a, mva in (mayor.get('capacidad_por_anio') or
+                       dict.fromkeys(mayor['demanda_mva'], float(mayor['capacidad_mva']))).items():
+            s['instalada'][a] = s['instalada'].get(a, 0.0) + mva
     for s_id, s in sets.items():
         if any(k[0] == s_id for k in tres):
             s['factores'] = [(f'FACTOR DE USO {t["id"]}', {a: v / t['capacidad'] for a, v in t['demanda'].items()})
@@ -273,6 +278,7 @@ def _f202(registro: RegistroNormativo, e: Mapping[str, Any], fecha: str | None) 
     if sin:
         raise PitError(f'F-202: SET sin nivel MAT/AT o AT/MT declarado: {sin}')
     _secciones_set(h, sets, anios, comentarios=False)
+    h.avisos += [f'F-202: {a}' for a in e.get('avisos') or ()]
     for s in sets:
         for t in s['trafos']:
             supera = next((a for a in sorted(t['demanda']) if t['demanda'][a] is not None and
@@ -298,6 +304,7 @@ def _f203(registro: RegistroNormativo, e: Mapping[str, Any], fecha: str | None) 
     for s in sets:
         s['comentario'] = (e.get('comentarios') or {}).get(str(s['set']))
     _secciones_set(h, sets, anios, comentarios=True)
+    h.avisos += [f'F-203: {a}' for a in e.get('avisos') or ()]
     return h.resultado()
 
 
@@ -327,14 +334,15 @@ def _f204(registro: RegistroNormativo, e: Mapping[str, Any], fecha: str | None) 
                     fila_real=f)
             h.poner(fp, 'B', 'set', x['set'], 'dato del estudio', bloque='sets', fila_real=f)
             h.poner(fp, 'C', campo, rot, 'rótulo de la fila', bloque='sets', fila_real=f)
-            h.poner(fp, 'D', 'kv', (e.get('kv') or {}).get(x['set']), 'dato de la red', bloque='sets', fila_real=f)
+            h.poner(fp, 'D', 'kv', x.get('kv') or (e.get('kv') or {}).get(x['set']), 'dato de la red', bloque='sets', fila_real=f)
             for a, letra in anios.items():
                 d = x['anios'].get(a)
                 v = None if d is None else (round(x['capacidad_mw']) if campo == 'capacidad_mw' else
                                             round(d[campo]) if campo == 'demanda_mw' else d[campo])
                 # Demanda → SER (Gráfico 2): la demanda no coincidente de la SET en el año a es la suma de la de sus
                 # barras en el F-120, sin decimales como la escribe este formato.
-                origen = ({'formato': 'F-120', 'fila_con': {'set': x['set']}, 'campo': f'potencia_mw[{a}]',
+                fila_con = {'set': x['set'], **({'tension_kv': x['kv']} if x.get('kv') is not None else {})}
+                origen = ({'formato': 'F-120', 'fila_con': fila_con, 'campo': f'potencia_mw[{a}]',
                            'suma': True, 'redondeo': 0} if campo == 'demanda_mw' else None)
                 h.poner(fp, letra, campo, v, 'num. 12.1.8.a: demanda no coincidente / capacidad por alimentador',
                         bloque='sets', fila_real=f, motivo=f'sin demanda del año {a}', origen=origen)

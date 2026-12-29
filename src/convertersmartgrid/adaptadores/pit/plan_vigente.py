@@ -16,12 +16,13 @@ from typing import Any
 from ...aplicacion.modulos_estandar import CatalogoObras
 from ...aplicacion.pit.red_area import REQUERIDOS, RedArea
 from ...dominio.pit.ambito import PitError
+from ...dominio.pit.capacidad_set import palabras_de_set
 from ...dominio.util import nombre_seguro
 from .alternativas import aplicar
 from .obra_set_nueva import juntas
 from .obras_aprobadas import leer_lineas_del_plan, leer_obras_del_plan
 from .por_anio import Obra
-from .red_partida import cambio_declarado, palabras_de_set
+from .red_partida import cambio_declarado
 
 __all__ = ['ORIGEN', 'armar', 'barras_de_set', 'leer_plan_vigente', 'nominales']
 

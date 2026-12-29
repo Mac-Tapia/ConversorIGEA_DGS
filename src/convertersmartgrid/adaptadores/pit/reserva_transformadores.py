@@ -25,12 +25,12 @@ from ...aplicacion.modulos_estandar import (
 from ...aplicacion.pit.red_area import RedArea
 from ...dominio.pit import norma
 from ...dominio.pit.ambito import PitError
+from ...dominio.pit.capacidad_set import palabras_de_set
 from ...dominio.pit.reserva import evaluar_reserva
 from ...dominio.registro_normativo import RegistroNormativo
 from .alternativas import inversion_de_cambios, regla_vigente
 from .obra_set_nueva import juntas
 from .red_pandapower import ResultadoFlujo, calcular, con_traslados
-from .red_partida import palabras_de_set
 
 __all__ = ['PARAMETROS', 'calcular_reserva', 'energia_evitada', 'leer_parametros', 'pns_del_transformador',
            'tablas_calculadas', 'transformadores_del_area']

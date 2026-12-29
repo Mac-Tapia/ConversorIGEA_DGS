@@ -203,3 +203,12 @@ def test_insertar_filas_va_antes_de_escribir_y_sin_ella_el_plan_no_cambia(tmp_pa
         'foreach ($e in $p.escribir)')
     assert 'Rows(' in orden[orden.index('$p.insertar_filas'):orden.index('$p.vaciar')]
     assert vistos[1][1] == sin and 'insertar_filas' not in vistos[1][1]
+
+
+def test_107_rf364_excel_se_suelta_aunque_falle():
+    """107:RF-364 — la orden suelta sus referencias dentro del ``finally``, también si el cierre falla."""
+    from convertersmartgrid.adaptadores.libro_informe import _GUION_EXCEL
+
+    final = _GUION_EXCEL.format(plan='plan.json').rsplit('} finally {\n  #', 1)[1]
+    assert final.index('$x.Quit()') < final.index('FinalReleaseComObject($x)') < final.index('[GC]::Collect()')
+    assert final.count('{') == final.count('}') - 1

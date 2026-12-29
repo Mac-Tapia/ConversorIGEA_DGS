@@ -979,10 +979,19 @@ operativos y se supone que ellos también calculan»). Registros en
       red real, el F-306 acumula la inversión del plan elegido y el F-401 la suma de su COyM.
       Hecho (2026-12-27): en la red real el F-306 acumula la inversión del plan al céntimo y el F-401 la suma de su COyM; las líneas
       suben un 19 % y el plan elegido no cambia al revalorar los mismos planes. F-303 y F-304 salen como pendientes, sin datos.
-- [ ] T155. El F-202 y el F-203 desde la red, la demanda por barra y las obras del plan elegido, y el F-204 con los alimentadores
-      declarados. (RF-352)
-      Hecho cuando: en el área real los tres salen con cifras y el factor de uso de cada devanado coincide con su demanda entre su
-      potencia, también en los años en que entra una obra.
+- [x] T155. El F-202 y el F-203 desde la red, la demanda por barra y las obras del plan elegido, y el F-204 con los alimentadores
+      declarados. (RF-352, RF-354 a RF-362)
+      Hecho cuando: `pytest tests/test_pit_carga_sets.py` en verde y, en el área real, el F-202 y el F-203 salen con cifras y el
+      factor de uso de cada devanado coincide con su demanda entre su potencia, también en los años en que entra una obra. El F-204
+      sale con los alimentadores que declare el área y, sin ellos, como pendiente.
+      Hecho (2026-12-28): 8 pruebas; en el área real, los 4 783 factores de uso escritos en los dos libros coinciden con su demanda
+      entre su potencia y no hay celdas con error. El área aún no declara sus alimentadores: el F-204 sale como pendiente.
+- [ ] T156. El estudio juzga los transformadores con la demanda no coincidente y admite los traslados de carga en media tensión.
+      (RF-155, RF-361, RF-363)
+      Hecho cuando: en el área real el plan elegido no deja ningún transformador pasado de su potencia con la no coincidente en los
+      años del plan, y cada traslado de carga dice de qué documento sale.
+- [ ] T157. El Excel que abre el conversor termina con su orden. (RF-364)
+      Hecho cuando: `pytest tests/test_libro_informe.py` en verde y, con Excel de verdad, no queda ningún proceso nuevo, ni al fallar.
 - [x] T152. Las explicativas del F-104 desde los libros del INEI, y los años escritos como fórmula. (RF-336 a RF-340)
       Hecho cuando: `pytest tests/test_pit_exogenas_area.py` en verde y, con los libros reales, los años ya cerrados salen iguales a los
       del F-100 publicado.

@@ -1326,6 +1326,28 @@ PIT; nunca se supone.
 - RF-353: DONDE una hoja del libro de módulos traiga el costo de la línea por kilómetro sin IGV, EL SISTEMA valorará con él y no con su
   «TOTAL GENERAL», que es un subtotal. (27-12: las líneas salían un 16 % por debajo de lo que suman sus propios componentes, con
   los que valora un plan aprobado.)
+- RF-354: CUANDO el estudio del plan tenga una alternativa elegida y la demanda no coincidente por barra (F-120), EL SISTEMA
+  llenará el F-202 con la red y las obras ya aprobadas, y el F-203 con ellas y las obras del plan. (28-12: salían en blanco.)
+- RF-355: EL SISTEMA dará a cada devanado de media tensión la demanda de su propia barra, repartida por potencia entre los
+  devanados que la alimentan; dos barras con su acoplamiento cerrado son una.
+- RF-356: EL SISTEMA contará cada transformador, en la potencia instalada y en el reparto, solo los años en que está en servicio.
+- RF-357: EL SISTEMA dará al primario la suma de sus secundarios de media tensión; SI un secundario es de alta tensión, ENTONCES
+  dejará vacía la demanda de los dos con su motivo, porque el F-120 no trae la que pasa a la red de alta.
+- RF-358: SI una barra del F-120 no pasa por un devanado de media tensión de la red, ENTONCES EL SISTEMA la nombrará en los avisos
+  del formato.
+- RF-359: EL SISTEMA dejará fuera de las SET los transformadores elevadores de una central y los de media a media tensión, y lo dirá.
+- RF-360: DONDE el área declare los alimentadores de cada SET y tensión con su capacidad, EL SISTEMA llenará el F-204; sin ellos, lo
+  dirá como pendiente.
+- RF-361: SI con las obras del plan un transformador pasa del factor de utilización máximo con la demanda no coincidente (11.5,
+  12.1.6), ENTONCES EL SISTEMA lo dirá como pendiente, con su SET y sus años. (28-12: el flujo lleva la coincidente, y en un área
+  real el plan que «cumplía» dejaba varios transformadores pasados de su potencia.)
+- RF-362: DONDE la red o el plan trasladen carga de una barra a otra, EL SISTEMA la descontará de la primera y la sumará a la segunda
+  desde su año en el F-203, con el mismo criterio que el flujo, y lo dirá en los comentarios.
+- RF-363: DONDE el área tenga su demanda no coincidente por barra (F-120), EL SISTEMA contará como incumplimiento, en el diagnóstico, la
+  escalera, la búsqueda de planes y la evaluación de cada alternativa, el transformador que pase con ella del factor de
+  utilización máximo (11.5, 12.1.6).
+- RF-364: CUANDO termine de escribir un libro con Excel, aunque falle, EL SISTEMA soltará el Excel que abrió, sin dejar su proceso
+  en marcha. (28-12: tras armar un expediente quedaban dos, sin ventana.)
 - RF-318: DONDE la red tenga líneas con un extremo abierto, EL SISTEMA comparará por valor presente el plan elegido con esos
   enlaces cerrados y sin cerrar, cada uno como plan completo. (26-12: en un área real el plan cerraba un enlace porque quitaba una
   baja tensión, y nadie había medido qué costaba dejarlo abierto.)

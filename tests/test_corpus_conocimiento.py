@@ -1017,3 +1017,76 @@ def test_116_rf66_un_plan_entero_se_cuenta_una_vez():
     temas = [(x['particion'], x['salida'][:47]) for x in e if x['forma'] == 'observaciones_tema']
     assert temas == [('entrenamiento', 'En «Demanda» hubo 2 observaciones a 2 empresas '), ('prueba', 'En «Demanda» hubo 1 observaciones a 1 empresas ')]
     assert sorted(x['particion'] for x in e if x['forma'] == 'observaciones_empresa') == ['entrenamiento', 'prueba', 'validacion']
+
+
+def test_072_rf191_lo_que_rotula_la_portada_sale_con_seudonimo(tmp_path):
+    """072:RF-191 — un espacio que no declara su empresa ni su proyecto: la portada del Word los rotula, con el libro de
+    costos, y no quedan en ninguna sección de lo que sale."""
+    raiz = tmp_path / 'web'
+    for n in range(3):
+        espacio_sintetico(raiz, n)
+    e = raiz / 'esp0'
+    ws = json.loads((e / 'workspace.json').read_text(encoding='utf-8'))
+    (e / 'workspace.json').write_text(json.dumps({**ws, 'datos_empresa': {}, 'pf_projects': {}}), encoding='utf-8')
+    meta = json.loads((e / 'salida' / f'pide_{ALIMENTADORES[0]}.json').read_text(encoding='utf-8'))
+    (e / 'salida' / 'portada.json').write_text(json.dumps(meta), encoding='utf-8')
+    _docx(e / 'salida' / 'portada.docx', [
+        ('Generalidades', ['Empresa: Luz Inventada del Valle', 'Proyecto de DIgSILENT: 2026_SISTEMA_INVENTADO',
+                           'CAPEX: PROPUESTA INVENTADA 2027.xlsx. SHA256: 00ff. Hoja: Resumen.']),
+        ('Conclusiones', ['Luz Inventada del Valle ejecuta la obra en el primer año del plan propuesto.'])], 'Estudio')
+    _construir(tmp_path / 'corpus', raiz)
+    texto = _texto_de(tmp_path / 'corpus' / 'colab') + _texto_de(tmp_path / 'corpus' / 'local')
+    assert 'Empresa: ‹empresa-' in texto and 'CAPEX: ‹libro-' in texto
+    for nombre in ('Inventada', 'INVENTAD'):
+        assert nombre not in texto, nombre
+
+
+def test_072_rf191_la_puerta_no_deja_salir_un_rotulo_sin_seudonimo(tmp_path, espacios, monkeypatch):
+    """072:RF-191 — si un rótulo llega al final con su nombre, el corpus no sale y lo dice."""
+    monkeypatch.setattr(cc, 'aplicar_seudonimos', lambda e, sal: dict(e))
+    monkeypatch.setattr(cc, 'nombres_a_la_vista', lambda *a: [])
+    e = espacios / 'esp0' / 'salida'
+    _docx(e / f'pide_{ALIMENTADORES[0]}.docx', [(f'Sección {k}', [f'Empresa: Luz Inventada {k}', p['diag']])
+                                                for k, p in enumerate(_PROSA)], 'Estudio')
+    with pytest.raises(cc.CorpusConocimientoError, match='sin seudónimo'):
+        _construir(tmp_path / 'corpus', espacios, informe=lambda *a, **k: {'motivos': []})
+    assert not (tmp_path / 'corpus').exists()
+
+
+def test_072_rf192_lo_del_plan_de_examen_no_entrena(tmp_path, espacios):
+    """072:RF-192 — el periodo que el dataset deja solo en prueba: su acto y sus cuadros van a prueba, una norma general que
+    lo menciona entrena, y sin periodo de examen todo sigue como antes."""
+    reg = registro_con_pit()
+    acto = 'RES-PIT-APROBADO-2027'
+    reg.normas[acto] = Norma(**{**reg.normas[acto].__dict__, 'titulo': 'Modifica el Plan de Inversiones 2028-2032'})
+    general = reg.normas['RES-PIT-001-2024']
+    reg.normas[general.acto] = Norma(**{**general.__dict__, 'reglas': (Regla(**{
+        **general.reglas[0].__dict__, 'interpretacion': 'Rige desde el proceso del plan 2028-2032.'}),)})
+    obs = {p: [{'empresa': f'EMP_{k:010x}', 'periodo': q, 'tarea': 'pit', 'temas': ['Demanda'], 'conclusion': 'subsanada'}
+               for k in range(3)] for p, q in (('entrenamiento', '2023-2027'), ('prueba', '2028-2032'))}
+    assert cc.periodos_de_examen({'observaciones': obs}) == {'2028-2032'}
+    m = _construir(tmp_path / 'c', espacios, registro=reg, historia={'observaciones': obs})
+    assert m['periodos_de_examen'] == ['2028-2032']
+    colab = _texto_de(tmp_path / 'c' / 'colab')
+    prueba = (tmp_path / 'c' / 'local' / 'prueba.jsonl').read_text(encoding='utf-8')
+    assert acto not in colab and acto in prueba
+    assert 'Rige desde el proceso del plan 2028-2032' in colab
+    libre = _construir(tmp_path / 'd', espacios, registro=reg)
+    assert libre['periodos_de_examen'] == [] and acto in _texto_de(tmp_path / 'd' / 'colab')
+
+
+def test_072_rf193_los_nombres_propios_del_texto_salen_con_seudonimo():
+    """072:RF-193 — sedes, empresa y alimentadores que nadie declara se aprenden del texto y valen para todo su espacio; las
+    palabras corrientes en mayúsculas («SET CONVENCIONAL») y el espacio vecino quedan igual."""
+    textos = ['La SET VALLEHONDO y la subestación Nueva Lomaseca alimentan la zona. Se revisa la SET CONVENCIONAL.',
+              'En Vallehondo y en lomas crece la carga; Energía Inventada S.A. opera el alimentador VHX-07 desde la costa.',
+              'Una subestación convencional, otra nueva y otra convencional nueva: energía Inventada en LOMASECA, VHX-07 y VHX11.']
+    regs = [{'fuente': 'pide', 'espacio': 'a', 'documento': 'd', 'seccion': str(k), 'datos': {}, 'texto': t, 'forma': 'informe',
+             'nombres': {}, 'uso': 'forma'} for k, t in enumerate(textos)]
+    regs.append({**regs[0], 'espacio': 'b', 'texto': 'La energía llega a Vallehondo sin más detalle en este otro informe.'})
+    salidas = [e['salida'] for e in cc.ejemplos_de_estudios(regs, sal=SAL)]
+    juntas = ' '.join(salidas[:3]).lower()
+    for nombre in ('vallehondo', 'lomaseca', 'inventada', 'vhx'):
+        assert nombre not in juntas, nombre
+    assert 'SET CONVENCIONAL' in salidas[0] and 'crece la carga' in salidas[1]
+    assert 'Vallehondo' in salidas[3]

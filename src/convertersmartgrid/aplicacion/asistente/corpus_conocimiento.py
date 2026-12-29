@@ -411,6 +411,74 @@ def aplicar_seudonimos(e: Mapping[str, Any], sal: bytes) -> dict[str, Any]:
             'nombres_reales': sorted({n for _, _, n in patrones})}
 
 
+#: 072:RF-191: lo que la portada de un informe rotula y su JSON no trae. El libro va hasta su extensión.
+_ROTULOS = ((re.compile(r'(?m)^[ \t]*Empresa[ \t]*:[ \t]*(\S[^\n]{1,79}?)\.?[ \t]*$'), 'empresa'),
+            (re.compile(r'(?m)^[ \t]*Proyecto de DIgSILENT[ \t]*:[ \t]*(\S[^\n]{1,119}?)\.?[ \t]*$'), 'proyecto'),
+            (re.compile(r'(?mi)^[ \t]*CAPEX[ \t]*:[ \t]*(\S[^\n]{0,150}?\.(?:xls[xmb]?|csv|ods))\b'), 'libro'))
+
+
+def nombres_rotulados(texto: str) -> dict[str, set[str]]:
+    """072:RF-191: la empresa, el proyecto y el libro que el texto rotula («Empresa: …»), sin los que ya son seudónimo.
+
+    El 2026-12-21 un espacio sin los datos de la empresa dejó su nombre, el del proyecto y el del libro en cuatro
+    ejemplos que salían a Colab: la puerta solo busca los nombres que conoce, y esos no los conocía."""
+    out: dict[str, set[str]] = {}
+    for patron, clase in _ROTULOS:
+        for m in patron.finditer(texto):
+            if len(m[1]) >= 3 and '‹' not in m[1]:
+                out.setdefault(clase, set()).add(m[1].strip())
+    return out
+
+
+_MAYUSCULA = r'[A-ZÁÉÍÓÚÜÑ][\wÁÉÍÓÚÜÑáéíóúüñ]*'
+_PROPIO = (rf'{_MAYUSCULA}(?:[ \t]+(?:(?:de|del|la|las|los|el|DE|DEL|LA|LAS|LOS|EL)[ \t]+)*{_MAYUSCULA}){{0,3}}')
+_TRAS_UN_LUGAR = re.compile(
+    r'\b(?i:SETs?|S\.?E\.?T?\.?|subestaci[oó]n(?:es)?|centro de transformaci[oó]n|sistemas?(?:[ \t]+el[eé]ctricos?)?|sede|unidad de negocios?|localidad|'
+    r'ciudad|provincia|distrito|departamento|regi[oó]n|central(?:[ \t]+(?:hidroel[eé]ctrica|t[eé]rmica))?)'
+    rf'(?:[ \t]+(?i:de[ \t]+la|del|de))?[ \t]+({_PROPIO})')
+_RAZON_SOCIAL = re.compile(rf'({_PROPIO})[ \t]+S\.?[ \t]?A\.?(?:[ \t]?[AC]\.?)?(?!\w)')
+_COD_ALIMENTADOR = re.compile(r'(?i:\balimentador(?:es)?)[ \t]+([A-Z]{1,5}[-_ ]?\d{1,4})\b')
+_ARTICULOS = frozenset({'de', 'del', 'la', 'las', 'los', 'el'})
+
+
+def palabras_corrientes(textos: Iterable[str]) -> set[str]:
+    """Las palabras que los textos escriben en minúscula al menos dos veces, sin tildes: esas no son un nombre propio."""
+    from .calidad_dataset_rag import forma_plana
+    veces = Counter(p for t in textos for p in re.findall(r'(?<!\w)[a-záéíóúüñ]{2,}(?!\w)', t))
+    return {forma_plana(p) for p, n in veces.items() if n > 1} | _ARTICULOS
+
+
+def nombres_del_texto(texto: str, corrientes: set[str]) -> dict[str, set[str]]:
+    """072:RF-193: los nombres propios que el texto pone tras «SET», «subestación», «sistema», «sede»…, la razón social antes
+    de «S.A.» y los códigos de alimentador.
+
+    El 2026-12-28 los informes de un antecedente dejaban su empresa 143 veces y unas 120 sedes y alimentadores a la vista: la
+    configuración solo declaraba la sigla. «SET CONVENCIONAL» no es un nombre: «convencional» también va en minúscula."""
+    from .calidad_dataset_rag import forma_plana
+
+    def corriente(p: str) -> bool:
+        return forma_plana(p) in corrientes or (len(p) < 4 and not any(c.isdigit() for c in p)) or p.isdigit()
+
+    out: dict[str, set[str]] = {}
+    for m in _TRAS_UN_LUGAR.finditer(texto):
+        partes = m[1].split()
+        while partes and forma_plana(partes[-1]) in corrientes:
+            partes.pop()
+        while partes and forma_plana(partes[0]) in corrientes:        # «Nueva Lomaseca»: también se nombra «Lomaseca»
+            partes.pop(0)
+        if any(not corriente(p) for p in partes):
+            out.setdefault('set', set()).add(' '.join(partes))
+    for m in _RAZON_SOCIAL.finditer(texto):
+        partes = re.split(r'(?i)[ \t]+de(?:l|[ \t]+la)?[ \t]+', m[1])[-1].split()
+        while len(partes) > 2 and corriente(partes[0]):
+            partes.pop(0)
+        if len(partes) > 1 or (partes and not corriente(partes[0])):
+            out.setdefault('empresa', set()).add(' '.join(partes))
+    for m in _COD_ALIMENTADOR.finditer(texto):
+        out.setdefault('alimentador', set()).add(m[1])
+    return out
+
+
 def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes | None,
                          catalogo: Mapping[str, Iterable[str]] | None = None) -> list[dict]:
     """Cada sección de un estudio elaborado como un par «datos → sección» (072:RF-91), con seudónimos si hay ``sal``.
@@ -420,12 +488,30 @@ def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes |
     ``nombres_reales`` solo en memoria, para que la puerta compruebe que ninguno quedó (RF-92); nunca se escriben.
     """
     out = []
+    registros = list(registros)
+    # 072:RF-191: lo rotulado en la portada vale para todas las secciones de su espacio.
+    rotulados: dict[str, dict[str, set[str]]] = {}
+    corrientes = palabras_corrientes(str(r.get('texto') or '') for r in registros)
+    for r in registros:
+        texto = str(r.get('texto') or '')
+        # 072:RF-193: ni la biblioteca (cuadros públicos, sus titulares ya en huella) ni el catálogo de costos («S.E. Monoposte»
+        # es un armado) nombran la red de nadie.
+        nombra = r.get('uso') != 'norma' and r.get('fuente') != 'sicodi'
+        propios = nombres_del_texto(texto, corrientes) if nombra else {}
+        for clase, lista in [*nombres_rotulados(texto).items(), *propios.items()]:
+            rotulados.setdefault(str(r.get('espacio')), {}).setdefault(clase, set()).update(lista)
+    # Y los códigos de la misma serie que un alimentador aprendido: «TAS11» en una tabla, sin la palabra al lado.
+    series = {esp: re.compile(r'(?<![^\W_])(?:' + '|'.join(sorted(s)) + r')[-_ ]?\d{1,4}(?![^\W_])') for esp, n in rotulados.items()
+              if (s := {m[0] for a in n.get('alimentador', ()) if (m := re.match(r'[A-Z]{3,}', a))})}
+    for r in registros:
+        if (serie := series.get(str(r.get('espacio')))) is not None:
+            rotulados[str(r.get('espacio'))]['alimentador'].update(serie.findall(str(r.get('texto') or '')))
     for r in registros:
         fuente = str(r.get('fuente'))
         if fuente not in FUENTES or fuente == 'normas':
             continue
         nombres: dict[str, set[str]] = {}
-        for origen in (r.get('nombres') or {}, catalogo or {}):
+        for origen in (r.get('nombres') or {}, catalogo or {}, rotulados.get(str(r.get('espacio'))) or {}):
             for clase, lista in origen.items():
                 nombres.setdefault(str(clase), set()).update(str(n) for n in lista if str(n).strip())
         datos = json.dumps(r.get('datos'), ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str)
@@ -825,6 +911,27 @@ def ejemplos_de_historia(observaciones: Mapping[str, Sequence[Mapping[str, Any]]
     return out
 
 
+def periodos_de_examen(historia: Mapping[str, Mapping[str, Sequence[Mapping[str, Any]]]] | None) -> set[str]:
+    """072:RF-192: los periodos del PIT que el dataset regulatorio deja solo en prueba (116:RF-60)."""
+    de: dict[str, set[str]] = {}
+    for tabla in (historia or {}).values():
+        for parte, filas in tabla.items():
+            for f in filas:
+                if f.get('tarea') == 'pit' and f.get('periodo'):
+                    de.setdefault(parte, set()).add(str(f['periodo']))
+    return de.get('prueba', set()) - de.get('entrenamiento', set()) - de.get('validacion', set())
+
+
+def reservar_plan_de_examen(ejemplos: Iterable[Mapping[str, Any]], registro: RegistroNormativo,
+                            periodos: Iterable[str]) -> list[dict]:
+    """072:RF-192: a la prueba, lo que sale de un acto cuyo título nombra un plan de examen (lo aprueba, lo modifica o es su
+    estudio). Una norma general que solo menciona el periodo sigue entrenando: es la metodología, no la respuesta."""
+    periodos = set(periodos)
+    del_plan = {acto for acto, n in registro.normas.items() if any(p in str(n.titulo) for p in periodos)
+                and (not n.reglas or any(norma_de_clave(r.clave) == 'PIT' for r in n.reglas))}
+    return [{**e, 'particion': 'prueba'} if e.get('documento') in del_plan else dict(e) for e in ejemplos]
+
+
 def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -> dict[str, list[int]]:
     """Los índices de cada partición, por grupos enteros y estratificados por fuente y norma (RF-96).
 
@@ -966,6 +1073,8 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
     normativos, examen = ejemplos_normativos(registro, fecha)
     estudios = [*estudios, *estudios_de_la_biblioteca(registro)]        # 072:RF-103
     ejemplos = normativos + ejemplos_de_estudios(estudios, sal=None, catalogo=catalogo)
+    examina = periodos_de_examen(historia)
+    ejemplos = reservar_plan_de_examen(ejemplos, registro, examina)
     if supervision:
         # Los nombres del catálogo también se buscan en el texto libre del factor (el seudónimo de la empresa ya va).
         nombres = {str(c): sorted({str(n) for n in v if str(n).strip()}) for c, v in (catalogo or {}).items()}
@@ -1026,10 +1135,17 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
         motivos = list(calidad.get('motivos') or [])
         if a_la_vista:
             motivos.append(f'{a_la_vista} nombres de la distribuidora a la vista sin seudónimo')
+        sin_seudonimo = sum(bool(nombres_rotulados(f['respuesta'])) for p in PARTES_COLAB for f in filas[p])
+        if sin_seudonimo:                                                                          # 072:RF-191
+            motivos.append(f'{sin_seudonimo} ejemplos rotulan una empresa, un proyecto o un libro sin seudónimo')
         largos = sum(e['tokens'] > MAX_TOKENS for e in con_tokens)
         if largos:
             motivos.append(f'{largos} ejemplos pasan de {MAX_TOKENS} tokens')
         for f in FUENTES:
+            suyos = [e for e in con_tokens if e['fuente'] == f]
+            # 072:RF-192: una fuente que solo habla del plan de examen no entrena, y no por eso falta.
+            if examina and suyos and all(e.get('particion') == 'prueba' for e in suyos):
+                continue
             if not any(con_tokens[i]['fuente'] == f for i in particiones['entrenamiento']):
                 motivos.append(f'la fuente {f} no tiene ejemplos de entrenamiento')
         if motivos:
@@ -1059,6 +1175,7 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
             'limpieza': limpieza, 'cortes': cortes, 'umbral_casi_duplicado': umbral,
             'topes': {'min_caracteres': MIN_CARACTERES, 'min_palabras': MIN_PALABRAS, 'max_tokens': MAX_TOKENS},
             'examen': {'preguntas': len(preguntas), 'quitadas_por_fuga': examen_fuera, 'umbral': UMBRAL_EXAMEN},
+            'periodos_de_examen': sorted(examina),                                                 # 072:RF-192
             'huella_biblioteca': huella_biblioteca, 'seudonimos': {'nombres_a_la_vista': a_la_vista},
             'calidad': {'pasa': True, 'carpeta': 'calidad', 'ficheros': ['calidad.json', 'calidad.md',
                                                                           *calidad.get('ficheros', [])]},

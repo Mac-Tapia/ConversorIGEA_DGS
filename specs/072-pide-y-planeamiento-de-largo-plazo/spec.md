@@ -746,6 +746,15 @@ anota como deducido. Todo según la Norma Criterios y Metodología de Planificac
 - RF-190: (21-12: el tokenizador base estaba bajado en la caché del usuario y la copia del programa tenía la suya vacía)
   EL SISTEMA buscará el tokenizador base, sin red, en la caché de Hugging Face del proceso y después en la compartida del
   usuario.
+- RF-191: (28-12: la portada de un informe dejó a la vista la empresa, el proyecto y el libro de costos en cuatro ejemplos)
+  SI el texto de un estudio rotula una empresa, un proyecto de DIgSILENT o un libro de CAPEX, ENTONCES EL SISTEMA los tratará
+  como nombres de todo su espacio (RF-92), y no dejará salir el corpus mientras un ejemplo los rotule sin seudónimo.
+- RF-192: DONDE el dataset regulatorio deje un periodo del PIT solo en prueba (116:RF-60), EL SISTEMA dejará también en
+  prueba los ejemplos de los actos y estudios cuyo título nombra ese periodo, y dirá en el manifiesto qué periodos son; una
+  norma general que solo lo menciona seguirá entrenando.
+- RF-193: (28-12: los informes de un antecedente dejaban a la vista su empresa y sus sedes, porque la configuración solo
+  declaraba la sigla) EL SISTEMA tomará como nombres de un espacio (RF-92) los nombres propios que sus textos ponen tras una
+  subestación, un sistema, una sede o un lugar, la razón social y los códigos de alimentador con los de su misma serie, sin las palabras corrientes.
 
 ## Requisitos no funcionales
 

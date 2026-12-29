@@ -9,17 +9,16 @@ sin documento no entra. Sus parámetros salen de un equipo del propio modelo (``
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from ...aplicacion.pit.red_area import REQUERIDOS, RedArea
 from ...dominio.pit.ambito import PitError
-from ...dominio.pit.capacidad_set import MT_MAX_KV, CapacidadSet, nombre_de_set
+from ...dominio.pit.capacidad_set import MT_MAX_KV, CapacidadSet, palabras_de_set
 from .alternativas import aplicar
 
-__all__ = ['ORIGEN', 'cambio_declarado', 'contrastar', 'leer_red_partida', 'palabras_de_set', 'pendientes_de', 'preparar',
+__all__ = ['ORIGEN', 'cambio_declarado', 'contrastar', 'leer_red_partida', 'pendientes_de', 'preparar',
            'resolver']
 
 ORIGEN = 'red_partida'
@@ -152,10 +151,6 @@ def _set_de(barras: Sequence[Mapping[str, Any]], sets: Mapping[str, set[str]]) -
         if clave:
             return clave
     return None
-
-
-def palabras_de_set(texto: Any) -> set[str]:
-    return {p for p in re.findall(r'[A-Z]{2,}', nombre_de_set(texto)) if p not in ('DE', 'DEL', 'EL', 'LA', 'LAS', 'LOS')}
 
 
 def contrastar(red: RedArea, sets: Iterable[CapacidadSet], anio: int) -> list[dict[str, Any]]:

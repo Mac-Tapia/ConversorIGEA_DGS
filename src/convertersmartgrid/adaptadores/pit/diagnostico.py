@@ -680,6 +680,22 @@ def _caso(nombre: str, r: ResultadoFlujo, limites, incompletos, tension: Mapping
     return caso
 
 
+def _con_no_coincidente(caso: CasoDiagnostico, limites: Mapping[str, Any], red: RedArea, registro: Any, anio: int
+                        ) -> CasoDiagnostico:
+    """107:RF-363 (num. 11.5): el flujo lleva la demanda coincidente del sistema, que mide las líneas; un transformador se
+    juzga con la no coincidente de su SET. El 28-12, un plan que «cumplía» dejaba seis pasados de su potencia."""
+    from .carga_sets import sobrecargas_no_coincidentes
+
+    caso.violaciones += sobrecargas_no_coincidentes(registro, red, limites.get('no_coincidente'), anio)
+    return caso
+
+
+def anotar_no_coincidente(diag: Diagnostico, limites: Mapping[str, Any], red: RedArea, registro: Any) -> None:
+    """107:RF-363: lo mismo en un diagnóstico hecho antes de tener el F-120."""
+    for ad in diag.anios:
+        _con_no_coincidente(ad.base, limites, red, registro, ad.anio)
+
+
 #: 107:RF-246: las fracciones de la demanda con las que se busca la solución de un caso que no converge.
 _FRACCIONES = (.95, .9, .85, .8, .7, .6, .5, .35, .2)
 
@@ -782,7 +798,7 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
         anios, avisos_anios = sorted({int(a) for a in anios}), []
     else:
         anios, avisos_anios = norma.anios_de_programacion(registro, anios)
-    diag = Diagnostico(area.codigo, motor, {k: dict(v) for k, v in limites.items()},
+    diag = Diagnostico(area.codigo, motor, {k: dict(v) for k, v in limites.items() if k != 'no_coincidente'},
                        faltantes=list(red.faltantes), incompletos=list(red.incompletos), avisos=list(red.avisos))
     diag.avisos += avisos_anios
     diag.reglas = [c for c, v in ((norma.ANIOS, norma.valor(registro, norma.ANIOS)), (norma.FACTOR_POTENCIA, fp),
@@ -819,13 +835,14 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
 
             tensiones[(anio, 'base')] = dict(base.tensiones_pu) if base.converge else {}
             if hasta_fallar:
-                primero = _caso('base', base, limites, incompletos, tension)
+                primero = _con_no_coincidente(_caso('base', base, limites, incompletos, tension), limites, red, registro, anio)
                 if not primero.converge or primero.violaciones:
                     diag.anios.append(AnioDiagnostico(anio, sum(p for p, _q in cargas.values()), primero))
                     continue
             ad = AnioDiagnostico(anio, sum(p for p, _q in cargas.values()),
                                  _con_margen(_caso('base', base, limites, incompletos, tension), resolver, cargas,
                                              limites, incompletos, tension, False))
+            _con_no_coincidente(ad.base, limites, red, registro, anio)
             if ad.base.margen_demanda is not None:
                 diag.avisos.append(f'el año {anio} no converge con toda su demanda; con el {ad.base.margen_demanda:.0%} '
                                    'sí, y de ahí salen sus violaciones')
@@ -858,3 +875,4 @@ def diagnosticar(area: AreaPit, red: RedArea, filas: Iterable[Mapping[str, Any]]
 
 # 002:RF-3 (09-12): los nombres que usan otros módulos, públicos; el privado queda para este.
 caso = _caso
+con_no_coincidente = _con_no_coincidente
