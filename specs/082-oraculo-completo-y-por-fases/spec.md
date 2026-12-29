@@ -425,6 +425,9 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   DIgSILENT ya midió en todos los espacios del equipo, de cualquier sistema, con los límites de su plan y la red de su misma
   huella, contará cada obra una vez, dirá cuántas quedan fuera y por qué motivo sin mirar el veredicto del oráculo, y medirá
   en DIgSILENT solo las que falten para el objetivo (2026-12-29: corregir el oráculo obligaba a medir otra vez las 200).
+- RF-148: SI una medida guardada dio por buena una obra con regulador sin leer la carga del regulador, ENTONCES EL SISTEMA no
+  la reutilizará en la escalera, no la usará para entrenar ni la contará en la concordancia, y la medirá de nuevo cuando haga
+  falta (2026-12-29: cinco medidas guardadas volvieron como buenas con el regulador al 109 %).
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
 - Cambiar el DGS: el escritor no cambia. Su demanda solo cambia cuando la corrección de RF-11 da otro factor.
 - La calibración de «Sin proyecto», que sigue en DIgSILENT (specs 006, 015, 035).

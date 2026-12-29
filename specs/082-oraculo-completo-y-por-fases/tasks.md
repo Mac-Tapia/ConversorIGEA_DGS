@@ -433,3 +433,5 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_oraculo_fases_gemelo.py -k rf146` en verde.
 - [x] T56. Lo ya medido, rejuzgado con el oráculo vigente antes de medir más. (RF-147)
       Hecho cuando: `pytest -q tests/test_rejuicio_oraculo.py tests/test_concordancia_oraculo.py` en verde.
+- [x] T57. Las aprobaciones guardadas sin la carga del regulador, medidas otra vez. (RF-148)
+      Hecho cuando: `pytest -q tests/test_rejuicio_oraculo.py -k rf148` en verde.

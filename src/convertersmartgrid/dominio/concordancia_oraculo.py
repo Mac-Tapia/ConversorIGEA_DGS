@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import reglas_conversor
+from .medicion_obras import aprobada_sin_ver_el_regulador
 
 #: 082:RF-18: el límite inferior de Wilson al 95 % que debe alcanzar la concordancia.
 CONCORDANCIA_MINIMA = 0.95
@@ -113,6 +114,8 @@ def leer_medidas(ruta: Path | str) -> list[dict[str, Any]]:
         for linea in f.read_text(encoding='utf-8').splitlines():
             if linea.strip():
                 medida = json.loads(linea)
+                if aprobada_sin_ver_el_regulador(medida):                                 # 082:RF-148
+                    continue
                 unicas.setdefault(json.dumps(fila(medida), sort_keys=True), medida)
     return list(unicas.values())
 

@@ -20,8 +20,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
-#: 082:RF-145: la marca del informe de medida que ya lee la carga de los reguladores.
-MIDE_REGULADORES = 'mide_reguladores'
+from ..dominio.medicion_obras import MIDE_REGULADORES
+
 #: Procesos del rejuicio: cada uno carga una red de unos 10 MB y su factorización.
 PROCESOS = 4
 _HUELLA = re.compile(rb'"huella_red":\s*"([0-9a-f]+)"')
@@ -121,7 +121,8 @@ def rejuzgar_orden(orden: Mapping[str, str], tipos: Mapping[str, Any]) -> dict[s
         cumple = cumple_en_digsilent(obras, medida, p.cumplimiento)
         fila = mo.fila_medida(str(plan.get('project')), f"{plan.get('project')}/{alimentador}", mo.rasgos_de(v, e), cumple,
                               motivo_oraculo=e.get('motivos') or (), motivo_digsilent=medida.get('motivos') or (),
-                              medido=mo.medido_en_digsilent(medida), version_oraculo=oo.VERSION_ORACULO,
+                              medido=mo.medido_en_digsilent({**medida, MIDE_REGULADORES: informe.get(MIDE_REGULADORES)}),
+                              version_oraculo=oo.VERSION_ORACULO,
                               oraculo={'dudosa': e.get('dudosa'), 'carga_max_pct': e.get('carga_max')})
         # La misma obra en su alimentador, medida otro día con la red algo cambiada, no es un caso más.
         fila['obra'] = hashlib.sha256(json.dumps([plan.get('project'), alimentador, obras], sort_keys=True)

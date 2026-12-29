@@ -115,14 +115,27 @@ def anadir(ruta: Path | str, fila: Mapping[str, Any]) -> None:
         pass
 
 
+#: 082:RF-145, RF-148: la marca de una medida de DIgSILENT que leyó la carga de los reguladores.
+MIDE_REGULADORES = 'mide_reguladores'
+
+
+def aprobada_sin_ver_el_regulador(fila: Mapping[str, Any]) -> bool:
+    """082:RF-148: una obra con regulador dada por buena sin leer su carga: puede llevarlo por encima de su nominal, así que
+    ni enseña ni cuenta. El rechazo sí vale: leer una carga más no lo convierte en aprobación."""
+    return bool((fila.get('rasgos') or {}).get('reguladores') and fila.get('cumple')
+                and not (fila.get('digsilent') or {}).get(MIDE_REGULADORES))
+
+
 def leer(ruta: Path | str) -> list[dict[str, Any]]:
     filas = []
     try:
         for ln in Path(ruta).read_text(encoding='utf-8').splitlines():
             try:
-                filas.append(json.loads(ln))
+                fila = json.loads(ln)
             except ValueError:
                 continue
+            if not (isinstance(fila, dict) and aprobada_sin_ver_el_regulador(fila)):
+                filas.append(fila)
     except OSError:
         pass
     return filas

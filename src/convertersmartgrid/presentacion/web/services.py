@@ -37,6 +37,7 @@ from typing import Any, Callable
 
 from ...aplicacion.asistente.equipo import recibo_directo
 from ...dominio.concordancia_oraculo import FICHERO_SIN_JUICIO
+from ...dominio.medicion_obras import MIDE_REGULADORES
 from ...dominio.naming import feeder_short_name
 from ...dominio.runtime_paths import raiz_local
 from ...adaptadores.powerfactory_env import (
@@ -11853,14 +11854,20 @@ def _clave_variante(huella: str, v: Mapping[str, Any]) -> str:
                                      ensure_ascii=False, default=str)
 
 
-def _medida_segura(x: Mapping[str, Any]) -> str | None:
-    """098:RF-32: por qué una medida guardada no se reutiliza (sospechosa o incompleta), o ``None`` si se puede."""
+def _medida_segura(x: Mapping[str, Any], v: Mapping[str, Any]) -> str | None:
+    """098:RF-32: por qué una medida guardada de la variante ``v`` no se reutiliza (sospechosa o incompleta), o ``None`` si
+    se puede.
+
+    082:RF-148: la que cumplía con un regulador sin leer su carga se mide otra vez: el 2026-12-29 cinco obras guardadas así
+    volvieron como buenas con el regulador al 109 %, después de corregir la medida."""
     if x.get('error') or x.get('no_aplicada'):
         return 'su medida tuvo un error o no se aplicó'
     if x.get('maxima') and x.get('fraccion') is None:
         return 'cumple con la máxima y faltan sus sorteos'
     if not x.get('u_cargas'):
         return 'sin la tensión de sus cargas'
+    if x.get('maxima') and not x.get(MIDE_REGULADORES) and any(o.get('clase') == 'regulador' for o in v.get('obras') or []):
+        return 'sin la carga de su regulador'
     return None
 
 
@@ -11881,7 +11888,7 @@ def _medidas_ya_hechas(ctx: JobContext, f: str, plan_ev: dict, memo: dict | None
     ya, nuevas, dudas = {}, [], []
     for v in variantes:
         x = guardadas.get(_clave_variante(huella, v))
-        motivo = _medida_segura(x) if x is not None else None
+        motivo = _medida_segura(x, v) if x is not None else None
         if x is not None and motivo is None:
             ya[v['nombre']] = x
         else:
@@ -11899,6 +11906,9 @@ def _guardar_medidas(plan_ev: Mapping[str, Any], ev: Mapping[str, Any], memo: di
     """098:RF-32: lo medido, por variante y por huella, para el resto del trabajo.
 
     098:RF-52: y en el espacio (``memo['ruta_medidas']``), para el trabajo siguiente aunque la web se reinicie."""
+    if ev.get(MIDE_REGULADORES):                                                 # 082:RF-148: la marca va con cada medida
+        for x in ev.get('variantes') or []:
+            x[MIDE_REGULADORES] = True
     huella = _huella_de_la_medida(plan_ev)
     if memo is None or huella is None:
         return
@@ -12797,7 +12807,7 @@ def obras_escalera(ws: Workspace, ctx: JobContext, project: str, feeders: list[s
         fila.update(elegida=decision['elegida'], mas_cercana=decision['mas_cercana'],
                     tabla=[{k: t.get(k) for k in ('nombre', 'maxima', 'fraccion', 'certeza', 'motivos', 'motivo',
                                                   'factible', 'perdidas_kw', 'error', 'sin_sortear',
-                                                  'u_cargas', 'u_min_mt', 'carga_max_pct',  # 063:RF-28, 087:RF-22
+                                                  'u_cargas', 'u_min_mt', 'carga_max_pct', MIDE_REGULADORES,  # 063:RF-28, 087:RF-22
                                                   'u_max_mt',                               # 118:RF-2, 082:RF-112
                                                   'bajo_limite',                            # 086:RF-48
                                                   'no_aplicada',                            # 098:RF-28
@@ -12992,7 +13002,7 @@ def _primeras_en_conjunto(ws: Workspace, ctx: JobContext, project: str, preparad
         pendientes = []
         for v in variantes:
             x = guardadas.get(_clave_variante(huella, v))
-            if x is not None and _medida_segura(x) is None:
+            if x is not None and _medida_segura(x, v) is None:
                 if x.get('maxima'):
                     break                                   # desde la primera que cumple, su escalera
                 continue
@@ -17667,7 +17677,9 @@ def _evaluacion_hecha(ws: Workspace, plan: dict) -> dict | None:
             continue
         # 087:RF-50: una variante con error no se midió: no se reutiliza (CHI291, Pisco, 2026-11-04).
         if (isinstance(datos, dict) and datos.get('variantes') and not datos.get('error')
-                and not datos.get('cancelado') and not any(v.get('error') for v in datos['variantes'])):
+                and not datos.get('cancelado') and not any(v.get('error') for v in datos['variantes'])
+                and (datos.get(MIDE_REGULADORES) or not any(                       # 082:RF-148
+                    o.get('clase') == 'regulador' for v in plan.get('variantes') or [] for o in v.get('obras') or []))):
             return datos
     return None
 

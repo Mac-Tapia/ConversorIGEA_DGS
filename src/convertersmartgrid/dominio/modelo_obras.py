@@ -14,6 +14,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .medicion_obras import MIDE_REGULADORES, leer  # noqa: F401 (leer: por quien lo llama desde aquí)
+
 RASGOS = ('n_obras', 'bancos', 'km_seccion', 'km_terna', 'reguladores', 'costo_anual', 'perdidas_kw', 'v_min', 'oraculo_cumple',
           'v_min_juzgadas')
 #: La fracción de mediciones que debe ahorrar el modelo frente al orden por costo para usarlo (087:RF-19).
@@ -38,9 +40,9 @@ CLASES_DE_MOTIVO = (('no converge', 'no_converge'), ('aislad', 'aisladas'), ('la
 #: 118:RF-3: ``u_min_juzgadas``, la mínima en las barras de las cargas nuevas, las que juzga el oráculo; 118:RF-2: la
 #: certeza de sus sorteos (087:RF-9).
 MEDIDO_DE_DIGSILENT = ('maxima', 'carga_max_pct', 'u_min_mt', 'u_max_mt', 'fraccion', 'u_min_juzgadas', 'certeza',
-                       'sorteos_usados')
+                       'sorteos_usados', MIDE_REGULADORES)
 #: Lo medido que solo va en la fila si DIgSILENT lo dio: las filas de antes y las no sorteadas no lo traen.
-SOLO_SI_HAY = frozenset({'u_min_juzgadas', 'certeza', 'sorteos_usados'})
+SOLO_SI_HAY = frozenset({'u_min_juzgadas', 'certeza', 'sorteos_usados', MIDE_REGULADORES})
 #: 118:RF-2: lo que el oráculo sabe de sus sorteos y se guarda con la variante, si lo da.
 SORTEO_DEL_ORACULO = ('fraccion', 'sorteos_usados', 'sorteos_total', 'semilla', 'secuencia', 'factor', 'clases_fallidas')
 
@@ -164,7 +166,7 @@ def fila_medida(sistema: str, grupo: str, rasgos: Mapping[str, float], cumple: b
             'motivo_digsilent': clases_de_motivo(motivo_digsilent)}
     if medido is not None:
         fila['digsilent'] = {k: (_numero(medido.get(k), 1) if k == 'carga_max_pct' else
-                                 bool(medido[k]) if k == 'maxima' and medido.get(k) is not None else
+                                 bool(medido[k]) if k in ('maxima', MIDE_REGULADORES) and medido.get(k) is not None else
                                  _numero(medido.get(k), 4)) for k in MEDIDO_DE_DIGSILENT
                              if k not in SOLO_SI_HAY or medido.get(k) is not None}
     if version_oraculo:
@@ -260,8 +262,8 @@ def anadir(ruta: Path | str, filas: Iterable[Mapping[str, Any]]) -> None:
         pass
 
 
-# Auditoría D.2 (2026-11-24): una sola copia de esta función, en convertersmartgrid.dominio.medicion_obras; este nombre queda por quien lo llama aquí.
-from convertersmartgrid.dominio.medicion_obras import leer  # noqa: E402
+# Auditoría D.2 (2026-11-24): una sola copia de «leer», en convertersmartgrid.dominio.medicion_obras; este nombre queda por
+# quien lo llama aquí.
 
 
 def _matriz(filas: Sequence[Mapping[str, Any]]) -> list[list[float]]:

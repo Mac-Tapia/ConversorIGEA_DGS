@@ -91,3 +91,33 @@ def test_082_rf147_las_rejuzgadas_cuentan_para_el_objetivo_y_se_rehacen_enteras(
     for _ in range(2):
         services.rejuzgar_lo_medido(SimpleNamespace(root=raiz / 'uno'), ctx)
         assert services.filas_de_la_version(oo.VERSION_ORACULO) == 1
+
+
+def test_082_rf148_la_aprobada_sin_la_carga_de_su_regulador_no_se_reutiliza_ni_ensena_ni_cuenta(tmp_path):
+    """082:RF-148 — la medida guardada que cumplía con un regulador sin leer su carga se mide otra vez, y su fila no entra en
+    el aprendizaje ni en la concordancia; el rechazo y la que sí la leyó valen."""
+    pytest.importorskip('fastapi')
+    from convertersmartgrid.dominio import concordancia_oraculo as co
+    from convertersmartgrid.dominio import modelo_obras as mo
+    from convertersmartgrid.presentacion.web import services
+
+    regulador = [{'clase': 'regulador', 'tramo': 'T1'}]
+    plan = {'project': 'P', 'feeders': ['X'], 'estado_con_proyecto': [], 'huella_red': 'h', 'barras_cargas': ['A'],
+            'variantes': [{'nombre': 'buena', 'obras': regulador}, {'nombre': 'mala', 'obras': regulador},
+                          {'nombre': 'linea', 'obras': [{'clase': 'seccion'}]}]}
+    medidas = [{'nombre': n, 'maxima': m, 'fraccion': 1.0, 'u_cargas': {'A': 0.97}}
+               for n, m in (('buena', True), ('mala', False), ('linea', True))]
+    ctx = SimpleNamespace(log=lambda _m: None)
+    for marca, faltan in ((None, ['buena']), (True, [])):
+        memo = {}
+        services._guardar_medidas(plan, {'variantes': [dict(x) for x in medidas], 'mide_reguladores': marca}, memo)
+        assert [v['nombre'] for v in services._medidas_ya_hechas(ctx, 'X', dict(plan), memo)[1]] == faltan
+
+    rasgos = {**dict.fromkeys(mo.RASGOS, 0.0), 'reguladores': 1.0, 'oraculo_cumple': 1.0}
+    filas = [mo.fila_medida('S', f'S/F{i}', rasgos, cumple, version_oraculo='v',
+                            medido=mo.medido_en_digsilent({'maxima': cumple, 'mide_reguladores': marca}))
+             for i, (cumple, marca) in enumerate(((True, None), (False, None), (True, True)))]
+    ruta = tmp_path / 'variantes_medidas.jsonl'
+    mo.anadir(ruta, filas)
+    assert [f['grupo'] for f in mo.leer(ruta)] == ['S/F1', 'S/F2']
+    assert sorted(f['alimentador'] for f in co.cargar(ruta)['filas']) == ['S/F1', 'S/F2']
