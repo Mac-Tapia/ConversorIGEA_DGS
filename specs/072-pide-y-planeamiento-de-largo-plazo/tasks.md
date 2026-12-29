@@ -610,5 +610,5 @@ tarjeta de la escalera, que se integra aparte.
       de la caché compartida del usuario. (RF-189, RF-190)
       Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf189 or rf190"` en verde, en rojo sin el cambio.
 - [x] T62 CORPUS-SIN-NOMBRES-ROTULADOS-NI-PLAN-DE-EXAMEN (28-12). Los nombres que rotula la portada salen con seudónimo y lo
-      del plan de examen se queda en prueba. (RF-191 a RF-193)
-      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf191 or rf192 or rf193"` en verde, en rojo sin el cambio.
+      del plan de examen se queda en prueba. (RF-191 a RF-194)
+      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf191 or rf192 or rf193 or rf194"` en verde, en rojo sin el cambio.

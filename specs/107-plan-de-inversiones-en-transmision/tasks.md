@@ -986,12 +986,17 @@ operativos y se supone que ellos también calculan»). Registros en
       sale con los alimentadores que declare el área y, sin ellos, como pendiente.
       Hecho (2026-12-28): 8 pruebas; en el área real, los 4 783 factores de uso escritos en los dos libros coinciden con su demanda
       entre su potencia y no hay celdas con error. El área aún no declara sus alimentadores: el F-204 sale como pendiente.
-- [ ] T156. El estudio juzga los transformadores con la demanda no coincidente y admite los traslados de carga en media tensión.
+- [x] T156. El estudio juzga los transformadores con la demanda no coincidente y admite los traslados de carga en media tensión.
       (RF-155, RF-361, RF-363)
       Hecho cuando: en el área real el plan elegido no deja ningún transformador pasado de su potencia con la no coincidente en los
       años del plan, y cada traslado de carga dice de qué documento sale.
-- [ ] T157. El Excel que abre el conversor termina con su orden. (RF-364)
+      Hecho (2026-12-28): en el área real, el plan elegido cumple los siete años y, recalculado aparte con la no coincidente, ningún
+      transformador pasa de su potencia de 2025 a 2034; los dos traslados citan la hoja y la fila del F-203. En otro plan, no
+      elegido, uno pasa un 1 % y un 2 % en dos años que el estudio no evalúa: lo dice el RF-361.
+- [x] T157. El Excel que abre el conversor termina con su orden. (RF-364)
       Hecho cuando: `pytest tests/test_libro_informe.py` en verde y, con Excel de verdad, no queda ningún proceso nuevo, ni al fallar.
+      Hecho (2026-12-28): soltar las referencias no bastaba (en una corrida larga quedó uno sin libros); la orden termina por su
+      identificador solo el Excel que ella abrió. Con Excel de verdad, cero procesos al acabar bien, al fallar y al no cerrarse.
 - [x] T152. Las explicativas del F-104 desde los libros del INEI, y los años escritos como fórmula. (RF-336 a RF-340)
       Hecho cuando: `pytest tests/test_pit_exogenas_area.py` en verde y, con los libros reales, los años ya cerrados salen iguales a los
       del F-100 publicado.

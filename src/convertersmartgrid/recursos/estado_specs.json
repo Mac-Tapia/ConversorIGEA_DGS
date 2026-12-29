@@ -325,14 +325,6 @@
    },
    {
     "digsilent": false,
-    "id": "T156"
-   },
-   {
-    "digsilent": false,
-    "id": "T157"
-   },
-   {
-    "digsilent": false,
     "id": "T149"
    },
    {
@@ -707,6 +699,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "208dc6354f31d04d2f3889d09e95b69dd18755d43fe8bd83abb65a01c8c9b1f5",
+ "huella_readme": "30edb9366dd97a9565aac2ffaff4af9d9a4b99fe06fc856ac7cd4270e6d5d65e",
  "version": 1
 }

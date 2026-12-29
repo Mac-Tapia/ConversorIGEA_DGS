@@ -755,6 +755,9 @@ anota como deducido. Todo según la Norma Criterios y Metodología de Planificac
 - RF-193: (28-12: los informes de un antecedente dejaban a la vista su empresa y sus sedes, porque la configuración solo
   declaraba la sigla) EL SISTEMA tomará como nombres de un espacio (RF-92) los nombres propios que sus textos ponen tras una
   subestación, un sistema, una sede o un lugar, la razón social y los códigos de alimentador con los de su misma serie, sin las palabras corrientes.
+- RF-194: (28-12: las tensiones por carga de la escalera llevaban nombres de clientes) CUANDO el corpus salga a Colab, EL
+  SISTEMA dará cada tabla de cifras por elemento de la red solo con su cantidad, su mínimo y su máximo, y cambiará por su
+  seudónimo el nombre interno de cada barra, tramo y transformador; no dejará salir el corpus mientras quede uno.
 
 ## Requisitos no funcionales
 

@@ -212,3 +212,14 @@ def test_107_rf364_excel_se_suelta_aunque_falle():
     final = _GUION_EXCEL.format(plan='plan.json').rsplit('} finally {\n  #', 1)[1]
     assert final.index('$x.Quit()') < final.index('FinalReleaseComObject($x)') < final.index('[GC]::Collect()')
     assert final.count('{') == final.count('}') - 1
+
+
+def test_107_rf364_solo_se_termina_el_excel_que_abrio_la_orden():
+    """107:RF-364 — si Excel no acaba al soltarlo, se termina por su identificador, y nunca uno que ya estaba abierto."""
+    from convertersmartgrid.adaptadores.libro_informe import _GUION_EXCEL
+
+    guion = _GUION_EXCEL.format(plan='plan.json')
+    assert guion.index('$antes = @(Get-Process -Name EXCEL') < guion.index('New-Object -ComObject Excel.Application')
+    final = guion.rsplit('} finally {\n  #', 1)[1]
+    assert final.index('[GC]::Collect()') < final.index('$antes -notcontains [int]$propio') < final.index('Stop-Process -Id $propio')
+    assert 'Stop-Process -Name' not in guion

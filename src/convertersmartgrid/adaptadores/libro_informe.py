@@ -207,7 +207,12 @@ def plan_del_libro(config: ConfigLibro, r: Mapping[str, Any], *, destino: Path, 
 _GUION_EXCEL = r"""
 $ErrorActionPreference = 'Stop'
 $p = Get-Content -Raw -Encoding UTF8 -LiteralPath '{plan}' | ConvertFrom-Json
+# 107:RF-364: el proceso que abre esta orden, para cerrarlo si no termina; uno que ya estaba es del usuario y no se toca.
+$antes = @(Get-Process -Name EXCEL -ErrorAction SilentlyContinue | ForEach-Object {{ $_.Id }})
 $x = New-Object -ComObject Excel.Application
+Add-Type -Namespace Csg -Name Ventana -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);'
+$propio = [uint32]0
+try {{ [void][Csg.Ventana]::GetWindowThreadProcessId([IntPtr]$x.Hwnd, [ref]$propio) }} catch {{ $propio = [uint32]0 }}
 $x.Visible = $false; $x.DisplayAlerts = $false; $x.AskToUpdateLinks = $false
 function Celda($w, $ref) {{ $i = $ref.LastIndexOf('!'); $w.Worksheets.Item($ref.Substring(0, $i)).Range($ref.Substring($i + 1)) }}
 try {{
@@ -261,6 +266,10 @@ try {{
     Remove-Variable w, l, s, c, u, f, n, despues -ErrorAction SilentlyContinue
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($x); Remove-Variable x
     foreach ($vez in 1, 2) {{ [GC]::Collect(); [GC]::WaitForPendingFinalizers() }}
+    if ($propio -and $antes -notcontains [int]$propio) {{
+      $q = Get-Process -Id $propio -ErrorAction SilentlyContinue
+      if ($q -and $q.ProcessName -eq 'EXCEL' -and -not $q.WaitForExit(15000)) {{ Stop-Process -Id $propio -Force }}
+    }}
   }}
 }}
 """

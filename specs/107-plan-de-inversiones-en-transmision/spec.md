@@ -1347,7 +1347,7 @@ PIT; nunca se supone.
   escalera, la búsqueda de planes y la evaluación de cada alternativa, el transformador que pase con ella del factor de
   utilización máximo (11.5, 12.1.6).
 - RF-364: CUANDO termine de escribir un libro con Excel, aunque falle, EL SISTEMA soltará el Excel que abrió, sin dejar su proceso
-  en marcha. (28-12: tras armar un expediente quedaban dos, sin ventana.)
+  en marcha y sin tocar uno que ya estuviera abierto. (28-12: tras armar un expediente quedaban dos, sin ventana.)
 - RF-318: DONDE la red tenga líneas con un extremo abierto, EL SISTEMA comparará por valor presente el plan elegido con esos
   enlaces cerrados y sin cerrar, cada uno como plan completo. (26-12: en un área real el plan cerraba un enlace porque quitaba una
   baja tensión, y nadie había medido qué costaba dejarlo abierto.)

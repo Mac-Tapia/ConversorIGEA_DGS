@@ -399,9 +399,29 @@ def seudonimizar(texto: str, patrones: Sequence[tuple[re.Pattern, str, str]], sa
     return ''.join(out)
 
 
+#: 072:RF-194: los nombres que el conversor pone a cada barra, tramo y transformador; llevan el cliente o su medidor.
+_ELEMENTO = re.compile(r'(?<![^\W_])(?:(?:NODE|SEC)_[\w.-]*\w|B_S[\w.-]*\w|[A-Z]+\d[\w-]*_BT|TR_(?!\d)[\w.-]*\w)')
+
+
+def sin_tablas_por_elemento(valor: Any) -> Any:
+    """072:RF-194: una tabla «elemento → cifra» queda en cuántos son y entre qué valores van: eso enseña, y sus claves son
+    nombres de clientes. El 28-12 las tensiones por carga de la escalera llevaban personas y empresas al corpus."""
+    if isinstance(valor, Mapping):
+        cifras = [v for v in valor.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if cifras and len(cifras) == len(valor) and any(len(str(k)) > 4 and re.search('[A-Z]', str(k)) for k in valor):
+            return {'elementos': len(cifras), 'minimo': min(cifras), 'maximo': max(cifras)}
+        return {k: sin_tablas_por_elemento(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [sin_tablas_por_elemento(v) for v in valor]
+    return valor
+
+
 def aplicar_seudonimos(e: Mapping[str, Any], sal: bytes) -> dict[str, Any]:
     """El ejemplo de un estudio con sus seudónimos (RF-92) y sus nombres originales en ``nombres_reales``, solo en
     memoria para la puerta; uno sin nombres (las normas) sale igual."""
+    if e.get('fuente') in _NORMA_DE_ESTUDIO:                                                       # 072:RF-194
+        e = {**e, **{k: _ELEMENTO.sub(lambda m: seudonimo(m[0], 'elemento', sal), str(e.get(k) or ''))
+                     for k in ('entrada', 'salida')}}
     nombres = e.get('nombres_por_clase')
     if not nombres:
         return dict(e)
@@ -435,7 +455,7 @@ _PROPIO = (rf'{_MAYUSCULA}(?:[ \t]+(?:(?:de|del|la|las|los|el|DE|DEL|LA|LAS|LOS|
 _TRAS_UN_LUGAR = re.compile(
     r'\b(?i:SETs?|S\.?E\.?T?\.?|subestaci[oó]n(?:es)?|centro de transformaci[oó]n|sistemas?(?:[ \t]+el[eé]ctricos?)?|sede|unidad de negocios?|localidad|'
     r'ciudad|provincia|distrito|departamento|regi[oó]n|central(?:[ \t]+(?:hidroel[eé]ctrica|t[eé]rmica))?)'
-    rf'(?:[ \t]+(?i:de[ \t]+la|del|de))?[ \t]+({_PROPIO})')
+    rf'(?:[ \t]+(?i:de[ \t]+la|del|de))?[ \t]+(?:\d{{1,3}}[ \t]+)?({_PROPIO})')
 _RAZON_SOCIAL = re.compile(rf'({_PROPIO})[ \t]+S\.?[ \t]?A\.?(?:[ \t]?[AC]\.?)?(?!\w)')
 _COD_ALIMENTADOR = re.compile(r'(?i:\balimentador(?:es)?)[ \t]+([A-Z]{1,5}[-_ ]?\d{1,4})\b')
 _ARTICULOS = frozenset({'de', 'del', 'la', 'las', 'los', 'el'})
@@ -500,12 +520,29 @@ def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes |
         propios = nombres_del_texto(texto, corrientes) if nombra else {}
         for clase, lista in [*nombres_rotulados(texto).items(), *propios.items()]:
             rotulados.setdefault(str(r.get('espacio')), {}).setdefault(clase, set()).update(lista)
-    # Y los códigos de la misma serie que un alimentador aprendido: «TAS11» en una tabla, sin la palabra al lado.
-    series = {esp: re.compile(r'(?<![^\W_])(?:' + '|'.join(sorted(s)) + r')[-_ ]?\d{1,4}(?![^\W_])') for esp, n in rotulados.items()
-              if (s := {m[0] for a in n.get('alimentador', ()) if (m := re.match(r'[A-Z]{3,}', a))})}
+    # Y los códigos de la misma serie que un alimentador aprendido o declarado: «TAS11» en una tabla, sin la palabra al lado.
+    # Los espacios propios son de la misma empresa y comparten sus series; los de cada antecedente son de otra.
+    def de_quien(r: Mapping[str, Any]) -> str:
+        return 'propios' if str(r.get('uso') or 'propio') == 'propio' else str(r.get('espacio'))
+
+    series: dict[str, set[str]] = {}
     for r in registros:
-        if (serie := series.get(str(r.get('espacio')))) is not None:
-            rotulados[str(r.get('espacio'))]['alimentador'].update(serie.findall(str(r.get('texto') or '')))
+        if r.get('uso') == 'norma':
+            continue
+        codigos = {*(r.get('nombres') or {}).get('alimentador', ()),
+                   *(rotulados.get(str(r.get('espacio'))) or {}).get('alimentador', ())}
+        for a in codigos:
+            if m := re.fullmatch(r'([A-Z]{2,})[-_ ]?(\d{1,4})', str(a)):
+                # Con dos letras se exige el mismo número de cifras: «PI103» sí, «PI 3» no.
+                cifras = r'\d{1,4}' if len(m[1]) > 2 else rf'\d{{{len(m[2])}}}' if len(m[2]) > 2 else None
+                if cifras:
+                    series.setdefault(de_quien(r), set()).add(rf'{m[1]}[-_ ]?{cifras}')
+    buscar = {q: re.compile(r'(?<![^\W_])(?:' + '|'.join(sorted(s)) + r')(?![^\W_])') for q, s in series.items()}
+    for r in registros:
+        if r.get('uso') != 'norma' and (serie := buscar.get(de_quien(r))) is not None:
+            todo = f"{r.get('texto') or ''}\n{json.dumps(r.get('datos'), ensure_ascii=False, default=str)}"
+            if hallados := serie.findall(todo):
+                rotulados.setdefault(str(r.get('espacio')), {}).setdefault('alimentador', set()).update(hallados)
     for r in registros:
         fuente = str(r.get('fuente'))
         if fuente not in FUENTES or fuente == 'normas':
@@ -514,7 +551,7 @@ def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes |
         for origen in (r.get('nombres') or {}, catalogo or {}, rotulados.get(str(r.get('espacio'))) or {}):
             for clase, lista in origen.items():
                 nombres.setdefault(str(clase), set()).update(str(n) for n in lista if str(n).strip())
-        datos = json.dumps(r.get('datos'), ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str)
+        datos = json.dumps(sin_tablas_por_elemento(r.get('datos')), ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str)
         uso = str(r.get('uso') or 'propio')
         entrada = (USOS[uso] + ' ' if uso != 'propio' else '') + (
             f"Con estos datos del {_TIPO_DE_ESTUDIO[fuente]}, redacta su sección «{r.get('seccion')}»:\n{datos}")
@@ -1138,6 +1175,10 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
         sin_seudonimo = sum(bool(nombres_rotulados(f['respuesta'])) for p in PARTES_COLAB for f in filas[p])
         if sin_seudonimo:                                                                          # 072:RF-191
             motivos.append(f'{sin_seudonimo} ejemplos rotulan una empresa, un proyecto o un libro sin seudónimo')
+        internos = sum(bool(_ELEMENTO.search(f"{f['texto']}\n{f['respuesta']}")) for p in PARTES_COLAB for f in filas[p]
+                       if f['fuente'] in _NORMA_DE_ESTUDIO)
+        if internos:                                                                               # 072:RF-194
+            motivos.append(f'{internos} ejemplos llevan el nombre interno de un elemento de la red')
         largos = sum(e['tokens'] > MAX_TOKENS for e in con_tokens)
         if largos:
             motivos.append(f'{largos} ejemplos pasan de {MAX_TOKENS} tokens')

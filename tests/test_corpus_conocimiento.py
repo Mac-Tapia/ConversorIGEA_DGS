@@ -1090,3 +1090,30 @@ def test_072_rf193_los_nombres_propios_del_texto_salen_con_seudonimo():
         assert nombre not in juntas, nombre
     assert 'SET CONVENCIONAL' in salidas[0] and 'crece la carga' in salidas[1]
     assert 'Vallehondo' in salidas[3]
+
+
+def test_072_rf194_ni_tablas_por_cliente_ni_nombres_internos():
+    """072:RF-194 — la tabla de tensiones por carga sale con su cantidad, mínimo y máximo; el nombre interno de una barra o un
+    tramo, con seudónimo; una suma por moneda, por año o un tipo de transformador quedan como están."""
+    datos = {'u_cargas': {'Planta_Inventada_SAC': 0.97, 'NODE_T_Persona_Inventada': 1.01, 'SU-480-Otra': 0.99},
+             'inversion': {'US$': 1200.5}, 'por_anio': {'2027': 3.5}, 'cambia_tipo': {'SEC_10_77': 'TR_250kVA'},
+             'desde': 'NODE_10_33_MI-927985_2'}
+    r = {'fuente': 'obras', 'espacio': 'a', 'documento': 'd', 'seccion': 's', 'datos': datos, 'forma': 'informe', 'nombres': {},
+         'texto': 'Refuerzo desde el nodo NODE_10_33_MI-927985_2 hasta SEC_10_77, con TR_SE20701 y un TR_250kVA.'}
+    e = cc.ejemplos_de_estudios([r], sal=SAL)[0]
+    todo = e['entrada'] + e['salida']
+    for nombre in ('Inventada', 'Otra', '927985', 'SEC_10', 'SE20701'):
+        assert nombre not in todo, nombre
+    assert '"u_cargas":{"elementos":3,"maximo":1.01,"minimo":0.97}' in e['entrada']
+    assert '"US$":1200.5' in e['entrada'] and '"2027":3.5' in e['entrada'] and 'TR_250kVA' in e['salida']
+    barra = cc.seudonimo('NODE_10_33_MI-927985_2', 'elemento', SAL)
+    assert barra in e['entrada'] and barra in e['salida'], 'la misma barra, el mismo seudónimo'
+
+
+def test_072_rf193_la_serie_de_un_alimentador_declarado_vale_en_los_espacios_propios():
+    """072:RF-193 — «QX103» en una tabla de otro espacio propio, con «QX101» declarado; «QX 3» no es de la serie."""
+    base = {'fuente': 'pide', 'documento': 'd', 'seccion': 's', 'datos': {}, 'forma': 'informe'}
+    regs = [{**base, 'espacio': 'a', 'nombres': {'alimentador': ['QX101']}, 'texto': 'El alimentador QX101 cumple la norma.'},
+            {**base, 'espacio': 'b', 'nombres': {}, 'texto': '| SET | QX103 | 10,00 | 2,91 | con el cable QX 3 |'}]
+    b = cc.ejemplos_de_estudios(regs, sal=SAL)[1]['salida']
+    assert 'QX103' not in b and '‹alimentador-' in b and 'QX 3' in b
