@@ -226,10 +226,6 @@
    {
     "digsilent": false,
     "id": "T35"
-   },
-   {
-    "digsilent": true,
-    "id": "T46"
    }
   ],
   "086": [
@@ -699,6 +695,6 @@
   "117": "implementada",
   "118": "aprobada"
  },
- "huella_readme": "ccfa7e0f5b730e31dea820aa97187a2660191d1ba8b74fd89bd95f1f05c76633",
+ "huella_readme": "696bcd4fddf812689f93e3b6db54a9f0415809f0622e32ea6b8a2ebf8dd892a9",
  "version": 1
 }

@@ -408,10 +408,13 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
 - [x] T45. Medir la concordancia sin aplicar obras: `medir_concordancia`, su ruta de la web y `--medir-concordancia` de
       `sistema_web.py`. (RF-137)
       Hecho cuando: `pytest -q tests/test_concordancia_oraculo.py -k rf137` en verde.
-- [ ] T46. [DIgSILENT] Las 200 variantes del oráculo vigente medidas con `--medir-concordancia 200` y su concordancia
+- [x] T46. [DIgSILENT] Las 200 variantes del oráculo vigente medidas con `--medir-concordancia 200` y su concordancia
       leída. (RF-137, RF-118)
       Hecho cuando: `tests/test_concordancia_oraculo.py::test_082_rf18_concordancia_con_la_evidencia_real` pasa con
       `CSG_CONCORDANCIA_OBRAS`, o el informe dice en qué falla el oráculo.
+      Cerrada (29-12): la versión 2026-12-29.1 tiene 200 variantes sin dudas de 11 alimentadores (164 rechazos y 36
+      obras que cumplen), 200 aciertos, Wilson 0,981 y ningún falso factible; 30 dudosas, aparte. Las últimas 29, medidas
+      en un proyecto existente, que quedó con las mismas variaciones activas en todos sus casos. La prueba real, en verde.
 - [x] T47. El oráculo juzga en el valle solo lo que lleva bancos, con versión nueva, y sus elecciones guardadas caducan con
       ella. (RF-138)
       Hecho cuando: `pytest -q tests/test_valle.py tests/test_concordancia_oraculo.py` en verde.
