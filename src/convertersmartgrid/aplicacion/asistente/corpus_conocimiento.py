@@ -329,6 +329,8 @@ def _patron_nombre(nombre: str) -> str:
             base = _normal(c)
             trozo += f'[{_TILDES[base]}]' if base in _TILDES else re.escape(c)
         partes.append(trozo)
+    if nombre.strip().isdigit():                           # 072:RF-197: «45» como nombre, no como parte de «45.1234»
+        return r'(?<!\w)(?<!\d[.,/-])' + partes[0] + r'(?!\w)(?![.,/-]\d)'
     return r'(?<!\w)' + r'\s+'.join(partes) + r'(?!\w)'
 
 
@@ -416,12 +418,41 @@ def sin_tablas_por_elemento(valor: Any) -> Any:
     return valor
 
 
+#: 072:RF-196: dónde está cada elemento: un punto WKT, un par longitud-latitud, uno UTM y los campos de un JSON.
+_COORDENADAS = re.compile(
+    r'\b(?:POINT|LINESTRING|POLYGON)[ \t]*Z?[ \t]*\([^\n]*?\)+|(?<![\w.,])-\d{1,3}[.,]\d{4,}[ \t]*[|,;]?[ \t]*-\d{1,2}[.,]\d{4,}(?!\w)'
+    r'|(?<![\w.,])[1-9]\d{5}(?:[.,]\d+)?[ \t]*[|,;/ ][ \t]*[89]\d{6}(?:[.,]\d+)?(?!\w)'
+    r'|(?i:"(?:lat|lon|latitud|longitud|este|norte|utm_[xyen])"[ \t]*:[ \t]*-?\d+(?:\.\d+)?)')
+SIN_COORDENADAS = '(coordenadas)'
+#: 072:RF-196: el código de un alimentador (letras y tres cifras), de un sistema eléctrico (SE o SR y cuatro) o de una SED o un
+#: nodo (hasta tres letras y cinco a siete cifras). Un conductor o un armado del catálogo de costos lleva otra forma.
+_CODIGOS_DE_RED = ((re.compile(r'(?<![\w‹.-])S[ER]\d{4}(?![\w›]|[.,]\d)'), 'sistema'),
+                   (re.compile(r'(?<![\w‹.-])[A-Z]{2,4}\d{3}(?![\w›]|[.,]\d)'), 'alimentador'),
+                   (re.compile(r'(?<![\w‹.-])[A-Z]{1,3}\d{5,7}(?![\w›]|[.,]\d)'), 'elemento'))
+
+
+def _de_una_red(e: Mapping[str, Any]) -> bool:
+    """Si el ejemplo habla de la red de alguien: un estudio que no es de la biblioteca ni del catálogo de costos."""
+    return e.get('fuente') in _NORMA_DE_ESTUDIO and e.get('fuente') != 'sicodi' and e.get('uso') != 'norma'
+
+
 def aplicar_seudonimos(e: Mapping[str, Any], sal: bytes) -> dict[str, Any]:
     """El ejemplo de un estudio con sus seudónimos (RF-92) y sus nombres originales en ``nombres_reales``, solo en
     memoria para la puerta; uno sin nombres (las normas) sale igual."""
     if e.get('fuente') in _NORMA_DE_ESTUDIO:                                                       # 072:RF-194
         e = {**e, **{k: _ELEMENTO.sub(lambda m: seudonimo(m[0], 'elemento', sal), str(e.get(k) or ''))
                      for k in ('entrada', 'salida')}}
+    if _de_una_red(e):                                                                             # 072:RF-196
+        # Las coordenadas, antes que los nombres: un alimentador «45» no debe caer dentro de una longitud.
+        e = {**e, **{k: _COORDENADAS.sub(SIN_COORDENADAS, str(e.get(k) or '')) for k in ('entrada', 'salida')}}
+    e = _con_nombres(e, sal)
+    if _de_una_red(e):
+        for patron, clase in _CODIGOS_DE_RED:
+            e = {**e, **{k: patron.sub(lambda m, c=clase: seudonimo(m[0], c, sal), e[k]) for k in ('entrada', 'salida')}}
+    return e
+
+
+def _con_nombres(e: Mapping[str, Any], sal: bytes) -> dict[str, Any]:
     nombres = e.get('nombres_por_clase')
     if not nombres:
         return dict(e)
@@ -454,9 +485,13 @@ _MAYUSCULA = r'[A-ZÁÉÍÓÚÜÑ][\wÁÉÍÓÚÜÑáéíóúüñ]*'
 _PROPIO = (rf'{_MAYUSCULA}(?:[ \t]+(?:(?:de|del|la|las|los|el|DE|DEL|LA|LAS|LOS|EL)[ \t]+)*{_MAYUSCULA}){{0,3}}')
 _TRAS_UN_LUGAR = re.compile(
     r'\b(?i:SETs?|S\.?E\.?T?\.?|subestaci[oó]n(?:es)?|centro de transformaci[oó]n|sistemas?(?:[ \t]+el[eé]ctricos?)?|sede|unidad de negocios?|localidad|'
-    r'ciudad|provincia|distrito|departamento|regi[oó]n|central(?:[ \t]+(?:hidroel[eé]ctrica|t[eé]rmica))?)'
+    r'ciudad|provincia|distrito|departamento|regi[oó]n|zona|SER|C\.?[ \t]?[TH]\.?|central(?:[ \t]+(?:hidroel[eé]ctrica|t\S{1,2}?rmica))?)'
+    r'(?:[ \t]+[AM]T/[AMB]T)?'                                              # 072:RF-196: «SET AT/MT Vallehondo»
     rf'(?:[ \t]+(?i:de[ \t]+la|del|de))?[ \t]+(?:\d{{1,3}}[ \t]+)?({_PROPIO})')
-_RAZON_SOCIAL = re.compile(rf'({_PROPIO})[ \t]+S\.?[ \t]?A\.?(?:[ \t]?[AC]\.?)?(?!\w)')
+_RAZON_SOCIAL = re.compile(rf'({_PROPIO})[ \t]+(?:S\.?[ \t]?A\.?(?:[ \t]?[AC]\.?)?|S\.?[ \t]?R\.?[ \t]?L\.?|E\.?I\.?R\.?L\.?)(?!\w)')
+#: 072:RF-196: el nombre que una tabla pone junto al código de su sistema eléctrico, y la lista que lo sigue.
+_JUNTO_AL_SISTEMA = re.compile(r'\bS[ER]\d{4}[ \t]*\|[ \t]*([^|\n]{3,120})')
+_PALABRA_PROPIA = re.compile(r'(?<![\w‹-])[A-ZÁÉÍÓÚÜÑ][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{3,}(?![\w›])')
 _COD_ALIMENTADOR = re.compile(r'(?i:\balimentador(?:es)?)[ \t]+([A-Z]{1,5}[-_ ]?\d{1,4})\b')
 _ARTICULOS = frozenset({'de', 'del', 'la', 'las', 'los', 'el'})
 
@@ -466,6 +501,11 @@ def palabras_corrientes(textos: Iterable[str]) -> set[str]:
     from .calidad_dataset_rag import forma_plana
     veces = Counter(p for t in textos for p in re.findall(r'(?<!\w)[a-záéíóúüñ]{2,}(?!\w)', t))
     return {forma_plana(p) for p, n in veces.items() if n > 1} | _ARTICULOS
+
+
+def _plano_en_palabras(texto: Any) -> set[str]:
+    from .calidad_dataset_rag import forma_plana
+    return {forma_plana(p) for p in re.findall(r'[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{4,}', str(texto or ''))}
 
 
 def nombres_del_texto(texto: str, corrientes: set[str]) -> dict[str, set[str]]:
@@ -480,8 +520,10 @@ def nombres_del_texto(texto: str, corrientes: set[str]) -> dict[str, set[str]]:
         return forma_plana(p) in corrientes or (len(p) < 4 and not any(c.isdigit() for c in p)) or p.isdigit()
 
     out: dict[str, set[str]] = {}
-    for m in _TRAS_UN_LUGAR.finditer(texto):
-        partes = m[1].split()
+    lugares = [m[1] for m in _TRAS_UN_LUGAR.finditer(texto)]
+    lugares += [n for m in _JUNTO_AL_SISTEMA.finditer(texto) for n in re.findall(_PROPIO, m[1])]     # 072:RF-196
+    for lugar in lugares:
+        partes = lugar.split()
         while partes and forma_plana(partes[-1]) in corrientes:
             partes.pop()
         while partes and forma_plana(partes[0]) in corrientes:        # «Nueva Lomaseca»: también se nombra «Lomaseca»
@@ -499,8 +541,50 @@ def nombres_del_texto(texto: str, corrientes: set[str]) -> dict[str, set[str]]:
     return out
 
 
+#: 072:RF-196: los métodos que llevan el nombre de su autor: enseñan la metodología y no nombran a nadie de la red.
+METODOS = frozenset('jarque bera breusch pagan godfrey ljung durbin watson white dickey fuller phillips perron pearson spearman '
+                    'holt winters monte carlo markov newton raphson gauss seidel weibull voronoi joule carson'.split())
+
+
+#: 072:RF-196: términos del oficio, de la estadística y del Estado que un informe escribe solo con mayúscula, con sus siglas y las
+#: columnas de los formatos: no nombran a la empresa, ni a un lugar, ni a un cliente.
+TERMINOS = frozenset('''capex opex alim alime alimen aliment alimentador nomset kmred kmtroncal ctin sed seds set sets saidi saifi saidimt
+saifimt saidip saifip saidibt saifibt average interruption interruptions frequency duration index system distribution distributed lag
+autoregressive trend planning analysis smart grid grids geographic information scada bess lcoe van tir ardl sarima sarimax arima onan onaf
+aaac acsr cable fuse line elmlne elmtr2 fose inei bcrp minem ceplan sicom sicodi vnrgis vnrinfo osinergmin osinerg ministerio mineria minas
+consejo directivo supervisor supremo instituto decreto prioridad puntaje leyenda norte alterna fotovoltaico fotovoltaica renovable inversor
+inversores paneles arreglos perimetrico topografico cableado excavacion mecanica suelos entubados caseta loza blando naranja anaranjado
+semestral horometro inoperativo logaritmica polinomica bruto expectativas declaratoria certificacion levantamiento jefatura jefe
+ingenieros modelar pebt pemt pemp ioarr prop tipico stipico dpto cant default point quinto decima fria'''.split())
+#: 072:RF-198: lo que describe una obra o un equipo, con su cifra: «bancos 1×450 kvar», «sección … en 5 tramos».
+_DESCRIBE_UNA_OBRA = re.compile(r'(?i)\d.*\b(?:kvar|km|kva|mva|tramos?)\b|\d[_ ]?kV|\d+[_ ]?A$|_FICHA$|^ninguna obra corrige|^la transferencia del operador')
+
+
+def es_descripcion(nombre: str, vocabulario: set[str]) -> bool:
+    """072:RF-198: si el campo «nombre» de un estudio no nombra a nadie: describe la obra o es una palabra corriente.
+
+    El 2026-12-29 «Proyecto», título de una columna, salía 700 veces como seudónimo, y con él la obra elegida: lo que el corpus
+    debe enseñar. Los códigos y los elementos que la descripción lleve dentro se cambian igual (RF-194, RF-196)."""
+    from .calidad_dataset_rag import forma_plana
+    return bool(_DESCRIBE_UNA_OBRA.search(nombre)) or (' ' not in nombre.strip() and forma_plana(nombre.strip()) in vocabulario)
+
+
+def palabras_propias(texto: str, vocabulario: set[str]) -> set[str]:
+    """072:RF-196: las palabras con mayúscula que nadie escribe en minúscula ni están en el vocabulario técnico.
+
+    El 2026-12-29 quedaban a la vista generadoras, distritos y erratas («MOYOBMBA» de una sede ya cambiada): ningún rótulo los
+    anuncia. Ante la duda se cambia: un tecnicismo de menos no enseña mal, y un nombre de más sale del equipo."""
+    from .calidad_dataset_rag import forma_plana
+
+    def conocida(p: str) -> bool:
+        p = forma_plana(p)
+        return any(f in vocabulario for f in (p, p + 's', p.removesuffix('s'), p.removesuffix('es')))
+    return {p for p in _PALABRA_PROPIA.findall(texto) if not conocida(p)}
+
+
 def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes | None,
-                         catalogo: Mapping[str, Iterable[str]] | None = None) -> list[dict]:
+                         catalogo: Mapping[str, Iterable[str]] | None = None,
+                         vocabulario: Iterable[str] | None = None) -> list[dict]:
     """Cada sección de un estudio elaborado como un par «datos → sección» (072:RF-91), con seudónimos si hay ``sal``.
 
     Sin ``sal`` (el índice local, RF-100) los nombres quedan. Con ella, cada nombre del registro y del catálogo se
@@ -512,12 +596,18 @@ def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes |
     # 072:RF-191: lo rotulado en la portada vale para todas las secciones de su espacio.
     rotulados: dict[str, dict[str, set[str]]] = {}
     corrientes = palabras_corrientes(str(r.get('texto') or '') for r in registros)
+    # 072:RF-196: con el vocabulario de las normas y el del catálogo de costos, lo que quede con mayúscula es un nombre.
+    tecnico = None if vocabulario is None else corrientes | METODOS | TERMINOS | set(vocabulario) | {
+        p for r in registros if r.get('fuente') == 'sicodi' or r.get('uso') == 'norma' for p in _plano_en_palabras(r.get('texto'))}
     for r in registros:
-        texto = str(r.get('texto') or '')
+        # 072:RF-196: el título de la sección también sale, en el enunciado: «SISTEMA …» llevaba dos sedes el 29-12.
+        texto = f"{r.get('texto') or ''}\n{r.get('seccion') or ''}"
         # 072:RF-193: ni la biblioteca (cuadros públicos, sus titulares ya en huella) ni el catálogo de costos («S.E. Monoposte»
         # es un armado) nombran la red de nadie.
         nombra = r.get('uso') != 'norma' and r.get('fuente') != 'sicodi'
         propios = nombres_del_texto(texto, corrientes) if nombra else {}
+        if nombra and tecnico is not None and r.get('forma') == 'informe':
+            propios = {**propios, 'nombre': palabras_propias(texto, tecnico)}
         for clase, lista in [*nombres_rotulados(texto).items(), *propios.items()]:
             rotulados.setdefault(str(r.get('espacio')), {}).setdefault(clase, set()).update(lista)
     # Y los códigos de la misma serie que un alimentador aprendido o declarado: «TAS11» en una tabla, sin la palabra al lado.
@@ -550,7 +640,8 @@ def ejemplos_de_estudios(registros: Iterable[Mapping[str, Any]], *, sal: bytes |
         nombres: dict[str, set[str]] = {}
         for origen in (r.get('nombres') or {}, catalogo or {}, rotulados.get(str(r.get('espacio'))) or {}):
             for clase, lista in origen.items():
-                nombres.setdefault(str(clase), set()).update(str(n) for n in lista if str(n).strip())
+                nombres.setdefault(str(clase), set()).update(str(n) for n in lista if str(n).strip() and not (
+                    tecnico is not None and clase == 'nombre' and es_descripcion(str(n), tecnico)))
         datos = json.dumps(sin_tablas_por_elemento(r.get('datos')), ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str)
         uso = str(r.get('uso') or 'propio')
         entrada = (USOS[uso] + ' ' if uso != 'propio' else '') + (
@@ -966,7 +1057,11 @@ def reservar_plan_de_examen(ejemplos: Iterable[Mapping[str, Any]], registro: Reg
     periodos = set(periodos)
     del_plan = {acto for acto, n in registro.normas.items() if any(p in str(n.titulo) for p in periodos)
                 and (not n.reglas or any(norma_de_clave(r.clave) == 'PIT' for r in n.reglas))}
-    return [{**e, 'particion': 'prueba'} if e.get('documento') in del_plan else dict(e) for e in ejemplos]
+    # 072:RF-196: el estudio de una red que cita el plan de examen dice qué se aprobó en él: también a la prueba.
+    citas = [re.compile(r'\s*[-–—a]\s*'.join(map(re.escape, re.split(r'\s*-\s*', str(p))))) for p in sorted(periodos)]
+    return [{**e, 'particion': 'prueba'} if e.get('documento') in del_plan or (
+        _de_una_red(e) and any(c.search(f"{e.get('entrada')}\n{e.get('salida')}") for c in citas)) else dict(e)
+        for e in ejemplos]
 
 
 def particionar(ejemplos: Sequence[Mapping[str, Any]], semilla: int = SEMILLA) -> dict[str, list[int]]:
@@ -1109,7 +1204,9 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
     destino = Path(destino)
     normativos, examen = ejemplos_normativos(registro, fecha)
     estudios = [*estudios, *estudios_de_la_biblioteca(registro)]        # 072:RF-103
-    ejemplos = normativos + ejemplos_de_estudios(estudios, sal=None, catalogo=catalogo)
+    vocabulario = {p for e in normativos for p in _plano_en_palabras(
+        ' '.join(re.findall(r'(?<!\w)[a-záéíóúüñ]{4,}(?!\w)', f"{e.get('entrada')} {e.get('salida')}")))}
+    ejemplos = normativos + ejemplos_de_estudios(estudios, sal=None, catalogo=catalogo, vocabulario=vocabulario)
     examina = periodos_de_examen(historia)
     ejemplos = reservar_plan_de_examen(ejemplos, registro, examina)
     if supervision:
@@ -1179,6 +1276,10 @@ def construir_corpus(destino: Path | str, *, registro: RegistroNormativo, estudi
                        if f['fuente'] in _NORMA_DE_ESTUDIO)
         if internos:                                                                               # 072:RF-194
             motivos.append(f'{internos} ejemplos llevan el nombre interno de un elemento de la red')
+        situados = sum(any(p.search(f"{f['texto']}\n{f['respuesta']}") for p in (_COORDENADAS, *(q for q, _ in _CODIGOS_DE_RED)))
+                       for p in PARTES_COLAB for f in filas[p] if _de_una_red(f))
+        if situados:                                                                               # 072:RF-196
+            motivos.append(f'{situados} ejemplos llevan coordenadas o el código de un elemento de la red')
         largos = sum(e['tokens'] > MAX_TOKENS for e in con_tokens)
         if largos:
             motivos.append(f'{largos} ejemplos pasan de {MAX_TOKENS} tokens')
@@ -1270,7 +1371,10 @@ def auditar_para_colab(carpeta: Path | str) -> dict[str, Any]:
     meta = _manifiesto(carpeta)
     motivos = []
     registros = {p: leer_particion(carpeta, p)[0] for p in PARTES_COLAB}
-    faltan = [f for f in FUENTES if not any(r['fuente'] == f for r in registros['entrenamiento'])]
+    # 072:RF-199: la fuente que solo habla del plan de examen está entera en la prueba, que no sale; ``construir_corpus`` ya
+    # comprobó que es por eso, y el manifiesto lo dice: su periodo y cuántos ejemplos tiene.
+    en_prueba = {f for f in FUENTES if meta.get('periodos_de_examen') and (meta.get('por_fuente') or {}).get(f)}
+    faltan = [f for f in FUENTES if f not in en_prueba and not any(r['fuente'] == f for r in registros['entrenamiento'])]
     faltan += [f'normas {n}' for n in NORMAS
                if not any(r['fuente'] == 'normas' and r.get('tipo') == 'regla' and r.get('norma') == n
                           for r in registros['entrenamiento'])]

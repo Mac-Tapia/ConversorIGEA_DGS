@@ -38,6 +38,8 @@ from .fuentes_empresa import CARPETA
 
 INDICE = 'antecedentes.json'
 ESQUEMA = 'antecedentes_v1'
+#: La configuración local de los antecedentes del equipo (072:RF-195).
+VARIABLE_CONFIGURACION = 'CSG_ANTECEDENTES'
 #: 072:RF-80: diferencia, en la moneda de la cartera, por encima de la cual el total leído no es el de control.
 TOLERANCIA_CONTROL = 0.005
 #: Filas en las que se busca la cabecera de una cartera: los anexos ponen el título y la sede encima.
@@ -196,6 +198,34 @@ def referencia(raiz: Path | str, entregable: str, empresa: str | None = None) ->
     if motivo:
         return None, f'{motivo}: no se usa como referencia'
     return a, ''
+
+
+def ruta_configuracion(environ: Mapping[str, str] | None = None, *, perfil: Mapping | None = None) -> str | None:
+    """072:RF-195: la configuración de antecedentes del equipo: ``CSG_ANTECEDENTES``, la del perfil de empresa
+    (``antecedentes``) o ``<raíz de datos>/datasets/antecedentes.json``; ``None`` si no hay ninguna.
+
+    El 2026-12-21 la web armó el corpus de conocimiento sin los PIDE, SICODI y VNR elaborados porque su lanzador no
+    definía la variable, aunque la configuración estaba en el equipo. Una variable puesta manda aunque su fichero no
+    exista: así el error se ve en vez de leer otra configuración sin decirlo."""
+    import os
+    env = os.environ if environ is None else environ
+    if dicha := (env.get(VARIABLE_CONFIGURACION) or '').strip():
+        return dicha
+    if perfil is None:
+        try:
+            from ..dominio.perfil_empresa import ruta_perfil_activo
+            ruta = ruta_perfil_activo()
+            perfil = json.loads(ruta.read_text(encoding='utf-8')) if ruta.is_file() else {}
+        except (OSError, ValueError):
+            perfil = {}
+    if del_perfil := str((perfil or {}).get('antecedentes') or '').strip():
+        return del_perfil
+    from ..dominio.runtime_paths import ruta_datos
+    try:
+        comun = ruta_datos('datasets', INDICE, environ=env)
+    except (OSError, ValueError):
+        return None
+    return str(comun) if comun.is_file() else None
 
 
 def leer_configuracion(ruta: Path | str) -> list[dict]:

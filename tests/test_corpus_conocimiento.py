@@ -681,13 +681,44 @@ def test_072_rf101_el_qlora_entrena_el_corpus_de_conocimiento_hasta_tres_epocas(
                                  '--epocas', '4']) == 2
 
 
+def _sin_antecedentes(tmp_path, monkeypatch):
+    """Un equipo sin antecedentes: ni variable, ni perfil que los diga, ni carpeta de datos con ellos."""
+    monkeypatch.delenv('CSG_ANTECEDENTES', raising=False)
+    monkeypatch.setenv('CSG_DATOS', str(tmp_path / 'datos_sin'))
+    perfil = tmp_path / 'perfil_sin.json'
+    perfil.write_text('{}', encoding='utf-8')
+    monkeypatch.setenv('CSG_PERFIL_EMPRESA', str(perfil))
+
+
+def test_072_rf195_los_antecedentes_se_encuentran_sin_variable(tmp_path, monkeypatch):
+    """072:RF-195 — variable, perfil de empresa y carpeta de datos, en ese orden; la herramienta usa la misma regla."""
+    import argparse
+
+    import corpus_conocimiento as herramienta
+
+    from convertersmartgrid.aplicacion.antecedentes import ruta_configuracion
+    _sin_antecedentes(tmp_path, monkeypatch)
+    assert ruta_configuracion() is None
+    estudios, avisos = herramienta._antecedentes(argparse.Namespace())
+    assert estudios == [] and 'sin configuración de antecedentes' in avisos[0]
+    comun = tmp_path / 'datos_sin' / 'datasets' / 'antecedentes.json'
+    comun.parent.mkdir(parents=True)
+    comun.write_text('{"antecedentes": []}', encoding='utf-8')
+    assert Path(ruta_configuracion()) == comun
+    assert herramienta._antecedentes(argparse.Namespace()) == ([], [])
+    (tmp_path / 'perfil_sin.json').write_text(json.dumps({'antecedentes': 'del_perfil.json'}), encoding='utf-8')
+    assert ruta_configuracion() == 'del_perfil.json'
+    monkeypatch.setenv('CSG_ANTECEDENTES', 'de_la_variable.json')
+    assert ruta_configuracion() == 'de_la_variable.json'
+
+
 def test_072_rf101_la_web_ofrece_la_familia_y_dice_que_falta(tmp_path, espacios, monkeypatch):
     """072:RF-93, RF-101 — la fila de la web dice qué fuentes faltan sin leer los informes; con todas, está lista."""
     from convertersmartgrid.presentacion.web import entrenar_colab
     assert entrenar_colab.TITULOS['asistente_conocimiento']
     sale, no_sale = entrenar_colab.SALE['asistente_conocimiento']
     assert 'seudónimos' in sale and 'examen' in no_sale
-    monkeypatch.delenv('CSG_ANTECEDENTES', raising=False)
+    _sin_antecedentes(tmp_path, monkeypatch)
     monkeypatch.setenv('CSG_WEB_DATA', str(espacios))
     fila = entrenar_colab._fila(None, 'asistente_conocimiento', None)
     assert fila['listo'] is True and fila['falta'] is None
@@ -1117,3 +1148,73 @@ def test_072_rf193_la_serie_de_un_alimentador_declarado_vale_en_los_espacios_pro
             {**base, 'espacio': 'b', 'nombres': {}, 'texto': '| SET | QX103 | 10,00 | 2,91 | con el cable QX 3 |'}]
     b = cc.ejemplos_de_estudios(regs, sal=SAL)[1]['salida']
     assert 'QX103' not in b and '‹alimentador-' in b and 'QX 3' in b
+
+
+def test_072_rf196_ni_lugares_ni_codigos_ni_coordenadas_del_informe_de_otra_red():
+    """072:RF-196 — lo que ningún rótulo anuncia: sedes tras SER o CT, la lista junto al código del sistema, una generadora sola,
+    la errata de una sede, los códigos de alimentador, sistema y SED, y toda coordenada; las cifras y los métodos se quedan."""
+    textos = ['7 | SER | SR9912 | SER San Inventado | 0.34 | 0.62\n3 | SE9925 | Lomaseca Rural, Rodrigo de Vallehondo, Quebrajal | 12',
+              'La zona de Hondonada crece; GENINVENT ejecutó el mantenimiento y la VALLEHNDO, con la prueba de Jarque, cumple.',
+              'QX201 | JX521347 | D | 20 | 39.3 | Cambio | POINT (-76.3487730182 -6.1989596597)\n| 412345.10 | 8765432.20 | 45.1234',
+              'La transferencia a QXN102 (18 SED) deja 0.961 en la zona rural y el 35,37% de carga en la rural.']
+    base = {'fuente': 'pide', 'espacio': 'a', 'documento': 'd', 'forma': 'informe', 'uso': 'forma'}
+    regs = [{**base, 'seccion': f'{k}. ALTERNATIVAS DE TITULARIO', 'datos': {'lat': -6.19, 'n': 45}, 'nombres': {'alimentador': ['45']}, 'texto': t}
+            for k, t in enumerate(textos)]
+    normas = {'transferencia', 'cambio', 'prueba', 'seccion', 'estos', 'datos'}
+    ejemplos = cc.ejemplos_de_estudios(regs, sal=SAL, vocabulario=normas)
+    todo = ' '.join(e['entrada'] + e['salida'] for e in ejemplos)
+    for nombre in ('Inventado', 'Lomaseca', 'Vallehondo', 'Quebrajal', 'Hondonada', 'GENINVENT', 'VALLEHNDO', 'TITULARIO', 'SR9912', 'SE9925',
+                   'QX201', 'JX521347', 'QXN102', '-76.34', '-6.19', '8765432'):
+        assert nombre not in todo, nombre
+    for queda in ('Jarque', '0.961', '35,37%', '45.1234', cc.SIN_COORDENADAS, '18 SED'):
+        assert queda in todo, queda
+    norma = cc.ejemplos_de_estudios([{**regs[2], 'uso': 'norma', 'nombres': {}}], sal=SAL, vocabulario=normas)[0]
+    assert 'QX201' in norma['salida'], 'lo que publica una norma no se toca'
+
+
+def test_072_rf196_el_estudio_que_cita_el_plan_de_examen_va_a_prueba():
+    """072:RF-196 — «aprobado en el PIT 2028–2032» en el informe de una red dice qué se aprobó: no entrena; la norma, sí."""
+    e = {'documento': 'd', 'fuente': 'pide', 'uso': 'forma', 'entrada': '', 'salida': 'El banco aprobado en el PIT 2028 – 2032.'}
+    r = cc.reservar_plan_de_examen([e, {**e, 'fuente': 'normas', 'uso': 'norma'}, {**e, 'salida': 'Otro banco.'}],
+                                   registro_con_pit(), {'2028-2032'})
+    assert [x.get('particion') for x in r] == ['prueba', None, None]
+
+
+def test_072_rf197_un_alimentador_de_solo_cifras_no_borra_numeros():
+    """072:RF-197 — «45» es el alimentador cuando va suelto o en un código, y no en «45.1234», «2,450.10» ni «45,3 %»."""
+    from convertersmartgrid.aplicacion.asistente.calidad_dataset_rag import nombres_visibles
+    patrones = cc._patrones({'alimentador': ['45', '450']}, SAL)
+    texto = cc.seudonimizar('El 45 y el AL45 dan 45.1234, 2,450.10 y 45,3 % en 45/60.', patrones, SAL)
+    assert texto.count('‹alimentador-') == 2, texto
+    assert all(n in texto for n in ('45.1234', '2,450.10', '45,3 %', '45/60')), texto
+    assert nombres_visibles(texto, ['45', '450']) == [] and nombres_visibles('el 45 cae', ['45']) == ['45']
+
+
+def test_072_rf198_la_descripcion_de_la_obra_no_es_un_nombre():
+    """072:RF-198 — «Proyecto» y la obra con sus cifras se leen; el nombre de una persona o empresa y los códigos, no."""
+    obra = 'bancos 1×450 kvar en la troncal, en NODE_10_33_MI-927985_2 + sección AA24003D_10kV_FICHA en 5 tramos (3.26 km)'
+    r = {'fuente': 'obras', 'espacio': 'a', 'documento': 'd', 'seccion': 's', 'datos': {'elegida': obra}, 'forma': 'ficha',
+         'nombres': {'nombre': ['Proyecto', obra, 'Molino Inventado 2', 'la transferencia del operador de QX101 a QXN102']},
+         'texto': f'Proyecto de refuerzo para Molino Inventado 2: {obra}; la transferencia del operador de QX101 a QXN102.'}
+    e = cc.ejemplos_de_estudios([r], sal=SAL, vocabulario={'proyecto', 'refuerzo'})[0]
+    assert 'Proyecto de refuerzo' in e['salida'] and 'bancos 1×450 kvar en la troncal' in e['salida']
+    assert 'en 5 tramos (3.26 km)' in e['entrada'] and 'la transferencia del operador de ‹alimentador-' in e['salida']
+    for nombre in ('Inventado', '927985', 'QX101', 'QXN102'):
+        assert nombre not in e['entrada'] + e['salida'], nombre
+
+
+def test_072_rf199_la_fuente_entera_en_prueba_no_bloquea_el_paquete(tmp_path, espacios, monkeypatch):
+    """072:RF-199 — todo lo del PIT es del plan de examen: el corpus se construye y su paquete sale; sin plan de examen, o sin
+    un solo ejemplo de la fuente, la auditoría lo rechaza."""
+    _construir(tmp_path / 'c', espacios)
+    colab = tmp_path / 'c' / 'colab'
+    leer, manifiesto = cc.leer_particion, cc._manifiesto
+    monkeypatch.setattr(cc, 'leer_particion', lambda d, p: ([r for r in leer(d, p)[0] if r['fuente'] != 'pit'], {}))
+    with pytest.raises(cc.CorpusConocimientoError, match='falta pit'):
+        cc.auditar_para_colab(colab)
+    monkeypatch.setattr(cc, '_manifiesto', lambda c: {**manifiesto(c), 'periodos_de_examen': ['2028-2032']})
+    assert cc.auditar_para_colab(colab)['ok'] is True
+    monkeypatch.setattr(cc, '_manifiesto', lambda c: {**manifiesto(c), 'periodos_de_examen': ['2028-2032'],
+                                                      'por_fuente': {**manifiesto(c)['por_fuente'], 'pit': 0}})
+    with pytest.raises(cc.CorpusConocimientoError, match='falta pit'):
+        cc.auditar_para_colab(colab)

@@ -43,12 +43,11 @@ if str(REPO / 'src') not in sys.path:
 
 
 def _antecedentes(args) -> tuple[list, list[str]]:
-    import os
-
     from convertersmartgrid.adaptadores.estudios_elaborados import estudios_de_antecedentes
-    ruta = getattr(args, 'antecedentes', None) or os.environ.get('CSG_ANTECEDENTES', '').strip()
+    from convertersmartgrid.aplicacion.antecedentes import ruta_configuracion
+    ruta = getattr(args, 'antecedentes', None) or ruta_configuracion()
     if not ruta:
-        return [], ['sin configuración de antecedentes (CSG_ANTECEDENTES)']
+        return [], ['sin configuración de antecedentes (ni variable, ni perfil de empresa, ni carpeta de datos)']
     return estudios_de_antecedentes(ruta)
 
 
@@ -158,13 +157,13 @@ def main(argv=None) -> int:
     a.add_argument('--espacios', type=Path)
     a.add_argument('--fecha', help='fecha de vigencia de la metodología (AAAA-MM-DD); por defecto, hoy')
     a.add_argument('--output-json', type=Path, help='lo que imprime, también en este JSON')
-    a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES)')
+    a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES, el perfil o los datos)')
     a.add_argument('--regulatorio', type=Path,
                    help='carpeta del dataset regulatorio (por defecto, el vigente de CSG_DATASET_REGULATORIO o '
                         'CSG_FUENTES_NORMATIVAS)')
     a = sub.add_parser('indexar', help='la instantánea de los estudios para el índice del asistente (072:RF-100)')
     a.add_argument('--espacios', type=Path)
-    a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES)')
+    a.add_argument('--antecedentes', type=Path, help='configuración local de antecedentes (por defecto, CSG_ANTECEDENTES, el perfil o los datos)')
     a = sub.add_parser('examinar', help='la puerta local del examen de la metodología (072:RF-97)')
     a.add_argument('--dataset', type=Path, required=True, help='la carpeta que dejó «construir»')
     a.add_argument('--salida', type=Path, required=True, help='el JSON del informe del examen')

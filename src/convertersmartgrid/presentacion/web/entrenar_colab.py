@@ -218,15 +218,14 @@ def _fila(ws: Any, familia: str, proyectos: list[str] | None) -> dict[str, Any]:
     elif familia == 'asistente_conocimiento':
         # 072:RF-93: qué fuente falta, mirando solo si están sus ficheros; leer aquí los informes de todos los espacios
         # haría lento el panel. El trabajo vuelve a comprobarlo al construir, con lo que de verdad se lee.
-        import os
-
         from ...adaptadores.estudios_elaborados import FUENTES_ESTUDIO, fuentes_de_antecedentes, fuentes_presentes
+        from ...aplicacion.antecedentes import ruta_configuracion
         from ...aplicacion.asistente.corpus_conocimiento import estudios_de_la_biblioteca
         from ...aplicacion.biblioteca_normativa import cargar_biblioteca
         from ...dominio.runtime_paths import raiz_datos_web
         # 072:RF-102, RF-103: también los antecedentes de la 116 y el PIT aprobado de la biblioteca.
         presentes = (fuentes_presentes(raiz_datos_web())
-                     | fuentes_de_antecedentes(os.environ.get('CSG_ANTECEDENTES', '').strip() or None)
+                     | fuentes_de_antecedentes(ruta_configuracion())
                      | {r['fuente'] for r in estudios_de_la_biblioteca(cargar_biblioteca())})
         faltan = [f for f in FUENTES_ESTUDIO if f not in presentes]
         fila['dataset'] = '' if faltan else f'Biblioteca normativa y estudios elaborados en la web{_texto_regulatorio()}'

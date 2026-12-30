@@ -758,6 +758,21 @@ anota como deducido. Todo según la Norma Criterios y Metodología de Planificac
 - RF-194: (28-12: las tensiones por carga de la escalera llevaban nombres de clientes) CUANDO el corpus salga a Colab, EL
   SISTEMA dará cada tabla de cifras por elemento de la red solo con su cantidad, su mínimo y su máximo, y cambiará por su
   seudónimo el nombre interno de cada barra, tramo y transformador; no dejará salir el corpus mientras quede uno.
+- RF-195: (29-12: la web armaba el corpus sin los estudios de los antecedentes porque su lanzador no definía la variable)
+  EL SISTEMA buscará la configuración de antecedentes en `CSG_ANTECEDENTES`, en el perfil de empresa (`antecedentes`) y en
+  la carpeta de datos del conversor, en ese orden y con la misma regla en la web y en `tools/`.
+- RF-196: (29-12: con los antecedentes dentro, el plan de otra empresa dejaba a la vista sedes tras «SER» o «CT», una
+  generadora, erratas de sedes ya cambiadas, códigos y las coordenadas de sus SED) CUANDO el corpus salga a Colab, EL SISTEMA
+  quitará de los estudios de una red toda coordenada, cambiará por su seudónimo cada código de alimentador, sistema eléctrico
+  y SED y cada palabra con mayúscula que no esté en el vocabulario de las normas ni en el catálogo de costos, dejará en prueba
+  el estudio que cite el plan de examen, y no dejará salir el corpus mientras quede una coordenada o un código.
+- RF-197: (29-12: un alimentador llamado «45» borraba el entero de «45.1234») SI el nombre de un elemento son solo cifras,
+  ENTONCES EL SISTEMA lo cambiará solo cuando va suelto, nunca dentro de un número.
+- RF-198: (29-12: «Proyecto» y «bancos 1×450 kvar» salían como seudónimos) SI el campo «nombre» de un estudio describe una obra
+  o es una palabra corriente, ENTONCES EL SISTEMA lo dejará en el texto, con los códigos y elementos que lleve ya cambiados.
+- RF-199: (29-12: la auditoría del paquete rechazaba con «falta pit» un corpus que el constructor daba por bueno) DONDE una
+  fuente tenga todos sus ejemplos en prueba por el plan de examen (RF-192), EL SISTEMA dejará salir el paquete; una fuente sin
+  ningún ejemplo lo seguirá bloqueando.
 
 ## Requisitos no funcionales
 

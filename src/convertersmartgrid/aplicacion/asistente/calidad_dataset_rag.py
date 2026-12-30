@@ -43,7 +43,8 @@ _PALABRA = re.compile(r'\w+', re.UNICODE)
 SEUDONIMO = re.compile(r'‹[^›\n]*›')
 #: Una ficha de texto: letras y cifras, unidas por guion, punto o barra («SBE-S07», «LT-138»), nunca por «_»: en
 #: «Obra_seccion_AL105» la ficha es «AL105».
-FICHA = re.compile(r'[^\W_]+(?:[-./][^\W_]+)*')
+#: La coma entre dos cifras también une (072:RF-197): «28,767.25» es un número, no el alimentador «28».
+FICHA = re.compile(r'[^\W_]+(?:(?:[-./]|(?<=\d),(?=\d))[^\W_]+)*')
 
 
 def forma_plana(texto: str) -> str:
@@ -63,6 +64,8 @@ def ficha_con_nombre(ficha: str, nombre_plano: str) -> bool:
     i = plano.find(nombre_plano)
     if i < 0 or not nombre_plano:
         return False
+    if nombre_plano.isdigit() and not any(c.isalpha() for c in plano):
+        return plano == nombre_plano                       # 072:RF-197: el alimentador «45» no está en «45.1234» ni en «2,450»
     if len(plano) == len(ficha):
         resto = ficha[:i] + ficha[i + len(nombre_plano):]
     else:

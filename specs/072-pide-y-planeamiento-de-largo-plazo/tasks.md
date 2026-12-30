@@ -612,3 +612,7 @@ tarjeta de la escalera, que se integra aparte.
 - [x] T62 CORPUS-SIN-NOMBRES-ROTULADOS-NI-PLAN-DE-EXAMEN (28-12). Los nombres que rotula la portada salen con seudónimo y lo
       del plan de examen se queda en prueba. (RF-191 a RF-194)
       Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf191 or rf192 or rf193 or rf194"` en verde, en rojo sin el cambio.
+- [x] T63 ANTECEDENTES-SIN-VARIABLE (29-12). La configuración de antecedentes se encuentra sin variable de entorno. (RF-195)
+      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k rf195` en verde, en rojo sin el cambio.
+- [x] T64 INFORMES-DE-OTRA-RED-SIN-RASTRO (29-12). Ni lugares, ni códigos, ni coordenadas; las cifras y las obras, enteras. (RF-196 a RF-199)
+      Hecho cuando: `pytest -q tests/test_corpus_conocimiento.py -k "rf196 or rf197 or rf198 or rf199"` en verde, en rojo sin el cambio.

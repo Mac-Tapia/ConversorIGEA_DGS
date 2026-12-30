@@ -23401,11 +23401,10 @@ def _valoracion_publicada_del_equipo() -> dict:
 
     El expediente del PIDE se contrasta con lo publicado sin depender de que el regulador publique nada más: sin esa
     configuración, o sin la base y los formatos en ella, sale un aviso y el procedimiento sigue igual."""
-    import os
-
     from ...adaptadores.aceptacion_publicada import valoracion_publicada
+    from ...aplicacion.antecedentes import ruta_configuracion
 
-    return valoracion_publicada(os.environ.get('CSG_ANTECEDENTES', '').strip() or None)
+    return valoracion_publicada(ruta_configuracion())
 
 
 def _pide_aprobado_vigente(ws: Workspace):
@@ -23880,10 +23879,9 @@ def _carpetas_desde(carpetas: list[Path], desde: str | None) -> int:
 def huellas_fuentes_conocimiento() -> dict[str, str]:
     """113:RF-150: la huella de cada fuente del asistente de conocimiento: la biblioteca normativa (sus dos capas) y la
     configuración de los antecedentes vigentes (spec 116). Una norma o un PIDE nuevo cambian su huella."""
-    import os
-
+    from ...aplicacion.antecedentes import ruta_configuracion
     from ...aplicacion.biblioteca_normativa import huella_biblioteca
-    ruta = os.environ.get('CSG_ANTECEDENTES', '').strip()
+    ruta = ruta_configuracion()
     antecedentes = Path(ruta) if ruta else None
     return {'biblioteca': huella_biblioteca(),
             'antecedentes': (hashlib.sha256(antecedentes.read_bytes()).hexdigest()
