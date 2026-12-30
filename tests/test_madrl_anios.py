@@ -309,7 +309,7 @@ def test_114_rf115_terna_heredada_no_se_repite():
     base = {x['id']: x for x in u.grafo['ramas']}
     for rama in e.grafo_del_anio(2)['ramas']:
         if rama['id'] in por_rama:
-            assert rama['r_ohm'] == pytest.approx(base[rama['id']]['r_ohm'] / 2 ** por_rama[rama['id']])
+            assert rama['r_ohm'] == pytest.approx(base[rama['id']]['r_ohm'] / (1 + por_rama[rama['id']]))
     # En el año siguiente, el hueco de la terna heredada está hecho y su máscara no la ofrece.
     e.reset(seed=1)
     while e.anio == ANIOS[0] and e.agents:

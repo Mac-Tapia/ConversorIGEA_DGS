@@ -419,7 +419,9 @@ def parametros_de_red(grafo: dict[str, Any], banco_kvar: float | None, *, ws: An
     banco = costos['banco'] or PESOS_SOMBRA['costo_banco']
     obras = ParametrosObras(limites.tension_min_pu, limites.tension_max_pu, limites.cargabilidad_max_pct,
                             banco_kvar / 1000.0, banco, costo_terna_km=costos['terna_km'], candidatos=3,
-                            max_bancos=reglas['modulos_max'] or 3, max_pasos=4, bancos_mvar_por_kv=por_kv,
+                            max_bancos=reglas['modulos_max'] or 3, max_pasos=0, bancos_mvar_por_kv=por_kv,       # RF-159
+                            conductores=catalogo_obras.conductores_de_la_red(                                   # RF-160
+                                grafo, empresa=catalogo_obras.empresa_del_perfil(perfil)),
                             costo_seccion_km=costos['seccion_km'], costo_regulador=costos['regulador'],
                             factor_seguridad_obras=reglas['factor_seguridad_obras'],
                             regulador_min_km=reglas['regulador_min_km'], margen_sin_tasa=reglas['margen_sin_tasa'],
@@ -540,7 +542,8 @@ def obras_del_agente_para_la_escalera(grafo: dict[str, Any], log=lambda _m: None
         exigir_reglas(manifiesto, 'La política promovida')                                  # 114:RF-113
         parametros = parametros_de(manifiesto)
         politica = politica_de_obras()
-        _medida, obras = obras_de_la_politica(grafo, parametros, politica)
+        _medida, obras = obras_de_la_politica(grafo, parametros, politica,
+                                              factor_valle=manifiesto.get('factor_valle'))
     except (UserError, EntornoError, ImportError, OSError, ValueError, KeyError, TypeError) as exc:
         log(f"Agente en la escalera: la política {procedencia['familia']} {procedencia['version']} no propone "
             f"({exc}); la escalera sigue con sus alternativas.")

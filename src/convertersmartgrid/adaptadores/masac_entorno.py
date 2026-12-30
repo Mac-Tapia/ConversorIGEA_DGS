@@ -37,6 +37,7 @@ from .madrl_obras import (
     CORRIGEN_ESCALONES,
     MEJORA_MINIMA_BANCO_PU,
     ORDEN_LAGRANGE,
+    RUIDO_CARGA_PCT,
     RUIDO_PU,
     Accion,
     Evaluacion,
@@ -47,12 +48,15 @@ from .madrl_obras import (
     arbol_de,
     carga_por_fase,
     cargas_de_rama,
+    con_automaticos,
     con_reguladores,
     escalones_de,
     evaluar_flujo,
+    foto_de_obra,
     grafo_en_valle,
     kv_comun_de,
     obras_permitidas,
+    retirar_obra,
     subred,
     tension_de_fases_presentes,
     vara_de,
@@ -373,7 +377,8 @@ def _estructura_de(estructura: Any) -> dict[str, tuple[str, str]]:
     return {str(c): (str(d.get('set') or ''), str(d.get('sistema') or '')) for c, d in estructura.items()}
 
 
-def jerarquia(grafo: Mapping[str, Any], estructura: Any = None) -> dict[str, Agente]:
+def jerarquia(grafo: Mapping[str, Any], estructura: Any = None, *,
+              unir_por_maniobras: bool = False) -> dict[str, Agente]:
     """Un agente por alimentador, uno por SET y uno por sistema eléctrico, formados desde la red (114:RF-13).
 
     El alimentador es lo que cuelga de su cabecera (074:RF-11). Con la estructura de la fuente (055), su SET y su
@@ -409,6 +414,23 @@ def jerarquia(grafo: Mapping[str, Any], estructura: Any = None) -> dict[str, Age
         barras_de_set.setdefault(raiz(n), set()).add(n)
 
     sistema_de_nodo = {n: fuente for fuente, zona in zonas_por_fuente(grafo).items() for n in zona}
+    # 114:RF-163: en las redes capturadas cada barra de SET es una fuente. Con un «sistema» por fuente, el agente del
+    # sistema solo tenía una SET y ninguna transferencia entre dos SET se podía ofrecer. Con ``unir_por_maniobras`` (el
+    # entorno), las fuentes que une una maniobra, aunque esté abierta, son del mismo sistema; los estudios de 2 o 3
+    # alimentadores (RF-60) siguen distinguiendo por fuente.
+    grupo_fuente = {f: f for f in sistema_de_nodo.values()}
+
+    def raiz_fuente(f: str) -> str:
+        while grupo_fuente[f] != f:
+            f = grupo_fuente[f]
+        return f
+
+    for r in ramas.values() if unir_por_maniobras else ():
+        a, b = sistema_de_nodo.get(r.get('desde')), sistema_de_nodo.get(r.get('hasta'))
+        if a and b and a != b and maniobra_libre(r):
+            ra, rb = raiz_fuente(a), raiz_fuente(b)
+            grupo_fuente[max(ra, rb)] = min(ra, rb)
+    sistema_de_nodo = {n: raiz_fuente(f) for n, f in sistema_de_nodo.items()}
     alimentadores: dict[str, tuple[str, str, str, frozenset[str], str | None]] = {}
     for clave, zona in sorted(zonas.items()):
         cabecera = ramas.get(clave)
@@ -779,7 +801,7 @@ class EntornoAgente(_BaseParalela):
                  demanda: Any = None, por_subred: bool = False,
                  cambios_perfil: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
                  modos: Mapping[str, str] | None = None, fases: bool | None = None) -> None:
-        self.original, self.p = grafo, p
+        self.original, self.p = con_automaticos(grafo), p                # 114:RF-161
         #: 114:RF-114: el tramo de las fases en la observación del alimentador; por defecto, con el evaluador por fases.
         self.fases = isinstance(evaluador, MotorAbiertoFases) if fases is None else bool(fases)
         #: 114:RF-109: el modo de trabajo de cada alimentador (por su código); sin decirlo, desde cero. En la
@@ -797,7 +819,7 @@ class EntornoAgente(_BaseParalela):
         self.protegidos = {str(x) for x in protegidos}
         self.deshechas = {tuple(x) for x in deshechas}
         self.escenario = escenario
-        self.estructura = jerarquia(grafo, estructura)
+        self.estructura = jerarquia(grafo, estructura, unir_por_maniobras=True)  # 114:RF-163
         # 114:RF-128: una clave que no es ningún alimentador de la red es un error, como en MAPPO-GAT
         # (``madrl_obras.modos_por_zona``): tirarla en silencio dejaba proponer obras en lo que se quiso prohibir.
         sobran = sorted(k for k in self.modos if f'alimentador:{k}' not in self.estructura)
@@ -849,6 +871,7 @@ class EntornoAgente(_BaseParalela):
             grafo = self.escenario(grafo, self._rng)
         self.agents = list(self.possible_agents)
         self.pasos = 0
+        self.quietos = False                                       # 114:RF-176: nadie actuó en el paso anterior
         self.costo_obras = 0.0
         self.costo_maniobras = 0.0
         self.bancos_agregados: dict[str, float] = {}
@@ -890,7 +913,11 @@ class EntornoAgente(_BaseParalela):
         invalidas: dict[str, int] = {}
         mascaras = {a: self.mascara(a) for a in self.agents}
         gasto_obras = gasto_maniobras = castigo = 0.0
+        costo_antes = dict(self.costo_de)
+        castigo_de: dict[str, float] = {}
         elegidas: dict[str, Accion] = {}
+        fotos: dict[str, dict[str, Any]] = {}
+        transferidas: dict[str, Accion] = {}
         # 114:RF-41: el flujo de cada subred antes de su primera obra del paso; con una toma, una consigna o una
         # transferencia el paso se mide en la red entera, porque mueve a todos los alimentadores de su SET o su sistema.
         antes: dict[str, dict[str, Any]] = {}
@@ -916,6 +943,10 @@ class EntornoAgente(_BaseParalela):
                 solo_alimentadores = False
             elif solo_alimentadores and agente not in antes:
                 antes[agente] = self._flujo_subred(agente)
+            if accion.tipo in OBRAS_DE_ALIMENTADOR and accion.tipo != 'banco':
+                fotos[agente] = foto_de_obra(self.grafo, accion)
+            elif accion.tipo == 'transferencia':
+                transferidas[agente] = accion
             self._aplicar(accion, agente)
             self.hechas[agente].add(indice)
             elegidas[agente] = accion
@@ -926,44 +957,60 @@ class EntornoAgente(_BaseParalela):
                 gasto_maniobras += accion.costo
             if (agente, accion.tipo, accion.elemento) in self.deshechas:
                 castigo += self.p.castigo_deshecha * self.presupuesto
+                castigo_de[agente] = self.p.castigo_deshecha * self.presupuesto
         self.pasos += 1
         hizo_algo = bool(elegidas)
+        self.quietos = not hizo_algo
         por_subred = solo_alimentadores and bool(antes)
         previo = self.estado
         if por_subred:
             self.estado = self._combinar(antes, {a: self._flujo_subred(a) for a in antes})
-        else:
+        elif hizo_algo:
             self.estado = self._medir()
-        quitados = self._revisar_bancos(previo, elegidas)
+        quitados = (self._revisar_bancos(previo, elegidas) + self._revisar_obras(previo, fotos)
+                    + self._revisar_transferencias(previo, transferidas))
         for agente in quitados:
-            gasto_obras -= elegidas[agente].costo
+            if agente in transferidas:
+                gasto_maniobras -= elegidas[agente].costo
+            else:
+                gasto_obras -= elegidas[agente].costo
             self.costo_de[agente] -= elegidas[agente].costo
         if quitados:
             self.estado = self._medir()
         self.costo_obras += gasto_obras
         self.costo_maniobras += gasto_maniobras
-        terminado = self.estado.en_norma or not hizo_algo
+        # 114:RF-169: que nadie actúe en un paso solo termina si ya nadie puede: con dos alimentadores en problema, el azar
+        # elegía «nada» en los dos a la vez y el episodio acababa en el segundo paso, sin probar las obras que faltaban.
+        rendido = not hizo_algo and not any(self.mascara(a)[1:].any() for a in self.agents)
+        terminado = self.estado.en_norma or rendido
         truncado = not terminado and self.pasos >= self.limite_pasos
-        if por_subred and (terminado or truncado):
+        if self.por_subred and (terminado or truncado):
             # 114:RF-41: el sistema entero solo al terminar; lo que diga él es lo que cuenta.
             self.estado = self._medir()
-            terminado = self.estado.en_norma or not hizo_algo
+            terminado = self.estado.en_norma or rendido
             truncado = not terminado and self.pasos >= self.limite_pasos
         componentes = {'obras': -gasto_obras / self.escala, 'maniobras': -gasto_maniobras / self.escala,
                        'tiempo': -self.p.costo_paso, 'deshechas': -castigo, 'digsilent': 0.0,
                        'norma': 0.0, 'perdidas': 0.0}
+        norma_de: dict[str, float] = {}
         if terminado or truncado:
             componentes['norma'] = -self.penalidad_final()
+            norma_de = self.penalidad_por_zona()
             # 074:RF-27: los multiplicadores suben mientras se incumple y bajan al cumplir, al terminar cada episodio.
             self.lagrange.actualizar(self._relativa())
             componentes['perdidas'] = (self.inicial.perdidas_mw - self.estado.perdidas_mw) * self.p.costo_perdidas_mw / self.escala
         recompensa = float(sum(componentes.values()))
-        self.historial.append({'paso': self.pasos, 'acciones': {a: (x.tipo, x.elemento) for a, x in elegidas.items()},
+        # 114:RF-173: lo que pone cada agente, para aprender; el objetivo y el retorno siguen siendo los del equipo.
+        propias = {a: componentes['tiempo'] + componentes['perdidas'] - castigo_de.get(a, 0.0) - norma_de.get(a, 0.0)
+                   - (self.costo_de[a] - costo_antes[a]) / self.escala for a in self.agents}
+        self.historial.append({'paso': self.pasos,
+                               'acciones': {a: (x.tipo, x.elemento) for a, x in elegidas.items() if a not in quitados},
+                               'retiradas': {a: (elegidas[a].tipo, elegidas[a].elemento) for a in quitados},
                                'recompensa': recompensa, 'componentes': componentes})
         vivos = list(self.agents)
         obs = self._observar()
         info = {a: {'nivel': self.estructura[a].nivel, 'recompensa': componentes, 'en_norma': self.estado.en_norma,
-                    'motor': self.estado.motor, **({'accion_invalida': invalidas[a]} if a in invalidas else {})}
+                    'motor': self.estado.motor, 'propia': propias[a], **({'accion_invalida': invalidas[a]} if a in invalidas else {})}
                 for a in vivos}
         if terminado or truncado:
             self.agents = []
@@ -974,6 +1021,42 @@ class EntornoAgente(_BaseParalela):
 
     def close(self) -> None:
         return None
+
+    def _revisar_obras(self, previo: EstadoRed, fotos: Mapping[str, Mapping[str, Any]]) -> list[str]:
+        """114:RF-162: la sección, la terna o el regulador que crea una sobretensión en su alimentador, en máxima o en
+        valle, se retira como la variante que no pasa la vara de la escalera: queda probada y abre el escalón siguiente."""
+        quitados = []
+        for agente, foto in fotos.items():
+            crea = any(d.get(agente) and a.get(agente) and d[agente].sobretension > a[agente].sobretension + RUIDO_PU
+                       for d, a in ((self.estado.por_agente, previo.por_agente),
+                                    (self.estado.por_agente_valle, previo.por_agente_valle)))
+            if crea:
+                retirar_obra(self.grafo, foto)
+                quitados.append(agente)
+        return quitados
+
+    def _revisar_transferencias(self, previo: EstadoRed, transferidas: Mapping[str, Accion]) -> list[str]:
+        """114:RF-162: la transferencia que saca de norma a un alimentador que la cumplía se deshace: pasa el problema al
+        vecino. En una red real el que recibía necesitó luego cinco obras que nadie había pedido.
+
+        114:RF-174: también la que empeora a uno que ya no cumplía: uno con baja tensión y sin sobrecarga recibió la cola
+        de su vecino, sus tramos quedaron 364 puntos por encima de su límite y ya no tenía obra que lo arreglara."""
+        def empeora(a: str) -> bool:
+            if self.estado.en_norma_agente(a):
+                return False
+            return previo.en_norma_agente(a) or any(
+                getattr(d[a], k) > getattr(p[a], k) + ruido
+                for d, p in ((self.estado.por_agente, previo.por_agente),
+                             (self.estado.por_agente_valle, previo.por_agente_valle)) if d.get(a) and p.get(a)
+                for k, ruido in (('subtension', RUIDO_PU), ('sobretension', RUIDO_PU), ('sobrecarga', RUIDO_CARGA_PCT)))
+
+        quitados = []
+        for agente, x in transferidas.items():
+            if any(empeora(f'alimentador:{a}') for a in self._alimentadores_de(x)):
+                cerrar, abrir = x.elemento.split('|')
+                self._rama[cerrar]['cerrada'], self._rama[abrir]['cerrada'] = False, True
+                quitados.append(agente)
+        return quitados
 
     def _revisar_bancos(self, previo: EstadoRed, elegidas: Mapping[str, Accion]) -> list[str]:
         """114:RF-100: un módulo más de banco se queda solo si el valle lo admite (nada peor que al empezar, 073:RF-19)
@@ -1011,17 +1094,15 @@ class EntornoAgente(_BaseParalela):
     def _preparar_acciones(self) -> None:
         """Los huecos de acción de cada agente sobre la red de este episodio; ``None`` es un hueco vacío."""
         p = self.p
-        evaluado = self.evaluador.predecir(self.grafo)
-        m = muestra(self.grafo)
-        flujo = (m, np.asarray(evaluado['v']), np.asarray(evaluado['theta']))   # 074:RF-19
+        evaluado, *flujo = self._flujo_regulado(self.grafo)                      # 074:RF-19, 114:RF-161
+        flujo = tuple(flujo)
         # 114:RF-101: la vara de la escalera frente a la red de partida de este episodio, en máxima y en valle.
         # 114:RF-114: con el evaluador por fases, la vara se mide con la misma carga de la fase más cargada.
         self.vara: dict[str, Vara] = {'maxima': vara_de(*flujo, p.obras, 'maxima', evaluado.get('carga_fases'))}
         if p.factor_valle is not None:
             gv = grafo_en_valle(self.grafo, p.factor_valle, {})
-            rv = self.evaluador.predecir(gv)
-            self.vara['valle'] = vara_de(muestra(gv), np.asarray(rv['v']), np.asarray(rv['theta']), p.obras, 'valle',
-                                         rv.get('carga_fases'))
+            rv, *flujo_v = self._flujo_regulado(gv)
+            self.vara['valle'] = vara_de(*flujo_v, p.obras, 'valle', rv.get('carga_fases'))
         nodos = self.grafo.get('nodos') or {}
         ramas = {str(r.get('id')): r for r in self.grafo.get('ramas') or []}
         arbol, kv_comun = arbol_de(self.grafo), kv_comun_de(self.grafo)
@@ -1085,7 +1166,11 @@ class EntornoAgente(_BaseParalela):
         return bool(a and b and set_de[a] != set_de[b])
 
     def mascara(self, agente: str) -> np.ndarray:
-        """Qué puede elegir un agente ahora: nada siempre; lo demás, solo si su zona incumple (074:RF-2)."""
+        """Qué puede elegir un agente ahora: nada siempre; lo demás, solo si su zona incumple (074:RF-2).
+
+        114:RF-176: tras un paso en que nadie actuó, el alimentador que tiene obra no puede volver a elegir «nada». La red
+        no cambia de un paso al otro, y la política sin azar repetía «nada» hasta el último: en un sistema real cumplía
+        en 48 de 50 episodios al explorar y quedaba fuera de norma al examinarla."""
         huecos = self.huecos[agente]
         m = np.zeros(len(huecos), dtype=np.int8)
         m[NADA] = 1
@@ -1097,6 +1182,7 @@ class EntornoAgente(_BaseParalela):
             for i in self._permitidas(agente)[0]:
                 m[i] = 1
             m[1] = int(m[2:].any())
+            m[NADA] = int(not (self.quietos and m[1]))
             return m
         for i, x in enumerate(huecos):
             if x is None or i == NADA:
@@ -1215,13 +1301,18 @@ class EntornoAgente(_BaseParalela):
             raise EntornoAgenteError(f'acción desconocida: {x.tipo}')
 
     # --- física y recompensa
-    def _evaluar(self, grafo: Mapping[str, Any], caso: str = 'maxima'):
+    def _flujo_regulado(self, grafo: Mapping[str, Any]):
+        """114:RF-161: el flujo con lo que hacen los reguladores, el mismo en la red entera, en la subred de un paso y en
+        la vara de partida. La subred lo pedía sin ellos: MASAC pagaba un regulador que no cambiaba nada hasta acabar."""
         r = self.evaluador.predecir(grafo)
         m = muestra(grafo)
         v_crudo = np.asarray(r['v'], dtype=float)
-        v, th = con_reguladores(grafo, m, v_crudo), np.asarray(r['theta'])
+        v = con_reguladores(grafo, m, v_crudo)
         # 114:RF-114: las fases que verá el alimentador (``tension_por_fase(m, r)``) con el mismo regulador que ``v``.
-        r = _fases_reguladas(r, v_crudo, v)
+        return _fases_reguladas(r, v_crudo, v), m, v, np.asarray(r['theta'])
+
+    def _evaluar(self, grafo: Mapping[str, Any], caso: str = 'maxima'):
+        r, m, v, th = self._flujo_regulado(grafo)
         zonas = {a: set(ag.nodos) for a, ag in self.estructura.items()}
         # 114:RF-101; 114:RF-114: con el evaluador por fases, la sobrecarga es la de la fase más cargada.
         total, por = evaluar_flujo(m, v, th, self.p.obras, zonas, self.vara.get(caso), cargas=r.get('carga_fases'))
@@ -1264,9 +1355,7 @@ class EntornoAgente(_BaseParalela):
     def _flujo_subred(self, agente: str) -> dict[str, Any]:
         """El flujo del alimentador con su camino a la fuente (``madrl_obras.subred``, como NSGA-II, 074:RF-12)."""
         g = subred(self.grafo, set(self.estructura[agente].nodos))
-        r = self.evaluador.predecir(g)
-        m = muestra(g)
-        v, th = np.asarray(r['v']), np.asarray(r['theta'])
+        r, m, v, th = self._flujo_regulado(g)
         perdidas = r.get('perdidas_mw')
         if perdidas is None or not math.isfinite(perdidas):
             perdidas = perdidas_estimadas(m, v, th)
@@ -1274,12 +1363,14 @@ class EntornoAgente(_BaseParalela):
         # el tramo de fases quedaba en la medida del reset todo el episodio).
         salida: dict[str, Any] = {'maxima': _por_barra(m, v, th), 'valle': None, 'perdidas_mw': float(perdidas),
                                   'carga_fases': {'maxima': dict(r.get('carga_fases') or {}), 'valle': {}},
+                                  'carga': {'maxima': cargas_de_rama(m, v, th), 'valle': {}},
                                   'tension_fases': tension_por_fase(m, r)}
         if self.p.factor_valle is not None:
             gv = grafo_en_valle(g, self.p.factor_valle, self.bancos_agregados)
-            rv = self.evaluador.predecir(gv)
-            salida['valle'] = _por_barra(muestra(gv), np.asarray(rv['v']), np.asarray(rv['theta']))
+            rv, mv, vv, thv = self._flujo_regulado(gv)
+            salida['valle'] = _por_barra(mv, vv, thv)
             salida['carga_fases']['valle'] = dict(rv.get('carga_fases') or {})
+            salida['carga']['valle'] = cargas_de_rama(mv, vv, thv)
         self.flujos_subred += 1
         return salida
 
@@ -1311,9 +1402,17 @@ class EntornoAgente(_BaseParalela):
             fases = dict((self._flujo.get('carga_fases') or {}).get(caso) or {})
             for a, d in despues.items():
                 previo = (antes[a].get('carga_fases') or {}).get(caso) or {}
-                for rama, c in ((d.get('carga_fases') or {}).get(caso) or {}).items():
-                    if rama in previo and rama in fases:
-                        fases[rama] = max(0.0, fases[rama] + c - previo[rama])
+                despues_fases = (d.get('carga_fases') or {}).get(caso) or {}
+                # 114:RF-175: la subred equilibrada de una red con fases no trae carga por fase: vale la diferencia de la
+                # equilibrada. Sin ella, la carga de partida no bajaba nunca y el tramo ya cambiado seguía al 208 %.
+                eq, eq_previo = d['carga'][caso], antes[a]['carga'][caso]
+                for rama in eq:
+                    if rama not in fases:
+                        continue
+                    if rama in despues_fases and rama in previo:
+                        fases[rama] = max(0.0, fases[rama] + despues_fases[rama] - previo[rama])
+                    elif rama in eq_previo:
+                        fases[rama] = max(0.0, fases[rama] + eq[rama] - eq_previo[rama])
             m = muestra(grafo)
             v = np.array([base.get(n, (1.0, 0.0))[0] for n in m.ids])
             th = np.array([base.get(n, (1.0, 0.0))[1] for n in m.ids])
@@ -1384,6 +1483,28 @@ class EntornoAgente(_BaseParalela):
         if self.estado.en_norma:
             return 0.0
         return self.presupuesto * (1.0 + self.lagrange.penalidad(self._relativa()))
+
+    def penalidad_por_zona(self) -> dict[str, float]:
+        """114:RF-173: la penalidad final de cada agente, por lo que incumple su zona y con los mismos multiplicadores.
+
+        Con la común, en un sistema real de 25 agentes el alimentador que se arreglaba con una sección cobraba lo mismo
+        que si no la ponía mientras otro siguiera fuera: aprendía que su obra solo cuesta y elegía «nada».
+        """
+        if self.estado.en_norma:
+            return dict.fromkeys(self.estructura, 0.0)
+        e, i = self.estado, self.inicial
+
+        def parte(a: str, clave: str) -> float:
+            pares = ((e.por_agente.get(a), i.por_agente.get(a)), (e.por_agente_valle.get(a), i.por_agente_valle.get(a)))
+            return sum(_relativo(getattr(x, clave), getattr(y, clave), tope=2.0)
+                       for x, y in pares if x is not None and y is not None)
+
+        fuera = {a: not e.en_norma_agente(a) for a in self.estructura}
+        if not any(fuera.values()):         # lo que incumple no es de ninguna zona: es de todos
+            return dict.fromkeys(self.estructura, self.penalidad_final())
+        return {a: self.presupuesto * (1.0 + self.lagrange.penalidad(Evaluacion(
+            parte(a, 'subtension'), parte(a, 'sobretension'), parte(a, 'sobrecarga'), e.por_agente[a].vm_min)))
+            if f else 0.0 for a, f in fuera.items()}
 
     # --- observaciones
     def _global(self) -> np.ndarray:
@@ -1679,9 +1800,14 @@ def factibilidad_obras(grafo: Mapping[str, Any], datos: Mapping[str, Any], *, fa
     else:
         raise ValueError(f'la factibilidad de obras no aplica a {familia}')
     factible = bool(escalera['en_norma'] or (nsga2 and nsga2['en_norma']))
+    # 114:RF-164: una red que ya cumple no enseña ninguna obra: el paquete de MASAC del 2026-12-21 llevaba solo una así
+    # y entrenó sin una sola decisión.
+    r['ya_cumple'] = bool(escalera['en_norma'] and not escalera.get('obras'))
+    factible = factible and not r['ya_cumple']
     r.update(factible=factible, escalera={k: escalera.get(k) for k in ('en_norma', 'costo', 'violacion', 'obras', 'modulos')},
              nsga2=None if nsga2 is None else {k: nsga2.get(k) for k in ('en_norma', 'costo', 'violacion', 'obras')},
-             motivo='' if factible else 'no sale a Colab: ni la escalera ni NSGA-II llegan a norma con estas acciones')
+             motivo='' if factible else 'no sale a Colab: la red ya cumple la norma y no hay ninguna obra que aprender'
+             if r['ya_cumple'] else 'no sale a Colab: ni la escalera ni NSGA-II llegan a norma con estas acciones')
     return r
 
 
@@ -1690,7 +1816,7 @@ def factibilidad_de_carpeta(carpeta: Path | str, familia: str) -> dict[str, Any]
     carpeta = Path(carpeta)
     grafo = json.loads((carpeta / 'grafo.json').read_text(encoding='utf-8'))
     datos = json.loads((carpeta / 'parametros.json').read_text(encoding='utf-8'))
-    return factibilidad_obras(grafo, datos, familia=familia)
+    return factibilidad_obras(grafo, datos, familia=familia, por_fases=True)             # 114:RF-167
 
 
 # ------------------------------------------------------------------ redes sintéticas sorteadas

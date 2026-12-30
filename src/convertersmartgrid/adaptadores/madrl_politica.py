@@ -183,6 +183,10 @@ def rasgos_de_fases(m, v_equilibrada: np.ndarray, th_equilibrada: np.ndarray,
     return np.concatenate([tensiones, carga[:, None], np.full((len(v), 1), marca)], axis=1)
 
 
+#: 114:RF-168: cuántas redes vistas guarda cada entorno (unos 400 kB cada una con cinco mil barras).
+VISTAS_MAX = 512
+
+
 def observacion_grafo(plano: EntornoPlano, fases: bool | None = None) -> dict[str, Any]:
     """La red tal como está tras las obras hechas, dónde cae cada obra posible, su escalón y sus magnitudes, y los
     multiplicadores (074:RF-32, 114:RF-104, RF-105).
@@ -193,12 +197,19 @@ def observacion_grafo(plano: EntornoPlano, fases: bool | None = None) -> dict[st
     if fases is None:
         fases = bool(getattr(plano.e, 'por_fases', False))
     g = plano.e.grafo
-    m = muestra(g)
-    radial = ModeloRadial().predecir(g)
-    v = np.asarray(radial['v'])
-    columnas = [m.x, v[:, None]] + ([rasgos_de_fases(m, v, np.asarray(radial['theta']), g)] if fases else [])
-    x = np.concatenate(columnas, axis=1).astype(np.float32)
-    pos = {n: i for i, n in enumerate(m.ids)}
+    # 114:RF-168: la red tras las mismas obras se ve igual; sin guardarla, cada paso repetía el flujo que ya midió el
+    # entorno. Las barras y las aristas son grandes: se guardan menos que las medidas.
+    clave = (plano.e.clave_estado(), fases)
+    if clave not in plano.e.vistas:
+        if len(plano.e.vistas) >= VISTAS_MAX:
+            plano.e.vistas.pop(next(iter(plano.e.vistas)))
+        m = muestra(g)
+        radial = ModeloRadial().predecir(g)
+        v = np.asarray(radial['v'])
+        columnas = [m.x, v[:, None]] + ([rasgos_de_fases(m, v, np.asarray(radial['theta']), g)] if fases else [])
+        plano.e.vistas[clave] = (np.concatenate(columnas, axis=1).astype(np.float32), m.aristas,
+                                 {n: i for i, n in enumerate(m.ids)})
+    x, aristas, pos = plano.e.vistas[clave]
     rama_desde = {str(r['id']): r['desde'] for r in g.get('ramas') or []}
     # La capacidad de la red de partida: la sección ya hecha no cambia lo que la obra ofrecía (sin fuga, RF-105).
     inom_ka = {str(r['id']): float(r.get('inom_ka') or 0.0) for r in plano.e.original.get('ramas') or []}
@@ -213,7 +224,7 @@ def observacion_grafo(plano: EntornoPlano, fases: bool | None = None) -> dict[st
                                              max_bancos=plano.e.p.max_bancos))
     hechas = [float(i - 1 in plano.e.hechas[a]) for a, i in plano.todas]
     n = len(plano.todas)
-    return {'x': x, 'aristas': m.aristas, 'sitio': np.array(sitio, dtype=np.int64),
+    return {'x': x, 'aristas': aristas, 'sitio': np.array(sitio, dtype=np.int64),
             'tipo': np.array(tipo, dtype=np.float32).reshape(n, len(TIPOS_OBRA)),
             'magnitudes': np.array(magnitudes, dtype=np.float32).reshape(n, len(MAGNITUDES_OBRA)),
             'hechas': np.array(hechas, dtype=np.float32),

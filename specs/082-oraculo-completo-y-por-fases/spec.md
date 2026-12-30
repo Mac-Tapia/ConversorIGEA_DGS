@@ -432,6 +432,8 @@ alimentador (SI112 al evaluar PA217 o AL209: «13062 sale de los límites 0,972�
   barra lleve su tensión medida y cada regulador su toma, sea cual sea el caso que estaba abierto.
 - RF-150: SI una carga tiene factor de escala 0, ENTONCES EL SISTEMA la contará sin demanda en la red del oráculo y en todo
   cálculo que lea su potencia de DIgSILENT.
+- RF-151: EL SISTEMA dará, en el flujo por fases, la corriente que pasa por cada rama con toma o regulador, sin la que
+  circula entre las dos admitancias de su circuito equivalente.
 - Los reguladores con su tomas en movimiento: el DGS los escribe en la toma neutra, y así se calculan.
 - Cambiar el DGS: el escritor no cambia. Su demanda solo cambia cuando la corrección de RF-11 da otro factor.
 - La calibración de «Sin proyecto», que sigue en DIgSILENT (specs 006, 015, 035).

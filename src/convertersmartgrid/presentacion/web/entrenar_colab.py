@@ -482,6 +482,12 @@ def _huella_de_red(grafo: dict[str, Any], sal: bytes) -> str:
     return huella_grafo(_er().grafo_sin_nombres(grafo, sal))
 
 
+def _motivo_fuera(factible: dict[str, Any]) -> str:
+    """114:RF-34, RF-164: por qué una red no entra en el paquete, sin el motivo con sus elementos (113:RF-23)."""
+    return ('ya cumple la norma y no enseña ninguna obra' if factible.get('ya_cumple')
+            else 'no llega a norma con sus acciones')
+
+
 def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bool = False, ws: Any = None,
                    con_episodios: bool = False, otros: Sequence[str] = (),
                    con_coordinador: bool = False, familia: str = 'madrl_obras') -> tuple[Path, dict[str, Any]]:
@@ -515,9 +521,10 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
         # NSGA-II llegan a norma», aunque el otro sistema sí llegaba; MAPPO-GAT, con la misma lista, salió. La que no
         # llega se aparta como cualquier otro sistema (RF-34) y entrena como principal la primera de las demás.
         sal_p = _er().sal_colab()
-        apartada = {'seudonimo': _seudonimo(sal_p, 'S', proyecto), 'motivo': 'no llega a norma con sus acciones',
+        motivo = _motivo_fuera(factible)
+        apartada = {'seudonimo': _seudonimo(sal_p, 'S', proyecto), 'motivo': motivo,
                     'violaciones_sin_accion': len(factible.get('sin_accion') or [])}
-        ctx.log(f"Colab: la red del proyecto elegido ({apartada['seudonimo']}) no llega a norma con sus acciones; "
+        ctx.log(f"Colab: la red del proyecto elegido ({apartada['seudonimo']}) {motivo}; "
                 'entrena como principal la del siguiente sistema.')
         shutil.rmtree(datos, ignore_errors=True)
         proyecto, otros = otros[0], otros[1:]
@@ -543,9 +550,9 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
                 # metido en la frase, y el paquete solo cambia las cadenas que son enteras una ruta: copiado tal cual
                 # sacaba a Colab el nombre del sistema que justamente no salía. Fuera y en el registro, solo la cuenta.
                 sin_accion = len(factible.get('sin_accion') or [])
-                fuera.append({'seudonimo': seudo, 'motivo': 'no llega a norma con sus acciones',
+                fuera.append({'seudonimo': seudo, 'motivo': _motivo_fuera(factible),
                               'violaciones_sin_accion': sin_accion})
-                ctx.log(f'Colab: el sistema {seudo} no sale: no llega a norma con sus acciones '
+                ctx.log(f'Colab: el sistema {seudo} no sale: {_motivo_fuera(factible)} '
                         f"({cuenta(sin_accion, 'violación', 'violaciones')} sin ninguna que la corrija).")
                 continue
             sistemas.append({'seudonimo': seudo, 'carpeta': f'sistemas/{seudo}', 'principal': False,
@@ -570,7 +577,7 @@ def _dataset_madrl(ctx: Any, carpeta: Path, proyecto: str, *, con_parametros: bo
             'schema': ESQUEMA_SISTEMAS, 'sistemas': sistemas, 'fuera': fuera,
             **({'reservado': {k: reservado[k] for k in ('seudonimo', 'huella')}} if reservado else {})})
         ctx.log(f"Colab: {cuenta(len(sistemas), 'sistema', 'sistemas')} en el paquete"
-                + (f"; {cuenta(len(fuera), 'sistema', 'sistemas')} fuera por no llegar a norma." if fuera else '.'))
+                + (f"; {cuenta(len(fuera), 'sistema', 'sistemas')} fuera." if fuera else '.'))
         detalle['sistemas'] = [{k: s[k] for k in ('seudonimo', 'huella', 'barras')} for s in sistemas]
         detalle['sistemas_fuera'] = fuera
         if reservado:

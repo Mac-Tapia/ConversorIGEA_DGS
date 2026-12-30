@@ -61,7 +61,8 @@ def _version_de(modelo: Path) -> str:
     return 'manifiesto-' + hashlib.sha256((modelo / 'modelo.json').read_bytes()).hexdigest()[:12]
 
 
-def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: int, poblacion: int) -> dict:
+def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: int, poblacion: int,
+              factor_valle: float | None = None) -> dict:
     """La referencia (NSGA-II del sistema) y la política sobre la misma red y las mismas obras (074:RF-5, RF-6)."""
     from convertersmartgrid.adaptadores.madrl_obras import (
         EntornoObras,
@@ -71,10 +72,11 @@ def medir_red(nombre: str, grafo: dict, parametros, politica, *, generaciones: i
     from convertersmartgrid.adaptadores.madrl_puerta import obras_de_la_politica
 
     zonas = zonas_por_alimentador(grafo)
-    referencia = control_nsga2_sistema(EntornoObras(grafo, zonas, parametros), generaciones=generaciones,
-                                       poblacion=poblacion)
+    referencia = control_nsga2_sistema(EntornoObras(grafo, zonas, parametros, factor_valle=factor_valle,
+                                                    por_fases=bool(getattr(politica, 'fases', False))),
+                                       generaciones=generaciones, poblacion=poblacion)
     # 114:RF-138: las mismas obras que lee la escalera de la web cuando la política está promovida.
-    aprendido, obras = obras_de_la_politica(grafo, parametros, politica)
+    aprendido, obras = obras_de_la_politica(grafo, parametros, politica, factor_valle=factor_valle)
     return {'nombre': nombre, 'alimentadores': len(zonas), 'referencia': referencia, 'aprendido': aprendido,
             'obras_aprendidas': obras}
 
@@ -119,7 +121,8 @@ def aplicar(args) -> int:
 
     def medir_todas() -> list[dict]:
         return [medir_red(Path(n).name, g, parametros, politica, generaciones=args.generaciones,
-                          poblacion=args.poblacion) for n, g in grafos.items()]
+                          poblacion=args.poblacion, factor_valle=manifiesto.get('factor_valle'))
+                for n, g in grafos.items()]
 
     if args.dispositivo == 'cuda':
         from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu

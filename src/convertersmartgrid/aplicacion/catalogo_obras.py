@@ -673,6 +673,44 @@ def buscar(obras_por_alimentador: Mapping[str, Iterable[Any]], kv_de: Mapping[st
                   for obras in obras_por_alimentador.values() for o in obras)
     return (una(True) or r) if hay_set else r
 
+
+#: 114:RF-160: lo que separa una línea aérea de un cable en su ficha. La reactancia sale de la separación entre fases
+#: (aérea de media, 0,35 a 0,5 Ω/km; cable, 0,08 a 0,2) y la susceptancia, de su aislamiento (3 a 4 µS/km frente a 50 o más).
+X_MINIMA_AEREA_OHM_KM, B_MAXIMA_AEREA_US_KM = 0.25, 20.0
+
+
+def conductores_de_la_red(grafo: Mapping[str, Any], *, empresa: str | None = None,
+                          ruta: Path | None = None) -> tuple[tuple[str, float, float, float, float], ...]:
+    """114:RF-160: los conductores normalizados que el entorno del agente ofrece en el escalón de sección: los de la base
+    de esta empresa cuya ficha es la de una línea aérea trifásica que la red ya usa, uno por ficha y tensión.
+
+    La base guarda también los cables y los tipos de una y dos fases de cada biblioteca y no dice cuál es cuál; la red sí
+    trae las fases, la reactancia y la susceptancia de los tipos que usa. Sin ellos el escalón de sección no se ofrecía, y
+    es la obra de más de la mitad de las demostraciones de los planes aprobados."""
+    def ficha(r: Any, x: Any, i: Any) -> tuple[float, float, float]:
+        return round(float(r), 3), round(float(x), 3), round(float(i), 3)
+
+    usadas = set()
+    for rama in grafo.get('ramas') or []:
+        t = rama.get('tipo') or {}
+        if rama.get('clase') != 'ElmLne' or None in (t.get('rline'), t.get('xline'), t.get('sline')):
+            continue
+        if (float(t.get('nlnph') or 0) == 3 and float(t['xline']) >= X_MINIMA_AEREA_OHM_KM
+                and float(t.get('bline') or 0) <= B_MAXIMA_AEREA_US_KM):
+            usadas.add(ficha(t['rline'], t['xline'], t['sline']))
+    if not usadas:
+        return ()
+    elegidos: dict[tuple, tuple[str, float, float, float, float]] = {}
+    for c in sorted(conductores(None, ruta), key=lambda c: (len(c['nombre']), c['nombre'])):
+        if None in (c['r_ohm_km'], c['x_ohm_km'], c['inom_ka']) or (empresa is not None and (c['empresa'] or '') != empresa):
+            continue
+        f = ficha(c['r_ohm_km'], c['x_ohm_km'], c['inom_ka'])
+        if f in usadas:
+            elegidos.setdefault((*f, round(float(c['kv']), 1)),
+                                (c['nombre'], round(float(c['kv']), 3), *f))
+    return tuple(sorted(elegidos.values(), key=lambda c: (c[1], c[4], c[0])))
+
+
 # ----------------------------------------------------------------------------------------------- entrenamiento del MADRL
 def parametros_del_entorno(kv: float | None = None, ruta: Path | None = None) -> dict[str, Any]:
     """118:RF-45: lo que la base da a ``madrl_obras.ParametrosObras``, con sus mismos campos y unidades: los

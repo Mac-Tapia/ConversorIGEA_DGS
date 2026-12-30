@@ -747,6 +747,48 @@ con ellas cuando están completas; sin ellas, mide con los límites declarados d
 - RF-158: (21-12: el paquete de MASAC cayó entero porque la red del proyecto elegido no llegaba a norma, aunque el otro
   sistema sí) SI la red del proyecto elegido no llega a norma con sus acciones y el paquete lleva otros sistemas, ENTONCES
   EL SISTEMA la apartará como a cualquier otro sistema (RF-34) y entrenará como principal la primera de las demás.
+- RF-159: (30-12, usuario: «debe estar bien definido las acciones, recompensas, penalidades, observaciones, el entorno»)
+  EL SISTEMA dará a cada episodio de obras los pasos que pide su escalera (módulos de banco, candidatas de sección, terna
+  y regulador, y una transferencia) y no un número fijo: con cuatro, una red real que llega a norma en el quinto paso
+  salía como imposible.
+- RF-160: EL SISTEMA ofrecerá el escalón de sección con los conductores de la base de obras de la empresa cuya ficha es la
+  de una línea aérea trifásica en uso en la red; llevará los caminos de sección y terna a cada ramal con subtensión o
+  sobrecarga sin cubrir; repartirá las candidatas entre la mayor, la menor y las del medio de cada camino; y sumará los
+  circuitos en paralelo cuando la terna y la sección caen en el mismo tramo.
+- RF-161: EL SISTEMA medirá los reguladores igual en la red de partida, en la subred de un paso y en la red entera: por
+  tomas hasta entrar en la banda, y los automáticos que la red ya tiene siguiendo la tensión que regulan en la red leída.
+- RF-162: CUANDO una sección, una terna o un regulador cree una sobretensión, en máxima o en valle, o una transferencia
+  saque de norma a un alimentador que la cumplía, EL SISTEMA la retirará sin cobrarla, la dará por probada y abrirá el
+  escalón siguiente.
+- RF-163: EL SISTEMA tomará como un mismo sistema, en el entorno del agente, las fuentes que une una maniobra aunque esté
+  abierta, para ofrecer las transferencias entre SET distintas.
+- RF-164: SI la red de un paquete de obras ya cumple la norma, ENTONCES EL SISTEMA la apartará y lo dirá: no enseña
+  ninguna obra.
+- RF-165: EL SISTEMA contará la paciencia de MASAC solo desde la primera actualización de la política, y empezará a
+  actualizar con un lote de transiciones.
+- RF-166: EL SISTEMA guardará en el modelo de obras el factor de valle con que aprendió y lo juzgará en la puerta, y lo
+  usará en la escalera, con ese mismo factor.
+- RF-167: EL SISTEMA medirá con el flujo por fases cada paso del entrenamiento de los agentes, la comprobación previa del
+  paquete, los años del PIDE, la puerta y la propuesta: los paquetes medían equilibrado redes con hasta un tercio de sus
+  tramos de una o dos fases.
+- RF-168: EL SISTEMA guardará la medida de cada conjunto de obras en pie del entorno de MAPPO-GAT y no volverá a calcular
+  su flujo, con el mismo resultado que midiéndolo.
+- RF-169: MIENTRAS algún agente de MASAC tenga una acción posible y queden pasos, EL SISTEMA seguirá el episodio aunque
+  ninguno actúe en un paso.
+- RF-170: EL SISTEMA llevará a una misma escala las entradas de las redes de MASAC (costos, tensiones y cargas) y empezará
+  con una política uniforme y críticos cercanos a cero.
+- RF-171: EL SISTEMA formará cada transición de MASAC desde una decisión de un agente hasta su decisión siguiente o el
+  final del episodio, con las recompensas de los pasos intermedios descontadas.
+- RF-172: EL SISTEMA empezará el aprendizaje de MASAC con una temperatura con la que la entropía de un episodio entero
+  valga menos que dejar la red fuera de norma.
+- RF-173: EL SISTEMA enseñará a cada agente de MASAC con el costo de sus acciones y la penalidad de lo que incumple su
+  zona, y medirá las políticas con la recompensa común del equipo.
+- RF-174: CUANDO una transferencia aumente lo que incumple un alimentador que ya no cumplía la norma, EL SISTEMA la
+  retirará como la que saca de norma al que cumplía (RF-162).
+- RF-175: CUANDO la subred de un alimentador no traiga carga por fase, EL SISTEMA llevará a la carga por fase de la red
+  la diferencia de su carga equilibrada, para que un tramo cambiado deje de verse sobrecargado.
+- RF-176: CUANDO ningún agente de MASAC actúe en un paso, EL SISTEMA no ofrecerá «nada» en el siguiente al alimentador
+  fuera de norma que tenga una obra posible.
 
 ## Fuera de alcance
 

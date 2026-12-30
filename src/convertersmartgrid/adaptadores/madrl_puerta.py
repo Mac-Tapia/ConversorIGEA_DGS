@@ -102,21 +102,24 @@ def redes_no_vistas(carpeta: Path | str) -> tuple[list[Path], str | None]:
     return grafos, None
 
 
-def obras_de_la_politica(grafo: Mapping[str, Any], parametros: ParametrosObras,
-                         politica: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def obras_de_la_politica(grafo: Mapping[str, Any], parametros: ParametrosObras, politica: Any, *,
+                         factor_valle: float | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Lo que elige la política MAPPO-GAT en ``grafo``, sin azar: su medida en el entorno y cada obra como la guarda la
     web (``obra_de``).
 
     La usan la puerta (``tools/madrl_puerta.py``) y la escalera de la web cuando la política está promovida (114:RF-138):
-    las dos leen las mismas obras de la misma manera."""
+    las dos leen las mismas obras de la misma manera. 114:RF-166: con el ``factor_valle`` del entrenamiento; sin él, una
+    obra que da sobretensión en valle pasaba la puerta, y la política veía una red distinta de la que aprendió."""
     from .madrl_obras import EntornoObras, EntornoPlano
     from .madrl_politica import evaluar_politica
 
-    plano = EntornoPlano(EntornoObras(grafo, zonas_por_alimentador(grafo), parametros))
+    plano = EntornoPlano(EntornoObras(grafo, zonas_por_alimentador(grafo), parametros, factor_valle=factor_valle,
+                                      por_fases=bool(getattr(politica, 'fases', False))))       # 114:RF-167
     aprendido = evaluar_politica(plano, politica)
     obras = [{'agente': a, 'tipo': x.tipo, 'elemento': x.elemento, 'costo': x.costo, 'km': float(x.km or 0.0),
               'obra': obra_de(x, parametros)}
-             for a, hechas in sorted(plano.e.hechas.items()) for x in (plano.e.acciones[a][i] for i in sorted(hechas))]
+             for a, hechas in sorted(plano.e.hechas.items())
+             for x in (plano.e.acciones[a][i] for i in sorted(hechas - plano.e.retiradas[a]))]
     return aprendido, obras
 
 

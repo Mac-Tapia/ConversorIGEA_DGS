@@ -21,7 +21,7 @@ import numpy as np
 
 from .madrl_obras import EntornoObras, control_escalera, control_nsga2_sistema, zonas_por_alimentador
 from .madrl_puerta import PREFIJO_PRUEBA, huella_grafo
-from .masac_entorno import EntornoAgente, ParametrosAgente
+from .masac_entorno import EntornoAgente, MotorAbiertoFases, ParametrosAgente
 from .masac_politica import MASAC
 
 #: Quién puede confirmar o deshacer: el operador, o DIgSILENT al confirmar la propuesta final.
@@ -217,7 +217,8 @@ def regla_actual(entorno: EntornoAgente, regla: str) -> dict[str, Any]:
     sin ellos: con ``masac_agente.py sombra --protegido N5`` el agente no tocaba N5 y la regla ponía allí su banco, y
     «acierta la regla» se decidía con una obra que el operador había vetado."""
     base = EntornoObras(entorno.original, zonas_por_alimentador(entorno.original), entorno.p.obras,
-                        modos=entorno.modos, protegidos=entorno.protegidos)
+                        modos=entorno.modos, protegidos=entorno.protegidos, factor_valle=entorno.p.factor_valle,
+                        por_fases=entorno.fases)                               # 114:RF-166, RF-167: la misma medida
     r = control_escalera(base) if regla == 'escalera' else control_nsga2_sistema(base)
     return {**medir_obras(entorno, base, r), 'control': regla}
 
@@ -235,6 +236,8 @@ def proponer_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, politica: 
     """
     huella = huella_grafo(grafo)
     deshechas = registro.deshechas() if registro else set()
+    if getattr(politica, 'fases', False) and not isinstance(evaluador, MotorAbiertoFases):
+        evaluador = MotorAbiertoFases()                        # 114:RF-167: se juzga con el flujo con que aprendió
     entorno = EntornoAgente(grafo, p, estructura=estructura, evaluador=evaluador, protegidos=protegidos, deshechas=deshechas,
                             demanda=demanda, modos=modos)                                    # 114:RF-128
     obs, _info = entorno.reset()

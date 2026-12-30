@@ -13,7 +13,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | Herramientas y guiones | `tools/` | 173 |
 | Interfaz | `frontend/src/` | 148 |
 | Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 925 |
+| Pruebas | `tests/` | 926 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
@@ -28,7 +28,7 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 14 |
 | retirada | 1 |
 
-118 specs con 6163 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6182 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 

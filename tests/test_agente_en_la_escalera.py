@@ -244,7 +244,7 @@ def test_114_rf138_la_propuesta_promovida_es_una_variante_mas_de_la_escalera(tmp
     assert agente_sombra.obras_del_agente_para_la_escalera({}) is None, 'instalada en sombra, sin promover'
     (carpeta / agente_sombra.PROMOCION).write_text(json.dumps(PROCEDENCIA), encoding='utf-8')
     monkeypatch.setattr(agente_sombra, 'politica_de_obras', lambda: object())
-    monkeypatch.setattr(madrl_puerta, 'obras_de_la_politica', lambda *_a: ({'costo': 1.0}, _propuesta()['obras']))
+    monkeypatch.setattr(madrl_puerta, 'obras_de_la_politica', lambda *_a, **_k: ({'costo': 1.0}, _propuesta()['obras']))
     propuesta = agente_sombra.obras_del_agente_para_la_escalera({'nodos': []})
     assert propuesta['procedencia'] == PROCEDENCIA and len(propuesta['obras']) == 4
 

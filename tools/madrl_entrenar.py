@@ -99,7 +99,7 @@ def _planos_por_anio(args, grafo, zonas, parametros, factor_valle, retraso) -> t
         datos = leer_anios_pide(args.anios_pide)
         dist = distribucion_de(retraso)
         planos = PlanosPorAnio(grafo, parametros, datos, dist, semilla=args.semilla, zonas=zonas,
-                               factor_valle=factor_valle)
+                               factor_valle=factor_valle, por_fases=args.por_fases)
     except RolloutsError as exc:
         print(f'Por años: no se entrena por años ({exc}); se entrena en la red de un año')
         return None, {'usado': False, 'motivo': str(exc)}
@@ -194,6 +194,8 @@ def main(argv=None) -> int:
     p.add_argument('--anios-pide', type=Path,
                    help='114:RF-143: JSON {anios, anio_base, factores, vinculantes}: los años y las obras aprobadas '
                         'con que juegan los episodios con --rollouts-por-anios')
+    p.add_argument('--por-fases', action='store_true',
+                   help='114:RF-167: medir cada paso con el flujo por fases del motor abierto, como la puerta y la web')
     p.add_argument('--rollouts-por-anios', action='store_true',
                    help='114:RF-143: con gatv2, cada episodio juega un año de --anios-pide con las obras aprobadas que, '
                         'con el retraso de --regulatorio sorteado, ya entraron')
@@ -237,7 +239,7 @@ def main(argv=None) -> int:
         return 2
     parametros = _parametros_obras(args)
     factor_valle = _factor_valle(args)
-    plano = EntornoPlano(EntornoObras(grafo, zonas, parametros, factor_valle=factor_valle))
+    plano = EntornoPlano(EntornoObras(grafo, zonas, parametros, factor_valle=factor_valle, por_fases=args.por_fases))
     usadas, planos = [redes[0]], [plano]
     for red in redes[1:]:
         z = zonas_por_alimentador(red.grafo)
@@ -246,7 +248,7 @@ def main(argv=None) -> int:
             continue
         usadas.append(red)
         planos.append(EntornoPlano(EntornoObras(red.grafo, z, _parametros_obras(args, red),
-                                                factor_valle=_factor_valle(args, red))))
+                                                factor_valle=_factor_valle(args, red), por_fases=args.por_fases)))
     curva: list[float] = []
     extra: dict = {}
     if args.regulatorio is not None:
@@ -375,7 +377,7 @@ def main(argv=None) -> int:
         print(f"Por años: {r_anios['episodios']} episodios en {r_anios['redes_formadas']} redes de año; "
               f"{r_anios['con_retraso']} con alguna aprobada tarde ({r_anios['obras_tarde']} obras)")
         aprendido = {**aprendido, 'rollouts_por_anios': r_anios}
-    salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle,
+    salida = {**comparar_controles(grafo, zonas, parametros, factor_valle=factor_valle, por_fases=args.por_fases,
                                    medir_nsga2=lambda e: control_nsga2(e, generaciones=args.generaciones_nsga2)),
               args.politica: aprendido,
               'multiplicadores': plano.e.lagrange.multiplicadores, 'dispositivo': args.dispositivo,
@@ -388,7 +390,7 @@ def main(argv=None) -> int:
         # 114:RF-122, RF-123: todas las redes con que aprendió; la puerta no da por «no vista» ninguna de ellas.
         vistas = [(args.grafo.name if r.principal else f'{r.seudonimo}/grafo.json', r.grafo) for r in usadas]
         guardar_modelo(args.modelo_salida, modelo, parametros, vistas, semilla=args.semilla,
-                       iteraciones=args.iteraciones, dispositivo=args.dispositivo, **extra)
+                       iteraciones=args.iteraciones, dispositivo=args.dispositivo, factor_valle=factor_valle, **extra)
         print(f'Modelo para la puerta: {args.modelo_salida}')
     if args.salida:
         args.salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2, default=float), encoding='utf-8')

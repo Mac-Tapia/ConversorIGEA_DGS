@@ -33,7 +33,7 @@ import numpy as np
 
 from .coordinacion_agentes import ContextoDemanda, grafo_del_anio
 from .digital_twin.contratos_fisicos import mover_toma, validar_alcance_fisico
-from .madrl_obras import Accion, Lagrange, aplicar
+from .madrl_obras import Accion, Lagrange, aplicar, con_automaticos
 from .masac_entorno import (
     NADA,
     OBRAS_DE_ALIMENTADOR,
@@ -368,7 +368,8 @@ class EntornoAnios(BaseParalela):
             self._demanda = contexto
         else:
             self._demanda = FactoresPorAnio(factores or {}, self.anio_base)
-        self.original, self.p, self.anios = grafo, p, anios
+        # 114:RF-161: la consigna de los reguladores automáticos, de la red leída y no de la del año, ya escalada.
+        self.original, self.p, self.anios = con_automaticos(grafo), p, anios
         self.pasos_por_anio = int(pasos_por_anio)
         self.opciones = opciones
         self.estructura = jerarquia(grafo, opciones.get('estructura'))

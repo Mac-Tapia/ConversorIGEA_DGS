@@ -41,6 +41,21 @@ CORRIENTES_A = {
 }
 
 
+def tomas_hasta_la_banda(u: float, consigna_pu: float, banda_pu: float, paso: float, suben: float, bajan: float) -> int:
+    """082:RF-121, 114:RF-161: cuántas tomas mueve un regulador que ve ``u`` p.u. hasta entrar en la banda de su consigna.
+
+    Se para en la primera toma dentro de la banda, no en la consigna exacta: llevar la barra a 1,000 p.u. daba por
+    factibles obras que DIgSILENT dejaba en 0,99. ``suben`` y ``bajan`` son las tomas que le quedan a cada lado."""
+    if u <= 0 or paso <= 0:
+        return 0
+    bajo, alto = consigna_pu - banda_pu, consigna_pu + banda_pu
+    if u < bajo:
+        return min(int(suben), math.ceil((bajo / u - 1.0) / paso - 1e-9))
+    if u > alto:
+        return -min(int(bajan), math.ceil((1.0 - alto / u) / paso - 1e-9))
+    return 0
+
+
 class CatalogoError(ValueError):
     """Ninguna unidad del catálogo sirve para la tensión pedida."""
 

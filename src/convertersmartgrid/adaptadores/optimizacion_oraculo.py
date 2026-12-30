@@ -807,18 +807,12 @@ class Oraculo:
         # (2026-12-09): el oráculo llevaba la barra regulada a 1,000 p.u. exactos y la carga nueva más alejada quedaba
         # en 0,953; DIgSILENT paraba en la primera toma dentro de la banda (0,99) y la carga quedaba en 0,943: 49
         # falsos factibles de 70, todos con regulador.
-        from ..aplicacion.catalogo_reguladores import PASOS
+        from ..aplicacion.catalogo_reguladores import PASOS, tomas_hasta_la_banda
         from ..aplicacion.obras_pf import BANDA_TENSION_PU
         rango = float(o.get('rango_pct') or 10.0) / 100.0
         pasos = max(int(o.get('pasos') or PASOS), 1)
         paso = rango / pasos
-        consigna, u = float(o.get('consigna_pu') or 1.0), float(v[b])
-        bajo, alto = consigna - BANDA_TENSION_PU, consigna + BANDA_TENSION_PU
-        tomas = 0
-        if u < bajo:
-            tomas = min(pasos, math.ceil((bajo / u - 1.0) / paso - 1e-9))
-        elif u > alto:
-            tomas = -min(pasos, math.ceil((1.0 - alto / u) / paso - 1e-9))
+        tomas = tomas_hasta_la_banda(float(v[b]), float(o.get('consigna_pu') or 1.0), BANDA_TENSION_PU, paso, pasos, pasos)
         v[abajo] = v[abajo] * (1.0 + tomas * paso)
         return True
 

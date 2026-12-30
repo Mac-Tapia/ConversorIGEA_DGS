@@ -89,12 +89,16 @@ def test_al_terminar_el_episodio_se_mide_la_red_entera():
 
 def test_sin_por_subred_o_con_una_maniobra_el_paso_es_de_la_red_entera():
     """114:RF-41, 114:RF-92 — por defecto (la sombra y las puertas) y en un paso con toma o transferencia, la red entera."""
-    grafo = _red(11, 0.3)
+    grafo = _red(11, 0.5)
     contador = _Contador()
     e = EntornoAgente(grafo, P, evaluador=contador)
     obs, _ = e.reset(seed=1)
     contador.barras.clear()
-    e.step({a: 2 if a.startswith('alimentador:') and obs[a]['action_mask'][2] else NADA for a in e.agents})
+    # La primera obra que deja la máscara: con un hueco fijo que no estaba abierto, el paso no hacía nada (114:RF-169).
+    hacer = {a: int(np.flatnonzero(obs[a]['action_mask'])[1]) for a in e.agents
+             if a.startswith('alimentador:') and obs[a]['action_mask'][1:].any()}
+    assert hacer
+    e.step(hacer)
     assert set(contador.barras) == {len(grafo['nodos'])} and e.flujos_subred == 0
     tomas = EntornoAgente(grafo, P, evaluador=_Contador(), por_subred=True)
     obs, _ = tomas.reset(seed=1)

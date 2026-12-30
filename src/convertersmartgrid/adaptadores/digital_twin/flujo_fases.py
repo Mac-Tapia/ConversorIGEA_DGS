@@ -181,6 +181,28 @@ def _pi_de_aristas(sis: SistemaMallado, datos: DatosFases) -> tuple[np.ndarray, 
     return reales, ka, kb, z_linea, z0_linea, tierra1, tierra0
 
 
+def _corrientes_con_toma(sis: SistemaMallado, datos: DatosFases, v_fases: np.ndarray, theta_fases: np.ndarray,
+                         i_ramas_fases: np.ndarray) -> np.ndarray:
+    """082:RF-151: la corriente de cada fase de las ramas con relación distinta de 1 (tomas, reguladores).
+
+    El motor resuelve su π equivalente y devuelve la corriente de la serie, que con una toma lleva además la que circula
+    entre las dos admitancias a tierra del π: un regulador de 245 A en +7,5 % salía al 2198 % cuando pasaban 67 A. La de la
+    rama es ``y·(Va/ro² − Vb/(ro·rd))``. Sin paso de secuencia cero, sin la componente homopolar de las tensiones."""
+    a, b, z, ro, rd, _y, acoplador = sis._arista
+    con = np.flatnonzero(~acoplador & (np.abs(ro * rd - 1.0) + np.abs(ro - rd) > 1e-9) & np.isfinite(i_ramas_fases[:, 0]))
+    if not len(con):
+        return i_ramas_fases
+    u = np.nan_to_num(np.asarray(v_fases)) * np.exp(1j * np.nan_to_num(np.asarray(theta_fases)))
+    va, vb = u[a[con]], u[b[con]]
+    sin_cero = ~datos.paso_cero[con]
+    for t in (va, vb):
+        t[sin_cero] -= t[sin_cero].mean(axis=1, keepdims=True)
+    salida = i_ramas_fases.copy()
+    y, r1, r2 = (1.0 / z[con])[:, None], ro[con][:, None], rd[con][:, None]
+    salida[con] = np.abs(y * (va / r1 ** 2 - vb / (r1 * r2)))
+    return salida
+
+
 def _modelo(sis: SistemaMallado, datos: DatosFases, s: np.ndarray, exponente: float,
             con_carga: np.ndarray | None = None, consigna: np.ndarray | None = None) -> tuple[dict, dict]:
     """Los datos de entrada de power-grid-model: nodos, líneas, fuentes, cargas (``s``, barras unidas × 3) y lo que va a
@@ -258,6 +280,7 @@ def _solucion_de(sis: SistemaMallado, datos: DatosFases, ids: dict, res: Mapping
     # 117:RF-27: la corriente de cada fase, no solo la de la peor (082:RF-22 la sigue dando en ``i_ramas``).
     i_ramas_fases = np.full((len(sis._arista[0]), 3), np.nan)
     i_ramas_fases[ids['reales']] = 2.0 * np.asarray(res[C.line]['i_from']) / I_BASE_A
+    i_ramas_fases = _corrientes_con_toma(sis, datos, v_fases, theta_fases, i_ramas_fases)
     i_ramas = np.max(i_ramas_fases, axis=1)
     p_fuente, q_fuente = res[C.source]['p'].sum(axis=1), res[C.source]['q'].sum(axis=1)
     p_carga = float(res[C.asym_load]['p'].sum()) if len(ids['nodo_carga']) else 0.0
@@ -532,6 +555,7 @@ class _CircuitoDss:
                     break
         i_ramas_fases = np.full((len(sis._arista[0]), 3), np.nan)
         i_ramas_fases[reales[self.lineas]] = 2.0 * corrientes / I_BASE_A
+        i_ramas_fases = _corrientes_con_toma(sis, datos, v_fases, theta_fases, i_ramas_fases)
         i_ramas = np.max(i_ramas_fases, axis=1)
         por_barra: dict[int, complex] = {}
         for nombre, barra in self.fuentes:

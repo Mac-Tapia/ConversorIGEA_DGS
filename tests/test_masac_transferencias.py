@@ -141,9 +141,10 @@ def test_dos_transferencias_no_comparten_maniobra():
     obs, _ = e.reset()
     (s, uno), (_s, otro) = transferencias_del(e)
     assert obs[s]['action_mask'][uno] and obs[s]['action_mask'][otro]
-    obs, *_ = e.step({s: uno})
-    if e.agents:
-        assert not obs[s]['action_mask'][otro]
+    # Los dos incumplen y el paso desharía la transferencia (114:RF-174): aquí se hace la maniobra sin juzgarla.
+    e._aplicar(e.huecos[s][uno], s)
+    e.hechas[s].add(uno)
+    assert not e.mascara(s)[otro]
     assert e._rama[e.huecos[s][otro].elemento.split('|')[1]]['cerrada'], 'el otro seccionador sigue cerrado'
 
 

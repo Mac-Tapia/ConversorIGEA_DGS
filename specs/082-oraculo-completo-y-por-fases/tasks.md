@@ -442,3 +442,5 @@ Ampliación del 2026-12-13: los sorteos del oráculo, como los de DIgSILENT.
       Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py -k rf149` en verde.
 - [x] T59. La carga a escala 0, sin demanda en el oráculo ni en los guiones. (RF-150)
       Hecho cuando: `pytest -q tests/test_optimizacion_oraculo.py -k rf150` en verde.
+- [x] T60. La corriente de las ramas con toma en los dos motores por fases. (RF-151)
+      Hecho cuando: `pytest tests/test_entorno_obras_completo.py -k rf151` pasa.

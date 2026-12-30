@@ -653,3 +653,11 @@ CPU, ninguna tarea cambia de estado porque a todas les falta DIgSILENT, Colab o 
       Hecho cuando: cada regla está en `REGLAS` con una prueba que la nombra por su id.
 - [x] T77. La red elegida que no llega a norma se aparta y entrena como principal la siguiente. (RF-158)
       Hecho cuando: `pytest tests/test_colab_madrl_corpus.py -k rf158` pasa, en rojo sin el cambio.
+- [x] T78. El entorno de los agentes de obras, completo: horizonte, secciones, caminos, reguladores, retiro de lo que crea
+      sobretensión, sistema por maniobras y paciencia. Medido el 30-12 en cuatro sistemas reales con MASAC y MAPPO-GAT: la
+      escalera llega a norma en los cuatro (antes, en uno con MASAC y en dos con MAPPO-GAT). (RF-159 a RF-169)
+      El aprendizaje de MASAC, sin colapso: escala de las entradas, transiciones entre decisiones, temperatura, mérito de
+      cada zona, transferencias que empeoran al vecino, carga por subred y espera sin fin. Ensayo corto en CPU del 30-12,
+      episodios en norma mientras aprende: de 13 de 60 a 49 de 60 en el sistema de 25 agentes y 50 de 50 en el menor.
+      (RF-170 a RF-176)
+      Hecho cuando: `pytest tests/test_entorno_obras_completo.py` pasa.

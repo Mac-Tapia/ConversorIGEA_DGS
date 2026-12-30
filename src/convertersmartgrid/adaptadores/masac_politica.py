@@ -16,6 +16,7 @@ No escribe en DIgSILENT ni en la red: propone sobre el entorno de ``masac_entorn
 from __future__ import annotations
 
 import json
+import math
 import random
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
@@ -34,7 +35,7 @@ FAMILIA = 'masac'
 NOMBRE_METODO = 'MASAC con CTDE'
 
 #: Lo que dice cada modelo guardado de cómo se entrenó (114:RF-14).
-IMPLEMENTACION = 'masac_pytorch_propio (formulación de BenchMARL; BenchMARL 1.5.2 no admite torchrl 0.14.1)'
+IMPLEMENTACION = 'masac_pytorch_propio (formulación de BenchMARL; BenchMARL 1.5.2 no admite torchrl 0.14.1), v2'
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,10 @@ class ConfigMASAC:
     tau: float = 0.05
     #: Fracción de la entropía máxima de cada máscara a la que tiende la temperatura.
     entropia_objetivo: float = 0.3
+    #: 114:RF-172: la temperatura con que empieza. La recompensa va dividida por el presupuesto: dejar la red fuera de
+    #: norma cuesta de 1 a 2 en todo el episodio. Con 1, cada paso de más daba hasta 1,3 por su entropía y el agente
+    #: aprendía a alargar el episodio sin arreglar nada; 0,02 por 13 pasos y 1,5 de entropía es 0,4.
+    alfa_inicial: float = 0.02
     ocultas: int = 64
     #: 114:RF-65: 10⁵ transiciones. Con los pocos pasos de cada episodio, una de 10⁶ no se llena nunca y guarda hasta el
     #: final las del azar del principio (corridas bdb72a42 y b3f3d3aa de Colab, 2026-12-03, con la curva casi plana).
@@ -75,13 +80,28 @@ def _torch():
     return torch
 
 
-def _redes(tam_obs: int, tam_estado: int, n_acciones: int, ocultas: int):
+def _redes(tam_obs: int, tam_estado: int, n_acciones: int, ocultas: int, alfa: float = 1.0):
     torch = _torch()
     from torch import nn
 
-    def mlp(entrada: int):
-        return nn.Sequential(nn.Linear(entrada, ocultas), nn.ReLU(), nn.Linear(ocultas, ocultas), nn.ReLU(),
-                             nn.Linear(ocultas, n_acciones))
+    class Escala(nn.Module):
+        """114:RF-170: ``signo·log(1+|x|)`` de cada entrada. El costo de una terna entraba como 909 y una tensión fuera de
+        norma se distingue en 0,02: la red solo veía los costos y la entropía caía a 0 en tres episodios."""
+
+        def forward(self, x):
+            return torch.sign(x) * torch.log1p(torch.abs(x))
+
+    def mlp(entrada: int, *, norma: bool = False):
+        # 114:RF-170: con LayerNorm en los críticos (Ball et al., 2023, arXiv 2302.02948) no extrapolan valores que
+        # ningún retorno da; la última capa empieza casi en cero: la primera política es la uniforme.
+        def capa(a: int, b: int):
+            return [nn.Linear(a, b), *([nn.LayerNorm(b)] if norma else []), nn.ReLU()]
+
+        ultima = nn.Linear(ocultas, n_acciones)
+        with torch.no_grad():
+            ultima.weight.mul_(0.01)
+            ultima.bias.zero_()
+        return nn.Sequential(Escala(), *capa(entrada, ocultas), *capa(ocultas, ocultas), ultima)
 
     class Nivel(nn.Module):
         """Actor local (solo su observación) y dos críticos centrales (estado global + su observación)."""
@@ -89,11 +109,12 @@ def _redes(tam_obs: int, tam_estado: int, n_acciones: int, ocultas: int):
         def __init__(self) -> None:
             super().__init__()
             self.actor = mlp(tam_obs)
-            self.q1, self.q2 = mlp(tam_estado + tam_obs), mlp(tam_estado + tam_obs)
-            self.q1_obj, self.q2_obj = mlp(tam_estado + tam_obs), mlp(tam_estado + tam_obs)
+            entrada = tam_estado + tam_obs
+            self.q1, self.q2 = mlp(entrada, norma=True), mlp(entrada, norma=True)
+            self.q1_obj, self.q2_obj = mlp(entrada, norma=True), mlp(entrada, norma=True)
             self.q1_obj.load_state_dict(self.q1.state_dict())
             self.q2_obj.load_state_dict(self.q2.state_dict())
-            self.log_alfa = nn.Parameter(torch.zeros(()))
+            self.log_alfa = nn.Parameter(torch.full((), math.log(alfa)))
 
         def logits(self, obs, mascara):
             return self.actor(obs).masked_fill(~mascara, -1e9)
@@ -112,7 +133,7 @@ class MASAC:
         self.tam_estado = tam_estado
         self.dispositivo = torch.device(dispositivo)
         torch.manual_seed(self.cfg.semilla)
-        self.niveles = {n: _redes(o, tam_estado, a, self.cfg.ocultas).to(self.dispositivo)
+        self.niveles = {n: _redes(o, tam_estado, a, self.cfg.ocultas, self.cfg.alfa_inicial).to(self.dispositivo)
                         for n, (o, a) in self.dims.items()}
         self.opt_actor = {n: torch.optim.Adam(r.actor.parameters(), lr=self.cfg.tasa_actor) for n, r in self.niveles.items()}
         self.opt_critico = {n: torch.optim.Adam([*r.q1.parameters(), *r.q2.parameters()], lr=self.cfg.tasa_critico)
@@ -168,6 +189,8 @@ class MASAC:
         a = torch.as_tensor([t['accion'] for t in lote], dtype=torch.long, device=d)
         rec = torch.as_tensor([t['recompensa'] for t in lote], dtype=torch.float32, device=d)
         fin = torch.as_tensor([float(t['fin']) for t in lote], dtype=torch.float32, device=d)
+        # 114:RF-171: los pasos que van de esta decisión a la siguiente del mismo agente.
+        gamma = torch.as_tensor([cfg.descuento ** int(t.get('pasos', 1)) for t in lote], dtype=torch.float32, device=d)
         alfa = r.log_alfa.exp().detach()
 
         with torch.no_grad():
@@ -177,7 +200,7 @@ class MASAC:
             q_obj = torch.min(r.q1_obj(x2), r.q2_obj(x2))
             # Las acciones fuera de la máscara tienen probabilidad cero: no suman ni su valor ni su entropía.
             v2 = (p2 * (q_obj - alfa * logp2.masked_fill(~m2, 0.0))).masked_fill(~m2, 0.0).sum(1)
-            y = rec + cfg.descuento * (1 - fin) * v2
+            y = rec + gamma * (1 - fin) * v2
         x = torch.cat([s, o], 1)
         q1 = r.q1(x).gather(1, a[:, None])[:, 0]
         q2 = r.q2(x).gather(1, a[:, None])[:, 0]
@@ -240,23 +263,39 @@ def mejora_sobre(nueva: Mapping[str, Any], mejor: Mapping[str, Any], *, minima: 
     return abs(a[1] - b[1]) <= minima and a[2] > b[2] + minima
 
 
-def transiciones(ep, entorno: EntornoAgente, escala: float = 1.0) -> list[tuple[str, dict[str, Any]]]:
+def transiciones(ep, entorno: EntornoAgente, escala: float = 1.0, descuento: float = 0.99) -> list[tuple[str, dict[str, Any]]]:
     """Lo jugado en un episodio, por agente: lo que guarda la memoria y lo que va al registro de experiencia.
 
     114:RF-38: sin las de un agente que solo podía elegir «nada»: en la red real del 2026-12-01 eran cerca del 90 % y el
     crítico apenas veía a los dos alimentadores que importaban. 114:RF-63: la recompensa, dividida por ``escala``.
+
+    114:RF-171: cada transición va de una decisión del agente a su siguiente decisión, o al final del episodio, con lo
+    ganado entre las dos descontado (semi-Markov). Al dejar fuera los pasos sin elección, el crítico tomaba el valor de
+    un estado en que nunca aprendía: el alimentador ya arreglado, que solo puede «nada» hasta que acaben los demás.
+
+    114:RF-173: la recompensa es la que pone el agente (sus obras y la penalidad de su zona), no la del equipo.
     """
+    def ganado(paso, agente: str) -> float:
+        return float(paso.get('info', {}).get(agente, {}).get('propia', paso['recompensa']))
+
     salida = []
-    for paso in ep.pasos:
+    for t, paso in enumerate(ep.pasos):
         for agente, accion in paso['acciones'].items():
-            o, o2 = paso['obs'][agente], paso['siguiente'][agente]
-            if int(np.asarray(o['action_mask']).sum()) <= 1:
-                continue
+            o = paso['obs'][agente]
+            if int(np.asarray(o['action_mask']).sum()) <= 1 or not o['action_mask'][accion]:
+                continue        # sin elección, o una demostración que espera cuando «nada» ya no se ofrece (RF-176)
+            recompensa, u = ganado(paso, agente), t
+            while not ep.pasos[u]['fin'] and u + 1 < len(ep.pasos) and agente in ep.pasos[u + 1]['acciones'] and int(
+                    np.asarray(ep.pasos[u + 1]['obs'][agente]['action_mask']).sum()) <= 1:
+                u += 1
+                recompensa += descuento ** (u - t) * ganado(ep.pasos[u], agente)
+            hasta = ep.pasos[u]
+            o2 = hasta['siguiente'][agente]
             salida.append((entorno.estructura[agente].nivel, {
                 'obs': o['observation'], 'mascara': o['action_mask'].astype(bool), 'accion': int(accion),
-                'recompensa': float(paso['recompensa']) / escala, 'obs2': o2['observation'],
+                'recompensa': recompensa / escala, 'pasos': u - t + 1, 'obs2': o2['observation'],
                 'mascara2': o2['action_mask'].astype(bool),
-                'estado': paso['estado'], 'estado2': paso['siguiente_estado'], 'fin': bool(paso['fin'])}))
+                'estado': paso['estado'], 'estado2': hasta['siguiente_estado'], 'fin': bool(hasta['fin'])}))
     return salida
 
 
@@ -313,7 +352,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
     registro = RegistroMetricas(metricas, COLUMNAS_METRICAS)
     curva: list[float] = []
     mejor: tuple | None = None
-    sin_mejora = 0
+    sin_mejora = actualizaciones = 0
     for ep_i in range(cfg.episodios):
         entorno = todos[eleccion.siguiente()]
         ep = jugar(entorno, lambda a, o, m, e=entorno: agente.actuar(e.estructura[a].nivel, o, m, deterministico=False,
@@ -324,7 +363,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
             al_episodio(ep_i + 1, cfg.episodios)
         # 114:RF-63: el presupuesto de obras del episodio (cambia con el escenario sorteado).
         escala = float(entorno.presupuesto) if cfg.escalar_recompensa else 1.0
-        nuevas = transiciones(ep, entorno, escala)
+        nuevas = transiciones(ep, entorno, escala, cfg.descuento)
         for nivel, t in nuevas:
             memoria[nivel].append(t)
         hechas: list[dict[str, float]] = []
@@ -333,6 +372,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
                 if len(mem) >= max(cfg.inicio, 1):          # 114:RF-38: antes, el menor de inicio y el lote
                     hechas.append(agente.actualizar(
                         nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))]))
+        actualizaciones += len(hechas)
         registro.escribir({'episodio': ep_i + 1, 'retorno': curva[-1], 'retorno_escalado': curva[-1] / escala,
                            'en_norma': int(bool(ep.resultado.get('en_norma'))), 'transiciones': len(nuevas),
                            'actualizaciones': len(hechas),
@@ -347,7 +387,9 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
             if mejor is None or mejora_sobre(r, mejor[3], minima=cfg.mejora_minima):     # 114:RF-37
                 mejor = (clave_politica(r), ep_i + 1, agente.estado(), r)
                 sin_mejora = 0
-            else:
+            elif actualizaciones:
+                # 114:RF-165: solo cuentan las evaluaciones de una política que ya aprende. Con ``inicio`` en 1000 y seis
+                # decisiones por episodio, la paciencia se gastaba antes de las primeras actualizaciones.
                 sin_mejora += 1
                 # 114:RF-32: ya convergió: seguir hasta el techo solo gasta la GPU (usuario, 2026-11-29).
                 if cfg.paciencia and sin_mejora >= cfg.paciencia:
@@ -358,6 +400,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
         agente.mejor = {'episodio': mejor[1], 'episodios_hechos': len(curva),
                         **{k: mejor[3][k] for k in ('en_norma', 'costo', 'retorno') if k in mejor[3]}}
     agente.episodios_por_red = list(eleccion.veces)
+    agente.actualizaciones = actualizaciones
     return agente, curva
 
 
@@ -372,7 +415,7 @@ def evaluar_en_todos(entornos: Sequence[EntornoAgente], agente: MASAC) -> dict[s
 
 
 def transiciones_de_demostraciones(entorno: EntornoAgente, demostraciones: Sequence[Sequence[tuple[str, str]]], *,
-                                   escalar: bool = True) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, int]]:
+                                   escalar: bool = True, descuento: float = 0.99) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, int]]:
     """114:RF-56 en MASAC (auditoría del 2026-12-08): las obras que eligió la escalera y midió DIgSILENT
     (``madrl_politica.demostraciones_de``), jugadas en el entorno como acciones de sus alimentadores, dan transiciones
     para la memoria de SAC antes de explorar. Hasta hoy MASAC empezaba con la memoria vacía y el paquete no le llevaba
@@ -405,7 +448,7 @@ def transiciones_de_demostraciones(entorno: EntornoAgente, demostraciones: Seque
         cuenta['fuera'] += len(pendientes)
         if hechas[0]:
             cuenta['jugadas'] += 1
-            nuevas = transiciones(ep, entorno, float(entorno.presupuesto) if escalar else 1.0)
+            nuevas = transiciones(ep, entorno, float(entorno.presupuesto) if escalar else 1.0, descuento)
             salida += nuevas
             cuenta['transiciones'] += len(nuevas)
     entorno.lagrange.multiplicadores = multiplicadores
@@ -494,8 +537,12 @@ def cargar_masac(carpeta: Path) -> MASAC:
     """La política guardada, siempre en CPU: la inferencia no pide GPU."""
     torch = _torch()
     manifiesto = json.loads((carpeta / 'modelo.json').read_text(encoding='utf-8'))
+    if manifiesto.get('implementacion') not in (None, IMPLEMENTACION):
+        raise ValueError(f"La política se entrenó con otra implementación ({manifiesto['implementacion']}): "
+                         'vuelva a entrenarla.')                      # 114:RF-170: otras redes, otros pesos
     agente = MASAC({n: tuple(d) for n, d in manifiesto['dims'].items()}, int(manifiesto['tam_estado']),
                    ConfigMASAC(**manifiesto['config']))
+    agente.fases = bool(manifiesto.get('por_fases'))                # 114:RF-167: con qué flujo aprendió
     pesos = torch.load(carpeta / 'masac.pt', map_location='cpu', weights_only=True)
     for n, r in agente.niveles.items():
         r.load_state_dict(pesos[n])

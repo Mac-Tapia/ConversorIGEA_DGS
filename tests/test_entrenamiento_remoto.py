@@ -273,7 +273,7 @@ def test_las_ordenes_son_las_ensayadas():
         '--episodios D/episodios '                                                    # 113:RF-89
         '--sistemas D/sistemas.json --demostraciones D/coordinador '                   # 114:RF-123, RF-124
         '--regulatorio D/regulatorio '                                                # 114:RF-131
-        '--pide D/pide')                                                              # 113:RF-125, RF-126
+        '--pide D/pide --por-fases')                                                              # 113:RF-125, RF-126, 114:RF-167
     assert er.FAMILIAS['pronostico_demanda']['puerta'] == 'tools/pronostico_demanda.py --dataset'
     assert er.FAMILIAS['madrl_obras']['puerta'] == 'tools/madrl_puerta.py aplicar'
     # 113:RF-18 a RF-20: el intérprete entrena en Colab con la parte del corpus que sale, y su puerta es la local.
@@ -294,7 +294,7 @@ def test_las_ordenes_son_las_ensayadas():
         '--sistemas D/sistemas.json --demostraciones D/coordinador '                         # 114:RF-123, RF-124
         '--transiciones D/episodios '                                                        # 114:RF-56
         '--regulatorio D/regulatorio '                                                       # 114:RF-131
-        '--pide D/pide')                                                                     # 113:RF-125, RF-126
+        '--pide D/pide --por-fases --por-subred')                                                                     # 113:RF-125, RF-126, 114:RF-167
     assert er.FAMILIAS['masac_obras']['puerta'] == 'tools/masac_agente.py examinar'
     # 113:RF-59 a RF-61: la PINN ajusta en Colab con su carpeta de modelos aparte; la puerta es la del equipo.
     assert er.orden_de_entrenamiento('pinn_gemelo', datos='D', salida='S', semilla=12) == (
@@ -522,7 +522,7 @@ def _grafo_con_nombres() -> dict:
     """La red de juguete de la 114 con los nombres que da DIgSILENT: rutas de objeto con la red, la SED y un cliente."""
     from convertersmartgrid.adaptadores.masac_entorno import red_sintetica
 
-    base = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=4, carga_mw=0.4)
+    base = red_sintetica(7, sistemas=1, sets=1, alimentadores=1, barras=4, carga_mw=1.6)  # 114:RF-164: con 0,4 ya cumplía
     nombre = {n: f'ElmTerm:Red\\ALIM_PRUEBA.ElmNet\\{n}_CLIENTEFALSO.ElmTerm' for n in base['nodos']}
     return {'nodos': {nombre[n]: d for n, d in base['nodos'].items()},
             'ramas': [{**r, 'id': f"{r['clase']}:Red\\ALIM_PRUEBA.ElmNet\\SEDFALSA_{r['id']}.{r['clase']}",

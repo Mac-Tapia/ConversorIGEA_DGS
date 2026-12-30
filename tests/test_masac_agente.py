@@ -168,9 +168,11 @@ def test_recompensa_con_norma_en_maxima_y_valle_costo_perdidas_y_lo_deshecho():
     assert c['tiempo'] == -0.1 and c['digsilent'] == 0.0 and c['deshechas'] == 0.0
     assert rec[al] == pytest.approx(sum(c.values()))
     # Terminar fuera de norma cobra la penalidad, al menos todo el presupuesto, y las pérdidas que bajaron suman.
-    _o, rec, term, trunc, info = e.step({})
+    # 114:RF-169: «nada» no termina mientras queden obras posibles; lo hace el último paso.
+    while e.agents:
+        _o, rec, term, trunc, info = e.step({})
     c = info[al]['recompensa']
-    assert term[al] and c['norma'] <= -e.presupuesto
+    assert (term[al] or trunc[al]) and c['norma'] <= -e.presupuesto
     assert c['perdidas'] == pytest.approx((e.inicial.perdidas_mw - e.estado.perdidas_mw) * 5.0 / e.escala)
     # En valle cuentan los bancos del agente: un módulo que deja la red en sobretensión con poca demanda se quita y fija
     # el tope de su barra (114:RF-100, 073:RF-19); la red no queda peor en valle que al empezar.
@@ -333,8 +335,8 @@ def test_masac_aprende_el_juguete_mejor_que_el_azar_y_se_guarda_en_cpu(tmp_path,
     # CTDE: el actor solo ve la observación del agente; el crítico, además, el estado global.
     obs_alim, acciones_alim = e.dimensiones()['alimentador']
     nivel = agente.niveles['alimentador']
-    assert nivel.actor[0].in_features == obs_alim and nivel.actor[-1].out_features == acciones_alim
-    assert nivel.q1[0].in_features == e.tam_estado + obs_alim
+    assert nivel.actor[1].in_features == obs_alim and nivel.actor[-1].out_features == acciones_alim
+    assert nivel.q1[1].in_features == e.tam_estado + obs_alim
     obs, _ = e.reset()
     o, m = obs['alimentador:S0T0F0']['observation'], obs['alimentador:S0T0F0']['action_mask']
     uno, otro = agente.explicar('alimentador', o, m, e.state()), agente.explicar('alimentador', o, m, e.state() + 1.0)

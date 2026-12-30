@@ -62,6 +62,15 @@ def _deps_por_defecto() -> Path:
     return Path(os.environ.get('CSG_MADRL_DEPS') or Path.home() / '.convertersmartgrid' / 'madrl_deps')
 
 
+def _medida(args) -> dict:
+    """114:RF-167: con qué se mide cada paso: el flujo por fases del motor abierto si se pide."""
+    if not getattr(args, 'por_fases', False):
+        return {}
+    from convertersmartgrid.adaptadores.masac_entorno import MotorAbiertoFases
+
+    return {'evaluador': MotorAbiertoFases()}
+
+
 def _parametros_juguete(solo_obras: bool):
     from convertersmartgrid.adaptadores.madrl_obras import ParametrosObras
     from convertersmartgrid.adaptadores.masac_entorno import ParametrosAgente
@@ -267,7 +276,7 @@ def sombra(args) -> int:
 #: 114:RF-31: los hiperparámetros que la orden puede fijar, con el campo de ``ConfigMASAC`` que cambian.
 HIPERPARAMETROS = {'tasa_actor': float, 'tasa_critico': float, 'tasa_alfa': float, 'tau': float, 'descuento': float,
                    'ocultas': int, 'lote': int, 'memoria': int, 'actualizaciones_por_paso': int, 'evaluar_cada': int,
-                   'entropia_objetivo': float, 'inicio': int, 'recorte_gradiente': float, 'paciencia': int}
+                   'entropia_objetivo': float, 'inicio': int, 'recorte_gradiente': float, 'paciencia': int, 'alfa_inicial': float}
 
 
 def _hiperparametros(args) -> dict:
@@ -325,7 +334,7 @@ def _examen_por_anios(args, politica, grafo, p, entorno) -> dict | None:
 
         def crear():
             return EntornoAnios(grafo, p, anios, anio_base=d.get('anio_base'), factores=factores,
-                                por_subred=args.por_subred)
+                                por_subred=args.por_subred, **_medida(args))
         prueba = crear()
     except (AniosError, EntornoAgenteError, KeyError, TypeError, ValueError, AttributeError) as exc:
         print(f'Por años: no se evalúa ({exc})')
@@ -372,7 +381,7 @@ def _escalera_de_los_sistemas(args, usadas, p) -> dict | None:
 
         def crear():
             return EntornoAnios(unida.grafo, p, anios, anio_base=d.get('anio_base'), factores=factores,
-                                estructura=unida.estructura, por_subred=args.por_subred)
+                                estructura=unida.estructura, por_subred=args.por_subred, **_medida(args))
         crear()
     except (AniosError, EntornoAgenteError, KeyError, TypeError, ValueError, AttributeError) as exc:
         print(f'Por años: la red unida de los sistemas no se juega ({exc})')
@@ -410,7 +419,7 @@ def _entorno_de_los_rollouts(args, grafo, p, entorno, retraso) -> tuple:
     try:
         datos = leer_anios_pide(args.anios_pide)
         dist = distribucion_de(retraso)
-        e = entorno_por_anios(grafo, p, datos, dist, por_subred=args.por_subred)
+        e = entorno_por_anios(grafo, p, datos, dist, por_subred=args.por_subred, **_medida(args))
     except (RolloutsError, AniosError, EntornoAgenteError) as exc:
         print(f'Por años: no se entrena por años ({exc}); se entrena en la red de un año')
         return entorno, {'usado': False, 'motivo': str(exc)}
@@ -470,10 +479,11 @@ def entrenar(args) -> int:
         turno = nullcontext()
     # 114:RF-110 y la regla «flujo_que_converge»: con la penalidad, cada paso cuyo flujo no converge cuesta; sin ella, la
     # recompensa es la de siempre y una política ya entrenada se compara con la misma vara.
-    clase_entorno, opciones_entorno = EntornoAgente, {}
+    clase_entorno, opciones_entorno = EntornoAgente, _medida(args)                    # 114:RF-167
     if getattr(args, 'penalidad_convergencia', None) is not None:
         from convertersmartgrid.adaptadores.correcciones_convergencia import EntornoQueConverge
-        clase_entorno, opciones_entorno = EntornoQueConverge, {'penalidad_convergencia': args.penalidad_convergencia}
+        clase_entorno, opciones_entorno = EntornoQueConverge, {
+            **opciones_entorno, 'penalidad_convergencia': args.penalidad_convergencia}
         print(f'Convergencia: cada paso que no converge cuesta {args.penalidad_convergencia} presupuestos')
     patron, periodo_patron = None, 0
     if getattr(args, 'patron_curvas', None) is not None:
@@ -546,7 +556,8 @@ def entrenar(args) -> int:
             demos, avisos_t = demostraciones_de(AlmacenEpisodios(carpeta).episodios(tipo='obras'))
             for aviso in avisos_t:
                 print(f'Transiciones: {aviso}')
-            nuevas, c = transiciones_de_demostraciones(e, demos, escalar=cfg.escalar_recompensa)
+            nuevas, c = transiciones_de_demostraciones(e, demos, escalar=cfg.escalar_recompensa,
+                                                         descuento=cfg.descuento)
             previas += nuevas
             for k in cuenta_t:
                 cuenta_t[k] += c[k]
@@ -600,7 +611,7 @@ def entrenar(args) -> int:
     from convertersmartgrid.adaptadores.masac_entorno import huella_disposicion
     guardar_masac(args.modelo_salida, agente, semilla=args.semilla, episodios=args.episodios, parametros=asdict(p),
                   agentes=len(entorno.possible_agents), mejor=mejor, acciones=CONTRATO_ACCIONES,
-                  disposicion=huella_disposicion(),
+                  disposicion=huella_disposicion(), por_fases=bool(entorno.fases),            # 114:RF-167
                   **({'retraso_obras': retraso} if retraso is not None else {}), **extra)
     salida = {'entrenado': True, 'dispositivo': args.dispositivo, 'episodios': args.episodios, 'semilla': args.semilla,
               'segundos': segundos, 'agentes': len(entorno.possible_agents), 'evaluacion': r,
@@ -635,7 +646,8 @@ def transferencias(args) -> int:
     try:
         referencia = referencia_exhaustiva(entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones))
         # La referencia mide la red entera; el entorno del entrenamiento, por subred si se pide (114:RF-41).
-        entorno = entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones, por_subred=args.por_subred)
+        entorno = entorno_de_estudio(grafo, args.alimentadores, p, acciones=args.acciones, por_subred=args.por_subred,
+                                      **_medida(args))
     except EntornoAgenteError as exc:
         print(f'ERROR: {exc}')
         return 2
@@ -695,7 +707,7 @@ def examinar(args) -> int:
     else:
         try:
             r.update(examinar_politica(grafo, p, cargar_masac(args.modelo)))
-        except SombraError as exc:
+        except ValueError as exc:                                   # SombraError es ValueError; 114:RF-170
             r.update(pasa=False, motivos=[str(exc)])
     if r['pasa'] and args.instalar:
         # 114:RF-57: la web propone las obras con MAPPO-GAT (``madrl_puerta.py aplicar --instalar``); la MASAC que pasa
@@ -784,6 +796,8 @@ def main(argv=None) -> int:
                         'aprobadas y el retraso de --regulatorio sorteado en cada episodio')
     e.add_argument('--por-subred', action='store_true',
                    help='Los pasos de los alimentadores, con el flujo de su subred; la red entera al terminar (114:RF-41)')
+    e.add_argument('--por-fases', action='store_true',
+                   help='114:RF-167: medir cada paso con el flujo por fases del motor abierto, como la puerta y la web')
     for campo, tipo in HIPERPARAMETROS.items():                 # 114:RF-31: sin ellos, los de ConfigMASAC
         e.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
     t = sub.add_parser('transferencias', help='MASAC en las transferencias entre 2 o 3 alimentadores (114:RF-59)')
@@ -798,6 +812,8 @@ def main(argv=None) -> int:
     t.add_argument('--salida', type=Path, help='JSON con la evaluación y la referencia')
     t.add_argument('--por-subred', action='store_true',
                    help='Los pasos de los alimentadores, con el flujo de su subred; la red entera al terminar (114:RF-41)')
+    t.add_argument('--por-fases', action='store_true',
+                   help='114:RF-167: medir cada paso con el flujo por fases del motor abierto, como la puerta y la web')
     for campo, tipo in HIPERPARAMETROS.items():
         t.add_argument('--' + campo.replace('_', '-'), type=tipo, dest=campo, help=f'ConfigMASAC.{campo}')
     d = sub.add_parser('estudios', help='Pares de alimentadores con transferencias y su referencia, sin entrenar (114:RF-91)')

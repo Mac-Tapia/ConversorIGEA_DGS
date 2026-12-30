@@ -145,7 +145,8 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                                 # 114:RF-131: el dataset regulatorio del paquete; sin él, el guion lo dice y sigue.
                                 '--regulatorio {datos}/regulatorio '
                                 # 113:RF-125, RF-126: el diagnóstico y las candidatas del PIDE; sin ellos, lo dice.
-                                '--pide {datos}/pide',
+                                '--pide {datos}/pide '
+                                '--por-fases',                                                        # 114:RF-167
                     'puerta': 'tools/madrl_puerta.py aplicar'},
     # 069/079: el intérprete de órdenes (113:RF-18 a RF-20). Su guion leía el almacén del asistente y entrenaba con las
     # puertas dentro, y la prueba sellada no sale (RF-6); ahora ``--preparar-colab`` deja aquí el corpus entero y saca
@@ -185,7 +186,10 @@ FAMILIAS: dict[str, dict[str, Any]] = {
                                 '--sistemas {datos}/sistemas.json --demostraciones {datos}/coordinador '
                                 '--transiciones {datos}/episodios '
                                 '--regulatorio {datos}/regulatorio '                                  # 114:RF-131
-                                '--pide {datos}/pide',                                       # 113:RF-125, RF-126
+                                '--pide {datos}/pide '                                       # 113:RF-125, RF-126
+                                # 114:RF-167, RF-41: por fases, y los pasos con la subred de quien actúa; la red entera
+                                # se mide al terminar cada episodio.
+                                '--por-fases --por-subred',
                     'puerta': 'tools/masac_agente.py examinar'},
     # 113:RF-59 a RF-61: el oráculo PINN del gemelo (045). ``--preparar-colab`` deja aquí el reparto de custodia y saca
     # entrenamiento, validación y calibración con seudónimos (``en_origen``: ya anonimizado, se copia byte a byte); la
@@ -328,8 +332,10 @@ AJUSTES_GPU_GRANDE: dict[str, str] = {
     # red entera y es lo caro; con una sola (Haarnoja) mil episodios de cuatro pasos aprenderían muy poco.
     # 114:RF-65 (2026-12-03): memoria de 10⁵. Con 1000 episodios de pocos pasos, una de 10⁶ no se llena nunca y guarda
     # hasta el final las transiciones de la política al azar del principio.
+    # 114:RF-165 (2026-12-30): se empieza a aprender con un lote lleno (256) y no con 1000 transiciones: los 1000 pasos al
+    # azar de SAC son para episodios de mil pasos; aquí, con unas seis decisiones cada uno, eran 160 episodios sin aprender.
     'masac_obras': ('--episodios 1000 --evaluar-cada 25 --descuento 0.99 --tasa-actor 0.0003 --tasa-critico 0.0003 '
-                    '--tasa-alfa 0.0003 --tau 0.005 --ocultas 256 --lote 256 --memoria 100000 --inicio 1000 '
+                    '--tasa-alfa 0.0003 --tau 0.005 --ocultas 256 --lote 256 --memoria 100000 --inicio 256 '
                     '--entropia-objetivo 0.2 --recorte-gradiente 5 --paciencia 8'),
 }
 #: 113:RF-77: unidades que entrenan a la vez en una GPU grande: con las seis variantes del pronóstico y sus tres semillas

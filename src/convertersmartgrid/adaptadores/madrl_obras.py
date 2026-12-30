@@ -129,6 +129,7 @@ class ParametrosObras:
     candidatos: int = 8
     #: 114:RF-100: el tope de módulos de banco en la barra (``escalera.modulos_max``); el valle lo baja.
     max_bancos: int = 3
+    #: 114:RF-159: los pasos de un episodio; 0, los que pide la escalera de estos parámetros (:meth:`pasos_de_la_escalera`).
     max_pasos: int = 8
     #: 114:RF-73: ``(clase, código)`` de los módulos estándar del catálogo vigente
     #: (``aplicacion/modulos_estandar.CatalogoObras.pares``). Con ellos, el agente solo ofrece y aplica esas clases; una
@@ -171,6 +172,16 @@ class ParametrosObras:
         fuera = [e for e in self.escalones if e not in eo.ESCALONES]
         if fuera:
             raise EntornoError(f'escalones que la escalera no tiene: {", ".join(fuera)} (son {", ".join(eo.ESCALONES)})')
+
+        if self.max_pasos <= 0:
+            object.__setattr__(self, 'max_pasos', self.pasos_de_la_escalera())
+
+    def pasos_de_la_escalera(self) -> int:
+        """114:RF-159: los pasos que gasta el alimentador que recorre toda su escalera: los módulos de banco, cada
+        candidata de sección, terna y regulador, y una transferencia. Con 4 fijos, la escalera de una red real llegaba a
+        norma en el quinto paso y la red salía como imposible."""
+        por = {'bancos': self.max_bancos, 'transferencia': 1, 'nivel': 0}
+        return max(sum(por.get(e, max(self.candidatos, 0)) for e in self.escalones), 1)
 
     def modulo_de(self, tipo: str) -> str | None:
         """El código del módulo de ``tipo``; ``None`` si el catálogo no lo trae o no hay catálogo."""
@@ -354,36 +365,91 @@ def vara_de(m, v: np.ndarray, th: np.ndarray, p: ParametrosObras, caso: str,
 
 
 def con_reguladores(grafo: Mapping[str, Any], m, v: np.ndarray) -> np.ndarray:
-    """114:RF-98: aguas abajo de cada regulador, la tensión llevada a su consigna dentro de su rango.
+    """114:RF-98, RF-161: aguas abajo de cada regulador, la tensión que dejan sus tomas al entrar en la banda.
 
     Es la aproximación del oráculo de la escalera (``optimizacion_oraculo.Oraculo._regulador``): el flujo no tiene tomas,
-    se escala la tensión de lo que cuelga del tramo sin la corriente que eso cambia. DIgSILENT confirma."""
+    se escala la tensión de lo que cuelga del tramo sin la corriente que eso cambia. DIgSILENT confirma. Hasta el
+    2026-12-30 la llevaba a la consigna exacta, y la política aprendía reguladores que en DIgSILENT se quedaban cortos."""
+    from ..aplicacion.catalogo_reguladores import PASOS, tomas_hasta_la_banda
+    from ..aplicacion.obras_pf import BANDA_TENSION_PU
+
     reguladores = grafo.get('reguladores') or []
     if not reguladores:
         return v
     v = np.array(v, dtype=float)
     pos = {n: i for i, n in enumerate(m.ids)}
-    ramas = {str(r.get('id')): r for r in grafo.get('ramas') or []}
+    buscadas = {str(x.get('rama')) for x in reguladores}
+    ramas = {str(r.get('id')): r for r in grafo.get('ramas') or [] if str(r.get('id')) in buscadas}
     vecinos: list[list[int]] = [[] for _ in m.ids]
     for k in range(m.aristas.shape[1]):
         vecinos[int(m.aristas[0, k])].append(int(m.aristas[1, k]))
-    for reg in reguladores:
-        r = ramas.get(str(reg.get('rama')))
-        a, b = (pos.get(r.get('desde')), pos.get(r.get('hasta'))) if r else (None, None)
-        if a is None or b is None or v[b] <= 0:
-            continue
-        rango = float(reg.get('rango_pct') or 0.0) / 100.0
-        ratio = min(max(float(reg['consigna_pu']) / float(v[b]), 1 - rango), 1 + rango)
-        abajo, pila = {b}, [b]
+
+    def lado(a: int, b: int) -> np.ndarray:
+        vistos, pila = {b}, [b]
         while pila:
             u = pila.pop()
             for w in vecinos[u]:
-                if w != a and w not in abajo:
-                    abajo.add(w)
+                if w != a and w not in vistos:
+                    vistos.add(w)
                     pila.append(w)
-        idx = np.fromiter(abajo, dtype=int)
-        v[idx] = v[idx] * ratio
+        return np.fromiter(vistos, dtype=int)
+
+    puestos = []
+    for reg in reguladores:
+        r = ramas.get(str(reg.get('rama')))
+        a, b = (pos.get(r.get('desde')), pos.get(r.get('hasta'))) if r else (None, None)
+        if a is None or b is None or not r.get('cerrada', True):
+            continue
+        # El tramo puede ir dibujado al revés: aguas abajo es el lado sin fuente.
+        abajo = lado(a, b)
+        if m.fuente[abajo].any():
+            otro = lado(b, a)
+            if not m.fuente[otro].any():
+                b, abajo = a, otro
+        if v[b] > 0:
+            puestos.append((reg, b, abajo))
+    # De la cabecera hacia la cola: el de aguas abajo ve la tensión que ya dejó el de arriba.
+    for reg, b, abajo in sorted(puestos, key=lambda x: -len(x[2])):
+        pasos = int(reg.get('pasos') or PASOS)
+        paso = float(reg.get('paso') or float(reg.get('rango_pct') or 0.0) / 100.0 / max(pasos, 1))
+        tomas = tomas_hasta_la_banda(float(v[b]), float(reg['consigna_pu']), BANDA_TENSION_PU, paso,
+                                     reg.get('suben', pasos), reg.get('bajan', pasos))
+        v[abajo] = v[abajo] * (1.0 + tomas * paso)
     return v
+
+
+def con_automaticos(grafo: Mapping[str, Any], v: Mapping[str, float] | None = None) -> Mapping[str, Any]:
+    """114:RF-161: la red con los reguladores automáticos que ya tiene (``ElmVoltreg`` con ``toma.automatica``) puestos a
+    seguir su tensión, como en DIgSILENT.
+
+    El grafo trae la toma que dejó el flujo de la máxima y la física la dejaba clavada: en la red real del 2026-12-30 un
+    regulador en +12 daba 1,097 p.u. en valle y convertía en sobretensión cualquier obra aguas arriba. Su consigna no
+    viene en el grafo: es la tensión que regula en la red leída, salvo que esté en el tope de sus tomas (ahí el control
+    no llegó y no se sabe cuál es: se queda fijo). Quien escala la demanda llama antes con la red leída; una red que ya
+    los trae no se toca."""
+    if any(x.get('automatico') for x in grafo.get('reguladores') or []):
+        return grafo
+    autos = [r for r in grafo.get('ramas') or [] if r.get('clase') == 'ElmVoltreg' and r.get('cerrada', True)
+             and (r.get('toma') or {}).get('automatica') and (r['toma'].get('paso_pct') or 0) > 0
+             and r['toma'].get('posicion_efectiva') is not None
+             and None not in (r['toma'].get('minimo'), r['toma'].get('maximo'))]
+    if not autos:
+        return grafo
+    if v is None:
+        m = muestra(grafo)
+        v = dict(zip(m.ids, map(float, ModeloRadial().predecir(grafo)['v']), strict=True))
+    arbol = arbol_de(grafo)
+    puestos = []
+    for r in autos:
+        t = r['toma']
+        pos, paso = float(t['posicion_efectiva']), float(t['paso_pct']) / 100.0
+        abajo = r['hasta'] if arbol.padre.get(r['hasta']) == r['desde'] else r['desde']
+        u = float(v.get(abajo) or 0.0)
+        if u <= 0 or not float(t['minimo']) < pos < float(t['maximo']):
+            continue
+        puestos.append({'rama': str(r['id']), 'automatico': True, 'consigna_pu': u, 'paso': paso,
+                        'suben': float(t['maximo']) - pos, 'bajan': pos - float(t['minimo'])})
+    return {**grafo, 'reguladores': [*(grafo.get('reguladores') or []), *puestos]} if puestos else grafo
 
 
 def evaluar_zonas(grafo: Mapping[str, Any], p: ParametrosObras,
@@ -604,6 +670,76 @@ def _tramo(arbol: Arbol, barra: str, v: Mapping[str, float], q_kvar: Mapping[str
             'puente': r.get('clase') != 'ElmLne', 'u': {barra: v.get(barra)}}
 
 
+def _hasta_los_problemas(arbol: Arbol, orden: Sequence[str], nodos: set[str], tension: Mapping[str, float],
+                         carga: Mapping[str, float], p: ParametrosObras, cuantos: int) -> list[str]:
+    """114:RF-160: hasta dónde van los caminos de sección y terna: la barra peor y, por turnos, el que alivia más
+    sobrecarga aún sin cubrir y el del ramal con más subtensión aún sin cubrir.
+
+    Con solo la barra peor y los tramos más cargados (vecinos, casi el mismo camino tres veces), un alimentador con dos
+    ramales en baja tensión arreglaba uno y no tenía obra para los 7,5 km del otro."""
+    con_rama = [n for n in orden if n in arbol.rama]
+
+    def id_de(n: str) -> str:
+        return str(arbol.rama[n]['id'])
+
+    def camino(n: str) -> list[str]:
+        salida = []
+        while n in nodos and n in arbol.rama:
+            salida.append(n)
+            n = arbol.padre[n]
+        return salida
+
+    exceso = {n: carga.get(id_de(n), 0.0) - p.cargabilidad_max_pct for n in con_rama
+              if carga.get(id_de(n), 0.0) > p.cargabilidad_max_pct}
+    bajas = {n: p.tension_min_pu - tension[n] for n in con_rama if 0 < tension.get(n, 0) < p.tension_min_pu}
+    hasta: list[str] = []
+    cubiertos: set[str] = set()
+
+    def poner(n: str) -> None:
+        hasta.append(n)
+        cubiertos.update(camino(n))
+
+    if bajas:
+        poner(max(sorted(bajas), key=lambda n: bajas[n]))
+    turno = 0
+    while len(hasta) < cuantos:
+        faltan = {n: x for n, x in exceso.items() if n not in cubiertos}
+        # Lo que le queda por cubrir al ramal, por lo que le falta de tensión: un final junto a un camino ya hecho no
+        # necesita otro.
+        ramales = {}
+        for n, x in bajas.items():
+            if n not in cubiertos:
+                km = sum(float(arbol.rama[k].get('km') or 0.0) for k in camino(n) if k not in cubiertos)
+                if km > 0:
+                    ramales[n] = km * x
+        if not faltan and not ramales:
+            break
+        if faltan and (turno % 2 == 0 or not ramales):
+            alivia = {n: sum(faltan.get(k, 0.0) for k in camino(n)) for n in faltan}
+            poner(max(sorted(alivia), key=lambda n: alivia[n]))
+        else:
+            poner(max(sorted(ramales), key=lambda n: ramales[n]))
+        turno += 1
+    return hasta
+
+
+def _repartidas(secciones: Sequence[Accion], cuantas: int) -> list[Accion]:
+    """114:RF-160: qué secciones se ofrecen si hay más que huecos: por turnos entre los caminos, la mayor de cada uno, la
+    menor y las del medio. Las primeras de la lista eran las más delgadas del primer camino, que casi nunca bastan. Se
+    devuelven en el orden de la escalera (camino, y de menor a mayor)."""
+    if len(secciones) <= cuantas:
+        return list(secciones)
+    caminos: dict[str, list[int]] = {}
+    for i, x in enumerate(secciones):
+        caminos.setdefault(x.elemento, []).append(i)
+    turnos = []
+    for ks in caminos.values():
+        medio = sorted(ks[1:-1], key=lambda k, c=(ks[0] + ks[-1]) / 2: abs(k - c))
+        turnos.append([ks[-1], *(ks[:1] if len(ks) > 1 else []), *medio])
+    orden = [t[n] for n in range(max(map(len, turnos))) for t in turnos if n < len(t)]
+    return [secciones[i] for i in sorted(orden[:cuantas])]
+
+
 def escalones_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras, *, flujo: tuple | None = None,
                  arbol: Arbol | None = None, kv_comun: float | None = None) -> tuple[list[Accion], dict[str, str]]:
     """114:RF-98 a RF-100: las obras de un alimentador por los escalones de la escalera del conversor, en su orden, con
@@ -686,15 +822,7 @@ def escalones_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras, 
                 motivos['bancos'] = 'ninguna barra trifásica de su troncal reduce las pérdidas con un banco'
             acciones += [Accion('banco', b, p.costo_banco, p.modulo_de('banco') or '', q_mvar=modulo) for b in barras]
     # --- los caminos de la sección y la terna: el de la barra peor y el de cada tramo sobrecargado; luego la troncal
-    hasta: list[str] = []
-    con_tension = [n for n in orden if tension.get(n, 0) > 0]
-    peor = min(con_tension, key=lambda n: (tension[n], n)) if con_tension else None
-    if peor is not None and tension[peor] < p.tension_min_pu:
-        hasta.append(peor)
-    con_rama = [n for n in orden if n in arbol.rama]
-    for n in sorted(con_rama, key=lambda n: (-carga.get(str(arbol.rama[n]['id']), 0.0), n)):
-        if carga.get(str(arbol.rama[n]['id']), 0.0) > p.cargabilidad_max_pct:
-            hasta.append(n)
+    hasta = _hasta_los_problemas(arbol, orden, nodos, tension, carga, p, max(p.candidatos, 0))
     if fin_troncal:
         hasta.append(fin_troncal)
     caminos: list[list[dict[str, Any]]] = []
@@ -730,7 +858,7 @@ def escalones_de(grafo: Mapping[str, Any], nodos: set[str], p: ParametrosObras, 
                                             km=km, conductor=tipo['conductor']))
             if not secciones:
                 motivos['seccion'] = f'ningún conductor normalizado de {kv:g} kV cambia sus caminos'
-            acciones += secciones[:max(p.candidatos, 0)]
+            acciones += _repartidas(secciones, max(p.candidatos, 0))
     # --- terna (063:RF-32; 042:RF-99, sin conductor del perfil: del mismo tipo de cada tramo)
     if 'terna' in p.escalones:
         if con_catalogo and not p.modulo_de('terna'):
@@ -892,6 +1020,39 @@ def obras_permitidas(acciones: Sequence[Accion | None], hechas: set[int], *, sub
     return {i for e in escalones for i in por_escalon.get(e, [])}, escalones
 
 
+def en_paralelo(circuitos: Sequence[Sequence[float]]) -> tuple[float, float, float]:
+    """114:RF-160: ``(r, x, inom)`` de varios circuitos en paralelo; la corriente admisible, la que carga al 100 % al
+    primero que llega (con circuitos iguales, la suma)."""
+    if len(circuitos) == 1:
+        return tuple(map(float, circuitos[0]))
+    if all(list(c) == list(circuitos[0]) for c in circuitos):
+        r, x, i = circuitos[0]
+        n = len(circuitos)
+        return r / n, x / n, i * n
+    ys = [1 / complex(r, x) if (r or x) else complex(1e9) for r, x, _i in circuitos]
+    y = sum(ys)
+    z = 1 / y
+    return z.real, z.imag, min((float(i) * abs(y) / abs(yi) for (_r, _x, i), yi in zip(circuitos, ys, strict=True) if i),
+                               default=0.0)
+
+
+def foto_de_obra(grafo: Mapping[str, Any], accion: Accion) -> dict[str, Any]:
+    """114:RF-162: lo que una obra de línea o un regulador va a cambiar, para poder retirarla (:func:`retirar_obra`)."""
+    nombres = set(accion.ramas or (accion.elemento,)) if accion.tipo in ('terna', 'seccion') else set()
+    return {'ramas': {str(r['id']): dict(r) for r in grafo['ramas'] if str(r['id']) in nombres},
+            'reguladores': list(grafo.get('reguladores') or [])}
+
+
+def retirar_obra(grafo: dict[str, Any], foto: Mapping[str, Any]) -> None:
+    """114:RF-162: la red como estaba en ``foto``, sobre los mismos objetos (los entornos guardan sus ramas)."""
+    for r in grafo['ramas']:
+        previa = foto['ramas'].get(str(r['id']))
+        if previa is not None:
+            r.clear()
+            r.update(previa)
+    grafo['reguladores'] = list(foto['reguladores'])
+
+
 def aplicar(grafo: dict[str, Any], accion: Accion, p: ParametrosObras) -> None:
     """Una obra sobre el grafo, como la mide el oráculo de la escalera (``optimizacion_oraculo``): el banco resta su
     módulo de reactiva; la terna pone un circuito igual en paralelo en las ramas de su camino; la sección cambia el
@@ -914,13 +1075,18 @@ def aplicar(grafo: dict[str, Any], accion: Accion, p: ParametrosObras) -> None:
         for rama in grafo['ramas']:
             if str(rama['id']) not in nombres:
                 continue
+            circuitos = [list(c) for c in rama.get('circuitos') or
+                         [(float(rama.get('r_ohm') or 0), float(rama.get('x_ohm') or 0), float(rama.get('inom_ka') or 0))]]
             if accion.tipo == 'terna':
-                rama['r_ohm'], rama['x_ohm'] = float(rama.get('r_ohm') or 0) / 2, float(rama.get('x_ohm') or 0) / 2
-                rama['inom_ka'] = float(rama.get('inom_ka') or 0) * 2
+                circuitos.append(list(circuitos[0]))
             else:
+                # 114:RF-160: el conductor nuevo va en el circuito que ya estaba, que es lo que se paga; la terna puesta
+                # antes sigue en paralelo (hasta el 2026-12-30 la sección la borraba).
                 _nombre, r_km, x_km, inom = accion.conductor
                 km = float(rama.get('km') or 0.0)
-                rama['r_ohm'], rama['x_ohm'], rama['inom_ka'] = float(r_km) * km, float(x_km) * km, float(inom)
+                circuitos[0] = [float(r_km) * km, float(x_km) * km, float(inom)]
+            rama['circuitos'] = circuitos
+            rama['r_ohm'], rama['x_ohm'], rama['inom_ka'] = en_paralelo(circuitos)
     elif accion.tipo == 'regulador':
         # 042:RF-47: la consigna, el centro de la banda (``Parametros.consigna_regulador_pu``), y el rango de la escalera.
         grafo.setdefault('reguladores', []).append({'rama': accion.elemento, 'rango_pct': RANGO_REGULADOR_PCT,
@@ -986,6 +1152,10 @@ def sumar(a: Evaluacion, b: Evaluacion | None) -> Evaluacion:
     return Evaluacion(a.subtension + b.subtension, a.sobretension + b.sobretension, a.sobrecarga + b.sobrecarga, a.vm_min)
 
 
+#: 114:RF-168: cuántos estados medidos guarda cada entorno; al llenarse sale el más antiguo.
+MEDIDAS_MAX = 20000
+
+
 class EntornoObras:
     """Un agente por alimentador, pasos simultáneos y recompensa compartida (074:RF-1, RF-2, RF-4).
 
@@ -998,6 +1168,7 @@ class EntornoObras:
                  protegidos: Iterable[str] = (), por_fases: bool = False) -> None:
         if not zonas:
             raise EntornoError('El piloto necesita al menos un alimentador con sus barras.')
+        grafo = con_automaticos(grafo)                                  # 114:RF-161
         self.original, self.p = grafo, p
         #: 114:RF-114: medir con el flujo por fases del gemelo (tensión de la fase peor, carga de la fase más cargada) y
         #: dar a la política la tensión de cada fase; sin pedirlo, el barrido radial equilibrado de siempre.
@@ -1036,6 +1207,8 @@ class EntornoObras:
                                    for lista in self.acciones.values() for x in lista) / self.escala, 1.0)
         #: Pasos por episodio: ``max_pasos`` es por agente cuando las obras van de una en una (``EntornoPlano``).
         self.limite_pasos = p.max_pasos
+        self._medidas: dict[tuple, tuple] = {}
+        self.vistas: dict[tuple, tuple] = {}                    # lo que ve la política (madrl_politica)
         self.reiniciar()
         self.inicial = self.estado
 
@@ -1045,9 +1218,10 @@ class EntornoObras:
         monofásico ya cargado contaba como sobrecarga nueva de la primera obra."""
         sol = flujo_por_fases(m) if self.por_fases else None
         if sol is not None:
-            return np.asarray(sol.v, dtype=float), np.asarray(sol.theta, dtype=float), carga_por_fase(m, sol.i_ramas)
+            return (con_reguladores(grafo, m, np.asarray(sol.v, dtype=float)), np.asarray(sol.theta, dtype=float),
+                    carga_por_fase(m, sol.i_ramas))
         r = ModeloRadial().predecir(grafo)
-        return np.asarray(r['v']), np.asarray(r['theta']), None
+        return con_reguladores(grafo, m, np.asarray(r['v'])), np.asarray(r['theta']), None
 
     def medir_grafo(self, grafo: Mapping[str, Any], agregados: Mapping[str, float]
                     ) -> tuple[Evaluacion, dict[str, Evaluacion], Evaluacion, dict[str, Evaluacion]]:
@@ -1059,8 +1233,21 @@ class EntornoObras:
                                por_fases=self.por_fases)
         return sumar(total, tv), {z: sumar(e, pv.get(z)) for z, e in por.items()}, total, por
 
+    def clave_estado(self) -> tuple:
+        """114:RF-168: las obras en pie y los módulos de cada barra: con las mismas, la red es la misma."""
+        return (frozenset((a, i) for a, h in self.hechas.items() for i in h - self.retiradas[a]
+                          if self.acciones[a][i].tipo != 'banco'),
+                frozenset((a, b, n) for a, por in self.modulos.items() for b, n in por.items()))
+
     def _medir(self) -> None:
-        self.estado, self.por_zona, self.estado_maxima, self.por_zona_maxima = self.medir_grafo(self.grafo, self.agregados)
+        # 114:RF-168: el 80 % del entrenamiento se iba en volver a medir la red entera en estados ya medidos (la de
+        # partida, en cada episodio). Cada medida se guarda por las obras en pie; medir no depende de cómo se llegó.
+        clave = self.clave_estado()
+        if clave not in self._medidas:
+            if len(self._medidas) >= MEDIDAS_MAX:
+                self._medidas.pop(next(iter(self._medidas)))
+            self._medidas[clave] = self.medir_grafo(self.grafo, self.agregados)
+        self.estado, self.por_zona, self.estado_maxima, self.por_zona_maxima = self._medidas[clave]
 
     def reiniciar(self) -> None:
         self.grafo = copy.deepcopy(dict(self.original))
@@ -1070,6 +1257,8 @@ class EntornoObras:
         self.tope_valle: dict[str, int] = {}
         self.bancos_cerrados: dict[str, bool] = dict.fromkeys(self.zonas, False)
         self.agregados: dict[str, float] = {}
+        #: 114:RF-162: las obras que se probaron y se retiraron porque creaban una sobretensión.
+        self.retiradas: dict[str, set[int]] = {a: set() for a in self.zonas}
         self.costo = 0.0
         self.pasos = 0
         self._medir()
@@ -1124,11 +1313,14 @@ class EntornoObras:
         mascaras = {a: self.mascara(a) for a in elegidas}
         antes = (self.estado, self.por_zona, self.estado_maxima, self.por_zona_maxima)
         bancos: dict[str, Accion] = {}
+        fotos: dict[str, dict[str, Any]] = {}
         for agente, indice in elegidas.items():
             if indice == NINGUNA:
                 continue
             if not mascaras[agente][indice]:
                 raise EntornoError(f'{agente}: la acción {indice} está fuera de su máscara')
+            if self.acciones[agente][indice - 1].tipo != 'banco':
+                fotos[agente] = foto_de_obra(self.grafo, self.acciones[agente][indice - 1])
             gasto += self._aplicar(agente, indice - 1)
             if self.acciones[agente][indice - 1].tipo == 'banco':
                 bancos[agente] = self.acciones[agente][indice - 1]
@@ -1147,6 +1339,15 @@ class EntornoObras:
                 self.bancos_cerrados[agente] = True
                 self._quitar_banco(agente, x)
                 gasto -= x.costo
+                quitados.append(agente)
+        # 114:RF-162: una sección, terna o regulador que crea una sobretensión se descarta, como la variante que no pasa
+        # ``cumple_en_valle``: queda probada, no se paga y se abre el escalón siguiente. Si se quedaba, ninguna acción
+        # posterior bajaba la tensión y el episodio ya no podía llegar a norma.
+        for agente, foto in fotos.items():
+            if self.por_zona[agente].sobretension > antes[1][agente].sobretension + RUIDO_PU:
+                retirar_obra(self.grafo, foto)
+                self.retiradas[agente].add(elegidas[agente] - 1)
+                gasto -= self.acciones[agente][elegidas[agente] - 1].costo
                 quitados.append(agente)
         if quitados:
             self._medir()
@@ -1179,7 +1380,7 @@ class EntornoObras:
     def obras(self) -> list[str]:
         salida = []
         for a, h in self.hechas.items():
-            for i in h:
+            for i in h - self.retiradas[a]:
                 x = self.acciones[a][i]
                 # Un módulo de banco por entrada, como las lee la web y la puerta (``a:tipo:elemento``).
                 n = self.modulos[a].get(x.elemento, 1) if x.tipo == 'banco' else 1

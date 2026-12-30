@@ -73,7 +73,8 @@ def proponer_mappo_en_sombra(grafo: Mapping[str, Any], p: ParametrosAgente, poli
     nombre = nombres_de_agente(grafo)
     # 114:RF-114: la política por fases se entrenó con ``EntornoObras(por_fases=True)``; con la medida equilibrada un
     # ramal monofásico al 140 % en su fase (46 % equilibrado) salía en norma y la sombra no proponía su obra.
-    base = EntornoObras(grafo, zonas, p.obras, modos=modos, protegidos=protegidos,
+    # 114:RF-166: y con el valle, que ve al aprender.
+    base = EntornoObras(grafo, zonas, p.obras, modos=modos, protegidos=protegidos, factor_valle=p.factor_valle,
                         por_fases=bool(getattr(politica, 'fases', False)))
     plano = EntornoPlano(base)
     plano.reiniciar()

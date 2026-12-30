@@ -39,6 +39,7 @@ from .madrl_obras import (
     Lagrange,
     ParametrosObras,
     aplicar,
+    con_automaticos,
 )
 from .masac_entorno import OBRAS_DE_ALIMENTADOR
 
@@ -180,14 +181,16 @@ class PlanosPorAnio:
     Lagrange (074:RF-27), como el entorno por años de MASAC."""
 
     def __init__(self, grafo: Mapping[str, Any], parametros: ParametrosObras, datos: AniosPide, retraso: Any = None,
-                 *, semilla: int, zonas: Mapping[str, Sequence[str]], factor_valle: float | None = None) -> None:
+                 *, semilla: int, zonas: Mapping[str, Sequence[str]], factor_valle: float | None = None,
+                 por_fases: bool = False) -> None:
+        grafo = con_automaticos(grafo)                                  # 114:RF-161: de la red leída, no de la del año
         self.original, self.p, self.datos, self.retraso = grafo, parametros, datos, retraso
         self.zonas = {a: list(n) for a, n in zonas.items()}
-        self.factor_valle = factor_valle
+        self.factor_valle, self.por_fases = factor_valle, bool(por_fases)
         self.semilla = int(semilla)
         self.lagrange = Lagrange()
         self._demanda = FactoresPorAnio(datos.factores, datos.anio_base)
-        base = EntornoObras(grafo, self.zonas, parametros, factor_valle=factor_valle)
+        base = EntornoObras(grafo, self.zonas, parametros, factor_valle=factor_valle, por_fases=self.por_fases)
         self.aprobadas: list[tuple[int, str, Accion, int]] = []
         faltan = []
         for v in datos.vinculantes:
@@ -224,7 +227,7 @@ class PlanosPorAnio:
                     nodo['banco_q_mvar'] = float(nodo.get('banco_q_mvar') or 0.0) + q
                 hechas.append((agente, accion, modulos))
             e = _ObrasConAprobadas(g, self.zonas, self.p, lagrange=self.lagrange, factor_valle=self.factor_valle,
-                                   aprobadas=hechas)
+                                   por_fases=self.por_fases, aprobadas=hechas)
             self._planos[clave] = EntornoPlano(e)
         return self._planos[clave]
 
