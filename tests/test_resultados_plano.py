@@ -32,9 +32,9 @@ def _resultados():
     return importlib.import_module('convertersmartgrid.adaptadores.resultados_plano')
 
 
-def _red(tmp_path, layout='reducido'):
+def _red(tmp_path, layout='reducido', seed=None):
     """El alimentador con más tramos de un export sorteado: su modelo y su vista."""
-    seed = random.SystemRandom().randrange(1, 2 ** 31)
+    seed = seed or random.SystemRandom().randrange(1, 2 ** 31)
     spec = ExportSpec(feeders=random.Random(seed).randint(2, 4), seed=seed, layout=layout, sections_per_feeder=6,
                       switches_per_feeder=2)
     ds = load_export(spec, tmp_path / f'export_{seed}')
@@ -141,22 +141,31 @@ def test_111_rf17_digsilent_con_licencia_y_proyecto_vinculado_si_no_el_abierto()
 
 # ------------------------------------------------------------------------------------------ capas (T10)
 
-def _base(tmp_path, layout='reducido'):
+def _tension_del_elemento(b):
+    """111:RF-37 — la tensión que se pinta de una barra: con flujo por fases, la de la fase más lejos de 1 p.u. (la banda
+    por defecto, 0,95 a 1,05, está centrada ahí); sin fases, la del oráculo. ``u_pu`` es la menor de las fases: con A
+    0,999984 y C 1,000022, la que se pinta es C."""
+    fases = list((b.get('u_pu_fases') or {}).values())
+    return max(fases, key=lambda u: abs(u - 1.0)) if fases else b['u_pu']
+
+
+def _base(tmp_path, layout='reducido', seed=None):
     rp = _resultados()
-    modelo, v, seed = _red(tmp_path, layout)
+    modelo, v, seed = _red(tmp_path, layout, seed)
     r = rp.estudiar(modelo, v, None, caso='Caso base', revision='rev-1')
     assert r['convergio'], (seed, r['mensajes'])
     return rp, modelo, v, r
 
 
-@pytest.mark.parametrize('layout', LAYOUTS)
-def test_111_rf10_cada_capa_lleva_su_unidad_umbral_caso_y_motor(tmp_path, layout):
+# 300026: una barra con la fase C por encima de 1 p.u. y más lejos que la menor (CI del 2026-12-31); los demás, sorteados.
+@pytest.mark.parametrize(('layout', 'semilla'), [*((x, None) for x in LAYOUTS), ('reducido', 300026)])
+def test_111_rf10_cada_capa_lleva_su_unidad_umbral_caso_y_motor(tmp_path, layout, semilla):
     """111:RF-10, 111:RF-18 — tensión por barra, corriente y cargabilidad por tramo y estado de cada equipo, con su
     leyenda: magnitud, unidad, umbral y su origen, caso, revisión y motor; junto a cada valor, el motor."""
     rp = _resultados()
     assert hasattr(rp, 'capas'), 'falta resultados_plano.capas'
     from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO
-    _rp, _modelo, _v, r = _base(tmp_path, layout)
+    _rp, _modelo, _v, r = _base(tmp_path, layout, semilla)
     c = rp.capas(r, limites=LIMITES_POR_DEFECTO, revision='rev-1', caso='Caso base')
     assert c['pintable'] and set(c['capas']) == {'tension', 'corriente', 'cargabilidad', 'estado'}
     unidades = {'tension': 'p.u.', 'corriente': 'A', 'cargabilidad': '%', 'estado': ''}
@@ -169,7 +178,9 @@ def test_111_rf10_cada_capa_lleva_su_unidad_umbral_caso_y_motor(tmp_path, layout
     tension = {e['codigo']: e for e in c['capas']['tension']['elementos']}
     assert c['capas']['tension']['leyenda']['umbral'] == {'min': 0.95, 'max': 1.05}
     for codigo, b in r['barras'].items():
-        assert tension[codigo]['valor'] == b['u_pu']
+        assert tension[codigo]['valor'] == pytest.approx(_tension_del_elemento(b), abs=1e-9), (codigo, b)
+    if semilla:
+        assert any(_tension_del_elemento(b) != b['u_pu'] for b in r['barras'].values()), 'el sorteo ya no trae el caso'
     carga = {e['codigo']: e for e in c['capas']['cargabilidad']['elementos']}
     assert c['capas']['cargabilidad']['leyenda']['umbral'] == {'max': 100.0}
     for codigo, t in r['tramos'].items():
@@ -267,12 +278,13 @@ def _variante(rp, modelo, v, tmp_path):
     return rp.estudiar(modelo, v, var), m['codigo']
 
 
-def test_111_rf12_comparar_dos_casos_elemento_a_elemento_sobre_el_mismo_plano(tmp_path):
+@pytest.mark.parametrize('semilla', [None, 300026])
+def test_111_rf12_comparar_dos_casos_elemento_a_elemento_sobre_el_mismo_plano(tmp_path, semilla):
     """111:RF-12 — la diferencia de cada magnitud por elemento (B menos A), con la banda de cada caso."""
     rp = _resultados()
     assert hasattr(rp, 'comparar'), 'falta resultados_plano.comparar'
     from convertersmartgrid.aplicacion.estudios_pf import LIMITES_POR_DEFECTO
-    _rp, modelo, v, a = _base(tmp_path)
+    _rp, modelo, v, a = _base(tmp_path, seed=semilla)
     b, maniobra = _variante(rp, modelo, v, tmp_path)
     d = rp.comparar(a, b, limites=LIMITES_POR_DEFECTO)
     assert d['comparable'] and d['mismo_motor'] and d['aviso_motores'] is None
@@ -281,9 +293,10 @@ def test_111_rf12_comparar_dos_casos_elemento_a_elemento_sobre_el_mismo_plano(tm
     por = {(e['magnitud'], e['codigo']): e for e in d['elementos']}
     for codigo, x in a['barras'].items():
         e = por[('tension', codigo)]
-        y = b['barras'][codigo]['u_pu']
-        assert e['a'] == x['u_pu'] and e['b'] == y
-        assert e['diferencia'] == (None if x['u_pu'] is None or y is None else pytest.approx(y - x['u_pu']))
+        ta, tb = _tension_del_elemento(x), _tension_del_elemento(b['barras'][codigo])
+        assert e['a'] == (None if ta is None else pytest.approx(ta, abs=1e-9)), (codigo, x)
+        assert e['b'] == (None if tb is None else pytest.approx(tb, abs=1e-9)), (codigo, b['barras'][codigo])
+        assert e['diferencia'] == (None if ta is None or tb is None else pytest.approx(tb - ta))
         assert {e['banda_a'], e['banda_b']} <= {'baja', 'normal', 'alta', 'sin_tension'}
     e = por[('estado', maniobra)]
     assert e['a'] != e['b'] and e['diferencia'] is None
