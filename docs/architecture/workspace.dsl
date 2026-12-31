@@ -1,4 +1,4 @@
-workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 658 módulos de Python en 39 subsistemas." {
+workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta entregables. Cifras del catálogo generado (spec 090) en la revisión fc2ac64d, 25-11-2026: 661 módulos de Python en 39 subsistemas." {
 
     // Las relaciones de componentes no se suben solas a los contenedores: cada vista muestra solo lo declarado.
     !impliedRelationships false
@@ -142,14 +142,14 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Interfaz: nube y correo"
                     }
                 }
-                cmpInterfazAsistente = component "Asistente en la web" "Órdenes, equipo, monitor, tarjeta del operador y aprendizaje (11 ficheros)." "React + TypeScript" {
+                cmpInterfazAsistente = component "Asistente en la web" "Órdenes, equipo, monitor, tarjeta del operador y aprendizaje (13 ficheros)." "React + TypeScript" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/frontend/src/features/asistente"
                     tags "Web"
                     properties {
                         "Subsistemas" "Interfaz: asistente"
                     }
                 }
-                cmpInterfazPruebas = component "Pruebas de la interfaz" "Pruebas sin navegador de las pestañas y de la lógica (67 ficheros)." "Node test runner" {
+                cmpInterfazPruebas = component "Pruebas de la interfaz" "Pruebas sin navegador de las pestañas y de la lógica (68 ficheros)." "Node test runner" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/tree/fc2ac64db270bb6680e3d81f69c07436a1d81344/frontend/test"
                     tags "Web"
                     properties {
@@ -175,7 +175,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                 tags "API"
             }
 
-            api = container "API web" "REST y WebSocket: 310 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
+            api = container "API web" "REST y WebSocket: 312 rutas y 13 del VNR-GIS. Valida pedidos y coordina trabajos; no calcula." "FastAPI / Python 3.12" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/presentacion/web/app.py"
                 tags "API"
                 cmpWeb = component "Web" "Rutas, servicios, colas, seguridad, custodia, doctor, soporte y las API del PIT, VAD, VNR, normativa, nube y correo (47 ficheros)." "Python" {
@@ -371,7 +371,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             optimizer = container "Obras y optimización" "Escalera de bancos, sección y terna, Optuna y NSGA-II; DIgSILENT confirma cada obra." "Python + NumPy + Optuna" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/escalera_optima.py"
                 tags "AI"
-                cmpObras = component "Obras y optimización" "Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización (51 ficheros)." "Python" {
+                cmpObras = component "Obras y optimización" "Escalera, troncal, perfil de tensión, reguladores, obras integrales y optimización (53 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/obras_pf.py"
                     tags "AI"
                     properties {
@@ -662,7 +662,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
             modelGovernance = container "Gobierno de modelos" "Registro de candidatos, puertas, puntero en uso, un turno de GPU para toda la máquina y ciclo de aprendizaje." "Python + JSON + SHA-256" {
                 url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                 tags "AI"
-                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (36 ficheros)." "Python" {
+                cmpGobierno = component "Gobierno de modelos" "Registro, coordinador de entrenamiento, GPU, contratos de aprendizaje y arnés de evaluación (37 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/src/convertersmartgrid/aplicacion/model_registry.py"
                     tags "AI"
                     properties {
@@ -735,7 +735,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Subsistemas" "Herramientas: operación, datos y aceptación"
                     }
                 }
-                cmpHerrModelos = component "Modelos, asistente y MADRL" "Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL (44 ficheros)." "Python" {
+                cmpHerrModelos = component "Modelos, asistente y MADRL" "Entrenamientos y auditorías del gemelo, del asistente, del pronóstico y del piloto MADRL (45 ficheros)." "Python" {
                     url "https://github.com/Mac-Tapia/ConverterSmartGrid/blob/fc2ac64db270bb6680e3d81f69c07436a1d81344/tools/digital_twin_entrenar.py"
                     tags "AI"
                     properties {
@@ -762,7 +762,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T76"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T76, 114 T84 [Colab]"
                     }
                 }
                 agtMappoGat = component "MAPPO-GAT" "Agente mappo_gat (074, 114:RF-55): GATv2 compartida y PPO lagrangiano; propone obra a obra la escalera en sombra; se entrena en Colab o a mano." "PyTorch: GATv2 + PPO" {
@@ -774,7 +774,7 @@ workspace "ConverterSmartGrid" "Arquitectura C4 navegable desde fuentes hasta en
                         "Estado real" "en sombra (propone y no actúa)"
                         "En uso" "ninguno: propone en sombra, fuera del ciclo y del registro (050 T12)"
                         "Desde" "—"
-                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T12, 074 T8, 074 T14, 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T76"
+                        "Evidencia" "sin candidato en _asistente/model_registry; tareas abiertas: 074 T12, 074 T8, 074 T14, 114 T2, 114 T5, 114 T6, 114 T12, 114 T14, 114 T15, 114 T8, 114 T16, 114 T17, 114 T18, 114 T19, 114 T20, 114 T21 [Colab], 114 T27 [Colab], 114 T28, 114 T39, 114 T40, 114 T53, 114 T57, 114 T61 [Colab], 114 T63, 114 T64, 114 T65, 114 T66, 114 T67, 114 T76, 114 T84 [Colab]"
                     }
                 }
                 pzDirector = component "Director de los agentes" "Une las versiones de cada propuesta: el oráculo o el flujo físico, la proyección aceptada y el crecimiento de fijos, y la explicación del asistente (114:RF-45 a RF-54)." "Python" {

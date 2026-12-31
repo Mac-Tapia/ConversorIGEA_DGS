@@ -1322,6 +1322,7 @@ SIN_PUERTA_AUTOMATICA: dict[str, str] = {}
 # La puerta conjunta compara con el miembro activo por la medida de su examen.
 METRICAS_CONJUNTAS.update({'asistente_redaccion': {'perdida_prueba': 'baja'},
                            'asistente_conocimiento': {'acierto_cita': 'alta'},
+                           'masac_operacion': {'retorno': 'alta'},                       # 114:RF-184
                            'asistente_ordenes_llm': {'acierto_tarea': 'alta', 'f1_datos': 'alta'}})
 
 

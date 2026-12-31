@@ -402,3 +402,5 @@ nunca limita lo local (RF-16) y debe aprovechar Colab Pro («si no, de nada serv
   cada una, no los ficheros. Hecho cuando: `pytest tests/test_criterios_reentreno.py -k rf185` pasa, en rojo sin el cambio.
 - [x] T66 COMPARAR-CON-LO-ENTRENADO (27-12). RF-186. Un paquete preparado que nunca se entrenó no impide preparar otro.
   Hecho cuando: `pytest tests/test_criterios_reentreno.py -k rf186` pasa, en rojo sin el cambio.
+- [x] T67 AGENTE-DE-OPERACION (30-12). RF-187. La familia del agente que opera el conversor, en el panel, el cuaderno, la
+  puerta local y los criterios. Hecho cuando: `pytest tests/test_agente_operacion.py -k rf187` pasa.

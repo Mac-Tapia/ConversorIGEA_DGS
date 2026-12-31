@@ -1158,6 +1158,13 @@ def proceso_pendiente(identidad: dict | None) -> bool:
 TRABAJOS_TERMINADOS = 'terminados.jsonl'
 
 
+def registro_de_terminados() -> Path:
+    """El registro de los trabajos terminados de esta web (065:RF-28: registros/trabajos)."""
+    from ...dominio.runtime_paths import ruta_componente
+
+    return ruta_componente('_trabajos') / TRABAJOS_TERMINADOS
+
+
 def _ficheros_del_resultado(resultado: Any) -> list[str]:
     """Los ficheros que nombra el resultado de un trabajo (sus informes y libros), sin su contenido."""
     if not isinstance(resultado, dict):

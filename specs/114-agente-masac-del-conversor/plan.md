@@ -229,3 +229,23 @@ ese `tasks.md`, y este plan se integra con `feat/ia-control-0712` o después de 
   2023, arXiv 2303.05479).
 - Recompensa multiobjetivo y Pareto: Hayes et al. (AAMAS journal 36, 2022, DOI 10.1007/s10458-022-09552-y).
 - Las referencias que son preprints o talleres (MOMAland, SMALL, gridfm-datakit) orientan, no deciden.
+
+## El agente de operación (RF-177 a RF-186)
+
+- Dominio: `dominio/operacion_conversor.py` (tareas, causas y correcciones; las dependencias salen de
+  `contratos_modulos.MODULOS` y los fallos de la red de `dec_pomdp_conversor.FALLOS`). Simulador:
+  `adaptadores/operacion_entorno.py`, sobre `acciones_conversor.AccionesConversor`. Política, examen y propuesta:
+  `adaptadores/operacion_politica.py`. Orden: `tools/agente_operacion.py`.
+- Los fallos se sortean con la misma probabilidad: el registro de la web tenía 8 fallos en 117 trabajos el 2026-12-30 y
+  ninguno de un módulo del agente, así que no hay con qué estimar otra. Los pesos de la recompensa son decisiones de
+  diseño y quedan en el manifiesto. Descartado aprender del registro sin simulador, por esos mismos números.
+- Las dos reglas de referencia resuelven todos los encargos del simulador: lo que la política puede aportar es costo
+  (correcciones y diagnósticos de menos), y su acierto fuera del simulador solo lo dirá el marcador de la web (RF-185).
+- El actor y los críticos parten de lo que hacen las dos reglas (`calentamiento`) y la máscara del corrector solo deja lo
+  que puede resolver ese fallo. Sin eso, tres semillas de 3000 episodios no pasaban la puerta: con la causa a la vista
+  probaban correcciones ajenas y olvidaban los síntomas poco frecuentes (2026-12-30).
+- Mientras explora, la mitad de cada lote son demostraciones, que se imitan solo donde el crítico las ve mejores
+  (`parte_previas`, `peso_imitacion`). Sin eso el retorno se hundía en una de cada dos semillas. Las obras no lo usan.
+- Confirmado con tres semillas que no se usaron para elegir el ajuste (21, 22 y 23), 3000 episodios en CPU: las tres pasan
+  la puerta; en los 300 encargos reservados ganan en retorno 0,10 a 0,12 a la secuencia y 0,03 a 0,06 a diagnosticar antes.
+- El arreglo de código (RF-186) usa `asistente/mejoras.py`: rama en su worktree, y ni fusiona ni sube.

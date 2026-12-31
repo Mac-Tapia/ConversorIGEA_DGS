@@ -22857,7 +22857,6 @@ def asistente_director(ws: Workspace, proyecto: str | None = None, alimentadores
     cualquier orden (026:RF-8): el director no ejecuta nada ni elige obras. El proyecto y los alimentadores se contrastan
     con los del espacio, para que el LLM no reciba ni devuelva algo que aquí no existe."""
     from ...aplicacion import director_agentes as da
-    from ...aplicacion.asistente.equipo import GobiernoEquipo
 
     vocab = asistente_vocabulario(ws)
     proyecto = (proyecto or '').strip() or None
@@ -22903,9 +22902,18 @@ def asistente_director(ws: Workspace, proyecto: str | None = None, alimentadores
            'avisos': avisos, 'plan': None}
     if decision.tarea:
         out['agente'] = _el_agente_ante_la_tarea(ws, decision.tarea, estado)                # 114:RF-117
+    out['plan'] = plan_propuesto(ws, decision, estado)
+    return out
+
+
+def plan_propuesto(ws: Workspace, decision: Any, estado: Mapping[str, Any]) -> dict | None:
+    """114:RF-121, RF-185: lo que proponen el director o el agente, como plan guardado que espera al operador."""
+    from ...aplicacion import director_agentes as da
+    from ...aplicacion.asistente.equipo import GobiernoEquipo
+
     plan = da.plan_del_asistente(decision, estado)
     if plan is None:
-        return out
+        return None
     extras: dict = {'_trabajos': []}
     _asistente_requisitos(ws, plan, extras)
     extras.pop('_trabajos')
@@ -22914,8 +22922,39 @@ def asistente_director(ws: Workspace, proyecto: str | None = None, alimentadores
     publico['equipo'] = gobierno.publico()
     publico.update(avisos=list(plan.avisos), razonamiento=list(plan.razonamiento))
     _asistente_guardar_plan(ws, plan, extras, gobierno)
-    out['plan'] = publico
-    return out
+    return publico
+
+
+def agente_arreglar(ctx: JobContext, registro: Sequence[str], *, pedir=None) -> dict:
+    """114:RF-186: el modelo local escribe el arreglo del fallo de un trabajo, en una rama aparte y con sus pruebas. El
+    operador lo pide y lo decide (026:RF-28); nada se fusiona ni se sube."""
+    from ...aplicacion.asistente import mejoras
+    from ...dominio.edicion import exigir_desarrollo
+
+    exigir_desarrollo()
+    if pedir is None:
+        from ...aplicacion.asistente.ollama import cliente_configurado
+
+        cliente = cliente_configurado(tiempo_max_s=600.0)
+        if cliente.modelos() is None:
+            raise UserError('Ollama no responde: ábralo para que proponga el arreglo.')
+
+        def pedir(sistema: str, instruccion: str) -> str | None:
+            return cliente.redactar(sistema, instruccion, temperatura=0.0, max_nuevos=4000, repeat_penalty=1.0)
+    ctx.progress(0, 1, 'Escribiendo el arreglo y corriendo sus pruebas')
+    with recibo_directo('mejoras.arreglo', responsable='operador', decision='peticion_del_operador',
+                        entradas={'lineas': len(registro)}) as evidencia:
+        try:
+            fila = mejoras.preparar_arreglo(project_root(), '\n'.join(registro), pedir)
+        except mejoras.PropuestaInvalida as exc:
+            raise UserError(f'Sin arreglo: {exc}.') from exc
+        evidencia['salida'] = {'propuesta': fila['id'], 'suite': fila['suite']}
+    pasa = fila['suite']['codigo'] == 0
+    ctx.log(f"Arreglo {fila['id']} en la rama {fila['rama']}: " + ('pasa sus pruebas.' if pasa else
+                                                                 f"no pasa sus pruebas ({fila['suite']['resumen']})."))
+    ctx.progress(1, 1, 'Arreglo propuesto')
+    return {'propuesta': fila['id'], 'titulo': fila['titulo'], 'motivo': fila['motivo'], 'pasa': pasa,
+            'pruebas': fila['suite']['resumen']}
 
 
 def _el_agente_ante_la_tarea(ws: Workspace, tarea: str, estado: Mapping[str, Any]) -> dict:
@@ -23849,7 +23888,8 @@ _REGISTROS_DE_CRITERIO.update({'clasificador_informes': ('clasificador',),
                                'asistente_redaccion': ('asistente_redaccion',),
                                'asistente_conocimiento': ('asistente_conocimiento',),
                                'pinn_fases': ('pinn_fases',),
-                               'multitarea_red': ('multitarea_red',)})        # 118:RF-102
+                               'multitarea_red': ('multitarea_red',),         # 118:RF-102
+                               'masac_operacion': ('masac_operacion',)})      # 113:RF-187
 
 
 def _filas_desde(filas: list[dict], desde: str | None) -> list[dict]:
@@ -23937,7 +23977,23 @@ def _cuentas_de_familias_nuevas(en_uso: dict[str, tuple[bool, str | None]],
         'asistente_conocimiento': (cambiadas, 0, None),
         'pinn_fases': (nuevos_fases, al_fases, None, revisar_fases),
         'multitarea_red': (*_tareas_multitarea_desde(en_uso['multitarea_red'][1]), None),
+        'masac_operacion': (*_trabajos_del_agente_nuevos(), None),
     }
+
+
+def trabajos_del_agente() -> int:
+    """113:RF-187: los trabajos terminados de los módulos que opera el agente."""
+    from ...adaptadores.operacion_politica import datos_de_trabajos, leer_jsonl
+    from .jobs import registro_de_terminados
+    return datos_de_trabajos(leer_jsonl(registro_de_terminados()))[0]['trabajos']
+
+
+def _trabajos_del_agente_nuevos() -> tuple[int, int]:
+    """113:RF-187: los trabajos terminados desde el último paquete que se preparó, y los que llevaba."""
+    from ...aplicacion.entrenamiento_remoto import leer_preparados
+
+    antes = int((leer_preparados(registro_colab()).get('masac_operacion') or {}).get('ejemplos') or 0)
+    return max(0, trabajos_del_agente() - antes), antes
 
 
 def _tareas_multitarea_desde(desde: str | None) -> tuple[int, int]:

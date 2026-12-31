@@ -661,3 +661,16 @@ CPU, ninguna tarea cambia de estado porque a todas les falta DIgSILENT, Colab o 
       episodios en norma mientras aprende: de 13 de 60 a 49 de 60 en el sistema de 25 agentes y 50 de 50 en el menor.
       (RF-170 a RF-176)
       Hecho cuando: `pytest tests/test_entorno_obras_completo.py` pasa.
+- [x] T79. El simulador del conversor: tareas, dependencias, fallos, correcciones, recompensa y combinaciones reservadas.
+      (RF-177, RF-178, RF-179, RF-181, RF-182)
+      Hecho cuando: `pytest tests/test_agente_operacion.py` pasa.
+- [x] T80. MASAC sobre el simulador, con los datos de los trabajos sin nombres. (RF-180, RF-183)
+      Hecho cuando: `pytest tests/test_agente_operacion.py -k "rf180 or rf183"` pasa.
+- [x] T81. La puerta local, en encargos que no entrenó y frente a dos reglas. (RF-184)
+      Hecho cuando: `pytest tests/test_agente_operacion.py -k rf184` pasa.
+- [x] T82. La propuesta en la web, en prueba y como plan que confirma el operador. (RF-185)
+      Hecho cuando: `pytest tests/test_agente_operacion_web.py -k rf185` pasa.
+- [x] T83. El arreglo del código de un trabajo fallido, en su rama y con una prueba que reproduce el fallo. (RF-186)
+      Hecho cuando: `pytest tests/test_agente_operacion_web.py -k rf186` pasa.
+- [ ] T84. (Colab) El agente de operación entrenado en la H100 y examinado aquí. (RF-180, RF-184)
+      Hecho cuando: su candidato traído de Colab tiene la decisión de su puerta local en el registro de modelos.

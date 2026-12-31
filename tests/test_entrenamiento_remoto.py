@@ -229,6 +229,7 @@ _FAMILIAS_T8 = {
     'clasificador_informes': 'en_origen',
     'pinn_fases': 'en_origen',
     'multitarea_red': 'en_origen',                                                   # 118:RF-106
+    'masac_operacion': 'en_origen',                                                  # 113:RF-187
 }
 _RAIZ = Path(__file__).resolve().parents[1]
 
@@ -310,7 +311,8 @@ def test_un_solo_entrenamiento_completo_cubre_todas_las_familias():
                                 'interprete_ordenes_cruzada',
                                 'pronostico_demanda', 'madrl_obras', 'masac_obras', 'pinn_gemelo',
                                 # 113:RF-140 a RF-149 (08-12): las que faltaban
-                                'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'}
+                                'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red',
+                                'masac_operacion'}                                   # 113:RF-187 (30-12)
     fuente = (_RAIZ / 'src/convertersmartgrid/aplicacion/entrenamiento_remoto.py').read_text(encoding='utf-8')
     assert 'digital_twin_temporal_entrenar.py' in fuente and 'libros' in fuente, 'la GRU temporal, fuera con su motivo'
     cuaderno = json.loads((_RAIZ / er.CUADERNO).read_text(encoding='utf-8'))
@@ -861,7 +863,8 @@ def test_el_boton_prepara_masac_con_la_red_y_los_limites_del_modo_sombra(web_col
     assert parametros.obras.banco_mvar == pytest.approx(0.3)
 
 
-@pytest.mark.parametrize('familia', ['asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'])
+@pytest.mark.parametrize('familia', ['asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red',
+                                     'masac_operacion'])
 def test_118_rf108_el_boton_prepara_cada_familia_nueva(web_colab, tmp_path, monkeypatch, familia):
     """118:RF-108 — el panel ofrecía estas familias y su botón acababa en «aún no se prepara desde la web»: la función
     que da su dataset no la llamaba nadie. Aquí, por la web entera hasta el paquete en Drive."""
@@ -869,7 +872,8 @@ def test_118_rf108_el_boton_prepara_cada_familia_nueva(web_colab, tmp_path, monk
 
     from convertersmartgrid.presentacion.web import entrenar_colab as ec
 
-    assert set(ec.FAMILIAS_NUEVAS) == {'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red'}
+    assert set(ec.FAMILIAS_NUEVAS) == {'asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red',
+                                       'masac_operacion'}
     conjunto = tmp_path / 'gemelo' / 'multitarea' / 'c1'
     conjunto.mkdir(parents=True)
     (conjunto / 'manifiesto.json').write_text(json.dumps({'tareas': []}), encoding='utf-8')
@@ -879,6 +883,7 @@ def test_118_rf108_el_boton_prepara_cada_familia_nueva(web_colab, tmp_path, monk
         monkeypatch.setattr(ec, '_dataset_ordenes_llm', lambda _c, _d: (conjunto, {}))
         monkeypatch.setattr(ec, '_dataset_informes', lambda _c, _d: (conjunto, {}))
         monkeypatch.setattr(ec, '_dataset_pinn', lambda _c, _d, _a=None: (conjunto, {}))
+        monkeypatch.setattr(ec, '_dataset_operacion', lambda _d: (conjunto, {}))
     c, wid = web_colab
     ruta = f'/api/workspaces/{wid}/entrenamiento/colab'
     p = c.post(ruta + '/previa', json={'familia': familia})
@@ -1727,7 +1732,7 @@ def test_050_rf71_cada_familia_del_ciclo_dice_su_familia_de_colab_o_por_que_no()
         assert bool(fila.get('colab')) != bool(fila.get('motivo')), familia
         assert set(fila.get('colab') or ()) <= set(er.FAMILIAS), familia
     cubiertas = {f for fila in FAMILIA_COLAB.values() for f in fila.get('colab') or ()}
-    otras = {'pronostico_demanda', 'madrl_obras', 'masac_obras', 'multitarea_red'}            # fuera del ciclo común: las vinculadas
+    otras = {'pronostico_demanda', 'madrl_obras', 'masac_obras', 'multitarea_red', 'masac_operacion'}  # fuera del ciclo común: las vinculadas
     assert set(er.FAMILIAS) - cubiertas == otras
 
 

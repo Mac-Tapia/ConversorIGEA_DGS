@@ -790,6 +790,30 @@ con ellas cuando están completas; sin ellas, mide con los límites declarados d
 - RF-176: CUANDO ningún agente de MASAC actúe en un paso, EL SISTEMA no ofrecerá «nada» en el siguiente al alimentador
   fuera de norma que tenga una obra posible.
 
+### El agente que opera el conversor (usuario, 2026-12-30: «los agentes deben controlar, ejecutar código, corregir los fallos del conversor»; aprobado con sus límites)
+
+- RF-177: EL SISTEMA dará al agente de operación las tareas del catálogo que dejan hecho un módulo del conversor (de la
+  conversión al PIDE, el PIT, el VAD y el VNR), con las dependencias que declaran los contratos de los módulos.
+- RF-178: EL SISTEMA ofrecerá al agente solo las correcciones que pueden resolver el fallo que ve, y no le ofrecerá
+  entregar el caso al operador mientras quede una por probar, salvo que el arreglo de código no haya pasado sus pruebas.
+- RF-179: EL SISTEMA enseñará al agente en un simulador en que cada tarea pasa por las puertas reales del conversor y solo
+  el trabajo es simulado, sin DIgSILENT y sin escribir nada.
+- RF-180: EL SISTEMA entrenará la operación con MASAC, con un agente que elige la tarea y otro que corrige, y elegirá la
+  mejor política en encargos de entrenamiento distintos de los que la enseñaron, tras partir de lo que hacen las reglas.
+- RF-181: EL SISTEMA reservará para el examen una de cada cinco combinaciones de entregable, fuente y causa del fallo, y
+  no las usará al entrenar.
+- RF-182: EL SISTEMA premiará al agente por dejar hecho lo pedido y le cobrará el tiempo de cada trabajo, el uso de
+  DIgSILENT, las tareas ajenas al encargo y las correcciones que no resuelven.
+- RF-183: EL SISTEMA tomará de los trabajos terminados de la web solo su módulo, su estado, su síntoma y su duración, sin
+  textos de error, parámetros ni espacios.
+- RF-184: SI la política resuelve menos encargos reservados que las reglas de referencia, no gana en retorno a la
+  secuencia actual o pierde frente a diagnosticar siempre antes, ENTONCES EL SISTEMA no la pondrá en uso y dirá por qué.
+- RF-185: MIENTRAS el agente de operación esté en prueba, EL SISTEMA mostrará el paso que propone junto al que haría hoy
+  el conversor, lo dejará como plan que espera la confirmación del operador y contará cuántos pasos acertó en los
+  trabajos reales.
+- RF-186: CUANDO el operador pida el arreglo de un trabajo que falló por el código, EL SISTEMA lo escribirá con el modelo
+  local en una rama aparte, con una prueba que falla sin el arreglo y pasa con él, sin fusionar ni subir nada.
+
 ## Fuera de alcance
 
 Que el agente sustituya el criterio del ingeniero en lo que se entrega a Osinergmin o al cliente; actuar sin puertas.

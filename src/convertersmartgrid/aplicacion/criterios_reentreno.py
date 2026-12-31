@@ -72,6 +72,8 @@ CRITERIOS.update({
     'asistente_conocimiento': Criterio(1, 0.0, 'fuentes nuevas o cambiadas de la biblioteca y de los antecedentes'),
     'pinn_fases': Criterio(10, 0.2, 'episodios desequilibrados con la tensión de cada fase'),
     # 118:RF-93: su unidad es una calibración confirmada en DIgSILENT.
+    # 113:RF-187: su dato es la duración y el final de cada trabajo; con pocos más, las medianas no cambian.
+    'masac_operacion': Criterio(50, 0.5, 'trabajos terminados en la web'),
     'multitarea_red': Criterio(20, 0.2, 'alimentadores calibrados y confirmados en DIgSILENT'),
 })
 

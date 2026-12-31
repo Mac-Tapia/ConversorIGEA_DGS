@@ -1137,6 +1137,13 @@ class AsistenteDirectorIn(BaseModel):
     modo: str | None = Field(None, max_length=60)
 
 
+class AgenteOperacionIn(BaseModel):
+    """114:RF-185: lo que el operador quiere dejar hecho; el agente propone el paso siguiente."""
+
+    entregable: str = Field(min_length=1, max_length=60)
+    proyecto: str | None = Field(None, max_length=300)
+
+
 class AsistenteCorregirIn(BaseModel):
     """Spec 026, RF-15: lo que el operador corrige del plan."""
 
@@ -3245,6 +3252,33 @@ def create_app(
             return result
 
         return submit(ws, 'asistente_interpretar', 'Director de los agentes', dirigir, lane='asistente')
+
+    @app.post('/api/workspaces/{wid}/asistente/agente-operacion', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def asistente_agente_operacion(wid: str, body: AgenteOperacionIn) -> dict:
+        """114:RF-185: el paso siguiente que propone el agente de operación; aquí no se ejecuta nada."""
+        ws = ws_or_404(wid)
+
+        def proponer(ctx):
+            ctx.progress(0, 1, 'Agente de operación')
+            result = agente_sombra.agente_operacion(ws, body.entregable, body.proyecto)
+            ctx.progress(1, 1, 'Paso siguiente propuesto')
+            return result
+
+        return submit(ws, 'asistente_interpretar', 'Agente de operación', proponer, lane='asistente')
+
+    @app.post('/api/workspaces/{wid}/jobs/{job_id}/arreglo', status_code=202, response_model=JobRespuesta,
+              response_model_exclude_unset=True)
+    def asistente_arreglo(wid: str, job_id: str) -> dict:
+        """114:RF-186: el arreglo del código que hizo fallar un trabajo, en una rama aparte que revisa el operador."""
+        ws, job = ws_or_404(wid), jobs.get(job_id)
+        if job is None or job.workspace_id != ws.id:
+            raise HTTPException(404, 'Trabajo no encontrado.')
+        if job.status != 'failed':
+            raise HTTPException(409, 'Solo se arregla un trabajo que falló.')
+        lineas = jobs.registro(job_id, 400) or []
+        return submit(ws, 'asistente_mejora', f'Asistente · arreglo de «{job.title}»',
+                      lambda ctx: services.agente_arreglar(ctx, lineas), lane='asistente')
 
     def _programar_vectores(ws: Workspace) -> None:
         """047:RF-22: la pregunta ya tiene respuesta con lo que hay; lo que falte, detrás y sin pedirlo.

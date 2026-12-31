@@ -87,7 +87,7 @@ class Decision:
     tarea: str | None
     datos: dict[str, Any]
     explicacion: str
-    #: ``llm`` (válido a la primera), ``autocorreccion`` (válido tras devolverle su error) o ``secuencia``.
+    #: ``llm`` (válido a la primera), ``autocorreccion`` (válido tras devolverle su error), ``secuencia`` o ``agente``.
     origen: str
     errores: tuple[str, ...] = ()
     #: Obras o cambios físicos que propuso el LLM y se rechazaron, dichos.
@@ -364,6 +364,13 @@ def medir_planes(director: Director, estados: Iterable[Mapping[str, Any]],
             'tasa_valida': (cuenta['llm'] + cuenta['autocorreccion']) / total if total else 0.0,
             'tasa_a_la_primera': cuenta['llm'] / total if total else 0.0,
             'tasa_tareas_validas': tareas_validas / total if total else 0.0}
+
+
+def decision_del_agente(tarea: str, estado: Mapping[str, Any], explicacion: str) -> Decision:
+    """114:RF-185: lo que propone el agente de operación, como una decisión del director: el mismo plan que confirma el
+    operador, con los datos del estado y diciendo los que faltan."""
+    datos, faltan = _datos_del_estado(tarea, estado)
+    return Decision(tarea, datos, explicacion, 'agente', faltan=faltan)
 
 
 def plan_del_asistente(decision: Decision, estado: Mapping[str, Any]) -> Plan | None:

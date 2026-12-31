@@ -158,6 +158,34 @@
         "title": "ActualizarRedIn",
         "type": "object"
       },
+      "AgenteOperacionIn": {
+        "description": "114:RF-185: lo que el operador quiere dejar hecho; el agente propone el paso siguiente.",
+        "properties": {
+          "entregable": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Entregable",
+            "type": "string"
+          },
+          "proyecto": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proyecto"
+          }
+        },
+        "required": [
+          "entregable"
+        ],
+        "title": "AgenteOperacionIn",
+        "type": "object"
+      },
       "AgenteProyectoIn": {
         "description": "067:RF-38: la orden trae la huella de la lista que el operador vio.",
         "properties": {
@@ -21796,6 +21824,56 @@
         "summary": "Antes De Lanzar"
       }
     },
+    "/api/workspaces/{wid}/asistente/agente-operacion": {
+      "post": {
+        "description": "114:RF-185: el paso siguiente que propone el agente de operación; aquí no se ejecuta nada.",
+        "operationId": "asistente_agente_operacion_api_workspaces__wid__asistente_agente_operacion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenteOperacionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asistente Agente Operacion"
+      }
+    },
     "/api/workspaces/{wid}/asistente/director": {
       "post": {
         "description": "114:RF-121: el director propone la tarea siguiente con el LLM local; consulta el LLM, así que va en cola\n(065:RF-18). Lo propuesto queda como plan del asistente que espera al operador: aquí no se ejecuta nada.",
@@ -27307,6 +27385,55 @@
           }
         },
         "summary": "Server Path Input"
+      }
+    },
+    "/api/workspaces/{wid}/jobs/{job_id}/arreglo": {
+      "post": {
+        "description": "114:RF-186: el arreglo del código que hizo fallar un trabajo, en una rama aparte que revisa el operador.",
+        "operationId": "asistente_arreglo_api_workspaces__wid__jobs__job_id__arreglo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRespuesta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asistente Arreglo"
       }
     },
     "/api/workspaces/{wid}/load": {

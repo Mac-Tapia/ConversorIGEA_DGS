@@ -76,6 +76,7 @@ TITULOS.update({
     'clasificador_informes': 'Clasificador de informes',
     'pinn_fases': 'Oráculo PINN por fases',
     'multitarea_red': 'Modelo multitarea con metaaprendizaje',
+    'masac_operacion': 'MADRL · MASAC de operación del conversor',
 })
 SALE.update({
     'asistente_ordenes_llm': ('Entrenamiento y selección del corpus de órdenes sellado, con seudónimos y sin rutas',
@@ -86,9 +87,11 @@ SALE.update({
                    'La prueba, los proyectos y la sal de los seudónimos'),
     'multitarea_red': ('Alimentadores calibrados y confirmados en DIgSILENT: su red, cargas y tensiones, sin nombres',
                        'Los nombres de redes, SED y empresa, y la sal de las huellas'),
+    'masac_operacion': ('Cuánto tardó y cómo terminó cada trabajo de la web, sin nombres',
+                        'Los errores, los parámetros y los espacios de esos trabajos'),
 })
 #: Las familias de este bloque: su fila y su dataset se resuelven en ``_fila_nueva`` y ``_dataset_nuevo``.
-FAMILIAS_NUEVAS = ('asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red')
+FAMILIAS_NUEVAS = ('asistente_ordenes_llm', 'clasificador_informes', 'pinn_fases', 'multitarea_red', 'masac_operacion')
 
 
 def _er():
@@ -1075,6 +1078,22 @@ def _fila_nueva(familia: str, fila: dict[str, Any]) -> None:
         conjunto = conjunto_vigente()
         fila['dataset'] = f'{ejemplos_de(conjunto)} calibraciones confirmadas en DIgSILENT' if conjunto else ''
         fila['falta'] = None if conjunto else 'Faltan calibraciones confirmadas en DIgSILENT reunidas para este modelo.'
+    elif familia == 'masac_operacion':
+        from . import services
+        n = services.trabajos_del_agente()
+        fila['dataset'] = f"{cuenta(n, 'trabajo terminado', 'trabajos terminados')} y el simulador del conversor" if n else ''
+        fila['falta'] = None if n else 'Faltan trabajos terminados en la web.'
+
+
+def _dataset_operacion(carpeta: Path) -> tuple[Path, dict[str, Any]]:
+    """113:RF-187: lo que tardó y cómo terminó cada trabajo, sin nombres."""
+    from ...adaptadores.operacion_politica import OperacionError, preparar
+    from .jobs import registro_de_terminados
+    try:
+        r = preparar(registro_de_terminados(), carpeta)
+    except OperacionError as exc:
+        raise UserError(f'No se preparó el paquete: {exc}.') from exc
+    return carpeta, {'trabajos': r['trabajos'], 'modulos_medidos': len(r['duraciones'])}
 
 
 def _dataset_ordenes_llm(ctx: Any, carpeta: Path) -> tuple[Path, dict[str, Any]]:
@@ -1117,6 +1136,8 @@ def _dataset_nuevo(ws: Any, ctx: Any, familia: str, carpeta: Path) -> tuple[Path
         return _dataset_ordenes_llm(ctx, carpeta)
     if familia == 'clasificador_informes':
         return _dataset_informes(ctx, carpeta)
+    if familia == 'masac_operacion':
+        return _dataset_operacion(carpeta)
     if familia == 'multitarea_red':                                               # 118:RF-102: ya sellado y sin nombres
         from ...adaptadores.digital_twin.multitarea_datos import conjunto_vigente
         if (conjunto := conjunto_vigente()) is None:

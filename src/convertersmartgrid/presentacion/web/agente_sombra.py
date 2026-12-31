@@ -28,6 +28,8 @@ PERDIDAS_MW_EN_BANCOS = PESOS_SOMBRA['costo_perdidas_mw'] / PESOS_SOMBRA['costo_
 CARPETA_MAPPO = 'modelo_mappo'
 #: 114:RF-27: la de la MASAC promovida (`carpeta_politica_masac`).
 CARPETA_MASAC = 'modelo'
+#: 114:RF-185: la del agente que opera el conversor.
+CARPETA_OPERACION = 'modelo_operacion'
 #: 114:RF-122: la evaluación por sistema que trae una política para su puerta de control (`registrar_control`).
 EVIDENCIA_CONTROL = 'evidencia_control.json'
 #: Propuestas que devuelve la lectura: la web muestra la última y el marcador de todas.
@@ -492,6 +494,57 @@ def carpeta_politica_obras() -> Path:
     return raiz_agente() / CARPETA_MAPPO
 
 
+def carpeta_politica_operacion() -> Path:
+    """114:RF-185: la política que propone el paso siguiente del conversor, en sombra."""
+    return raiz_agente() / CARPETA_OPERACION
+
+
+def agente_operacion(ws: Any, entregable: str, proyecto: str | None = None) -> dict:
+    """114:RF-185: el paso siguiente que propone el agente de operación para dejar hecho ``entregable`` en este espacio.
+
+    En sombra: no ejecuta nada. Si el paso es una tarea del catálogo, queda como plan que espera al operador. Cada
+    propuesta queda registrada con lo que haría hoy el conversor, para medir cuántas acierta en trabajos reales."""
+    from ...adaptadores import operacion_politica as op
+    from ...adaptadores.acciones_conversor import CLASE_DE_CASILLA
+    from ...aplicacion import director_agentes as da
+    from ...aplicacion.asistente import almacen
+    from ...dominio import operacion_conversor as oc
+    from . import services
+    from .jobs import registro_de_terminados
+
+    if entregable not in oc.ENTREGABLES:
+        raise UserError(f'El agente no opera «{entregable}».')
+    proyecto = (proyecto or '').strip() or None
+    if proyecto is not None and proyecto not in services.asistente_vocabulario(ws).get('proyecto', []):
+        raise UserError(f'El proyecto {proyecto} no está en este espacio.')
+    casillas = sorted(s for s in getattr(ws, 'inputs', None) or {} if s in CLASE_DE_CASILLA)
+    clase = next((CLASE_DE_CASILLA[s] for s in casillas), None)
+    filas = [f for f in op.leer_jsonl(registro_de_terminados()) if f.get('workspace_id') == ws.id]
+    s = op.situacion(filas, entregable)
+    out: dict[str, Any] = {'entregable': entregable, 'en_uso': False, 'hecho': not s['pendientes'], 'plan': None,
+                           'marcador': op.marcador(almacen.leer('agente_operacion'), op.leer_jsonl(registro_de_terminados()))}
+    if out['hecho']:
+        return out
+    if clase is None:
+        raise UserError('Elija primero los ficheros de la red en «Entradas».')
+    carpeta = carpeta_politica_operacion()
+    if not (carpeta / 'modelo.json').is_file():
+        return out
+    try:
+        r = op.proponer(carpeta, entregable=entregable, clase=clase, situacion_=s, asignadas=casillas,
+                        cargada=bool(getattr(ws, 'loaded_at', None)))
+    except op.OperacionError as exc:
+        raise UserError(str(exc)) from exc
+    out.update(en_uso=True, propuesta=r)
+    almacen.anotar('agente_operacion', {'espacio': ws.id, 'entregable': entregable, 'accion': r['accion'],
+                                        'modulo': oc.MODULO_DE_TAREA.get(r['accion']), 'hoy': r['hoy'],
+                                        'coincide_con_hoy': r['coincide_con_hoy'], 'ya_terminados': len(filas)})
+    if r['tarea']:
+        estado = {'proyecto': proyecto} if proyecto else {}
+        out['plan'] = services.plan_propuesto(ws, da.decision_del_agente(r['tarea'], estado, r['texto']), estado)
+    return out
+
+
 #: 114:RF-138: junto a una política instalada tras pasar su puerta: su familia, su versión y de dónde salió. Sin este
 #: fichero la política solo propone en sombra; con él, entra en la escalera de obras como una alternativa más.
 PROMOCION = 'promocion.json'
@@ -505,12 +558,14 @@ def instalar_promovida(modelo: Path, *, familia: str, version: str, origen: str,
     from ...adaptadores.masac_sombra import instalar_politica
     from ...dominio.util import write_json_atomic
 
-    destino = carpeta_politica_obras() if familia == 'madrl_obras' else carpeta_politica_masac()
+    destino = {'madrl_obras': carpeta_politica_obras, 'masac_operacion': carpeta_politica_operacion}.get(
+        familia, carpeta_politica_masac)()
     destino.parent.mkdir(parents=True, exist_ok=True)
     instalar_politica(modelo, destino)
     write_json_atomic(destino / PROMOCION, {'familia': familia, 'version': str(version), 'origen': origen,
                                             'instalada': datetime.now().isoformat(timespec='seconds')})
-    registrar_control(destino, log)
+    if familia != 'masac_operacion':       # la puerta de control es de las obras; la operación siempre pide confirmación
+        registrar_control(destino, log)
     return destino
 
 

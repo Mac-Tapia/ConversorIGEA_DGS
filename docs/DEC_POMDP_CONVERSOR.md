@@ -155,6 +155,7 @@ Cada petición es el parámetro de la macroacción del agente cuyo trabajo lanza
 | `AbrirVariacionPeticion` | `operador` |
 | `AceptarPeticion` | `operador` |
 | `ActualizarRedIn` | `escaneo` |
+| `AgenteOperacionIn` | `asistente` |
 | `AgenteProyectoIn` | `asistente` |
 | `AgenteProyectoListaIn` | `operador` |
 | `AgenteSombraPeticion` | `agentes` |

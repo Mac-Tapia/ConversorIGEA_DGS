@@ -287,6 +287,25 @@ def _examinar_multitarea(carpeta: Path, _m: dict, preparado: dict) -> dict:
                            'candidate_id': None, 'motivo': '; '.join(d['motivos']) or None, 'fallos': d['motivos']}}
 
 
+def _examinar_operacion(carpeta: Path, m: dict, preparado: dict) -> dict:
+    """114:RF-184: el agente que opera el conversor, en encargos con combinaciones que no entrenó; si el registro lo
+    promueve, queda en sombra en la web: propone el paso siguiente y el operador confirma (RF-185)."""
+    datos = Path(str(preparado.get('origen') or ''))
+    if not (datos / 'operacion.json').is_file():
+        return {'falta': 'faltan los datos de este equipo con que se preparó el paquete (operacion.json)'}
+    salida = carpeta.with_name(carpeta.name + '.examen.json')
+    codigo, r = _informe_de([sys.executable, str(REPO / 'tools' / 'agente_operacion.py'), 'examinar', '--modelo',
+                             str(carpeta / 'modelo'), '--datos', str(datos), '--salida', str(salida)], salida)
+    if r is None:
+        return {'reintentar': f'la puerta del agente de operación terminó con el código {codigo} sin informe'}
+    return {'pasa': r.get('pasa') is True, 'motivos': list(r.get('motivos') or []),
+            'metricas': {k: v for k, v in (r.get('agente') or {}).items() if isinstance(v, (int, float))
+                         and not isinstance(v, bool)},
+            'reapertura': {'ok': codigo in (0, 4), 'returncode': codigo}, 'artefactos': [salida],
+            'al_promover': lambda candidate_id=None: _instalar_promovida(carpeta / 'modelo', 'masac_operacion',
+                                                                         _version(m, candidate_id))}
+
+
 def _examinadores_lenguaje() -> dict:
     """113:RF-157: la redacción, el conocimiento y el alumno de órdenes traídos de Colab, con la misma puerta que hasta
     el 09-12 lanzaba el operador (publicar en Ollama y examinar con lo sellado del equipo); si aprueban y el registro los
@@ -338,7 +357,8 @@ def _vinculados(args) -> int:
     # 113:RF-142, RF-149: el clasificador de informes y la PINN por fases traídos de Colab, con su puerta de siempre
     # (la PINN por fases decide su arquitectura por el modelo.json del candidato).
     examinadores.update({'clasificador_informes': _examinar_informes, 'pinn_fases': _examinar_pinn,
-                         'multitarea_red': _examinar_multitarea})
+                         'multitarea_red': _examinar_multitarea,
+                         'masac_operacion': _examinar_operacion})                         # 114:RF-184
     examinadores.update(_examinadores_lenguaje())
     informe = ac.ejecutar_vinculados(
         registro=RegistroModelo(args.registro), episodios=args.episodios, traidos=args.traidos,

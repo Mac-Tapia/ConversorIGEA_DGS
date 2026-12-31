@@ -617,6 +617,11 @@ export const api = {
     request<Job>(`${ws(id)}/pf/transferencia`, json('POST', body)),
 
   // Spec 026: asistente de órdenes.
+  // 114:RF-185, RF-186: el paso siguiente del agente de operación y el arreglo del código que hizo fallar un trabajo.
+  agenteOperacion: (id: string, entregable: string, proyecto?: string) =>
+    request<Job>(`${ws(id)}/asistente/agente-operacion`, json('POST', { entregable, proyecto })),
+  proponerArreglo: (id: string, jobId: string) =>
+    request<Job>(`${ws(id)}/jobs/${enc(jobId)}/arreglo`, { method: 'POST' }),
   asistenteOrden: (id: string, texto: string) =>
     request<Job>(`${ws(id)}/asistente/orden`, json('POST', { texto })),
   asistenteConfirmar: (id: string, planId: string) =>

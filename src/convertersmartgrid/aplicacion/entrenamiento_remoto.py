@@ -253,6 +253,14 @@ FAMILIAS.update({
                        'entrenar': 'tools/multitarea.py colab --datos {datos} --salida {salida} --dispositivo cuda '
                                    '--semilla {semilla}',
                        'puerta': 'tools/multitarea.py comprobar'},
+    # 113:RF-187 (usuario, 2026-12-30: «los agentes deben controlar, ejecutar código, corregir los fallos del
+    # conversor»): el agente que opera el conversor. Aprende en un simulador que va en el código; del equipo solo sale lo
+    # que tardó cada trabajo y cómo terminó, ya sin nombres. ``{epocas}`` no aplica: para por paciencia.
+    'masac_operacion': {'anonimizacion': 'en_origen',
+                        'entrenar': 'tools/agente_operacion.py entrenar --datos {datos} --semilla {semilla} '
+                                    '--dispositivo cuda --salida {salida}/resultado.json '
+                                    '--modelo-salida {salida}/modelo --metricas {salida}/metricas.csv',
+                        'puerta': 'tools/agente_operacion.py examinar'},
 })
 
 
@@ -505,7 +513,7 @@ TAREAS_COLAB: dict[str, dict[str, Any]] = {
 
 # 113:RF-140 a RF-150: el grupo, los ajustes y la tarea de cada familia nueva, en su propio bloque (ver FAMILIAS).
 GRUPOS.update({'asistente_ordenes_llm': 'lenguaje', 'clasificador_informes': 'lenguaje', 'pinn_fases': 'gemelo',
-               'multitarea_red': 'gemelo'})
+               'multitarea_red': 'gemelo', 'masac_operacion': 'obras'})
 # 047:RF-59: el experimento autorizado del alumno de órdenes es de una o dos épocas, como la redacción.
 EPOCAS_MAXIMAS.update({'asistente_ordenes_llm': 2})
 AJUSTES_GPU_GRANDE.update({
@@ -515,6 +523,8 @@ AJUSTES_GPU_GRANDE.update({
     # 118 T82: en CPU el error de validación aún oscilaba al parar; más red y más épocas como techo, con su paciencia (12).
     # Cada alimentador cuesta unos 0,2 s, también en la GPU (su flujo físico va en la CPU): tope de 40 min por entrenamiento.
     'multitarea_red': '--epocas 200 --ocultas 96 --pasos 8 --contexto 16 --limite-s 2400',
+    # 113:RF-187: lo que tarda es el simulador, en la CPU; la GPU grande da más episodios y más red, con paciencia.
+    'masac_operacion': '--episodios 12000 --evaluar-cada 500 --paciencia 8 --lote 1024 --ocultas 128',
 })
 TAREAS_COLAB.update({
     '047 T7': {'familias': ['asistente_ordenes_llm'],
@@ -544,6 +554,13 @@ TAREAS_COLAB.update({
                 'previo': 'las tareas reunidas con tools/multitarea.py preparar',
                 'deja': 'modelo/, los modelos del examen por sistema y del ensayo entre alimentadores, y resumen.json; '
                         'la puerta local repite el examen; ' + _DEJA_CANDIDATO},
+    '114 T84': {'familias': ['masac_operacion'],
+                'que': 'el agente que opera el conversor: elige el módulo, mira el resultado y corrige los fallos',
+                'datos': 'lo que tardó y cómo terminó cada trabajo de la web, sin nombres; el simulador va en el código',
+                'gpu': 'H100', 'tiempo': 'estimado 15 a 40 min (sin medir aún en la H100)',
+                'previo': 'trabajos terminados en la web',
+                'deja': 'modelo/ con la política y metricas.csv; la puerta local la examina en encargos que no entrenó; '
+                        + _DEJA_CANDIDATO},
 })
 
 
@@ -563,6 +580,7 @@ ORDEN_COLAB: tuple[tuple[str, str], ...] = (
     ('multitarea_red', 'propone demanda, tensión, carga y pérdidas de un alimentador nuevo; no lee otro modelo'),
     ('madrl_obras', 'MAPPO-GAT propone las obras con el oráculo y la proyección ya entrenados'),
     ('masac_obras', 'MASAC hace las transferencias sobre las obras que propone MAPPO-GAT'),
+    ('masac_operacion', 'aprende a operar el conversor en su simulador; no lee otro modelo y va con los demás agentes'),
     ('interprete_ordenes', 'lenguaje, no lee ningún modelo de la red; corto'),
     ('interprete_ordenes_cruzada', 'el mismo intérprete con la validación cruzada'),
     ('clasificador_informes', 'clasifica los informes del operador; corto'),

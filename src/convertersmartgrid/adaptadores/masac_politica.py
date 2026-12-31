@@ -27,7 +27,7 @@ from typing import Any
 import numpy as np
 
 from .madrl_obras import ORDEN_LAGRANGE
-from .masac_entorno import NADA, NIVELES, EntornoAgente, jugar
+from .masac_entorno import NADA, EntornoAgente, jugar
 
 #: 090:RF-27: el nombre del agente y de su método, como los de ``madrl_politica`` para MAPPO-GAT: el catálogo generado
 #: y el C4 nombran cada agente MADRL por estas dos constantes, no por una lista escrita a mano.
@@ -58,7 +58,18 @@ class ConfigMASAC:
     #: final las del azar del principio (corridas bdb72a42 y b3f3d3aa de Colab, 2026-12-03, con la curva casi plana).
     memoria: int = 100000
     actualizaciones_por_paso: int = 4
+    #: 114:RF-180: cada cuántos pasos del entorno se actualiza. En las obras cada paso es un flujo de carga y es lo caro;
+    #: en la operación un paso dura 3 ms y una actualización 30, así que se aprende con pocas y de lote grande.
+    pasos_por_actualizacion: int = 1
     inicio: int = 64
+    #: 114:RF-180: actualizaciones con solo las transiciones previas antes de explorar: los críticos aprenden su valor y
+    #: el actor las imita. Sin esto el actor seguía a un crítico al azar y olvidaba los casos poco frecuentes.
+    calentamiento: int = 0
+    #: 114:RF-180: la parte de cada lote que sale siempre de las transiciones previas (Ball et al., 2023: la mitad), y
+    #: cuánto pesa imitarlas mientras explora, solo donde el crítico las ve mejores que el actor (Nair et al., 2018). Sin
+    #: esto, al empezar a explorar el retorno caía de 0,62 a −6 en una de las semillas (2026-12-30).
+    parte_previas: float = 0.0
+    peso_imitacion: float = 0.0
     semilla: int = 1
     #: 114:RF-30: cada cuántos episodios se evalúa la política sin azar y se guarda la mejor; 0, solo la última.
     evaluar_cada: int = 0
@@ -172,8 +183,9 @@ class MASAC:
                  for i in np.flatnonzero(np.asarray(mascara))]
         return sorted(filas, key=lambda f: (-f['probabilidad'], f['accion']))
 
-    def actualizar(self, nivel: str, lote: Sequence[Mapping[str, Any]]) -> dict[str, float]:
-        """Un paso de SAC discreto en un nivel: críticos con el objetivo blando, actor y temperatura."""
+    def actualizar(self, nivel: str, lote: Sequence[Mapping[str, Any]], *, imitar: bool = False) -> dict[str, float]:
+        """Un paso de SAC discreto en un nivel: críticos con el objetivo blando, actor y temperatura. Con ``imitar``, el
+        actor aprende la acción del lote en lugar de seguir al crítico, y la temperatura no cambia."""
         torch = _torch()
         import torch.nn.functional as F
 
@@ -216,7 +228,14 @@ class MASAC:
         with torch.no_grad():
             q = torch.min(r.q1(x), r.q2(x))
         logp0 = logp.masked_fill(~m, 0.0)
-        perdida_pi = (p * (alfa * logp0 - q)).masked_fill(~m, 0.0).sum(1).mean()
+        perdida_pi = (F.nll_loss(logp, a) if imitar else
+                      (p * (alfa * logp0 - q)).masked_fill(~m, 0.0).sum(1).mean())
+        if cfg.peso_imitacion and not imitar:
+            previa = torch.as_tensor([bool(t.get('previa')) for t in lote], device=d)
+            with torch.no_grad():
+                mejor = q.gather(1, a[:, None])[:, 0] >= (p * q).masked_fill(~m, 0.0).sum(1)
+            perdida_pi = perdida_pi + cfg.peso_imitacion * (
+                F.nll_loss(logp, a, reduction='none') * (previa & mejor)).mean()
         self.opt_actor[nivel].zero_grad()
         perdida_pi.backward()
         if self.cfg.recorte_gradiente:
@@ -226,10 +245,11 @@ class MASAC:
         validas = m.sum(1).float()
         objetivo = cfg.entropia_objetivo * torch.log(validas.clamp(min=1.0))
         menos_entropia = (p * logp0).masked_fill(~m, 0.0).sum(1).detach()
-        perdida_alfa = -(r.log_alfa * (menos_entropia + objetivo)).mean()
-        self.opt_alfa[nivel].zero_grad()
-        perdida_alfa.backward()
-        self.opt_alfa[nivel].step()
+        if not imitar:
+            perdida_alfa = -(r.log_alfa * (menos_entropia + objetivo)).mean()
+            self.opt_alfa[nivel].zero_grad()
+            perdida_alfa.backward()
+            self.opt_alfa[nivel].step()
 
         with torch.no_grad():
             for red, obj in ((r.q1, r.q1_obj), (r.q2, r.q2_obj)):
@@ -321,7 +341,8 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
                    dispositivo: str = 'cpu', metricas: Path | None = None, *,
                    entornos: Sequence[EntornoAgente] = (),
                    previas: Sequence[tuple[str, Mapping[str, Any]]] = (),
-                   agente: MASAC | None = None) -> tuple[MASAC, list[float]]:
+                   agente: MASAC | None = None,
+                   evaluar: Callable[[MASAC], Mapping[str, Any]] | None = None) -> tuple[MASAC, list[float]]:
     """Entrena sobre el entorno; devuelve la política y el retorno de cada episodio, sin escalar.
 
     ``al_episodio(hechos, total)`` tras cada episodio: la web avanza su barra y cancela entre episodios. Las redes van
@@ -332,6 +353,8 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
     semilla y la mejor política es la que deja todas en norma. 114:RF-56 (auditoría del 2026-12-08): ``previas`` son
     transiciones que entran en la memoria antes del primer episodio (las de la escalera,
     :func:`transiciones_de_demostraciones`). ``agente``, uno ya preentrenado (:func:`preentrenar_coordinador_masac`).
+    114:RF-180: ``evaluar`` mide la política en lugar de jugar una vez cada red: el agente de operación se mide en muchos
+    casos sorteados, porque uno solo no dice nada.
     """
     from .madrl_politica import RegistroMetricas
     from .sistemas_paquete import EleccionDeRed
@@ -346,13 +369,26 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
     eleccion = EleccionDeRed(len(todos), cfg.semilla)
     agente = agente or MASAC.para(entorno, cfg, dispositivo)
     rng = np.random.default_rng(cfg.semilla)
-    memoria = {n: deque(maxlen=cfg.memoria) for n in NIVELES}
+    memoria = {n: deque(maxlen=cfg.memoria) for n in agente.dims}      # 114:RF-180: los niveles de su entorno
+    de_previas: dict[str, list[Mapping[str, Any]]] = {n: [] for n in agente.dims}
     for nivel, t in previas:
         memoria[nivel].append(t)
+        de_previas[nivel].append({**t, 'previa': True})
+
+    def lote_de(nivel: str) -> list[Mapping[str, Any]]:
+        mem, fijas = memoria[nivel], de_previas[nivel]
+        n = min(cfg.lote, len(mem))
+        k = round(n * cfg.parte_previas) if fijas else 0
+        return [*(mem[i] for i in rng.integers(0, len(mem), n - k)), *(fijas[i] for i in rng.integers(0, len(fijas), k))]
+
+    for _ in range(cfg.calentamiento):
+        for nivel, mem in memoria.items():
+            if mem:
+                agente.actualizar(nivel, lote_de(nivel), imitar=True)
     registro = RegistroMetricas(metricas, COLUMNAS_METRICAS)
     curva: list[float] = []
     mejor: tuple | None = None
-    sin_mejora = actualizaciones = 0
+    sin_mejora = actualizaciones = pendientes_de_actualizar = 0
     for ep_i in range(cfg.episodios):
         entorno = todos[eleccion.siguiente()]
         ep = jugar(entorno, lambda a, o, m, e=entorno: agente.actuar(e.estructura[a].nivel, o, m, deterministico=False,
@@ -367,11 +403,12 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
         for nivel, t in nuevas:
             memoria[nivel].append(t)
         hechas: list[dict[str, float]] = []
-        for _ in range(cfg.actualizaciones_por_paso * len(ep.pasos)):
+        pendientes_de_actualizar += len(ep.pasos)
+        tandas, pendientes_de_actualizar = divmod(pendientes_de_actualizar, cfg.pasos_por_actualizacion)
+        for _ in range(cfg.actualizaciones_por_paso * tandas):
             for nivel, mem in memoria.items():
                 if len(mem) >= max(cfg.inicio, 1):          # 114:RF-38: antes, el menor de inicio y el lote
-                    hechas.append(agente.actualizar(
-                        nivel, [mem[i] for i in rng.integers(0, len(mem), min(cfg.lote, len(mem)))]))
+                    hechas.append(agente.actualizar(nivel, lote_de(nivel)))
         actualizaciones += len(hechas)
         registro.escribir({'episodio': ep_i + 1, 'retorno': curva[-1], 'retorno_escalado': curva[-1] / escala,
                            'en_norma': int(bool(ep.resultado.get('en_norma'))), 'transiciones': len(nuevas),
@@ -383,7 +420,7 @@ def entrenar_masac(entorno: EntornoAgente, cfg: ConfigMASAC | None = None,
         # 114:RF-30: la política del último episodio no es la mejor: con 1000 episodios en Colab puede oscilar. Se
         # evalúa sin azar cada tanto y se queda la que deja la red en norma con menos obras y más retorno.
         if cfg.evaluar_cada and ((ep_i + 1) % cfg.evaluar_cada == 0 or ep_i + 1 == cfg.episodios):
-            r = evaluar_en_todos(todos, agente)
+            r = evaluar(agente) if evaluar is not None else evaluar_en_todos(todos, agente)
             if mejor is None or mejora_sobre(r, mejor[3], minima=cfg.mejora_minima):     # 114:RF-37
                 mejor = (clave_politica(r), ep_i + 1, agente.estado(), r)
                 sin_mejora = 0

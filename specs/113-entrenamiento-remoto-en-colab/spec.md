@@ -738,6 +738,9 @@ operador (RF-4, RF-29), sin la sal ni los conjuntos sellados (RF-6), y nada se q
   episodios más que los de un paquete que nunca se entrenó) EL SISTEMA comparará el dataset nuevo con el del último
   paquete de la familia que dejó un candidato o que Colab empezó, no con el último preparado; sin ninguno, el paquete
   sale. Cambia, en RF-97 y RF-155, el paquete con que se compara.
+- RF-187: (30-12, usuario: «construye el agente de operación con esos límites») EL SISTEMA ofrecerá en Colab la familia
+  del agente que opera el conversor (114:RF-177 a RF-186), con su simulador en el código y un paquete que solo lleva la
+  duración y el final de cada trabajo de la web, sin nombres.
 
 ## Casos límite
 

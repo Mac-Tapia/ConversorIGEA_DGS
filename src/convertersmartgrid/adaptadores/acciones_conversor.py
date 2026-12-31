@@ -55,7 +55,7 @@ TAREAS_DE_OPERACION: dict[str, tuple[str, ...]] = {
     'calibrar': ('simular_calibracion', 'calibrar', 'recalibrar', 'sistema_completo', 'set_completo',
                  'alimentadores_completo'),
     'estudio': ('verificar_convergencia', 'escanear', 'flujo', 'estudios', 'obras_escalera', 'optimizar_con_proyecto',
-                'obras'),
+                'obras', 'cargas_nuevas', 'informe_estudio'),
     'modulo': ('pide', 'pronostico', 'vnr_estudio', 'pit_diagnostico', 'pit_expediente', 'vad_empresa_modelo'),
 }
 TAREAS_NO_ENCONTRADAS: tuple[str, ...] = tuple(
@@ -141,6 +141,9 @@ class EspacioDePrueba:
     sistemas: Sequence[str] = ()
     sets: Sequence[str] = ()
     periodo: str | None = None
+    #: 114:RF-179: la ruta de cada tarea que la pide (el libro de la medición, las entradas del PIT, el caso del VAD o las
+    #: cargas nuevas), por el nombre de la tarea. Sin ellas, el PIT, el VAD y el pronóstico no se ofrecían al agente.
+    rutas: Mapping[str, str] = field(default_factory=dict)
     #: 114:RF-109: los argumentos de ``reglas_conversor.modo_de_trabajo``.
     recalibracion: bool = False
     transformadores_del_archivo: bool = False
@@ -203,6 +206,13 @@ def acciones_del_espacio(espacio: EspacioDePrueba) -> list[AccionConversor]:
         if alim:
             candidatos['alimentadores_completo'] = [{'alimentadores': alim, 'periodo': espacio.periodo}]
     candidatos['vnr_estudio'] = [{}]
+    for t, ruta in espacio.rutas.items():                                                    # 114:RF-179
+        pide = {d.nombre for d in TAREAS[t].datos} if t in TAREAS else set()
+        if 'ruta' in pide:
+            candidatos[t] = [{'ruta': ruta, **({'proyecto': espacio.proyecto} if 'proyecto' in pide and espacio.proyecto else {}),
+                              **({'alimentadores': alim} if 'alimentadores' in pide and alim else {})}]
+    if espacio.proyecto and alim:
+        candidatos['informe_estudio'] = [{'proyecto': espacio.proyecto, 'alimentadores': alim}]
 
     acciones: list[AccionConversor] = []
     for grupo in TAREAS_DE_OPERACION.values():
@@ -214,8 +224,7 @@ def acciones_del_espacio(espacio: EspacioDePrueba) -> list[AccionConversor]:
                             acciones.append(AccionConversor(tarea, {'ruta': espacio.ficheros[casilla]}, casilla,
                                                             espacio.ficheros[casilla]))
                 continue
-            # Las que piden una ruta que el espacio no describe (libro de la medición, entradas del PIT, caso del VAD)
-            # no entran: el agente no inventa ficheros.
+            # Las que piden una ruta que el espacio no trae en ``rutas`` no entran: el agente no inventa ficheros.
             for datos in candidatos.get(tarea, []):
                 if _datos_que_faltan(tarea, datos):
                     continue
@@ -375,22 +384,27 @@ class AccionesConversor:
     # -------------------------------------------------------------- paso
     def ejecutar(self, indice: int) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         """Ejecuta la acción ``indice`` si pasa las puertas; devuelve la observación y su ``info`` con el motivo."""
+        info = self.aplicar(indice)
+        return self.observacion(), info
+
+    def aplicar(self, indice: int) -> dict[str, Any]:
+        """Como :meth:`ejecutar`, sin la observación: su máscara era el 60 % del tiempo del simulador, que ya la tiene."""
         self._indice = int(indice) if isinstance(indice, (int, np.integer)) else -1
         if not 0 <= self._indice < len(self.acciones):
             self.ultimo = Resultado('fuera_de_catalogo', f'la acción {indice} no está entre las {len(self.acciones)} '
                                     'del agente', None)
-            return self.observacion(), self.info()
+            return self.info()
         accion = self.acciones[self._indice]
         rechazo, orden, extras = self._puertas(accion)
         if rechazo is not None:
             self.ultimo = rechazo
-            return self.observacion(), self.info()
+            return self.info()
         efectos = tuple(EFECTOS.get(accion.tarea, ()))
         try:
             salida = dict(self.ejecutor(orden['tarea'], orden['datos'], extras) or {})
         except Exception as e:   # noqa: BLE001 — el fallo del ejecutor es un resultado que el agente ve, no un cierre
             self.ultimo = Resultado('fallo_del_ejecutor', f'{type(e).__name__}: {e}', accion.tarea, efectos)
-            return self.observacion(), self.info()
+            return self.info()
         if accion.tarea == 'asignar_entrada':
             self.asignadas[accion.casilla] = accion.ruta
             self.fuente = self.fuente or CLASE_DE_CASILLA[accion.casilla]
@@ -400,10 +414,14 @@ class AccionesConversor:
         elif accion.tarea == 'buscar_maxima' and salida.get('id'):
             self.ultima_maxima = salida
         self.ultimo = Resultado('ejecutada', None, accion.tarea, efectos, salida=salida)
-        return self.observacion(), self.info()
+        return self.info()
 
     def observacion(self) -> dict[str, np.ndarray]:
         """El vector fijo del último resultado (``TAM_OBSERVACION``) y la máscara, como en ``masac_entorno``."""
+        return {'observation': self.vector(), 'action_mask': self.mascara()}
+
+    def vector(self) -> np.ndarray:
+        """El vector solo: la máscara pasa cada acción por el validador, y quien ya la tiene no la calcula dos veces."""
         v = np.zeros(TAM_OBSERVACION, dtype=np.float32)
         v[RESULTADOS.index(self.ultimo.resultado)] = 1.0
         base = len(RESULTADOS)
@@ -416,7 +434,7 @@ class AccionesConversor:
         v[base] = float(self.cargada)
         v[base + 1] = float(self.ultima_maxima is not None)
         v[base + 2] = (self._indice + 1) / len(self.acciones) if self.acciones and self._indice >= 0 else 0.0
-        return {'observation': v, 'action_mask': self.mascara()}
+        return v
 
     def info(self) -> dict[str, Any]:
         u = self.ultimo

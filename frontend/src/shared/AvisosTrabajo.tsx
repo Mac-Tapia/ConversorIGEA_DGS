@@ -99,6 +99,12 @@ export function AvisoTrabajo({ aviso, conPaso = false }: { aviso: Aviso; conPaso
           onClick={() => (lineas ? setLineas(null)
             : void run(() => api.registroTrabajo(job.id)).then((r) => r && setLineas(r.lineas)))}>
           {lineas ? 'Ocultar el registro' : 'Ver su registro'}</button>
+        {/* 114:RF-186: solo con la traza a la vista, que es lo que recibe el modelo local. */}
+        {job.status === 'failed' && lineas?.some((l) => l.includes('Traceback')) && (
+          <button className="btn btn-sm" disabled={Boolean(active.asistente)}
+            title="Lo escribe el modelo local en una copia aparte y corre sus pruebas; usted decide si se acepta"
+            onClick={() => void startJob(() => api.proponerArreglo(ws.id, job.id))}>Proponer un arreglo del código</button>
+        )}
         <button className="btn btn-sm btn-ghost" onClick={() => darPorVisto([job.id, ...anteriores.map((j) => j.id)])}>
           Dar por visto</button>
       </div>

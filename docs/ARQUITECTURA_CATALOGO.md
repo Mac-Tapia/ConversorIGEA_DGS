@@ -8,16 +8,16 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 
 | Parte | Carpeta | Ficheros |
 | --- | --- | --- |
-| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 671 |
+| Motor, web, gemelo y asistente | `src/convertersmartgrid/` | 674 |
 | Módulo VNR-GIS | `src/convertersmartgrid/adaptadores/entrada/vnr/` | 51 |
-| Herramientas y guiones | `tools/` | 173 |
-| Interfaz | `frontend/src/` | 148 |
-| Pruebas de la interfaz | `frontend/test/` | 90 |
-| Pruebas | `tests/` | 926 |
+| Herramientas y guiones | `tools/` | 174 |
+| Interfaz | `frontend/src/` | 150 |
+| Pruebas de la interfaz | `frontend/test/` | 91 |
+| Pruebas | `tests/` | 928 |
 | Pruebas de modelos | `tests_ml/` | 6 |
 | Specs | `specs/` | 354 |
 
-`web/services.py` tiene 24361 líneas y 777 funciones, pendiente de partir (002).
+`web/services.py` tiene 24417 líneas y 781 funciones, pendiente de partir (002).
 
 ### Specs
 
@@ -28,19 +28,19 @@ commit y en cada fusión, y `tests/test_arquitectura_generada.py` falla si no es
 | implementada | 14 |
 | retirada | 1 |
 
-118 specs con 6182 RF. El detalle, en [`specs/README.md`](../specs/README.md).
+118 specs con 6193 RF. El detalle, en [`specs/README.md`](../specs/README.md).
 
 ### Capas
 
 | Capa | Abrev. | Módulos |
 | --- | --- | --- |
-| adaptadores | Ada | 312 |
+| adaptadores | Ada | 314 |
 | aplicacion | Apl | 182 |
-| dominio | Dom | 101 |
+| dominio | Dom | 102 |
 | presentacion | Pre | 58 |
 | puertos | Pue | 5 |
 
-658 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
+661 módulos y 0 excepciones en la deuda de `tools/arquitectura.py`.
 
 ### Carriles de trabajos
 
@@ -74,14 +74,14 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 
 ### Rutas de la API
 
-202 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
+204 en `web/app.py`, 108 en sus routers de `presentacion/web/`, y 13 bajo `/api/vnr` en `adaptadores/entrada/vnr/web/app.py`.
 
 | Familia | Ámbito | Rutas |
 | --- | --- | --- |
 | `demanda` | espacio | 34 |
 | `pf` | espacio | 28 |
 | `informes` | espacio | 13 |
-| `asistente` | espacio | 11 |
+| `asistente` | espacio | 12 |
 | `asistente` | general | 11 |
 | `powerfactory` | espacio | 10 |
 | `digital-twin` | espacio | 7 |
@@ -116,6 +116,7 @@ DIgSILENT es un recurso único, no un carril: lo toman siempre `ajuste_aplicar`,
 | `events` | espacio | 1 |
 | `files` | espacio | 1 |
 | `inputs-auto` | espacio | 1 |
+| `jobs` | espacio | 1 |
 | `load` | espacio | 1 |
 | `no-disponibles` | espacio | 1 |
 | `options` | espacio | 1 |
@@ -520,6 +521,8 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `adaptadores/masac_escenarios.py` | Ada | 114 | Escenarios de demanda de los agentes en las redes sin medición, con el patrón de las curvas propias (crecimiento de la máxima, valle y cargas nuevas… |
 | `adaptadores/masac_entorno.py` | Ada | 114, 082 | Entorno `ParallelEnv` de obras del agente MASAC: agentes en tres niveles (alimentador, SET y sistema eléctrico), observación parcial, acciones de… |
 | `adaptadores/masac_politica.py` | Ada | 114 | MASAC con CTDE en PyTorch: actor compartido y crítico central por nivel, entrenamiento en CPU, inferencia sin GPU y modelo guardado con su manifiesto. |
+| `adaptadores/operacion_entorno.py` | Ada | 114 | El simulador en que aprende el agente que opera el conversor: encargos, fallos sorteados y las puertas reales de las tareas. |
+| `adaptadores/operacion_politica.py` | Ada | 114 | La política que opera el conversor: sus datos sin nombres, su entrenamiento, su examen y el paso que propone en un espacio real. |
 | `adaptadores/masac_sombra.py` | Ada | 114 | Registro de experiencia del agente y modo sombra: propone junto a la escalera sin aplicar, explica cada decisión, mide quién acierta y guarda dónde… |
 | `adaptadores/mappo_sombra.py` | Ada | 114 | Las obras en sombra con la política MAPPO-GAT: obra a obra con su probabilidad, el valor del crítico y la siguiente opción, medida frente a la regla… |
 | `adaptadores/masac_transferencias.py` | Ada | 114 | Entorno de MASAC para las transferencias y los estudios de 2 o 3 alimentadores, de un sistema o de dos por su SET, y su referencia recorriendo todas… |
@@ -797,6 +800,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `dominio/contratos_aprendizaje.py` | Dom | 050, 002 | Identidad, procedencia y tipos puros de muestras y familias. |
 | `dominio/contratos_modulos.py` | Dom | 002 | Registro del contrato de cada módulo de la web: entradas (ruta, clase y origen), salidas (ruta, formato y entregable), tipos de trabajo y recursos, y… |
 | `dominio/dec_pomdp_conversor.py` | Dom | 114, 150, 156 | El conversor entero como Dec-POMDP jerárquico con restricciones: agentes de módulo con sus trabajos de la web como macroacciones, agentes de… |
+| `dominio/operacion_conversor.py` | Dom | 114 | Lo que sabe el agente de operación: entregables, dependencias entre módulos, fallos, síntomas y correcciones. |
 | `dominio/episodios_conversor.py` | Dom | 116 | Los episodios del conversor desde sus registros reales (corridas de la web, estudios, variantes medidas y correcciones de convergencia) con su tarea,… |
 | `adaptadores/productores_aprendizaje.py` | Ada | 050, 002 | Composición real y diferida por familia, con lectores/validadores existentes. |
 | `puertos/puertos_muestras.py` | Pue | 050, 002 | Puerto de productores inyectado en la preparación del ciclo. |
@@ -1240,6 +1244,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `madrl_obras.py` | — | 074 | Mide la escalera y NSGA-II y la fidelidad del entorno sobre una red del búfer de episodios. |
 | `madrl_puerta.py` | — | 074, 114 | Aplica la puerta del aprendizaje en redes no vistas con la separación sellada, escribe la medida y la decisión, y confirma lo que pasa por la web en… |
 | `masac_agente.py` | — | 114 | Caso de juguete de MASAC frente al azar, la escalera, NSGA-II y la PPO de la 074. |
+| `agente_operacion.py` | — | 114, 113 | Prepara los datos, entrena y examina el agente que opera el conversor. |
 | `mcp_conversor.py` | — | 077 | Servidor MCP local, solo stdio y solo lectura, con las lecturas del asistente. |
 | `evaluacion_final.py` | — | 044 | Consolida la evaluación final de la 1.0 en `docs/evaluaciones/044/EVALUACION_FINAL_1.0.json` y, con `--comprobar`, la relee. |
 | `asistente_informes_reales.py` | — | 026 | Anota informes reales etiquetados (Word, PDF con OCR o texto del maestro) para el clasificador, por grupo y sin repetir. |
@@ -1402,6 +1407,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 
 | Fichero | Capa | Specs | Papel |
 | --- | --- | --- | --- |
+| `src/features/asistente/AgenteOperacion.tsx` | — | 114 | Tarjeta del agente de operación, en prueba: el paso que propone y su plan. |
 | `src/features/asistente/Aprendizaje.tsx` | — | 050 | Consulta de las siete fases del ciclo común, versiones y bloqueos. |
 | `src/features/asistente/Asistente.tsx` | — | 026, 043, 061 | Pestaña «Asistente»: consola de órdenes, plan con datos, pasos, lo que falta, dudas y razonamiento, confirmar y ejecutar, corregir la tarea,… |
 | `src/features/asistente/EntrenarEnColab.tsx` | — | 113, 165, 168 | Panel «Entrenar en Colab Pro»: un único botón «Abrir en Colab» que sube las familias listas y abre el cuaderno, con el resumen de qué sube y qué no… |
@@ -1413,6 +1419,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `src/features/asistente/estadoEquipoAsistente.ts` | — | 065, 047, 002 | Cliente tipado del estado y las operaciones del equipo del asistente (permisos, acciones y revisiones), sin dependencia de otros flujos. |
 | `src/features/asistente/tarjetaOperadorLogica.ts` | — | 070 | Las cinco tarjetas posibles, cada una de su tarea y con su forma (borrador y firma). |
 | `src/features/asistente/textosColab.ts` | — | 113, 167, 168 | Textos del panel de Colab: botones, previa corta, resultado del paquete, cuándo se puede preparar una fila, el resumen de lo que sube y el destino… |
+| `src/features/asistente/textosOperacion.ts` | — | 114 | Textos de la tarjeta del agente de operación. |
 
 ### Interfaz: conversión y perfil de la empresa
 
@@ -1537,6 +1544,7 @@ Las pruebas no se listan: cada una cita los `NNN:RF-n` que cubre.
 | `test/normativaPanel.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/nube.test.mjs` | — | 109 | Pruebas de la tarjeta de cuentas en la nube, del selector, de la importación, de las versiones y de compartir, pintadas con React. |
 | `test/obrasEstadoActual.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
+| `test/agenteOperacion.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/agenteSombra.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/entrenarEnColab.test.mjs` | — | — | Sin descripción en `CODIGO_FUENTE.md`. |
 | `test/botonesSinRepetir.test.mjs` | — | 039, 042, 114 | Ningún botón repetido en una misma vista: una sola recalibración por la vía de 028:RF-21, tras 2.4 y con los criterios de 2.3. |

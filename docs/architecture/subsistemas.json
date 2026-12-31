@@ -252,6 +252,8 @@
     "adaptadores/masac_escenarios.py",
     "adaptadores/masac_entorno.py",
     "adaptadores/masac_politica.py",
+    "adaptadores/operacion_entorno.py",
+    "adaptadores/operacion_politica.py",
     "adaptadores/masac_sombra.py",
     "adaptadores/mappo_sombra.py",
     "adaptadores/masac_transferencias.py",
@@ -538,6 +540,7 @@
     "dominio/contratos_aprendizaje.py",
     "dominio/contratos_modulos.py",
     "dominio/dec_pomdp_conversor.py",
+    "dominio/operacion_conversor.py",
     "dominio/episodios_conversor.py",
     "adaptadores/productores_aprendizaje.py",
     "puertos/puertos_muestras.py",
@@ -993,6 +996,7 @@
     "madrl_obras.py",
     "madrl_puerta.py",
     "masac_agente.py",
+    "agente_operacion.py",
     "mcp_conversor.py",
     "evaluacion_final.py",
     "asistente_informes_reales.py",
@@ -1158,6 +1162,7 @@
    "titulo": "Interfaz: asistente",
    "base": "frontend/",
    "ficheros": [
+    "src/features/asistente/AgenteOperacion.tsx",
     "src/features/asistente/Aprendizaje.tsx",
     "src/features/asistente/Asistente.tsx",
     "src/features/asistente/EntrenarEnColab.tsx",
@@ -1168,7 +1173,8 @@
     "src/features/asistente/TarjetaOperador.tsx",
     "src/features/asistente/estadoEquipoAsistente.ts",
     "src/features/asistente/tarjetaOperadorLogica.ts",
-    "src/features/asistente/textosColab.ts"
+    "src/features/asistente/textosColab.ts",
+    "src/features/asistente/textosOperacion.ts"
    ]
   },
   {
@@ -1298,6 +1304,7 @@
     "test/normativaPanel.test.mjs",
     "test/nube.test.mjs",
     "test/obrasEstadoActual.test.mjs",
+    "test/agenteOperacion.test.mjs",
     "test/agenteSombra.test.mjs",
     "test/entrenarEnColab.test.mjs",
     "test/botonesSinRepetir.test.mjs",
