@@ -15,6 +15,8 @@ from convertersmartgrid.adaptadores.pit import clientes_f100 as cli
 from convertersmartgrid.adaptadores.pit import observaciones_historicas as obs
 
 _REPO = Path(__file__).resolve().parents[1]
+# Sola o en otra tanda, ninguna prueba anterior dejó ``tools/`` a mano (suite nocturna del 2026-12-31).
+sys.path.insert(0, str(_REPO / 'tools'))
 
 
 def _pag(*textos):

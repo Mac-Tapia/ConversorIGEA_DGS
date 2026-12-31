@@ -5,7 +5,7 @@ import dataclasses
 
 import pytest
 
-from apoyo import cargar_herramienta
+from apoyo import TOOLS, cargar_herramienta
 from datos_pit import perfil_a
 from fake_pf import Obj
 
@@ -1261,7 +1261,7 @@ def _carpetas_pit(app, clave, clase):
     return {x.loc_name: sorted(c.loc_name for c in x.GetContents(f'*.{clase}')) for x in raiz.GetContents('*.IntFolder')}
 
 
-def test_107_t64_una_carpeta_por_anio_con_sus_tres_casos_y_las_obras_heredadas():
+def test_107_t64_una_carpeta_por_anio_con_sus_tres_casos_y_las_obras_heredadas(monkeypatch):
     """107:RF-47 / 107:RF-50 — con el plan de ``por_anio.plan_digsilent_por_anios``, ``pit_pf.py`` deja «PIT/Año 01» a
     «PIT/Año 03» en casos y en escenarios, cada una con «Sin proyecto», «Cargas nuevas» y «Con proyecto» copiados del
     caso de la demanda de su año; «Con proyecto» lleva las variaciones de las obras heredadas hasta su año (la corta
@@ -1269,6 +1269,7 @@ def test_107_t64_una_carpeta_por_anio_con_sus_tres_casos_y_las_obras_heredadas()
     ninguna. Repetirlo renueva sin duplicar, y el caso activo y la demanda quedan como estaban."""
     from convertersmartgrid.adaptadores.pit.por_anio import plan_digsilent_por_anios
 
+    monkeypatch.syspath_prepend(str(TOOLS))              # el guion importa a su vecino al llamarlo, no al cargarse
     anios = [2031, 2032, 2033]
     app = _proyecto_por_anios(anios)
     activo = app.GetActiveStudyCase()
