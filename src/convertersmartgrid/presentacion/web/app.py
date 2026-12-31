@@ -3257,6 +3257,8 @@ def create_app(
               response_model_exclude_unset=True)
     def asistente_agente_operacion(wid: str, body: AgenteOperacionIn) -> dict:
         """114:RF-185: el paso siguiente que propone el agente de operación; aquí no se ejecuta nada."""
+        from . import agente_sombra
+
         ws = ws_or_404(wid)
 
         def proponer(ctx):

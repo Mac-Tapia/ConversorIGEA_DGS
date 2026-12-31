@@ -141,3 +141,25 @@ def test_114_rf185_la_propuesta_es_un_plan_que_espera_al_operador(espacio, tmp_p
     assert r['en_uso'] and r['plan'] == {'tarea': 'convertir', 'origen': 'agente'}
     fila = almacen.leer('agente_operacion')[-1]
     assert (fila['modulo'], fila['ya_terminados']) == ('conversion', 0) and 'conversion' in oc.ENTREGABLES
+
+
+def test_114_rf185_la_ruta_de_la_web_llega_al_agente(tmp_path, monkeypatch):
+    """114:RF-185: el botón encola el trabajo y este llega al agente. El 2026-12-31 la función cambió de módulo y la ruta
+    quedó llamando a un nombre sin importar: ninguna prueba pasaba por ella y solo lo vio el análisis de la CI."""
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from convertersmartgrid.presentacion.web.app import create_app
+
+    monkeypatch.setattr(agente_sombra, 'agente_operacion',
+                        lambda _ws, entregable, proyecto=None: {'entregable': entregable, 'plan': None})
+    with TestClient(create_app(tmp_path / 'web')) as http:
+        wid = http.post('/api/workspaces', json={'name': 'agente'}).json()['id']
+        r = http.post(f'/api/workspaces/{wid}/asistente/agente-operacion', json={'entregable': 'conversion'})
+        assert r.status_code == 202, r.text
+        limite = time.monotonic() + 60
+        while (j := http.get(f"/api/jobs/{r.json()['id']}").json())['status'] not in ('done', 'failed', 'cancelled'):
+            assert time.monotonic() < limite, 'la cola no terminó'
+            time.sleep(0.05)
+    assert j['status'] == 'done' and j['result']['entregable'] == 'conversion', j
