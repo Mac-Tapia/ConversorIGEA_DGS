@@ -58,8 +58,9 @@ def entrenar(args) -> int:
     from contextlib import nullcontext
 
     from convertersmartgrid.adaptadores import operacion_politica as op
+    from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
 
-    p, turno = _parametros(args.datos), nullcontext()
+    p = _parametros(args.datos)
     if args.dispositivo == 'cuda':
         import torch
 
@@ -68,8 +69,6 @@ def entrenar(args) -> int:
             print(f'ERROR: {motivo}')
             _escribir(args.salida, {'entrenado': False, 'sin_gpu': True, 'motivo': motivo})
             return 3
-        from convertersmartgrid.aplicacion.trabajadores_ml import turno_gpu
-        turno = turno_gpu('masac-operacion')
     cfg = replace(op.CONFIG, semilla=args.semilla, **{k: v for k in (
         'episodios', 'evaluar_cada', 'paciencia', 'lote', 'ocultas') if (v := getattr(args, k)) is not None})
     paso = max(1, cfg.episodios // 20)
@@ -79,7 +78,8 @@ def entrenar(args) -> int:
         if hechos % paso == 0 or hechos == total:
             print(f'Episodio {hechos} de {total} ({time.monotonic() - inicio:.0f} s)', flush=True)
 
-    with turno:
+    # 043:RF-6: el turno, a la vista en el propio ``with``: la prueba que lo exige lee el guion y no sigue variables.
+    with turno_gpu('masac-operacion') if args.dispositivo == 'cuda' else nullcontext():
         r = op.entrenar(p, cfg, args.modelo_salida, dispositivo=args.dispositivo, metricas=args.metricas,
                         al_episodio=avance)
     r.update(entrenado=True, segundos=round(time.monotonic() - inicio, 1), semilla=args.semilla)

@@ -57,7 +57,10 @@ GOBIERNO = ('tests/test_inventario.py', 'tests/test_trazabilidad_specs.py', 'tes
             # el árbol entero: textos de src/ y tools/ sin citas, el C4 al día con las specs, las fuentes de lo sellado y
             # las fugas hacia los conjuntos sellados (unos 50 s en total).
             'tests/test_textos_sin_requisitos.py', 'tests/test_arquitectura_c4_al_dia.py',
-            'tests/test_preguntas_entregables.py', 'tests/test_asistente_corpus_ampliado.py')
+            'tests/test_preguntas_entregables.py', 'tests/test_asistente_corpus_ampliado.py',
+            # 102:RF-35: lee todos los guiones de tools/ en busca de entrenamientos sin el turno de la GPU. 2026-12-31: el
+            # de un guion nuevo solo lo vio la CI, a la hora y tres cuartos; aquí son 11 s.
+            'tests/test_training_coordinator.py')
 
 #: Las variables de datos reales de la suite completa (CLAUDE.md, «Pruebas»): sin una, la suite omite pruebas.
 #: 102:RF-23: la puerta pasa solo las de esta lista; ``CSG_PF_PYTHON_39`` (spec 103) estaba en el fichero local y no

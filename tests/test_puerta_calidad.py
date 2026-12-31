@@ -271,7 +271,8 @@ def test_102_rf35_las_pruebas_del_arbol_entero_corren_en_cada_commit():
     árbol entero: los textos de src/ y tools/ sin citas, el C4 al día con las specs, las fuentes de lo sellado y las
     fugas hacia los conjuntos sellados. Corren siempre, como las de gobierno."""
     for prueba in ('tests/test_textos_sin_requisitos.py', 'tests/test_arquitectura_c4_al_dia.py',
-                   'tests/test_preguntas_entregables.py', 'tests/test_asistente_corpus_ampliado.py'):
+                   'tests/test_preguntas_entregables.py', 'tests/test_asistente_corpus_ampliado.py',
+                   'tests/test_training_coordinator.py'):       # 2026-12-31: el turno de GPU de un guion nuevo
         assert prueba in PC.GOBIERNO, prueba
 
 
